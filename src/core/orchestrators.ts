@@ -915,34 +915,7 @@ export class Orchestrators {
 
     const ready: Task[] = [];
     for (const t of all.filter((x) => x.state === "waiting")) {
-      // What it was planned with may no longer be allowed, and it has to hear that before its turn comes.
-      const why = refused(crew, t.harness, t.model);
-      if (why) {
-        this.put(t.id, { state: "failed", note: why, told: undefined }, startFailed({ why }));
-        this.app.messenger.tell(lead.id, `${t.name} can't start: ${why}\nStart it over with "mindhead retry ${t.name} --harness h --model m" on what "mindhead status" lists, or drop it with "mindhead rm ${t.name}".`);
-        continue;
-      }
-      // So may a public skill, by the person or with its repository.
-      const without = this.app.publicSkills.refusal(t);
-      if (without) {
-        this.put(t.id, { state: "failed", note: without, told: undefined }, startFailed({ why: without }));
-        this.app.messenger.tell(lead.id, `${t.name} can't start: ${without}\nStart it over with "mindhead retry ${t.name} --skill <name>" and another skill, or with --no-skills, or drop it with "mindhead rm ${t.name}".`);
-        continue;
-      }
-      const lost = t.after.find((name) => state.get(name) === "dropped" || !state.has(name));
-      if (lost && t.told !== `lost:${lost}`) {
-        this.put(t.id, { told: `lost:${lost}` }, toldOf("lost", lost));
-        this.app.messenger.tell(lead.id, `${t.name} waits for ${lost}, which was dropped, so it won't start. Drop it with "mindhead rm ${t.name}" and plan it anew if it's still wanted.`);
-      }
-      const due = !lost && t.after.every((name) => state.get(name) === "done");
-      const held = due ? this.held(t, crew) : undefined;
-      // A task that comes to wait for a limit is news once; one that was planned or started over with it was told then.
-      if (held && t.told !== `held:${held.until}`) {
-        this.put(t.id, { told: `held:${held.until}`, held }, toldOf("held", held.provider));
-        this.app.messenger.tell(lead.id, `${t.name} waits for ${held.provider}, which turns requests away until ${clockAt(held.until)}. It starts by itself then. ${this.withRoom(crew, t, planAgain(t.name))}`);
-      } else if (t.held?.until !== held?.until) this.put(t.id, { held });
-      // Its last workspace still has the name.
-      if (due && !held && !this.isClearing(t) && !this.barred(t)) ready.push(t);
+      try { if (this.isReady(lead, crew, t, state)) ready.push(t); } catch (err) { this.cantStart(lead, t, err); }
     }
     let room = crew.atOnce - all.filter((t) => t.state === "running" && !this.archived(t)).length;
     if (!ready.length || room <= 0) return;
@@ -950,56 +923,105 @@ export class Orchestrators {
 
     let head: string | undefined;
     for (const task of ready) {
-      if (room <= 0) return;
-      // Dropped while the one before it was made.
-      if (this.app.store.tasks.get(task.id)?.state !== "waiting" || this.barred(task)) continue;
-      if (left <= 0) return this.pause(project.id, "limit");
-      const hostId = this.place(lead, task, crew);
-      if (!hostId) continue;
-      room--;
-      left--;
-      // From here on it counts, whatever comes of it.
-      const startedAt = Date.now();
-      const attempts = withAttempt(this.app.store.tasks.get(task.id)!.attempts, { at: startedAt, hostId, harness: task.harness, model: task.model });
-      this.put(task.id, { state: "running", startedAt, attempts, told: undefined, held: undefined });
-      let made: Workspace | undefined;
       try {
-        head ??= (await this.app.workspaces.collect(lead.id)).head;
-        // What it left open is settled at the last moment, with what a person allows at that moment.
-        const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
-        // A person may have taken a skill away just now. `create` asks again when it stores the workspace.
-        const barred = this.app.publicSkills.barred(task);
-        if (barred) throw new Barred(barred);
-        made = await this.app.workspaces.create({
-          projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
-          prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
-        });
-        this.put(task.id, { attempts: this.madeIn(task.id, startedAt, made) }, startedIn(made));
-        // Dropped in the meantime, or even started over? Then it isn't needed.
-        const now = this.app.store.tasks.get(task.id);
-        if (now?.state === "running") {
-          this.put(task.id, { workspaceId: made.id, carried: undefined });
-          if (now.carried) this.app.queue.putIn(made.id, now.carried);
-        } else {
-          this.put(task.id, this.leaving(task.id, made.id));
-          void this.clear(made.id, { by: "mindhead", why: `because its task was ${now?.state === "waiting" ? "started over" : "dropped"} in the meantime`, force: true });
+        if (room <= 0) return;
+        // Dropped while the one before it was made.
+        if (this.app.store.tasks.get(task.id)?.state !== "waiting" || this.barred(task)) continue;
+        if (left <= 0) return this.pause(project.id, "limit");
+        const hostId = this.place(lead, task, crew);
+        if (!hostId) continue;
+        room--;
+        left--;
+        // From here on it counts, whatever comes of it.
+        const startedAt = Date.now();
+        const attempts = withAttempt(this.app.store.tasks.get(task.id)!.attempts, { at: startedAt, hostId, harness: task.harness, model: task.model });
+        this.put(task.id, { state: "running", startedAt, attempts, told: undefined, held: undefined });
+        let made: Workspace | undefined;
+        try {
+          head ??= (await this.app.workspaces.collect(lead.id)).head;
+          // What it left open is settled at the last moment, with what a person allows at that moment.
+          const model = this.wouldStart(task, crewOf(this.app.project(project.id)));
+          // A person may have taken a skill away just now. `create` asks again when it stores the workspace.
+          const barred = this.app.publicSkills.barred(task);
+          if (barred) throw new Barred(barred);
+          made = await this.app.workspaces.create({
+            projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
+            prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
+          });
+          this.put(task.id, { attempts: this.madeIn(task.id, startedAt, made) }, startedIn(made));
+          // Dropped in the meantime, or even started over? Then it isn't needed.
+          const now = this.app.store.tasks.get(task.id);
+          if (now?.state === "running") {
+            this.put(task.id, { workspaceId: made.id, carried: undefined });
+            if (now.carried) this.app.queue.putIn(made.id, now.carried);
+          } else {
+            this.put(task.id, this.leaving(task.id, made.id));
+            void this.clear(made.id, { by: "mindhead", why: `because its task was ${now?.state === "waiting" ? "started over" : "dropped"} in the meantime`, force: true });
+          }
+        } catch (err) {
+          // Then it never began. The next look at the task says so.
+          if (err instanceof Barred) {
+            if (this.app.store.tasks.get(task.id)?.state === "running") this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts });
+            room++;
+            left++;
+            continue;
+          }
+          const note = err instanceof Error ? err.message : String(err);
+          if (!made) this.note(task.id, { what: "started", by: "mindhead", detail: { hostId, harness: task.harness, model: task.model } });
+          // Dropped or started over in the meantime: then this failure is no news.
+          if (this.app.store.tasks.get(task.id)?.state !== "running") { this.note(task.id, startFailed({ why: note }, made)); continue; }
+          if (this.again(lead, task, { why: note })) continue;
+          this.put(task.id, { state: "failed", note, attempts: this.ending(task.id, "failed", { why: note }) }, startFailed({ why: note }, made));
+          this.app.messenger.tell(lead.id, `${task.name} couldn't be started:\n${quote(note, 1500)}\nTry "mindhead retry ${task.name}", or tell the person.`);
         }
-      } catch (err) {
-        // Then it never began. The next look at the task says so.
-        if (err instanceof Barred) {
-          if (this.app.store.tasks.get(task.id)?.state === "running") this.put(task.id, { state: "waiting", startedAt: undefined, attempts: task.attempts });
-          room++;
-          left++;
-          continue;
-        }
-        const note = err instanceof Error ? err.message : String(err);
-        if (!made) this.note(task.id, { what: "started", by: "mindhead", detail: { hostId, harness: task.harness, model: task.model } });
-        // Dropped or started over in the meantime: then this failure is no news.
-        if (this.app.store.tasks.get(task.id)?.state !== "running") { this.note(task.id, startFailed({ why: note }, made)); continue; }
-        if (this.again(lead, task, { why: note })) continue;
-        this.put(task.id, { state: "failed", note, attempts: this.ending(task.id, "failed", { why: note }) }, startFailed({ why: note }, made));
-        this.app.messenger.tell(lead.id, `${task.name} couldn't be started:\n${quote(note, 1500)}\nTry "mindhead retry ${task.name}", or tell the person.`);
-      }
+      } catch (err) { this.cantStart(lead, task, err); }
+    }
+  }
+
+  /** Whether a waiting task's turn has come. What keeps it from starting is told. */
+  private isReady(lead: WorkspaceConfig, crew: Crew, t: Task, state: Map<string, Task["state"]>): boolean {
+    // What it was planned with may no longer be allowed, and it has to hear that before its turn comes.
+    const why = refused(crew, t.harness, t.model);
+    if (why) {
+      this.put(t.id, { state: "failed", note: why, told: undefined }, startFailed({ why }));
+      this.app.messenger.tell(lead.id, `${t.name} can't start: ${why}\nStart it over with "mindhead retry ${t.name} --harness h --model m" on what "mindhead status" lists, or drop it with "mindhead rm ${t.name}".`);
+      return false;
+    }
+    // So may a public skill, by the person or with its repository.
+    const without = this.app.publicSkills.refusal(t);
+    if (without) {
+      this.put(t.id, { state: "failed", note: without, told: undefined }, startFailed({ why: without }));
+      this.app.messenger.tell(lead.id, `${t.name} can't start: ${without}\nStart it over with "mindhead retry ${t.name} --skill <name>" and another skill, or with --no-skills, or drop it with "mindhead rm ${t.name}".`);
+      return false;
+    }
+    const lost = t.after.find((name) => state.get(name) === "dropped" || !state.has(name));
+    if (lost && t.told !== `lost:${lost}`) {
+      this.put(t.id, { told: `lost:${lost}` }, toldOf("lost", lost));
+      this.app.messenger.tell(lead.id, `${t.name} waits for ${lost}, which was dropped, so it won't start. Drop it with "mindhead rm ${t.name}" and plan it anew if it's still wanted.`);
+    }
+    const due = !lost && t.after.every((name) => state.get(name) === "done");
+    const held = due ? this.held(t, crew) : undefined;
+    // A task that comes to wait for a limit is news once; one that was planned or started over with it was told then.
+    if (held && t.told !== `held:${held.until}`) {
+      this.put(t.id, { told: `held:${held.until}`, held }, toldOf("held", held.provider));
+      this.app.messenger.tell(lead.id, `${t.name} waits for ${held.provider}, which turns requests away until ${clockAt(held.until)}. It starts by itself then. ${this.withRoom(crew, t, planAgain(t.name))}`);
+    } else if (t.held?.until !== held?.until) this.put(t.id, { held });
+    // Its last workspace still has the name.
+    return due && !held && !this.isClearing(t) && !this.barred(t);
+  }
+
+  /** Something went wrong with a task that nobody foresaw. It is told like any failed start, and nothing here may keep the other tasks from theirs. */
+  private cantStart(lead: WorkspaceConfig, task: Task, err: unknown): void {
+    const note = err instanceof Error ? err.message : String(err);
+    try {
+      const now = this.app.store.tasks.get(task.id);
+      // Dropped in the meantime, or it has its agent after all.
+      if (!now || (now.state !== "waiting" && (now.state !== "running" || now.workspaceId))) return;
+      const attempts = now.state === "running" ? this.ending(task.id, "failed", { why: note }) : now.attempts;
+      this.put(task.id, { state: "failed", note, attempts, told: undefined, held: undefined }, startFailed({ why: note }));
+      this.app.messenger.tell(lead.id, `${task.name} couldn't be started:\n${quote(note, 1500)}\nTry "mindhead retry ${task.name}", or tell the person.`);
+    } catch (again) {
+      console.error(`${task.name} couldn't be started (${note}), and that couldn't be told:`, again);
     }
   }
 
@@ -1052,20 +1074,23 @@ export class Orchestrators {
    * What the orchestrator is told when it chooses a harness and model whose
    * service is limited or nearly used up. It gets what it asked for all the
    * same: what a person allows, and the default, are not Mindhead's to change.
+   * So it does when the list of the key's service lacks the model.
    */
   advice(task: Task, named: boolean): string | undefined {
     const crew = crewOf(this.app.project(task.projectId));
     const model = this.wouldStart(task, crew);
+    const service = model && this.app.logins.unlisted(task.projectId, model);
+    const key = service ? `The ${service.name} key may not allow ${model}: ${service.name}'s list for this key doesn't have it.` : undefined;
     const u = this.usageOf(task, crew);
     const level = u && levelOf(u);
-    if (!u || (level !== "limited" && level !== "near")) return undefined;
+    if (!u || (level !== "limited" && level !== "near")) return key;
     const who = services().get(u.provider)?.name ?? u.provider;
     const full = fullest(u)!;
     const state = level === "limited"
       ? `${who} is turning requests away${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ", and says nothing about when that ends"}.`
       : `${who} is nearly used up: ${full.label} at ${Math.round(share(full)!)}%${full.resetsAt ? `, which starts over at ${clockAt(full.resetsAt)}` : ""}.`;
     const stays = named ? "" : ` You named no model, so it stays on the default, ${harness(task.harness).name}${model ? ` with ${model}` : ""}.`;
-    return `${state}${stays} ${this.withRoom(crew, task, planAgain(task.name))}`;
+    return `${state}${stays} ${this.withRoom(crew, task, planAgain(task.name))}${key ? `\n${key}` : ""}`;
   }
 
   /** What else has room, and how to get there; or what to do when nothing has. */
@@ -1086,7 +1111,8 @@ export class Orchestrators {
       const h = harness(id);
       // The usual one first: it is what a task gets when it names none.
       for (const model of [usualModel(this.app, project, crew, id, hostId), ...modelsFor(this.app, project, crew, id, hostId)]) {
-        if (!model) continue;
+        // Nothing is proposed that the key may not allow.
+        if (!model || (!model.includes("<") && this.app.logins.unlisted(project.id, model))) continue;
         const u = this.app.usageFor({ harness: id, model, projectId: project.id, hostId });
         // The same service on the same harness is no alternative.
         if (!u || levelOf(u) !== "ok" || (id === task.harness && u.provider === mine) || out.has(`${id} ${u.provider}`)) continue;

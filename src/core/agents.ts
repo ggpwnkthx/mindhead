@@ -157,12 +157,12 @@ export class AgentApi {
     switch (command) {
       case "status":
         if (p.problems === true) return { problems: problemsOf(orchestrators.tasks(projectId), workspaces.all(), caller.id, Date.now()).map((x) => x.text) };
-        await this.app.logins.checkModels(projectId);
+        this.app.logins.checkModels(projectId);
         return this.crewStatus(caller);
       case "spawn": {
         const { names, picked } = await this.picked(projectId, p.skills);
         const list = Array.isArray(p.after) ? p.after.map(String) : [];
-        await this.app.logins.checkModels(projectId);
+        this.app.logins.checkModels(projectId);
         const made = orchestrators.plan(caller, {
           brief: text(p.prompt, "the task"), name: optional(p.name, "the name"), after: list, because: Array.isArray(p.because) ? p.because.map(String) : [], why: p.why === undefined || p.why === null ? undefined : String(p.why), harness: optional(p.harness, "the harness"),
           model: optional(p.model, "the model"), host: optional(p.host, "the host"), from: !p.from || p.from === "here" ? undefined : text(p.from, "the branch", 200),
@@ -212,7 +212,7 @@ export class AgentApi {
       // With what is left to do, so that it notices when that is nothing.
       case "accept": return orchestrators.accept(caller, task(), { merge: p.merge !== false, anyway: p.anyway === true });
       case "retry": {
-        await this.app.logins.checkModels(projectId);
+        this.app.logins.checkModels(projectId);
         const { names, picked } = await this.picked(projectId, p.skills);
         const t = task();
         const before = picked?.map((x) => x.skill) ?? t.publicSkills ?? [];
@@ -291,11 +291,13 @@ export class AgentApi {
     const { list, many } = this.app.logins.models(at);
     const paid = { account: "with an account. Most are plans with limits, and then the prices below don't count", key: "by use, at the prices below" }[this.app.logins.paidWith(at) ?? "" as "key"];
     const model = usualModel(this.app, project, crew, id, at.hostId);
-    const allowed = allowedOf(crew, id)?.filter((m) => this.app.logins.permits(project.id, m));
+    const allowed = allowedOf(crew, id);
     // One that a person allowed by its name isn't in the list that the logins give.
-    const models = allowed ? allowed.map((m) => list.find((x) => x.id === m) ?? { id: m, name: m, of: split(m).provider?.name ?? "", note: this.app.logins.told(id, m) }) : list;
+    const all = allowed ? allowed.map((m) => list.find((x) => x.id === m) ?? { id: m, name: m, of: split(m).provider?.name ?? "", note: this.app.logins.told(id, m) }) : list;
+    const models = all.filter((m) => !this.app.logins.unlisted(project.id, m.id));
+    const hidden = all.length - models.length;
     const usage = this.harnessUsage(crew, project, id);
-    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(many && !allowed ? { more: many, toFindOne: `mindhead models "<words>" --harness ${id}` } : {}), ...(Object.keys(usage).length ? { usage } : {}) };
+    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(hidden ? { notShown: `${hidden} of the ${all.length} models allowed here: the project's key may not allow ${hidden === 1 ? "it" : "them"}` } : {}), ...(many && !allowed ? { more: many, toFindOne: `mindhead models "<words>" --harness ${id}` } : {}), ...(Object.keys(usage).length ? { usage } : {}) };
   }
 
   /** What is known about the services that would serve this harness: a line for each, with how many agents are at work on it. */

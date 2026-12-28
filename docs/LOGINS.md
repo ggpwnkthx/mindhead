@@ -159,9 +159,16 @@ guarantees only Anthropic's models with Claude Code. Others may not work correct
 **Claude's models at OpenRouter** still leaves the name up to Claude Code.
 
 When you open the list, Mindhead asks [OpenRouter](https://openrouter.ai/docs/api_reference/models)
-which models the project's key can use. The menu counts the models before that check.
+which models the project's key can use. The menu counts them all until the first answer.
 The list says how many are left if the key limits them. If the check fails, you get
-the whole list and a warning. Mindhead remembers the answer for five minutes.
+the whole list and a warning; open it again to have Mindhead ask again. It asks anew once
+an answer is five minutes old.
+
+That only narrows what is shown: this list, what `mindhead models` finds and what
+`mindhead status` names. Mindhead refuses no model because of it, since OpenRouter takes more
+names than it lists. OpenRouter does the refusing, when the agent sends a request. An
+orchestrator that starts a task with a model that isn't in the list is told that the key may
+not allow it. A model you allowed by name stays allowed.
 
 To see who serves a model, tick **Choose providers** before picking it, or press
 Shift+Enter on it. Compare prices per million tokens in and out, context, speed and

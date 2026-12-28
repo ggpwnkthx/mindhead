@@ -217,7 +217,7 @@ const made = (id: string, l: Omit<GivenLogin, "id" | "rev">): GivenLogin => ({ i
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export class Logins {
-  private readonly access = new CatalogAccess();
+  private readonly access = new CatalogAccess(() => this.app.changed());
   readonly store = new LoginStore();
   private readonly rooms = new Map<string, Room>();
   private readonly renewing = new Map<string, Promise<boolean>>();
@@ -367,10 +367,10 @@ export class Logins {
         if (!key) continue;
         const models = modelsOf(h.id, p);
         for (const m of [...new Set([...models, ...(h.id === "claude" && about.forClaude(p) ? about.of(p).map((x) => x.id) : [])])]) list.push({ id: `${p.id}/${m}`, name: m, of: p.name, note: about.note(p, m) });
-        const sold = this.sold(h.id, p);
+        const { sold, open } = this.sold(h.id, p, key);
         if (sold.length) {
-          many.push(allMakers(p) ? `${p.name} has ${sold.length} models of many makers, named ${p.id}/<maker>/<model>` : `${p.name} has ${sold.length} of Anthropic's models for ${h.name}, named ${p.id}/anthropic/<model>`);
-          browse.push({ service: p.id, name: p.name, count: sold.length });
+          many.push(allMakers(p) ? `${howMany(p, open.length, sold.length)} of many makers, named ${p.id}/<maker>/<model>` : `${p.name} has ${sold.length} of Anthropic's models for ${h.name}, named ${p.id}/anthropic/<model>`);
+          browse.push({ service: p.id, name: p.name, count: open.length });
         }
         // It knows Claude's names, so it is up to Claude Code.
         if (!models.length && !p.claude?.any) list.push({ id: p.id, name: `Claude's models at ${p.name}`, of: p.name });
@@ -382,10 +382,10 @@ export class Logins {
           // Pi has a name of its own for a sign-in with ChatGPT.
           for (const m of about.of(p)) list.push({ id: `${h.id === "pi" && p.id === "openai" && accounts.has(p.id) ? "openai-codex" : there}/${m.id}`, name: m.id, of: p.name, note: m.note });
           // None with a catalog from an older version, which only kept how many there were: nothing to look through.
-          const sold = this.sold(h.id, p);
+          const { sold, open } = this.sold(h.id, p, key);
           if (sold.length) {
-            many.push(`${p.name} has ${sold.length} models of many makers, named ${there}/<maker>/<model>`);
-            browse.push({ service: p.id, name: p.name, count: sold.length });
+            many.push(`${howMany(p, open.length, sold.length)} of many makers, named ${there}/<maker>/<model>`);
+            browse.push({ service: p.id, name: p.name, count: open.length });
           }
         }
       }
@@ -393,24 +393,30 @@ export class Logins {
     return { list, many: many.length ? many : undefined, browse: browse.length ? browse : undefined, usual: oneAtATime(h.id) && !own ? list[0]?.id : undefined };
   }
 
-  /** Of a service with too many to list, all that this harness is offered, by the service's ids. */
-  private sold(harnessId: string, p: Provider): CatalogModel[] {
-    return p.own ? [] : this.app.about.all(p).filter((m) => offers(harnessId, p, m.id));
+  /** Of a service with too many to list, all that this harness is offered, by the service's ids, and those of them that the key's list has, as far as that is known. */
+  private sold(harnessId: string, p: Provider, key: string | undefined): { sold: CatalogModel[]; open: CatalogModel[] } {
+    const sold = p.own ? [] : this.app.about.all(p).filter((m) => offers(harnessId, p, m.id));
+    const known = key ? this.access.known(p.id, key) : undefined;
+    return { sold, open: known ? sold.filter((m) => known.has(m.id)) : sold };
   }
 
-  /** Before an orchestrator asks for a model by name, even without a search. */
-  async checkModels(projectId: string) {
-    await Promise.all(checkedServices.map((service) => {
+  /** Has the services asked what the project's keys may use, where that isn't known or is old. Nobody waits for it: until the answer is there, what is known counts. */
+  checkModels(projectId: string): void {
+    for (const service of checkedServices) {
       const key = this.keyOf(projectId, services().get(service)!);
-      if (key) return this.access.check(service, key);
-    }));
+      if (key) void this.access.check(service, key);
+    }
   }
 
-  permits(projectId: string, model: string) {
-    const { provider, name } = split(catalogId(model));
-    if (!provider || !name || !checkedServices.includes(provider.id)) return true;
+  /** The service whose list for the project's key is known and lacks this model. For what is shown and said, never to refuse one: the list doesn't have every name that the service takes, and the service refuses by itself. */
+  unlisted(projectId: string, model: string): Provider | undefined {
+    const { provider, name } = split(route(model).base);
+    if (!provider || !name || !checkedServices.includes(provider.id)) return undefined;
     const key = this.keyOf(projectId, provider);
-    return !key || (this.access.known(provider.id, key)?.has(name) ?? true);
+    const known = key ? this.access.known(provider.id, key) : undefined;
+    // What only says how it is served isn't in the list. ":free" is, as a model of its own. A preset alone names no model.
+    const plain = name.replace(/(?:\[1m\]|@preset\/[\w-]+|:(?:nitro|floor|online|exacto))+$/, "");
+    return !known || !plain || known.has(name) || known.has(plain) ? undefined : provider;
   }
 
   async endpoints(w: Omit<Agent, "model">, model: string) {
@@ -425,10 +431,10 @@ export class Logins {
       const p = services().get(service)!;
       const key = this.keyOf(w.projectId, p);
       const checking = key && this.access.check(service, key);
-      const allowed = await checking;
-      const all = this.sold(w.harness, p);
-      const models = all.filter((m) => !allowed || allowed.has(m.id)).map((m) => ({ ...m, id: `${calledIn(w.harness, p)}/${m.id}` }));
-      const notice = checking && !allowed ? `Couldn’t check the ${name} key. Showing the full catalog.`
+      const failed = checking && !(await checking);
+      const { sold: all, open } = this.sold(w.harness, p, key);
+      const models = open.map((m) => ({ ...m, id: `${calledIn(w.harness, p)}/${m.id}` }));
+      const notice = failed ? `Couldn’t check the ${name} key. Showing the full catalog.`
         : models.length < all.length ? `The ${name} key limits ${harnessOf(w.harness).name} to ${models.length} of ${all.length} models.` : undefined;
       return { service, name, at: this.app.about.at, models, notice };
     }));
@@ -465,7 +471,6 @@ export class Logins {
     const model = named(h.id, w.model);
     if (route(w.model).order) fitted(w);
     const { provider: p } = split(model);
-    if (p && model && !this.permits(w.projectId, model)) throw new Error(`The ${p.name} key does not allow this model`);
     // Behind a gateway of the project's own, any name can mean something.
     if (!p || !oneAtATime(h.id) || (h.id === "claude" && this.app.secrets.forWorkspace(w.projectId, []).ANTHROPIC_BASE_URL && !this.keyOf(w.projectId, p))) return model;
     if (!elsewhere(h.id, model)) {
@@ -1041,3 +1046,6 @@ export function readPrompt(text: string): { url?: string; code?: string } {
   const code = url && /(?<![\w-])([A-Z0-9]{4}-[A-Z0-9]{4,5})(?![\w-])/.exec(text)?.[1];
   return { url: url && url.length < 4000 ? url : undefined, code: code || undefined };
 }
+
+/** How many models a service has, or how many of them a key's list has. */
+const howMany = (p: Provider, open: number, all: number) => (open < all ? `${p.name} lets this key use ${open} of ${all} models` : `${p.name} has ${all} models`);

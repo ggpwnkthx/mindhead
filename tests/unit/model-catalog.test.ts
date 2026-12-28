@@ -171,9 +171,9 @@ test("one key check across harnesses, including an empty allowance after rotatio
   expect(pi[0]!.notice).toContain("1 of 74");
   expect(modelHits(await find("glm"))).toContain("limits OpenCode to 1 of 74");
   const crew = crewOf(app.project(project.id));
-  expect(modelsFor(app, project, crew, "opencode", "local")).toEqual([allowed + ":floor"]);
-  expect(usualModel(app, project, crew, "opencode", "local")).toBe(allowed + ":floor");
-  expect(() => app.logins.wanted({ ...at("opencode"), model: blocked + ":nitro" })).toThrow("does not allow");
+  expect(modelsFor(app, project, crew, "opencode", "local")).toEqual([blocked, allowed + ":floor"]);
+  expect(usualModel(app, project, crew, "opencode", "local")).toBe(blocked);
+  expect(app.logins.wanted({ ...at("opencode"), model: blocked + ":nitro" })).toBe(blocked + ":nitro");
   app.secrets.set("all", "OPENROUTER_API_KEY", "second");
   reply = { data: [] };
   expect((await catalog("pi"))[0]!.models).toEqual([]);
@@ -232,14 +232,14 @@ test("a route stays with the model up to the harness, including a crew default",
   expect(app.logins.env(claude, h).CLAUDE_CODE_MAX_CONTEXT_TOKENS).toBe("1000000");
 });
 
-test("spawn checks the key even before a search and keeps the order on the task", async () => {
+test("spawn asks about the key even before a search and keeps the order on the task", async () => {
   app.secrets.set("all", "OPENROUTER_API_KEY", "key");
   app.orchestrators.update(project.id, { harnesses: ["pi"] });
   reply = { data: [{ id: "z-ai/glm-5.4" }] };
   const spawn = (model: string) => app.agents.handle(lead.id, "spawn", { prompt: "review", name: "review", harness: "pi", model });
-  await expect(spawn("openrouter/z-ai/glm-5.3-flash:nitro")).rejects.toThrow("does not allow");
   const model = "openrouter/z-ai/glm-5.4~via~deepinfra~via~together";
   await spawn(model);
+  expect(request).toHaveBeenCalledTimes(1);
   expect(app.store.tasks.all()[0]!.model).toBe(model);
 });
 
