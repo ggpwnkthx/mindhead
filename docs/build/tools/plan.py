@@ -3,12 +3,18 @@
 
 Commands for a work session:
   next                 print the next action
-  card <task-id>       print one task card with its sprint header and the names that it uses
+  card <task-id>       print one task card with its sprint header, the names that it uses, and the types
+                       inside their signatures
+  verify <task-id>     compare each Uses entry of the card with the source of the build tree:
+                       FOUND, DIFFERENT, ABSENT FILE, ABSENT NAME, FILE ONLY. The file is the reference
+  verify <sprint-id>   the same for all cards of a sprint, in short form (for the preparation of a sprint)
+  prepare-done <sprint-id>   record that the preparation of a sprint is complete (its file must pass the check)
+  question <task-id or sprint-id> <one line>   add an entry to questions.md; prints its number Q-<n>
   req <ID> [<ID> ...]  print requirements and their verification text
   start <task-id>      record that a task is in work
   done <task-id>       record that a task is complete
-  block <task-id> <Q-n>   record that a task waits for an answer
-  unblock <task-id>    remove the block of a task
+  block <task-id> <Q-n>   record that a task waits for an answer (also a task that was done)
+  unblock <task-id>    remove the block of a task: the task is open again
   sprint-done <sprint-id>      check off a sprint
   milestone-done <milestone>   check off a milestone
   status               print counts for each sprint
@@ -16,6 +22,8 @@ Commands for a work session:
 Commands for a writer of the plan:
   check                        examine all plan files; print counts for each file and milestone
   check <sprint-file> ...      print the errors of these files, grouped by card, each with its fix
+  check <sprint-file> --warnings   print also the warnings of these files (counted, not errors)
+  types                        print the type names inside signatures that no card gives, for each milestone
   check --local <sprint-file> ...   the same, but a name from a card outside these files is only
                                compared with names.md (for work on a part of the plan)
   names [<text>]               print the registry: name, file, signature, giving card, using cards
@@ -23,7 +31,9 @@ Commands for a writer of the plan:
                                without a target card as the text of review/carried-open.md
   milestones                   write the card counts into milestones.md
 """
+import contextlib
 import datetime
+import io
 import os
 import re
 import sys
@@ -35,6 +45,8 @@ PROGRESS = os.path.join(BUILD, "progress.md")
 ROADMAP = os.path.join(BUILD, "roadmap.md")
 NAMES = os.path.join(BUILD, "names.md")
 MILESTONES = os.path.join(BUILD, "milestones.md")
+QUESTIONS = os.path.join(BUILD, "questions.md")
+NO_PREPARATION = ("M0-S1",)          # the first sprint has no source to compare with
 DIRS = {"M0": "m0-foundation", "M1": "m1-hosts", "M2": "m2-workspace", "M3": "m3-agent",
         "M4": "m4-window", "M5": "m5-orchestration", "M6": "m6-release"}
 TASK_RE = re.compile(r"^(M\d)-S(\d+)(b?)-T(\d\d)([b-d]?)$")
@@ -65,6 +77,13 @@ PATH_START = r"(?:src|tests|scripts|images|\.github)/"
 ROOT_FILES = ("package.json", "bun.lock", "bunfig.toml", "tsconfig.json", "biome.json",
               ".bun-version", ".gitignore", "AGENTS.md", "CHANGES.md", "LICENSE", "README.md")
 NO_EXTENSION = ("Containerfile", "LICENSE", "NOTICE")
+# Warnings of the check: counted, not errors (templates/task.md, section Tests)
+LOOSE_VERBS = r"\b(names|shows|tells|mentions|describes|explains|indicates|reports|states)\b"
+PLACEHOLDER_RE = re.compile(r"(?<![\w$.)\]>])<([a-z][A-Za-z0-9 _'/-]*)>")
+HTML_TAGS = set("""a b i p div span button input main nav header footer section h1 h2 h3 h4 h5 h6 ul ol li table tr td th
+form label select option textarea iframe img pre code body html head title dialog details summary canvas svg script style
+link meta br hr em strong video audio aside article kbd mark del ins sub sup small output progress""".split())
+WARNING_CODES = ("test-placeholder", "test-loose", "gives-extends")
 VAGUE = [r"\bworks\b", r"\bcorrectly\b", r"\bproperly\b", r"\bas expected\b", r"\blooks\b",
          r"\bis correct\b", r"\bnames the (?!`)", r"\bappropriate\b", r"\bsuitable\b"]
 
@@ -77,7 +96,7 @@ HEAD_FIELDS = ["Milestone", "Sprint", "Depends on", "Requirements", "Specificati
 SECTIONS = ["## Goal", "## Prerequisites", "## Deliveries", "## Tasks", "## Carried",
             "## Not by test", "## Sprint check", "## Demonstration"]
 GIVES_RE = re.compile(r"^`([^`]+)`(?: in `([^`]+)`)?: `([^`]+)`$")
-USES_RE = re.compile(r"^`([^`]+)`(?: in `([^`]+)`)?: `([^`]+)` \((M\d-S\d+b?-T\d\d[b-d]?)\)$")
+USES_RE = re.compile(r"^`([^`]+)`(?: in `([^`]+)`)?: `([^`]+)` \((M\d-S\d+b?-T\d\d[b-d]?)(, source)?\)$")
 FILE_RE = re.compile(r"^(create|change|delete) `([^`]+)`(?: \([^()]*\))?$")
 
 
@@ -215,6 +234,7 @@ def parse_card(card):
         for p in paths:
             card["files"].append((m.group(1), p))
     card["gives"], card["uses"], card["bad_names"] = [], [], []
+    card["source_uses"] = set()      # names of Uses entries that a preparation took from the source
     for field, pattern in (("Gives", GIVES_RE), ("Uses", USES_RE)):
         for item in card["lists"].get(field, []):
             m = pattern.match(item)
@@ -226,6 +246,8 @@ def parse_card(card):
                 card["gives"].append((name, path, sig))
             else:
                 card["uses"].append((name, path, sig, m.group(4)))
+                if m.group(5):
+                    card["source_uses"].add(name)
     card["steps"] = re.findall(r"^\d+\. (.*)$", section(text, "\n**Steps**", "\n**Tests**"), re.M)
     card["rows"], card["bad_rows"] = [], []
     last = ""
@@ -315,6 +337,7 @@ def deps(card):
 def load_progress():
     lines = read(PROGRESS)
     sprints, milestones, state, blocks = [], [], {}, {}
+    prepared, was_done = set(), set()
     section_name = ""
     for line in lines:
         if line.startswith("## "):
@@ -329,10 +352,14 @@ def load_progress():
             p = line.split()
             if len(p) >= 3 and TASK_RE.match(p[1]):
                 state[p[1]] = p[2]
+                if p[2] == "done":
+                    was_done.add(p[1])
                 if p[2] == "blocked" and len(p) > 3:
                     blocks[p[1]] = p[3]
+            elif len(p) >= 3 and SPRINT_RE.match(p[1]) and p[2] == "prepared":
+                prepared.add(p[1])
     return {"lines": lines, "sprints": sprints, "milestones": milestones,
-            "state": state, "blocks": blocks}
+            "state": state, "blocks": blocks, "prepared": prepared, "was_done": was_done}
 
 
 def append_log(text):
@@ -527,6 +554,11 @@ def cmd_next():
             return
         sp = parse_sprint(path)
         state = pr["state"]
+        if sprint not in NO_PREPARATION and sprint not in pr["prepared"]:
+            print("PREPARE %s  Compare the cards of %s with the source before its first task." % (sprint, rel(path)))
+            print("Do docs/build/prompts/prepare-sprint.md for %s. Start: python3 docs/build/tools/plan.py verify %s"
+                  % (sprint, sprint))
+            return
         for c in sp["cards"]:
             if state.get(c["id"]) == "started":
                 print("RESUME %s  %s" % (c["id"], c["title"]))
@@ -546,19 +578,22 @@ def cmd_next():
                 continue
             print("TASK %s  %s" % (c["id"], c["title"]))
             print("Show the card: python3 docs/build/tools/plan.py card " + c["id"])
+            if c["id"] in pr["was_done"]:
+                print("This task was done and is open again after a question. Read the answer in docs/build/questions.md first."
+                      " Its tests exist: in step 5 of the loop, write only tests that the answer adds.")
             return
         if waiting:
             print("BLOCKED %s  No task of this sprint can start. Stop and tell the person." % sprint)
             for w in waiting:
                 print("  " + w)
             return
-        print("SPRINT-CHECK %s  All tasks are done. Run the sprint check and the demonstration of %s."
+        print("SPRINT-CHECK %s  All tasks are done. Do docs/build/prompts/sprint-check.md for %s."
               % (sprint, rel(path)))
         return
     for ms, done in pr["milestones"]:
         if not done:
-            print("MILESTONE-DEMO %s  All sprints are done. Run the exit demonstration of %s in docs/build/roadmap.md."
-                  % (ms, ms))
+            print("MILESTONE-DEMO %s  All sprints are done. Stop and tell the person: a person runs the exit"
+                  " demonstration of %s in docs/build/roadmap.md, then `plan.py milestone-done %s`." % (ms, ms, ms))
             return
     print("COMPLETE  The plan has no open item.")
 
@@ -571,19 +606,44 @@ def cmd_card(task):
     print()
     print("\n".join(c["lines"]))
     print()
+    plan = Plan()
+    c = plan.cards.get(task, c)
     if not c["uses"]:
         print("Names from earlier cards: none. This card needs no file that it does not make.")
-        return
-    plan = Plan()
-    print("Names from earlier cards (each exists; you can read its file, do not change it unless Files names it):")
+    else:
+        print("Names from earlier cards (the plan's text; the file is the reference: python3 docs/build/tools/plan.py verify %s):" % task)
     for name, upath, sig, giver in c["uses"]:
         title = plan.cards[giver]["title"] if giver in plan.cards else "?"
         where = "" if name == upath else "  in %s" % upath
         print("  %s%s  (made by %s %s)" % (name, where, giver, title))
         print("      %s" % sig)
         now = [g for g in plan.givers.get(name, []) if g[0] == giver]
-        if now and now[0][2] != sig:
+        if name in c["source_uses"]:
+            print("      (the preparation of the sprint took this entry from the source)")
+        elif now and now[0][2] != sig:
             print("      WARNING the giving card says: %s" % now[0][2])
+        for card, part in earlier_parts(plan, name, sig, ""):
+            print("      and from %s: %s" % (card, part))
+    for name, gpath, sig in c["gives"]:
+        parts = earlier_parts(plan, name, sig, task)
+        if parts:
+            print("This card adds to %s. Its members before this card:" % name)
+            for card, part in parts:
+                print("      from %s: %s" % (card, part))
+    given, unknown = type_closure(plan, c)
+    if given or unknown:
+        print()
+        print("Types of these signatures (inside the entries of Uses and Gives; each one time):")
+    inner = False
+    for word, gcard, gpath, gsig, depth in given:
+        if depth > 1 and not inner:
+            inner = True
+            print("  Inside those types:")
+        print("  %s  in %s  (made by %s)" % (word, gpath, gcard))
+        print("      %s" % gsig)
+    if unknown:
+        print("  No card gives these types: %s." % ", ".join(unknown))
+        print("  Find them in the files above (`plan.py verify %s` searches them). Do not invent one." % task)
 
 
 def id_in_text(rid, text):
@@ -684,6 +744,58 @@ def cmd_status():
         cards = parse_sprint(path)["cards"]
         n = sum(1 for c in cards if pr["state"].get(c["id"]) == "done")
         print("%-7s %s %d/%d tasks" % (sprint, "done" if done else "open", n, len(cards)))
+
+
+def cmd_prepare_done(sprint, with_errors):
+    path = sprint_path(sprint)
+    pr = load_progress()
+    if sprint not in [s for s, _ in pr["sprints"]] or not os.path.exists(path):
+        die("%s is not a sprint with a file" % sprint)
+    if sprint in pr["prepared"]:
+        die("%s is already prepared" % sprint)
+    plan = Plan()
+    errors = Errors()
+    every = check_roadmap(plan, errors, full=False)
+    errors.items = []                 # only the errors of the sprint file count here
+    check_sprint(plan, path, every, {path}, False, errors)
+    if errors.items and not with_errors:
+        print("ERROR %s has %d errors after the preparation. A changed sprint file must pass the check." % (rel(path), len(errors.items)))
+        print("Run `python3 docs/build/tools/plan.py check %s`, correct what you changed, and run this command again." % rel(path))
+        print("If an error is not in a line that the preparation can change: write a question and stop."
+              " A person runs `prepare-done %s --with-errors`." % sprint)
+        sys.exit(2)
+    append_log("%s prepared" % sprint)
+    print("OK %s prepared%s" % (sprint, " (with %d errors of the check)" % len(errors.items) if errors.items else ""))
+
+
+def cmd_question(ident, title):
+    if not TASK_RE.match(ident) and not SPRINT_RE.match(ident):
+        die("not a task identifier or a sprint identifier: " + ident)
+    lines = read(QUESTIONS)
+    numbers = [int(m.group(1)) for m in (re.match(r"^## Q-(\d+) ", l) for l in lines) if m]
+    n = max(numbers) + 1 if numbers else 1
+    while lines and lines[-1].strip() == "":
+        lines.pop()
+    if lines and lines[-1].strip() == "(none)":
+        lines.pop()
+        while lines and lines[-1].strip() == "":
+            lines.pop()
+    lines += ["", "## Q-%d %s" % (n, squeeze(title)), "",
+              "- Task: %s" % ident,
+              "- Date: %s" % datetime.date.today().isoformat(),
+              "- Kind: <one kind of the entry form>",
+              "- Where: <file and requirement identifier or card part>",
+              "- Quote: \"<the exact text>\"",
+              "- Problem: <two sentences at most>",
+              "- Options: (a) <...> (b) <...>",
+              "- Proposal: <a or b, with one line of reason>",
+              "- Evidence: <the command and the first error line, or none>",
+              "- Status: open", "",
+              "Answer:"]
+    with open(QUESTIONS, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print("Q-%d" % n)
+    print("The entry is at the end of %s. Replace each text in <...> there." % rel(QUESTIONS))
 
 
 # ---------- carried rows ----------
@@ -794,6 +906,7 @@ class Errors:
     def __init__(self):
         self.items = []      # (file, card, code, message, fix)
         self.cross = []      # (file, card, message)
+        self.warnings = []   # (file, card, code, message, fix): counted, not errors
 
     def add(self, path, card, code, message, fix):
         self.items.append((rel(path), card, code, message, fix))
@@ -845,15 +958,16 @@ def tokens_of(text):
     return re.findall(r"`([^`]+)`", text)
 
 
-def check_card(plan, sp, c, want, every, scope, local, err, cross):
+def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
     cid, f, text = c["id"], c["fields"], c["text"]
     sprint = c["sprint"]
     size = f.get("Size")
     lim = LIMITS.get(size, LIMITS["medium"])
 
     # --- form
-    if len(c["lines"]) > MAX_CARD_LINES:
-        err(cid, "lines", "%d lines, the maximum is %d" % (len(c["lines"]), MAX_CARD_LINES),
+    card_lines = len(c["lines"]) - len(c["source_uses"])     # entries of a preparation do not count
+    if card_lines > MAX_CARD_LINES:
+        err(cid, "lines", "%d lines, the maximum is %d" % (card_lines, MAX_CARD_LINES),
             "split the card (templates/task.md, 'How to split a card')")
     for field in REQUIRED_FIELDS:
         if field not in f:
@@ -947,10 +1061,19 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross):
             if item[0] in GROUND and not (field == "Gives" and sprint == "M0-S1"):
                 err(cid, "names-form", "`%s` is a name of conventions.md section 5.7" % item[0],
                     "remove the entry: each card can use that name" if field == "Uses" else "only M0-S1 makes these names; take a different name")
+        if field == "Uses":
+            items = [i for i in items if i[0] not in c["source_uses"]]
         if len(items) > MAX_NAMES:
             err(cid, "size", "%d entries in %s, the maximum is %d" % (len(items), field, MAX_NAMES),
                 "split the card; give only names that later cards use")
     for name, path, sig in c["gives"]:
+        if FREE_EXTENDS_RE.search(sig):
+            warn(cid, "gives-extends", "the signature of `%s` says 'and the ... of' a card in free text" % name,
+                 "write the full type, or end the signature with ` // adds to <card>` (templates/task.md, 'A type that grows')")
+        for card in adds_to(sig):
+            if not any(g[0] == card and g[1] == path and plan.position(card, cid) for g in plan.givers.get(name, [])):
+                warn(cid, "gives-extends", "`%s` adds to %s, which does not give `%s` in `%s` before this card" % (name, card, name, path),
+                     "name the earlier card that gives this name (`plan.py names %s`)" % name)
         if mine.get(path) not in ("create", "change"):
             err(cid, "gives-file", "gives `%s` in `%s`, which Files does not create or change" % (name, path),
                 "add the file to Files, or correct the path")
@@ -994,6 +1117,8 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross):
             err(cid, "uses-order", "uses `%s` of %s, which %s" % (name, giver, "is not in Depends on" if same else "is not an earlier card"),
                 "add %s to `Depends on`" % giver if same else "a card uses only what an earlier card gives: move the work or the name")
             continue
+        if name in c["source_uses"]:
+            continue                       # a preparation took the entry from the source: the file is the reference
         outside = local and plan.cards[giver]["path"] not in scope
         given = [g for g in plan.cards[giver]["gives"] if g[0] == name]
         entry = plan.names.get(name)
@@ -1100,11 +1225,23 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross):
             if i not in impl and i not in second:
                 err(cid, "tests-ids", "the test name `%s` has %s, which is not in Implements or Secondary" % (name, i),
                     "remove it from the name, or add it to `- Secondary:` if the test shows a part of it")
+        vague = False
         for pattern in VAGUE:
             m = re.search(pattern, asserts)
             if m:
                 err(cid, "tests-vague", "Asserts of `%s` is not exact: '%s'" % (name, m.group(0).strip()),
                     "give the exact text, value, exit code or name in backticks that the test compares")
+                vague = True
+                break
+        holes = [m.group(0) for m in PLACEHOLDER_RE.finditer(name + " | " + asserts) if m.group(1) not in HTML_TAGS]
+        if holes:
+            warn(cid, "test-placeholder", "the test `%s` has a placeholder: %s" % (name, ", ".join(sorted(set(holes)))),
+                 "write the exact text or value that the test compares, or the name of the field that holds it")
+        for sentence in re.split(r"(?<=[.;])\s+", asserts):
+            m = re.search(LOOSE_VERBS, re.sub(r"`[^`]*`", "``", sentence))
+            if m and not vague and not re.search(r"[`\"]", sentence[sentence.find(m.group(0)):]):
+                warn(cid, "test-loose", "Asserts of `%s` has '%s' without an exact text or field: '%s'" % (name, m.group(0), squeeze(sentence)[:90]),
+                     "after the verb, give the exact text in backticks or the field with its value")
                 break
     for i in impl:
         if i not in named:
@@ -1171,6 +1308,9 @@ def check_sprint(plan, path, every, scope, local, errors):
     def cross(card, message):
         errors.cross.append((rel(path), card, message))
 
+    def warn(card, code, message, fix):
+        errors.warnings.append((rel(path), card, code, message, fix))
+
     for field in HEAD_FIELDS:
         if field not in head:
             err("", "head", "header field missing: " + field, "add it in the sequence of templates/sprint.md")
@@ -1230,7 +1370,7 @@ def check_sprint(plan, path, every, scope, local, errors):
         if plan.cards.get(cid) is not c:
             err(cid, "field", "the identifier %s is used two times" % cid, "give each card its own identifier")
             continue
-        covered |= check_card(plan, sp, c, want, every, scope, local, err, cross)
+        covered |= check_card(plan, sp, c, want, every, scope, local, err, cross, warn)
     carried = set()
     section_name = ""
     for line in lines:
@@ -1286,7 +1426,8 @@ def all_sprint_files():
 
 def cmd_check(args):
     local = "--local" in args
-    paths = [os.path.abspath(a) for a in args if a != "--local"]
+    show_warnings = "--warnings" in args
+    paths = [os.path.abspath(a) for a in args if a not in ("--local", "--warnings")]
     detail = bool(paths)
     plan = Plan()
     errors = Errors()
@@ -1327,9 +1468,601 @@ def cmd_check(args):
         print("By milestone: " + ", ".join("%s %d" % kv for kv in sorted(per_ms.items())))
         print("By kind: " + ", ".join("%s %d" % kv for kv in sorted(codes.items(), key=lambda kv: -kv[1])))
         print("Run `python3 docs/build/tools/plan.py check <sprint-file>` for the errors of one file with their fixes.")
+    if show_warnings and detail:
+        last = None
+        for name, card, code, message, fix in errors.warnings:
+            if (name, card) != last:
+                print("%s  %s" % (name, card))
+                last = (name, card)
+            print("    WARNING [%s] %s" % (code, message))
+            print("        fix: %s" % fix)
+    if errors.warnings:
+        table = {}
+        for name, _, code, _, _ in errors.warnings:
+            m = re.search(r"/(m\d)-", name)
+            table.setdefault(code, {}).setdefault(m.group(1).upper() if m else "frame", []).append(1)
+        print("Warnings (counted, not errors; `check <sprint-file> --warnings` prints them):")
+        for code in WARNING_CODES:
+            if code in table:
+                print("  %-16s %5d  (%s)" % (code, sum(len(v) for v in table[code].values()),
+                                              ", ".join("%s %d" % (k, len(v)) for k, v in sorted(table[code].items()))))
+    if not detail:
+        print("Type names inside signatures that no card gives: %d (information; `plan.py types` lists them)" % count_unknown_types(plan))
     extra = ", %d to confirm after the merge" % len(errors.cross) if errors.cross else ""
+    extra += ", %d warnings" % len(errors.warnings) if errors.warnings else ""
     print("%d sprint files examined, %d errors%s" % (len(paths), len(errors.items), extra))
     sys.exit(1 if errors.items else 0)
+
+
+# ---------- types inside signatures ----------
+
+# Types of the language, of the runtime and of the libraries of conventions.md section 2: no card gives them.
+BUILTIN_TYPES = set("""
+Promise PromiseLike Array ReadonlyArray Record Map Set ReadonlyMap ReadonlySet WeakMap WeakSet Partial Required Readonly
+Pick Omit Exclude Extract NonNullable ReturnType Parameters Awaited InstanceType Uint8Array Uint16Array Uint32Array
+ArrayBuffer ArrayBufferLike SharedArrayBuffer DataView Buffer Date Error TypeError RangeError RegExp URL URLSearchParams
+Request Response Headers HeadersInit RequestInit BodyInit AbortSignal AbortController ReadableStream WritableStream
+TransformStream WebSocket Blob File FormData Iterable Iterator AsyncIterable AsyncIterator AsyncIterableIterator
+AsyncGenerator Generator IterableIterator Function Object String Number Boolean Symbol BigInt JSON Math Infinity NaN
+Capitalize Lowercase Uppercase Disposable AsyncDisposable TextEncoder TextDecoder NodeJS Timer Timeout Worker
+MessagePort MessageEvent MessageChannel Event EventTarget CloseEvent ErrorEvent KeyboardEvent MouseEvent PointerEvent
+FocusEvent InputEvent ClipboardEvent DragEvent CustomEvent Document Window Location Storage History Navigator Node
+Element HTMLElement HTMLInputElement HTMLTextAreaElement HTMLButtonElement HTMLDivElement HTMLIFrameElement
+HTMLCanvasElement HTMLAnchorElement HTMLFormElement HTMLSelectElement SVGElement DOMRect Notification Selection Range
+React ReactNode ReactElement JSX CSSProperties Dispatch SetStateAction RefObject MutableRefObject ComponentType
+PropsWithChildren Bun Subprocess Database Statement Server ServerWebSocket Socket TCPSocket Zod ZodType ZodSchema
+ZodTypeAny ZodObject Terminal Page Browser BrowserContext Locator Console Intl Atomics Proxy Reflect
+fetch BroadcastChannel LockManager ImageBitmap ImageData Uint8ClampedArray FileHandle RenderResult Component
+""".split())
+ADDS_RE = re.compile(r"(?://\s*adds to|\(and the (?:optional )?(?:fields|members|values) of)\s+((?:M\d-S\d+b?-T\d\d[b-d]?(?:,? and |, )?)+)")
+FREE_EXTENDS_RE = re.compile(r"\band the (?:optional )?(?:fields|members|values) of\b")
+SOURCE_MARK = "source"
+
+
+def sig_code(sig):
+    """A signature without its string texts and without its comment."""
+    text = re.sub(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'", '""', sig)
+    return re.split(r"//|\(and the ", text, maxsplit=1)[0]
+
+
+def sig_types(sig, own=""):
+    """The type names in a signature, in the sequence of the text: PascalCase names, and names after `typeof`."""
+    out = []
+    code = sig_code(sig)
+    for m in re.finditer(r"(?<![\w$.])(typeof\s+)?([A-Za-z_$][\w$]*)", code):
+        word = m.group(2)
+        if word == own or word == own.split(".")[0] or word in out:
+            continue
+        if m.group(1) or re.match(r"^[A-Z][A-Za-z0-9]*[a-z][A-Za-z0-9]*$", word):
+            out.append(word)
+    return out
+
+
+def adds_to(sig):
+    """The cards that a signature of the form `... // adds to M1-S5-T01` names (also the old text form)."""
+    m = ADDS_RE.search(sig)
+    return re.findall(r"M\d-S\d+b?-T\d\d[b-d]?", m.group(1)) if m else []
+
+
+def giver_for(plan, name, cid):
+    """The newest entry of `name` that is given when card cid is in work: (card, path, signature) or None."""
+    best = None
+    for g in plan.givers.get(name, []):
+        if g[0] == cid or plan.position(g[0], cid):
+            best = g
+    return best
+
+
+def type_closure(plan, c):
+    """(given, unknown): the types in the signatures of a card, through the signatures of those types.
+    given: [(name, card, path, signature, depth)], each one time, depth 1 for a type that an entry of the card names;
+    unknown: [name] that no card gives up to this card."""
+    cid = c["id"]
+    shown = set(g[0] for g in c["gives"]) | set(u[0] for u in c["uses"])
+    todo = [(item[0], item[2], 1) for item in c["uses"]] + [(item[0], item[2], 1) for item in c["gives"]]
+    given, unknown, seen = [], [], set()
+    while todo:
+        own, sig, depth = todo.pop(0)
+        for word in sig_types(sig, own):
+            if word in seen or word in shown or word in GROUND or word in BUILTIN_TYPES or len(word) < 3:
+                continue
+            seen.add(word)
+            g = giver_for(plan, word, cid)
+            if g:
+                given.append((word, g[0], g[1], g[2], depth))
+                todo.append((word, g[2], depth + 1))
+            elif not any(k.startswith(word + ".") for k in plan.givers):
+                unknown.append(word)
+    return given, unknown
+
+
+def earlier_parts(plan, name, sig, cid):
+    """The entries that a signature with `// adds to <card>` builds on: [(card, signature)], oldest last."""
+    out, todo, seen = [], adds_to(sig), set()
+    while todo:
+        card = todo.pop(0)
+        if card in seen or card == cid:
+            continue
+        seen.add(card)
+        for g in plan.givers.get(name, []):
+            if g[0] == card:
+                out.append((card, g[2]))
+                todo.extend(adds_to(g[2]))
+    return out
+
+
+def cmd_types():
+    plan = Plan()
+    per_ms, names = {}, {}
+    for cid in sorted(plan.cards, key=lambda i: plan.index[i]):
+        c = plan.cards[cid]
+        ms = cid.split("-")[0]
+        stat = per_ms.setdefault(ms, {"names": set(), "cards": 0, "entries": 0})
+        hit = False
+        for item in c["uses"] + c["gives"]:
+            words = [w for w in sig_types(item[2], item[0])
+                     if w not in GROUND and w not in BUILTIN_TYPES and len(w) >= 3 and w not in plan.givers
+                     and not any(k.startswith(w + ".") for k in plan.givers)]
+            if words:
+                stat["entries"] += 1
+                hit = True
+            for w in words:
+                stat["names"].add(w)
+                names.setdefault(w, []).append(cid)
+        stat["cards"] += 1 if hit else 0
+    print("Type names inside the signatures of Gives and Uses that no card gives.")
+    print("They are not built-in (the list BUILTIN_TYPES of plan.py) and not names of conventions.md section 5.7.")
+    print("This is information, not an error: at build time `plan.py verify` finds such a type in the source.")
+    print()
+    for name in sorted(names, key=lambda n: (plan.index[names[n][0]], n)):
+        cards = sorted(set(names[name]), key=lambda i: plan.index[i])
+        print("%-34s %3d entries in %3d cards, first in %s" % (name, len(names[name]), len(cards), cards[0]))
+    print()
+    for ms in sorted(per_ms):
+        s = per_ms[ms]
+        print("%s: %d names, in %d entries of %d cards" % (ms, len(s["names"]), s["entries"], s["cards"]))
+    print("All: %d names" % len(names))
+
+
+def count_unknown_types(plan):
+    names = set()
+    for c in plan.cards.values():
+        for item in c["uses"] + c["gives"]:
+            for w in sig_types(item[2], item[0]):
+                if (w not in GROUND and w not in BUILTIN_TYPES and len(w) >= 3 and w not in plan.givers
+                        and not any(k.startswith(w + ".") for k in plan.givers)):
+                    names.add(w)
+    return len(names)
+
+
+# ---------- verify: the source of the build tree is the reference ----------
+
+IDENT = r"[A-Za-z_$][\w$]*"
+DECL_WORDS = r"function\*?|const|let|var|class|interface|type|enum"
+MODIFIERS = r"(?:(?:readonly|public|private|protected|static|async|abstract|override|declare|get|set)\s+)*"
+MAX_DECL_LINES = 30
+
+
+def plain(line):
+    """A source line without its string texts and its line comment (for the count of brackets)."""
+    line = re.sub(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`", '""', line)
+    return line.split("//", 1)[0]
+
+
+def split_top(text, seps=",;"):
+    """Split at the separators that are in no bracket. `=>` does not close an angle bracket."""
+    out, depth, cur = [], 0, ""
+    for n, ch in enumerate(text):
+        if ch in "([{" or (ch == "<" and n > 0 and re.match(r"[\w$>]", text[n - 1])):
+            depth += 1
+        elif ch in ")]}" or (ch == ">" and text[n - 1] != "=" and depth > 0):
+            depth -= 1
+        if depth == 0 and (ch in seps):
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur)
+    return [p.strip() for p in out if p.strip()]
+
+
+def balanced(text, start):
+    """The text between the bracket at `start` and its partner; None if it does not close."""
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    depth = 0
+    for n in range(start, len(text)):
+        if text[n] in pairs:
+            depth += 1
+        elif text[n] in pairs.values():
+            depth -= 1
+            if depth == 0:
+                return text[start + 1:n]
+    return None
+
+
+def param_names(text):
+    """'a: string, b?: number, { c }: X' -> ['a', 'b', '{}']."""
+    out = []
+    for part in split_top(text, ","):
+        m = re.match(r"^(?:\.\.\.)?(?:(?:readonly|public|private|protected)\s+)?(%s)\s*[?:=,]?" % IDENT, part)
+        out.append(m.group(1) if m and not part.startswith(("{", "[")) else "{}")
+    return out
+
+
+def member_names(body):
+    """The names of the members at the first level of the text between two braces."""
+    out = []
+    for part in split_top(body.replace("\n", ";"), ";,"):
+        part = re.sub(r"^(?:/\*.*?\*/\s*)+", "", part)
+        m = re.match(r"^%s(%s|#%s)\s*[?!]?\s*[:(<=]" % (MODIFIERS, IDENT, IDENT), part)
+        if m and m.group(1) not in out:
+            out.append(m.group(1))
+    return out
+
+
+def literals(text):
+    return re.findall(r"\"((?:[^\"\\]|\\.)*)\"", text)
+
+
+def card_shape(name, sig):
+    """What a card says about a thing, as far as a simple comparison can use it:
+    ('function', [parameter names]) | ('members', [names]) | ('values', [texts]) | ('constant', text) | None."""
+    short = name.split(".")[-1]
+    code = re.split(r"\s//|\(and the ", sig, maxsplit=1)[0].strip()
+    m = re.match(r"^(?:export\s+)?(?:async\s+)?(?:function\s+)?%s\s*(<[^(]*>)?\s*\(" % re.escape(short), code)
+    if m:
+        inside = balanced(code, m.end() - 1)
+        return ("function", param_names(inside)) if inside is not None else None
+    m = re.match(r"^(?:export\s+)?(?:abstract\s+)?(type|interface|class)\s+%s\b([^{=]*)(=?)\s*" % re.escape(short), code)
+    if m:
+        rest = code[m.end():]
+        if rest.startswith("{") or (m.group(1) != "type" and "{" in code):
+            inside = balanced(code, code.index("{", m.start()))
+            return ("members", member_names(inside)) if inside else None
+        if m.group(1) == "type" and re.match(r"^\|?\s*\"", rest) and "{" not in rest and "<" not in rest:
+            return ("values", literals(rest))
+        return None
+    m = re.match(r"^(?:export\s+)?const\s+%s\b[^=]*=\s*(-?[\d_.]+|\"[^\"]*\")\s*$" % re.escape(short), code)
+    if m:
+        return ("constant", m.group(1).replace("_", ""))
+    return None
+
+
+def declaration(lines, n):
+    """The lines of the declaration that starts in line n: up to the end of its head or of its block."""
+    first = plain(lines[n])
+    is_function = (re.search(r"\bfunction\b|=\s*(?:async\s*)?(?:<[^>]*>\s*)?\(|=>", first) is not None
+                   or re.match(r"^\s*%s[\w$#]+\s*(?:<[^(]*>)?\s*\(" % MODIFIERS, first) is not None)
+    depth, out, opened = 0, [], False
+    for k in range(n, min(len(lines), n + 200)):
+        text = plain(lines[k])
+        cut = None
+        for i, ch in enumerate(text):
+            if ch in "([{":
+                if ch == "{" and depth == 0 and is_function and opened:
+                    cut = i            # the body of a function starts: the head is complete
+                    break
+                depth += 1
+                opened = True
+            elif ch in ")]}":
+                depth -= 1
+        out.append(lines[k] if cut is None else lines[k][:cut + 1].rstrip())
+        if cut is not None:
+            break
+        tail = text.rstrip()
+        nxt = plain(lines[k + 1]).strip() if k + 1 < len(lines) else ""
+        if depth <= 0 and not tail.endswith(("=", "|", "&", ",", "=>", "extends", "implements")) \
+                and not nxt.startswith(("|", "&", ".", "?", ":", "=>", "extends", "implements")):
+            break
+    return out
+
+
+def find_declarations(lines, name):
+    """[(line index, exported)] of the declarations of a name in a file, and the lines of export lists with it."""
+    decl = re.compile(r"^\s*(export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:%s)\s+%s(?![\w$])"
+                      % (DECL_WORDS, re.escape(name)))
+    found, listed = [], []
+    for n, line in enumerate(lines):
+        m = decl.match(line)
+        if m:
+            found.append((n, bool(m.group(1))))
+    text = "\n".join(lines)
+    for m in re.finditer(r"export\s+(?:type\s+)?\{([^}]*)\}(?:\s*from\s*[\"']([^\"']+)[\"'])?", text):
+        for part in m.group(1).split(","):
+            words = part.split()
+            if words and words[-1] == name:
+                listed.append((text.count("\n", 0, m.start()), m.group(2)))
+    return found, listed
+
+
+def source_lines(path):
+    full = os.path.join(ROOT, path)
+    if not os.path.isfile(full):
+        return None
+    try:
+        with open(full, encoding="utf-8", errors="replace") as f:
+            return f.read().split("\n")
+    except OSError:
+        return None
+
+
+def resolve_import(path, spec):
+    """The file below the root that `import ... from "<spec>"` in the file `path` names, or None."""
+    if not spec.startswith("."):
+        return None
+    base = os.path.normpath(os.path.join(os.path.dirname(path), spec))
+    for cand in (base, base + ".ts", base + ".tsx", os.path.join(base, "index.ts")):
+        if os.path.isfile(os.path.join(ROOT, cand)):
+            return cand
+    return None
+
+
+def imports_of(lines, path):
+    """imported name -> file below the root, for the relative imports of a file; also the files of `export *`."""
+    text = "\n".join(lines)
+    out, stars = {}, []
+    for m in re.finditer(r"(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*[\"']([^\"']+)[\"']", text):
+        target = resolve_import(path, m.group(2))
+        if not target:
+            continue
+        for part in m.group(1).split(","):
+            words = part.replace("type ", " ").split()
+            if words:
+                out[words[0]] = target
+    for m in re.finditer(r"export\s+\*\s+from\s*[\"']([^\"']+)[\"']", text):
+        target = resolve_import(path, m.group(1))
+        if target:
+            stars.append(target)
+    return out, stars
+
+
+def numbered(lines, n, block):
+    shown = block[:MAX_DECL_LINES]
+    out = ["%d: %s" % (n + 1 + k, text) for k, text in enumerate(shown)]
+    if len(block) > len(shown):
+        out.append("... %d more lines: open the file" % (len(block) - len(shown)))
+    return out
+
+
+def locate(path, name, hops=2):
+    """Find the export of a name: (file, lines, line index, exported) or None. Follows `export ... from`."""
+    lines = source_lines(path)
+    if lines is None:
+        return None
+    found, listed = find_declarations(lines, name)
+    exported = [f for f in found if f[1]]
+    if exported:
+        return path, lines, exported[0][0], True
+    if found and any(not target for _, target in listed):
+        return path, lines, found[0][0], True
+    if hops > 0:
+        _, stars = imports_of(lines, path)
+        for target in [resolve_import(path, t) for _, t in listed if t] + stars:
+            hit = locate(target, name, hops - 1) if target else None
+            if hit:
+                return hit
+    if found:
+        return path, lines, found[0][0], False
+    return None
+
+
+def compare(name, sig, lines, n, block):
+    """The clear differences between the entry of a card and the declaration in the file: a list of texts."""
+    shape = card_shape(name, sig)
+    if not shape:
+        return []
+    kind, want = shape
+    text = "\n".join(plain(l) for l in block)
+    raw = "\n".join(block)
+    short = name.split(".")[-1]
+    if kind == "function":
+        m = re.search(r"(?<![\w$])%s\s*(?:<[^(=]*>)?\s*[?]?\s*(?::[^=]*?)?(?:=\s*(?:async\s*)?(?:function\s*)?(?:<[^(]*>)?\s*)?\(" % re.escape(short), text)
+        inside = balanced(text, m.end() - 1) if m else None
+        if inside is None:
+            return []
+        have = param_names(inside)
+        same = len(have) == len(want) and all(a == b or "{}" in (a, b) for a, b in zip(want, have))
+        return [] if same else ["parameters in the card: (%s); in the file: (%s)" % (", ".join(want), ", ".join(have))]
+    if kind == "members":
+        if "{" not in text:
+            return []
+        start = text.index("{")
+        head, inside = text[:start], balanced(text, start)
+        if inside is None:
+            return []
+        after = text[start + len(inside) + 2:]
+        if re.search(r"\bextends\b|&|\|", head) or re.search(r"&|\|", after) or re.search(r"^\s*\[", inside):
+            return []                      # members come also from other types: not compared
+        have = member_names(inside)
+        missing = [w for w in want if w not in have]
+        return ["members in the card that the file does not have: %s (the file has: %s)"
+                % (", ".join(missing), ", ".join(have) or "none")] if missing else []
+    if kind == "values":
+        have = literals(raw)
+        if not have or re.search(r"[{<(]|\btypeof\b", text.split("=", 1)[-1]):
+            return []
+        missing = [w for w in want if w not in have]
+        return ["values in the card that the file does not have: %s (the file has: %s)"
+                % (", ".join('"%s"' % w for w in missing), ", ".join('"%s"' % h for h in have))] if missing else []
+    if kind == "constant":
+        m = re.search(r"=\s*(-?[\d_.]+|\"[^\"]*\")\s*(?:as const\s*)?;?\s*(?://.*)?$", block[0])
+        if m and m.group(1).replace("_", "") != want:
+            return ["value in the card: %s; in the file: %s" % (want, m.group(1))]
+    return []
+
+
+def verify_entry(name, path, sig):
+    """-> (status, lines to print). status: FOUND | DIFFERENT | ABSENT FILE | ABSENT NAME | FILE ONLY."""
+    lines = source_lines(path)
+    if lines is None:
+        return "ABSENT FILE", []
+    if name == path:
+        return "FOUND", ["the file exists (%d lines)" % len(lines)]
+    if re.match(r"^%s$" % IDENT, name):
+        hit = locate(path, name)
+        if not hit:
+            source = imports_of(lines, path)[0].get(name)
+            return "ABSENT NAME", ["the file exists and has no declaration of `%s`%s"
+                                   % (name, "; it imports the name from %s" % source if source else "")]
+        file, flines, n, exported = hit
+        block = declaration(flines, n)
+        out = ["%s%s" % ("" if file == path else file + ":", l) for l in numbered(flines, n, block)]
+        if not exported:
+            return "ABSENT NAME", ["the file declares `%s` without `export`:" % name] + out
+        diff = compare(name, sig, flines, n, block)
+        return ("DIFFERENT", out + ["card: " + sig] + diff) if diff else ("FOUND", out)
+    m = re.match(r"^(%s)\.(%s)$" % (IDENT, IDENT), name)
+    if m:
+        owner = locate(path, m.group(1))
+        member = re.compile(r"^\s*%s%s\s*[?!]?\s*[:(<=]" % (MODIFIERS, re.escape(m.group(2))))
+        if owner:
+            file, flines, n, _ = owner
+            block = declaration(flines, n)
+            for k in range(1, len(block)):
+                if member.match(block[k]):
+                    part = declaration(flines, n + k)
+                    out = ["%s%s" % ("" if file == path else file + ":", l) for l in numbered(flines, n + k, part)]
+                    diff = compare(name, sig, flines, n + k, part)
+                    return ("DIFFERENT", out + ["card: " + sig] + diff) if diff else ("FOUND", out)
+        quoted = [k for k, l in enumerate(lines) if '"%s"' % name in l or "'%s'" % name in l]
+        if quoted:
+            return "FOUND", ["%d: %s" % (quoted[0] + 1, lines[quoted[0]].rstrip())]
+        loose = [k for k, l in enumerate(lines) if member.match(l)]
+        if loose:
+            return "FOUND", ["%d: %s" % (k + 1, lines[k].rstrip()) for k in loose[:3]]
+        if owner:
+            return "ABSENT NAME", ["`%s` is in %s; it has no member `%s`" % (m.group(1), owner[0], m.group(2))]
+        return "ABSENT NAME", ["the file exists and has neither `%s` nor the text \"%s\"" % (m.group(1), name)]
+    # a server method with more parts, a command, a message: not a name of the language
+    words = re.sub(r"\s*\([^)]*\)\s*$", "", name)
+    words = re.sub(r"^mindhead\s+", "", words).split()
+    texts = [re.sub(r"\s*\([^)]*\)\s*$", "", name)] + [w for w in words if not w.startswith("-")][-1:]
+    for text in texts:
+        hits = [k for k, l in enumerate(lines) if '"%s"' % text in l or "'%s'" % text in l]
+        if hits:
+            return "FOUND", ["%d: %s" % (k + 1, lines[k].rstrip()) for k in hits[:2]]
+    return "FILE ONLY", ["the file exists; `%s` is not an export name and a text search did not find it: open the file" % name]
+
+
+def find_type(plan, c, word):
+    """Search a type that no card gives: in the files of Uses and Files, and in the files that they import it from."""
+    paths = []
+    for p in [u[1] for u in c["uses"]] + [p for _, p in c["files"]]:
+        if p not in paths and re.search(r"\.tsx?$", p):
+            paths.append(p)
+    for p in paths:
+        lines = source_lines(p)
+        if lines is None:
+            continue
+        hit = locate(p, word)
+        if not hit:
+            names, _ = imports_of(lines, p)
+            hit = locate(names[word], word) if word in names else None
+        if hit and hit[3]:
+            return hit
+    return None
+
+
+def verify_card(plan, pr, c, brief):
+    """Print the comparison of one card with the source. Returns the count of each status."""
+    cid = c["id"]
+    counts = {}
+    sprint = c["sprint"]
+    for name, path, sig, giver in c["uses"]:
+        status, detail = verify_entry(name, path, sig)
+        counts[status] = counts.get(status, 0) + 1
+        where = "" if name == path else "  %s" % path
+        note = ""
+        if status.startswith("ABSENT"):
+            if pr["state"].get(giver) == "done" or (giver in plan.cards and plan.cards[giver]["sprint"] != sprint):
+                note = "  <- %s is done and must give it: stop and write a question" % giver
+                counts["stop"] = counts.get("stop", 0) + 1
+            else:
+                note = "  <- no fault now: %s of this sprint is not done" % giver
+                counts["later"] = counts.get("later", 0) + 1
+        if brief and status == "FOUND":
+            continue
+        print("%-11s %s%s  (%s)%s" % (status, name, where, giver, note))
+        if status == "ABSENT FILE" or (brief and status.startswith("ABSENT")):
+            continue
+        if status.startswith("ABSENT"):
+            print("    card: " + sig)
+        for line in detail:
+            print("    " + line)
+        if status == "DIFFERENT":
+            print("    The file wins: use what it exports. (The comparison is simple: names of parameters, members and values.)")
+    given, unknown = type_closure(plan, c)
+    rows = []
+    deeper = {}
+    for word, gcard, gpath, gsig, depth in given:
+        status, detail = verify_entry(word, gpath, gsig)
+        if depth > 1 and status != "DIFFERENT":      # a type inside a type: only the count, `plan.py card` has its text
+            deeper[status] = deeper.get(status, 0) + 1
+            continue
+        if not (brief and status == "FOUND"):
+            rows.append(("%-11s %s  %s  (%s)" % (status, word, gpath, gcard),
+                         detail if status in ("FOUND", "DIFFERENT") else [] if brief else ["plan: " + gsig]))
+    if deeper and not brief:
+        rows.append(("Types inside those types: %s. Open the file of a type when you need one."
+                     % ", ".join("%d %s" % (v, k) for k, v in sorted(deeper.items())), []))
+    for word in unknown:
+        hit = find_type(plan, c, word)
+        if hit:
+            file, flines, n, _ = hit
+            if not brief:
+                state, maker = plan.file_state(file, cid)
+                rows.append(("%-11s %s  %s  (no card gives it; %s)" % ("FOUND", word, file, "%s made the file" % maker if maker else "no card makes the file"),
+                             numbered(flines, n, declaration(flines, n))))
+        else:
+            counts["type?"] = counts.get("type?", 0) + 1
+            rows.append(("%-11s %s  (no card gives it; not in the files of Uses and Files or their imports)" % ("NOT FOUND", word), []))
+    if rows:
+        print("Types of these signatures:")
+        for head, detail in rows:
+            print("  " + head)
+            for line in detail:
+                print("      " + line)
+    return counts
+
+
+def cmd_verify(ident):
+    plan = Plan()
+    pr = load_progress()
+    if TASK_RE.match(ident):
+        if ident not in plan.cards:
+            die("no card " + ident)
+        cards, brief = [plan.cards[ident]], False
+    elif SPRINT_RE.match(ident):
+        if ident not in plan.sprints:
+            die("no sprint file for " + ident)
+        cards, brief = plan.sprints[ident]["cards"], True
+    else:
+        die("not a task identifier or a sprint identifier: " + ident)
+    print("Source tree: %s. For each entry of Uses the file is the reference, not the card." % (os.path.join(ROOT, "src") if os.path.isdir(os.path.join(ROOT, "src")) else "no directory src/ yet"))
+    if brief:
+        print("Entries with FOUND are counted and not printed. `plan.py verify <task>` prints the declarations of one card.")
+    total = {}
+    for c in cards:
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            counts = verify_card(plan, pr, c, brief)
+        body = buffer.getvalue()
+        if body or not brief:                    # the short form omits a card with nothing to report
+            print()
+            print("== %s  %s" % (c["id"], c["title"]))
+            print(body if c["uses"] or body else "Uses: none\n", end="")
+        for k, v in counts.items():
+            total[k] = total.get(k, 0) + v
+    print()
+    n = sum(len(c["uses"]) for c in cards)
+    print("%s: %d Uses entries: %s" % (ident, n, ", ".join(
+        "%d %s" % (total.get(k, 0), k) for k in ("FOUND", "DIFFERENT", "FILE ONLY", "ABSENT FILE", "ABSENT NAME"))))
+    if total.get("later"):
+        print("%d of the absent entries are no fault now: a card of this sprint that is not done gives them." % total["later"])
+    if total.get("stop"):
+        print("%d absent entries are faults: an earlier card is done and its file or name is not there. Write a question for each." % total["stop"])
+    if total.get("type?"):
+        print("%d types of the signatures were not found: read the import lines of the file that uses them." % total["type?"])
 
 
 # ---------- milestones.md ----------
@@ -1387,6 +2120,14 @@ def main(argv):
         cmd_req(args)
     elif cmd in ("start", "done", "unblock") and len(args) == 1:
         cmd_event(args[0], {"start": "started"}.get(cmd, cmd))
+    elif cmd == "verify" and len(args) == 1:
+        cmd_verify(args[0])
+    elif cmd == "types" and not args:
+        cmd_types()
+    elif cmd == "prepare-done" and len(args) in (1, 2) and args[1:] in ([], ["--with-errors"]):
+        cmd_prepare_done(args[0], len(args) == 2)
+    elif cmd == "question" and len(args) >= 2:
+        cmd_question(args[0], " ".join(args[1:]))
     elif cmd == "block" and len(args) == 2 and re.match(r"^Q-\d+$", args[1]):
         cmd_event(args[0], "blocked", args[1])
     elif cmd == "sprint-done" and len(args) == 1:

@@ -323,7 +323,7 @@ The column "Made in" names the one card that creates the file. Each other card s
 | `provider-server.ts` | the usage and model interface of a model service, and the model catalog | M5-S6-T01 |
 | `serial-pair.ts` | a serial device, as a pseudo terminal pair | M6-S2-T01 |
 | `reference-workload/` (`values.ts`, `start.ts`) | the workload of the Performance tables. It uses the fake engine, the test supervisor and the fake ssh. It has no engine, supervisor or ssh stand-in of its own | M6-S6-T02 |
-| `attack.ts`, `changing-resolver.ts` | an attack with its control case; a resolver that changes its answer | M6-S7-T01, M6-S7-T02 |
+| `attack.ts`, `changing-resolver.ts` | an attack with its control case; a resolver that changes its answer | M6-S7-T01, M6-S7-T02d |
 
 One stand-in is product code, because it must run in a container: `src/supervisor/test-provider/main.ts` (M3-S6-T08), the word `test-provider` of the program for containers.
 It answers as a model service for the harness tests of a harness version. No workspace of a person starts it.
@@ -372,7 +372,7 @@ The lines with `$ !` are directives. No card adds a directive that this table do
 | `$ !fail <limited\|signed-out\|failed> <text>` | sends the event `turn-error` with that kind | M3-S4-T11 |
 | `$ !helper` | sends `helper-start` and `helper-end` | M3-S4-T11 |
 | `$ !usage <percent> <minutes>` | writes usage figures as the harness of the first complete case does | M5-S6-T06 |
-| `$ !refuse [<minutes>]`, `$ !retry-ok` | a refusal of the provider with its end time; the end of the refusal | M5-S6-T07 |
+| `$ !refuse [<minutes>]`, `$ !retry-ok` | a refusal of the provider with its end time; the end of the refusal | M5-S6-T06 |
 | `--continue` | continues the conversation record | M3-S3-T02 |
 | `--version` | prints the version of its package | M3-S4-T11 |
 | `--model <name>` | uses that model name; the name `refused` prints `model refused` and exits with 1 | M5-S7-T06 |
@@ -442,3 +442,10 @@ A card never changes `docs/specs/`. Where a card must add something that the spe
 the card keeps it, with the words "addition to the specification" in the step, and `docs/build/spec-gaps.md` has one row for it.
 A hardening pass or a later card that finds one more adds the row.
 
+### 10.6 The source is the reference during the build
+
+A card was written before the source existed. Its lines `Uses` say what the plan expected an earlier card to export.
+During the build, the file in the build tree is correct where it differs from a card: `python3 docs/build/tools/plan.py verify <task>` compares the two.
+The executor uses what the file exports. It never makes a name that an earlier card must give and that is absent: that is a question.
+Before the first card of each sprint except M0-S1, a preparation session corrects the cards of the sprint to the source (`docs/build/prompts/prepare-sprint.md`).
+An entry of `Uses` that it took from the source ends with `(<card>, source)`. No other session of the executor changes a sprint file.

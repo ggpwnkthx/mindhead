@@ -102,7 +102,9 @@ Coverage:
   Use this rarely. Typical cases: "each client must show" before the window exists (the command line shows it now, the window part is carried to the M4 sprint with that page),
   a rule for a remote host before M3-S13, and a rule for the second engine before M3-S14.
 - If a requirement cannot be shown now at all, it has only a `Carried` row and no card.
-- A sprint has a card for each row of the Carried tables of earlier sprints that names it as the target: `python3 docs/build/tools/plan.py carried` lists them.
+- A sprint has a card for each row of the Carried tables of earlier sprints that names it as the target.
+  `python3 docs/build/tools/plan.py carried` lists each row with its target sprint and the card that takes it, or `OPEN`.
+  `python3 docs/build/tools/plan.py carried --open` lists only the rows without a card, by target sprint.
   Such a card comes after the last card of the sprint's own work and before the demonstration card. It has the carried requirement in its line `Secondary` and in a test name. One card can take up to four rows of one subject.
 - A carry sprint (`Requirements: none`) has only such cards and a demonstration card. Its cards have `Implements: none`.
 - `Not by test` is for requirements about the project, a document or the build service. The row says what a person examines.
@@ -127,3 +129,7 @@ Sprint check and demonstration:
 
 - The sprint check always has `bun run check` and `bun run trace <sprint>`. It has `bun run test:e2e` if the sprint has an end-to-end test, and `bun run test:browser` if it has a browser test.
 - The demonstration is one command, or at most 8 manual steps. `Expected:` gives the lines or the screen state that a person must see.
+- The executor runs these sections after the last card: first Prerequisites, then Sprint check, then Demonstration. Write each command so that it runs without a dialog.
+  A manual step that only a person can do (to look at a window) starts with the words `A person:`. The executor does not do it and names it in its last message, and the person does it before the review.
+  If a command fails, the executor writes a question for the card whose test or script fails, and that card is open again (`AGENTS.md`, "When a sprint check fails").
+  The last card of the sprint owns the demonstration script, so a failure of the demonstration goes to it.
