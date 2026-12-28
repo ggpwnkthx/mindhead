@@ -17,13 +17,13 @@ This specification includes:
 - how the script collects errors
 - how the window finds the workspace file for an error or element
 - how a person picks an element
-- the messages between the window and the page.
+- the messages between the window and the page
+- the screenshot editor.
 
 It does not include these subjects:
 
 - The forwarded connections on the link. Transport includes them.
 - The local listener of a forward. Ports includes it.
-- The screenshot editor, except for PRV-34 and PRV-35. No specification includes it.
 - How the controller sends a message to an agent. Delivery includes it.
 
 ## 3. Terms
@@ -54,6 +54,8 @@ It does not include these subjects:
 | loopback address | The address of the local network interface in a network namespace. |
 | local port | The port of a forward on the machine of the person. |
 | screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
+| text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
+| screenshot editor | The part of the window in which a person draws on a picture before it goes to an agent. |
 
 ## 4. Concepts
 
@@ -109,7 +111,7 @@ The script does nothing unless a window of Mindhead frames the page.
 The controller learns the window addresses from requests that carry the server token.
 The preview proxy gives these addresses to the script.
 
-The preview is on the host name `localhost` and on a port of its own.
+Each preview has a host name and a port of its own.
 Thus the page cannot read the storage of the window.
 
 ### The bridge and a bridge request
@@ -129,7 +131,8 @@ If the bridge does not end the request, the window waits without an end.
 
 Some answers are not HTML documents, for example a picture, and they get no script.
 The window then gets no first message.
-It cannot tell if the browser shows the page in the preview, but it can show the forward in the frame.
+The page stays in the frame at its preview address, because the forward itself has the cookies of other sites.
+The window then tells that errors, a pick and a picture of the page are not available.
 
 ### Page errors and source maps
 
@@ -171,13 +174,57 @@ The message marks page text as data, so the agent does not take it for instructi
 ### Pictures
 
 The script can draw a picture of the visible page or of one element.
-The window shows it in an editor, where the person can draw on it and black out parts.
-The person can download the picture or send it to the agent.
+The window shows it in the screenshot editor, where the person can draw on it and black out parts.
+The person can copy the picture, download it or send it to the agent.
+If the script cannot draw the page, the person can use the screen capture of the browser. The browser asks for the permission.
+
+### The screenshot editor
+
+Table 1: The tools of the screenshot editor
+
+| Tool | Effect |
+| --- | --- |
+| Select | Selects a shape to move it, change its size or delete it |
+| Arrow, rectangle, ellipse, freehand line | Draws this shape |
+| Text | Puts at most 80 characters on the picture |
+| Marker | Puts a number on the picture, with a note of at most 1000 characters |
+| Black out | Makes a full black rectangle |
+| Crop | Cuts the picture to a rectangle |
+
+A drawn shape has one of a small number of colors, with an outline that stays visible on each background.
+The person can undo and repeat each step. The original picture stays in the window until the person deletes the picture.
+
+A black-out rectangle is a promise: nobody can read what is below it.
+A shape over a picture does not do this if the file still contains the original pixels.
+Thus the window makes a new PNG and replaces the pixels before the picture leaves the window. A blur is not sufficient, because a program can sometimes undo it.
+
+Some models cannot read a picture. The message to the agent thus also tells in words what is on it:
+
+- the note of the person and the text of each marker, with its position
+- the shapes with their positions
+- the address, the size of the visible page and the picked element, as text from outside.
+
+The words name a black-out rectangle, but never its contents.
+The window saves the picture in the home volume of the workspace and not in the repository. It is thus never a change of the agent.
 
 ### Cookies
 
 A browser sends the cookies of a host name to all ports of that name.
 Thus a cookie of another program on `localhost` also goes to a preview on `localhost`.
+
+A preview thus has a host name of its own, for example `p-` with 32 random hexadecimal digits and `.localhost`.
+The browser keeps the cookies of two host names apart, also those that page code reads or sets.
+The app in the preview can use cookies of its own, for example for its sign-in.
+The random part is also a secret value. A different account on the machine can connect to the port, but it does not know the name.
+The preview proxy refuses a request with a different host name.
+
+Some browsers and systems do not resolve names below `localhost`.
+The window examines this before it opens the frame. If the name does not resolve, the preview uses `localhost` with two protections:
+
+- The first address has the secret value. The preview proxy changes it to a cookie of its own and removes it from the address.
+- The preview proxy passes only the cookies that the workspace server set. It gives each one a prefix for the browser and removes the prefix again for the server.
+
+In this second form, page code can still read cookies of other sites that are not `HttpOnly`. The window tells this to the person.
 
 ## 5. Requirements
 
@@ -200,7 +247,11 @@ Thus a cookie of another program on `localhost` also goes to a preview on `local
 - **PRV-11** When the forward opens again, the preview proxy must use the same preview address if that port is free.
 - **PRV-38** The preview proxy must answer the path `/__mindhead/preview.js` with the script, and not pass the request on.
 - **PRV-39** If a page forbids frames with `X-Frame-Options`, the preview proxy must permit only window addresses as parents.
-- **PRV-37** The preview must not give the cookies of other `localhost` sites to the workspace server or its pages.
+- **PRV-40** The controller must give each preview a host name of its own below `localhost`, with 128 random bits.
+- **PRV-41** The preview proxy must refuse a request without the secret value of the preview.
+- **PRV-42** If the browser cannot resolve the host name, the preview must use `localhost` with the two protections of section 4.
+- **PRV-43** In the form of PRV-42, the window must tell the person that page code can read cookies of other sites.
+- **PRV-37** Except for PRV-43, the preview must not give cookies of other `localhost` sites to the workspace server or its pages.
 
 ### The script and the bridge
 
@@ -215,7 +266,7 @@ Thus a cookie of another program on `localhost` also goes to a preview on `local
 - **PRV-15** If the page goes away, the bridge must end each incomplete bridge request with an error.
 - **PRV-16** When a person cancels a pick, the bridge must end it immediately, also without an answer.
 - **PRV-17** The bridge must accept a shortcut from the page only if the preview frame has the keyboard focus.
-- **PRV-18** If a loaded page sends nothing for 2.5 seconds and no page connected before, the window must show the forward.
+- **PRV-18** If a loaded page sends nothing for 2.5 seconds, the window must keep the preview address and name the absent functions.
 
 ### Errors
 
@@ -254,7 +305,19 @@ Thus a cookie of another program on `localhost` also goes to a preview on `local
   - at most 8192 pixels on each side
   - at most 32 million pixels in total
   - at most 64 MiB.
-- **PRV-35** In the PNG that a person downloads, the window must not include the pixels that the person blacked out.
+- **PRV-35** The window must replace blacked-out pixels in the PNG before the person copies, downloads or sends it.
+
+### The screenshot editor
+
+- **PRV-44** The screenshot editor must have the tools of table 1, and undo and repeat each step.
+- **PRV-45** Each tool must operate with the keyboard, also to move a shape and change its size.
+- **PRV-46** The window must send a picture to an agent only after the person selects the send control.
+- **PRV-47** The window must save a picture below `/home/agent` and not in `/workspace`, with a new name each time.
+- **PRV-48** With each picture, the window must send its shapes, notes and positions as words.
+- **PRV-49** The words must tell that an area is blacked out, and must not include the text or HTML below it.
+- **PRV-50** The screenshot editor must make a PNG with at most 2400 pixels on each side and 4 million pixels.
+- **PRV-51** The screenshot editor must accept at most 80 shapes and 10 markers, and tell the person at the limit.
+- **PRV-52** If the save or the send fails, the screenshot editor must keep the picture and all shapes.
 
 ## 6. Verification
 
@@ -274,14 +337,14 @@ Use a test workspace server with pages and scripts that you control.
 | PRV-10, PRV-11 | Close the forward and then open it again. Make sure that the preview closes and then has the same address. |
 | PRV-38 | Get `/__mindhead/preview.js` from the preview. Make sure that the workspace server gets no request. |
 | PRV-39 | Send `X-Frame-Options: DENY`. Show the page in the preview, then in a frame of another site, and compare. |
-| PRV-37 | Set a cookie for another program on `localhost`. Open a preview. Read the request at the server and the cookies in the page. |
+| PRV-37 | Set a cookie for another program on `localhost`. Open a preview. Read the request at the server and the cookies in the page. Make sure that the cookie is absent from the two. Set a cookie from the app. Make sure that the server gets it back. |
 | PRV-12 | Put the page in a frame of another site. Make sure that the frame parent gets no message. |
 | PRV-13 | Send messages from another web origin and from another frame. Make sure that the window ignores them. |
 | PRV-14 | Send messages with too many items and too long values. Compare what the window keeps with the limits. |
 | PRV-15 | Start a bridge request and leave the page. Look for an error. |
 | PRV-16 | Make the page hang. Start a pick and cancel it. Make sure that the pick ends. |
 | PRV-17 | Send a shortcut message with the focus outside the frame, then inside. |
-| PRV-18 | Show a picture as the first page. Make sure that the window shows it through the forward after 2.5 seconds. |
+| PRV-18 | Show a picture as the first page. Make sure that it stays visible at the preview address. Make sure that the window names the absent functions after 2.5 seconds. |
 | PRV-19 | Cause each kind of error. Look for each one in the list. |
 | PRV-20 | Repeat one error 1000 times, then cause 301 different errors. Count the entries. |
 | PRV-21 | Cause an error and leave the page immediately. Look for the error. |
@@ -295,24 +358,16 @@ Use a test workspace server with pages and scripts that you control.
 | PRV-32 | Pick one of several equal elements. Run the selector on the page and count the results. |
 | PRV-33 | Give a page text with quote marks and code fences. Send a message and check the quoted blocks. |
 | PRV-34 | Send a picture that is not a PNG, and PNG headers that claim too large a size. Look for refusal. |
-| PRV-35 | Black out a part with a known color. Download the PNG and look for that color. |
+| PRV-35 | Black out a part with a known color. Copy, download and send the PNG. Make sure that the color is absent from the three files. |
 | PRV-36 | Pick with the arrow keys and a screen reader. Make sure that it says the element after each key. |
-
-## 7. Open items
-
-### How to keep cookies of other sites out of a preview
-
-PRV-37 gives the behavior. A person must select the method.
-A workspace server frequently needs cookies of its own, for example for a sign-in of the app.
-The page can also read cookies that are not `HttpOnly`, so a change in the preview proxy alone does not do PRV-37.
-
-- Option A: give each preview its own host name, for example a name under `localhost`.
-  The browser then keeps the cookies apart. Some browsers do not resolve such names.
-- Option B: the preview proxy removes the `Cookie` header from each request.
-  Apps with cookie sign-in then fail, and page code can still read cookies.
-- Option C: the preview proxy passes only cookies that the workspace server set.
-  It cannot see cookies that page code sets.
-
-Recommendation: option A, with option C as a fallback for browsers that cannot resolve the names.
-
-The same decision applies to a page that the window shows directly from the forward, as in PRV-18.
+| PRV-40 | Open the previews of two ports. Make sure that their host names are different and that each has 32 random digits. Set a cookie in the first. Make sure that the second does not get it. |
+| PRV-41 | Send a request to the preview port from a different account, with the host name `localhost` and with a false name. Make sure that the preview proxy refuses the two and that the server gets no request. |
+| PRV-42, PRV-43 | Make the host name not resolvable. Open a preview. Make sure that the page opens without the secret value in its address, and that the window shows the notice. Repeat the procedure for PRV-37 for `HttpOnly` cookies. |
+| PRV-44 | Use each tool of table 1. Undo and repeat each step. Compare the picture after each action. |
+| PRV-45 | Do the procedure for PRV-44 without a pointer. |
+| PRV-46 | Make and change a picture and close the editor. Make sure that the workspace got no file and no message. |
+| PRV-47 | Send two pictures. Make sure that the two files are below `/home/agent` and that the changes of the repository are the same as before. |
+| PRV-48, PRV-49 | Draw each shape and black out a field with a known text. Send the picture. Compare the words with the shapes. Make sure that the known text is absent. |
+| PRV-50 | Edit a picture of 8000 by 4000 pixels. Send it. Make sure that the PNG is in the two limits. |
+| PRV-51 | Add 81 shapes, and then 11 markers. Make sure that the last one of each is refused with a message. |
+| PRV-52 | Break the link and send a picture. Make sure that the error is visible and that all shapes stay. Connect again and send. Make sure that the agent gets one message. |

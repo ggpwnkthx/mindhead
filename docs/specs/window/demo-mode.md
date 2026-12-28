@@ -24,7 +24,7 @@ This specification includes:
 This specification does not include:
 
 - the client path of demo mode in the window. Refer to CLS-37 of Client state.
-- the server token, the web origin and the other rules for access. Refer to CMP-11 to CMP-14 of Components.
+- the server token, the web origin and the other rules for access. Refer to CMP-11 to CMP-14 of Components. Demo mode obeys them without an exception.
 - the operations of the server and the form of their errors. Refer to API-10 to API-12 and API-40 of Server interface.
 - the command that starts demo mode and its flags. Refer to CLI-7 of Command line.
 - the tests that use demo mode. Refer to TST-20 to TST-22 of Tests.
@@ -90,10 +90,17 @@ A test in demo mode then examines demo mode and not the product.
 
 With the cut below the server, these parts are the same as in the real product:
 
-- the sign-in, the server token and the examination of the web origin
+- the sign-in, the server token and the examination of the web origin, without an exception
 - the sequence of revisions, updates and full states
 - the loss and the recovery of a connection
 - the rules for a request and the form of an error.
+
+Demo mode is for the tests of Mindhead and also for a new person.
+This person can look at the product before the installation of an engine. The sample data must thus be clear without knowledge of the product.
+
+Demo mode has a server token of its own, which it makes at each start.
+The start command prints a link that gives access to this token, in the same way as in normal mode.
+A page from a different web origin or a different account on the machine thus gets no access.
 
 ### 4.2 Two sources for the sample data
 
@@ -102,6 +109,9 @@ It has the correct form, but it can contain private data. A new version of the p
 
 Generated data comes from a description in the product.
 It can show rare conditions, for example a workspace that is `unreachable`. It can be different from the output of a real program.
+
+Terminals and conversations are recorded data, because the output of a harness is difficult to generate correctly.
+All other data is generated. A secret scan examines all recorded data before a release.
 
 In both cases, the data goes through the same server interface.
 The examination of its form is thus the same as for real data.
@@ -125,7 +135,8 @@ A test that uses such an operation passes and proves nothing.
 
 A terminal in demo mode has no program behind it.
 The sample controller has a screen for each terminal, and it plays the sample output on that screen.
-It can also answer some input, for example with the characters that the person typed.
+It shows the characters that the person types. After Enter, it shows a message that no program runs.
+The tests of the terminal view thus have input to examine.
 
 Each terminal has its own identifier and its own screen.
 If the sample controller sends the input of one terminal to all of them, the text appears in the terminal of a different agent.
@@ -143,6 +154,7 @@ The two programs can then share more than it seems:
 
 Demo mode has a different default port, `4320`, and the real server has `4310`.
 A different port gives a different web origin. If a person gives both programs the same port one after the other, the web origin is the same.
+Demo mode thus uses different names for all its values in the browser. The values of the two programs then stay apart.
 
 ### 4.6 Time and repetition
 
@@ -163,6 +175,9 @@ A test needs a state that changes only when the test tells it to.
 - **DMO-4** If the port is in use, the server must show an error and must not start on a different port.
 - **DMO-5** The window must show on each page and on the sign-in screen that it is in demo mode.
 - **DMO-6** After a new start, the sample controller must have the initial sample data and no changes from an earlier session.
+- **DMO-35** At each start, demo mode must make a new server token of its own.
+- **DMO-36** The command `mindhead serve --demo` must print a sign-in link that gives access to this server token.
+- **DMO-37** In demo mode, the server must refuse each call and each WebSocket without this server token.
 
 ### Separation from a real installation
 
@@ -170,6 +185,7 @@ A test needs a state that changes only when the test tells it to.
 - **DMO-8** Demo mode must not send a command to an engine, a host, an SSH agent or a harness.
 - **DMO-9** Demo mode must not open a connection to a different machine.
 - **DMO-10** In demo mode, the window must not read or change local storage values and cookies of a real installation.
+- **DMO-38** In demo mode, the window must start the name of each value in the browser with `demo-`.
 - **DMO-11** Demo mode must not keep, show or send a server token of a real installation that a client gives.
 - **DMO-12** If a CLI command reaches a server in demo mode, the CLI must show this before the result.
 
@@ -186,7 +202,7 @@ A test needs a state that changes only when the test tells it to.
 CLS-36 of Client state tells where the window shows the error of an unsupported operation.
 
 - **DMO-18** If an operation reports a success, a subsequent read must show its effect until the end of the session.
-- **DMO-19** For an unsupported operation, the sample controller must send the error `not_available_in_demo` and change nothing.
+- **DMO-19** For an unsupported operation, the sample controller must send the error `not-available-in-demo` and change nothing.
 - **DMO-20** The message of this error must name the operation and tell that demo mode cannot do it.
 - **DMO-21** When a person saves a file, the sample controller must keep the text and give it a new version.
 - **DMO-22** If a file is different from the save version, the sample controller must refuse the write with a conflict.
@@ -196,11 +212,13 @@ CLS-36 of Client state tells where the window shows the error of an unsupported 
 - **DMO-23** The sample controller must send the input of a terminal only to the screen of that terminal.
 - **DMO-24** The sample controller must keep a separate size and a separate output for each terminal.
 - **DMO-25** If a person submits a command in a terminal, the terminal must show that no program runs in demo mode.
+- **DMO-39** A terminal must show the characters that the person types before Enter.
 - **DMO-26** The sample controller must not start a program on the machine for the input of a person.
 
 ### Sample data
 
 - **DMO-27** The sample data must not contain a credential, a name, an address or a path of a real person.
+- **DMO-40** The project must examine all recorded data with a secret scan, and a found secret must stop the release.
 - **DMO-28** The sample data must contain each state of a workspace, of a host and of a task.
 - **DMO-29** The sample data must contain each entry of table 2 of Navigation.
 - **DMO-30** The sample data must contain a long name, an empty list, a failure and a value that is not known.
@@ -246,27 +264,8 @@ Do the tests of the server interface in normal mode with a test engine, and in d
 | DMO-32 | Cause each of the three conditions from a browser test. Look for each one in the window. |
 | DMO-33 | Open the preview and record the requests. Make sure that the preview proxy gets them. |
 | DMO-34 | Open the sample page and record its requests. Look for addresses that are not loopback addresses. |
-
-## 7. Open items
-
-1. **The use of demo mode.**
-   - Option A: demo mode is for tests and for developers of Mindhead only.
-   - Option B: demo mode is also a function for a new person, who looks at the product before the installation of an engine.
-   - Recommendation: option B. The requirements are the same, and the sample data then needs an examination by a person who does not know the product.
-2. **Recorded or generated data, for DMO-16.**
-   - Option A: only generated data.
-   - Option B: recorded data for terminals and conversations, and generated data for all other data.
-   - Recommendation: option B, with a secret scan of all recorded data. The output of a harness is difficult to generate correctly.
-3. **The access to demo mode.**
-   CMP-12 and CMP-13 of Components give an exception from the server token for demo mode. A person or a page on the same machine can thus use demo mode without a sign-in.
-   - Option A: demo mode needs its own server token, which the start command puts into the link.
-   - Option B: demo mode accepts each request from a loopback address.
-   - Recommendation: option A. The sign-in then has tests, and a page from a different web origin gets no access. Components then needs a change.
-4. **Browser data at the same port, for DMO-10.**
-   - Option A: demo mode uses different names for all values in the browser.
-   - Option B: demo mode uses a different loopback host name, for example `demo.localhost`.
-   - Recommendation: option A, because it also operates in a browser that does not know the host name.
-5. **An answer to the input of a terminal, for DMO-25.**
-   - Option A: the terminal shows the typed characters, and a message after Enter.
-   - Option B: the terminal refuses all input.
-   - Recommendation: option A. The tests of the terminal view need input.
+| DMO-35, DMO-37 | Start demo mode two times. Use the token of the first start at the second. Send calls and a WebSocket request without a token. Make sure that the server refuses all of them. |
+| DMO-36 | Open the link that the command prints. Make sure that the window has access. Open it again in a different browser. Make sure that the sign-in screen shows a refusal. |
+| DMO-38 | Use each page of demo mode. List the local storage and the cookies. Make sure that each name starts with `demo-`. |
+| DMO-39 | Type 10 characters without Enter. Make sure that the terminal shows them and no message. Press Enter. Look for the message. |
+| DMO-40 | Put a false key into the recorded data. Make sure that the scan finds it and that the release stops. |

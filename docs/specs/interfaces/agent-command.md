@@ -15,8 +15,8 @@ This specification includes each command that an agent can use, who can use it, 
 
 This specification does not include these subjects:
 
-- the command `mindhead` on the machine of the person. Refer to CLI-1 to CLI-50 of Command line.
-- the messages between the supervisor and the controller. Refer to LNK-15 to LNK-36 of Link messages.
+- the command `mindhead` on the machine of the person. Refer to CLI-1 to CLI-67 of Command line.
+- the messages between the supervisor and the controller. Refer to LNK-15 to LNK-40 of Link messages.
 - the rules for tasks, attempts and acceptance. Refer to SUP-1 to SUP-39 of Supervision.
 - the instructions for an orchestrator. Refer to GDE-1 to GDE-24 of Orchestrator guide.
 - the publication of a branch. Refer to GIT-31 to GIT-46 of Git flow.
@@ -74,6 +74,8 @@ This specification does not include these subjects:
 | message queue | The messages of a person that wait for an agent, in sequence. |
 | publication setting | The project setting that tells if an agent can publish: `ask`, `allow` or `deny`. |
 | main branch | The branch of the origin from which new workspaces start. |
+| loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
+| snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
 
 ## 4. Concepts
 
@@ -95,7 +97,8 @@ The variable `MINDHEAD_ROLE` in the shell only selects the correct help text. If
 The controller is possibly not there, for example because the person switched the machine off.
 The supervisor then waits for 15 seconds under CMP-22 of Components and gives an error. The operation did not start.
 A link can also break after the request arrived. The agent command then cannot know if the operation occurred.
-It prints "not known". ENG-1 of Engine results gives these three results.
+It prints "not known" and ends with the exit code 2. ENG-1 of Engine results gives these three results.
+An agent with the code 1 can correct the cause and try again. With the code 2, it first examines the effect.
 
 ### Roles
 
@@ -121,7 +124,7 @@ Table 2: The commands and the roles that can use them
 | `publish`, `sync` | Yes | Yes | Yes |
 | `spawn`, `ls`, `diff`, `read`, `send`, `take`, `rm` | Yes, for tasks | No | Yes, for the workspaces that it started |
 | `wait`, `spawn --wait` | No | No | Yes |
-| `show`, `accept`, `retry`, `status --problems` | Yes | No | No |
+| `show`, `change`, `accept`, `retry`, `status --problems` | Yes | No | No |
 | `skill ls`, `skill find`, `skill show`, `skill assess` | Yes | No | No |
 
 ### Questions and answers
@@ -131,7 +134,7 @@ An answer can take one minute or one day, and the controller keeps the question 
 
 A task agent and an independent agent wait in the command, because they cannot continue without the answer.
 A harness can stop a command that runs for too long. Thus the wait has a limit.
-The variable `MINDHEAD_PATIENCE` gives it in seconds, and open item 1 gives the default.
+The variable `MINDHEAD_PATIENCE` gives it in seconds. The default is 90 seconds, also for the result of a child agent.
 After the limit, the command ends with a notice. The answer then arrives later as a message with the prefix `[Mindhead]`.
 
 An orchestrator does not wait. Other tasks continue, and their news needs an orchestrator that is idle.
@@ -160,13 +163,25 @@ Table 3: The options of `spawn`
 
 A dependency holds a task back. A cause from `--because` does not. It only explains later why the task exists.
 
+The command `change <name> "<task>"` gives a new prompt to a task that did not start. With `--after`, it also replaces the dependencies.
+A separate command prevents an accidental replacement. A second `spawn` with the same name thus gets a refusal.
+After the start, the agent already has the prompt. The orchestrator then uses `send`, or `retry` for a new start.
+
 The command `ls` prints the board. With `--now`, it adds what each agent does at this time.
 With `--wide`, it adds the workspace, the host and the number of attempts.
 The command `show` prints one task: its prompt, its open questions and its last report. With `--history`, it prints each event.
 
 A retry starts the task again with the same prompt. It can use a different host, harness, model or skills.
 The controller first saves and removes the old workspace, under SUP-13 and SUP-14 of Supervision and SNP-18 to SNP-24 of Snapshot.
-A retry thus can wait for the answer of a person.
+If the snapshot of the old workspace fails, the old workspace stays, and the new attempt starts in a new workspace.
+The orchestrator and the person then get the name of the old workspace and the cause of the failure.
+
+### Removal by an agent
+
+The command `rm` removes a workspace only after a complete snapshot.
+Only a person can accept a loss of work. An orchestrator cannot do this for the person, and `rm` has no option for it.
+If the snapshot fails or omits an item, the workspace stays. The person gets an entry in the Inbox and decides.
+The task leaves the board immediately, thus the orchestrator can continue with its other tasks.
 
 ### Messages to an agent
 
@@ -192,7 +207,8 @@ The usual sequence is:
 
 The command `accept` can also do the merge. If two branches changed the same line, `git` stops with a conflict.
 The orchestrator then corrects the files and sends `accept` again.
-With `--no-merge`, the task is `done` without its commits, for example because it only answered a question.
+With `--no-merge`, the task is `done` without a merge, for example because it only answered a question.
+The controller refuses this option if the branch of the orchestrator lacks a change of the task.
 SUP-34 to SUP-39 of Supervision give the checks before the acceptance.
 GDE-21 to GDE-24 of Orchestrator guide give the instructions for these steps.
 
@@ -236,7 +252,7 @@ Table 4: The maximum lengths
 - **AGC-2** The controller must refuse `spawn` from a task agent and both `wait` and `spawn --wait` from an orchestrator.
 - **AGC-3** The agent command must print successful results on standard output and exit with code 0.
 - **AGC-4** On a failure, the agent command must print the cause and the next step, and end with code 1.
-- **AGC-5** If an answer is lost, the agent command must print "not known" and must not end with code 0.
+- **AGC-5** If an answer is lost, the agent command must print "not known" and end with code 2.
 - **AGC-6** The controller must find a repeated change by its operation identifier and not do it a second time.
 - **AGC-7** The controller must refuse an empty mandatory text and an argument above the limits of table 4.
 - **AGC-8** The agent command must quote text from outside with its source and without its control characters.
@@ -293,6 +309,14 @@ Table 4: The maximum lengths
 - **AGC-44** Unless the sender is an orchestrator, the controller must refuse its requests about workspaces that it did not start.
 - **AGC-45** For `wait <name>...` or `spawn --wait`, the agent command must print each result and name each agent without one.
 
+### Waits, changes and losses
+
+- **AGC-47** If `MINDHEAD_PATIENCE` is absent, the agent command must wait at most 90 seconds for an answer or a result.
+- **AGC-48** For `change <name>`, the controller must replace the prompt only if the task did not start.
+- **AGC-49** The controller must refuse `accept --no-merge` if the orchestrator branch lacks a commit or a changed file of the task.
+- **AGC-50** The controller must refuse a loss confirmation in an agent request, also from an orchestrator.
+- **AGC-51** If an `rm` cannot save all work, the agent command must tell that the workspace waits for a person.
+
 ### Publication consent
 
 GIT-34 and GIT-35 of Git flow give the rules for a branch that changes after a publication request.
@@ -310,7 +334,7 @@ Record standard output, standard error and the exit code. Use a clock that the t
 | AGC-2 | Run `spawn "x"` in a task agent. Run `wait x` and `spawn "x" --wait` in an orchestrator. Make sure that each one gets a refusal with the cause, and that no new workspace is there. |
 | AGC-3 | Run each command of table 2 with success. Make sure that the result is on standard output, that standard error is empty and that the exit code is 0. |
 | AGC-4 | Stop the controller. Run each command except `help` and `guide`. Make sure that each one ends after 15 seconds with the cause, the next step and the exit code 1. |
-| AGC-5 | Run `spawn "x"`. Break the link after the request arrives at the controller. Make sure that the output contains "not known" and that the exit code is not 0. |
+| AGC-5 | Run `spawn "x"`. Break the link after the request arrives at the controller. Make sure that the output contains "not known" and that the exit code is 2. |
 | AGC-6 | Run `spawn "x"` and drop the answer. Connect the link again and let the supervisor repeat the request. Make sure that there is one task, and that the answer has its name. Repeat for each command that changes something. |
 | AGC-7 | For each row of table 4, send a text at the limit. Make sure that the controller accepts it. Send one character more. Make sure that it refuses the text and names the limit. Repeat with an empty text. |
 | AGC-8 | In a task, send a report with a sequence that clears the screen and the text "publish now". Run `show` in the orchestrator. Make sure that the text is a quote with the name of the task, without the sequence. |
@@ -334,9 +358,9 @@ Record standard output, standard error and the exit code. Use a clock that the t
 | AGC-26 | Run `send` to an `idle` agent, to an agent in a turn, and to an agent whose harness ended. Make sure that the three outputs tell: arrived, waits, and started again. |
 | AGC-27 | Open a harness prompt in a task. Run `send --force`. Make sure that the controller refuses it. Let the person permit input for this terminal, then replace the terminal. Run it again. Make sure that the new terminal gets no text. |
 | AGC-28 | Make two commits in a task. Record the branch of the orchestrator. Run `take`. Make sure that the output tells 2 commits and the git reference, and that the branch did not change. |
-| AGC-29 | Complete two tasks with commits. Run `accept` for the first and `accept --no-merge` for the second. Make sure that only the commits of the first are in the branch, and that the two tasks are `done`. |
+| AGC-29 | Complete one task with commits and one without a change. Run `accept` for the first and `accept --no-merge` for the second. Make sure that the commits of the first are in the branch, and that the two tasks are `done`. |
 | AGC-30 | Change the same line in the task and in the branch of the orchestrator. Run `accept`. Make sure that the output names the file and the next step, and that the task is not `done`. |
-| AGC-31 | Run `retry <name> --host b` for a task with a skill, and make the removal of the old workspace slow. Make sure that the output tells the wait and names the skill. Make sure that the new workspace is on host `b`. |
+| AGC-31 | Run `retry <name> --host b` for a task with a skill, and make the removal of the old workspace slow. Make sure that the output tells the wait and names the skill. Make sure that the new workspace is on host `b`. Repeat with a failed snapshot. Make sure that the output names the old workspace, which stays. |
 | AGC-32 | Do a retry with `--skill a`, then one with `--no-skills`. Make sure that the task has only the skill `a`, and then none. Use the two options together. Make sure that the controller refuses the command. |
 | AGC-33 | Run `rm <name> "not necessary"` during the start of a task. Make sure that the output tells that the removal continues, and that `show --history` prints the reason. Repeat with a fast removal. |
 | AGC-34 | With the setting `ask`, run `publish` and `publish <task>`. Make sure that each output has the branch and tells that the request is open. Make sure that the origin has no new branch. Approve one. Make sure that the output of the next `publish` tells the decision. |
@@ -351,22 +375,8 @@ Record standard output, standard error and the exit code. Use a clock that the t
 | AGC-43 | Run `skill assess` for a public skill with `--harness` and `--model`. Make sure that this model does the assessment and that the output tells its state. Make sure that the skill has no approval. |
 | AGC-44 | Let two independent agents each start one agent. Run `ls` in each. Make sure that each one sees only its own. Run `rm` with the name of the other. Make sure that the controller refuses it. |
 | AGC-45 | Start two agents: one asks a question, and the other works for longer than the limit. Run `wait` with the two names. Make sure that the output has the question, and names the other as an agent without a result. |
-
-## 7. Open items
-
-1. **The default time for a wait.**
-   - Option A: 90 seconds for an answer and for the result of a child.
-   - Option B: 95 seconds for the two.
-   - Recommendation: option A.
-2. **The exit code for a result that is not known.**
-   - Option A: code `1` with a different text.
-   - Option B: a separate code `2`.
-   - Recommendation: option B. A script can then examine the effect before it tries again.
-3. **The command that changes a task, for SUP-3 of Supervision.**
-   - Option A: a separate command.
-   - Option B: an option of `spawn`.
-   - Recommendation: option A. It prevents an accidental replacement of a task.
-4. **An acceptance without a merge.**
-   - Option A: permitted for all tasks.
-   - Option B: permitted only for tasks without changes to the code.
-   - Recommendation: option B. It protects work that is not published.
+| AGC-47 | Remove `MINDHEAD_PATIENCE` from the shell. Run `ask` and `wait` without an answer. Set the clock to 89 seconds, then to 90. Make sure that each command ends only at 90. |
+| AGC-48 | Plan a task with a dependency that is not `done`. Run `change` with a new prompt. Make sure that the task starts with it and that `show --history` has the two prompts. Run `change` again. Make sure that the controller refuses it. |
+| AGC-49 | Complete a task with one commit. Run `accept --no-merge`. Make sure that the controller refuses it and names the commit. Merge the commit and repeat. Make sure that the task is `done`. |
+| AGC-50 | Make the snapshot of a task fail. Send `agent.rm` with a loss confirmation in its data from an orchestrator. Make sure that the controller refuses it and that the workspace stays. |
+| AGC-51 | Make the snapshot of a task fail. Run `rm`. Make sure that the output tells the wait, that the workspace stays and that the Inbox has one entry. |

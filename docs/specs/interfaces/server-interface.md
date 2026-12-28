@@ -17,19 +17,18 @@ This specification includes:
 - the form of an answer, the status and the three results
 - the repeat of a change
 - the state connection and the terminal connections
-- the catalog of all methods.
+- the catalog of all methods, with the parameters and the result fields of each one
+- the list of the error codes.
 
 This specification does not include these subjects:
 
 - the behavior of each operation. The last column of the catalog names the specification.
 - who has access. Refer to CMP-11 to CMP-14 and CMP-37 of Components.
-- how the window uses and shows the state. Refer to CLS-1 to CLS-15 of Client state.
+- how the window uses and shows the state. Refer to CLS-1 to CLS-15 and CLS-48 of Client state.
 - how the controller saves a change. Refer to STO-1 to STO-11 of Store.
-- the parts and the codes of an error. Refer to DGN-16 to DGN-24 of Diagnostics.
+- the parts and the words of an error message. Refer to DGN-16 to DGN-24 of Diagnostics.
 - the sample data. Refer to DMO-13 to DMO-20 of Demo mode.
-- the commands of a person. Refer to CLI-1 to CLI-50 of Command line.
-
-No specification gives the exact name and type of each parameter. Open item 6 has the options.
+- the commands of a person. Refer to CLI-1 to CLI-67 of Command line.
 
 ## 3. Terms
 
@@ -86,7 +85,7 @@ No specification gives the exact name and type of each parameter. Open item 6 ha
 | loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
 | ignored file | A file that git does not track because of an ignore rule. |
 | saved work | A snapshot that is in the mirror. |
-| undo point | The checkpoint that the supervisor makes immediately before a restore. |
+| undo point | The checkpoint that the supervisor makes immediately before a restore or the undo of a change. |
 | omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. |
 | agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
 | message queue | The messages of a person that wait for an agent, in sequence. |
@@ -140,6 +139,21 @@ No specification gives the exact name and type of each parameter. Open item 6 ha
 | source address | The text that tells where the repository of a project is: a git address or a directory. |
 | secret range | The workspaces that can get a secret: those of one project, or those of all projects. |
 | usage figure | One value that tells how much of a plan or of a balance is used or available. |
+| confirmation request | An operation that waits in the Inbox until a person confirms or refuses its effect. |
+| Inbox | The part of the window with the needs list and the finished list. |
+| backup file | One file that contains the data that a person needs to make the controller again. |
+| machine move | A backup on one machine and a backup recovery on a different machine, after which only the new machine controls the workspaces. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| model | The software that selects actions from instructions and observations. |
+| task | A unit of work for an agent. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| project | A repository source and the settings for the workspaces that use it. |
+| checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
+| hunk | A group of changed lines in a diff that are near each other, with some lines around them that did not change. |
+| cursor | The value that tells the server which changes the window has. |
+| step | One line of the Timeline view. It shows one activity event. |
+| room | A temporary container for sign-in or renewal. |
+| hit | The message that a search result or an address names. |
 
 ## 4. Concepts
 
@@ -165,9 +179,10 @@ Table 1: The routes
 | `GET /health` | None | The text `mindhead` |
 | `POST /api/login.code` | An empty object, with the server token | `{"result":{"code":"..."}}` |
 | `POST /login` | `{"code":"..."}` | `{"token":"..."}` |
+| `POST /api/hello` | `{"versions":[2,3]}`, with the server token | `{"result":{"version":3,"versions":[2,3],"product":"...","demo":false}}` |
 | `POST /api/<method>` | A JSON object with the parameters, for example `{}` for `state` | `{"result":...}` |
-| `/ws/events` | WebSocket request | State connection |
-| `/ws/terminal?workspace=<id>&terminal=<id>` | WebSocket request | Terminal connection |
+| `/ws/events?version=<n>&client=<id>` | WebSocket request | State connection |
+| `/ws/terminal?workspace=<id>&terminal=<id>&version=<n>&client=<id>` | WebSocket request | Terminal connection |
 
 ### Credentials
 
@@ -186,10 +201,20 @@ The part of an address after `#` stays in the browser. The server and a proxy ne
 But the browser keeps the address in its history, thus the window removes the code first.
 CMP-12 to CMP-14 and CMP-37 of Components give the rules for the token and the 10 minutes of a code.
 
+Demo mode has its own server token and the same steps. No rule for the server token has an exception there.
+
 A call has the header `Authorization: Bearer <token>`.
 A browser cannot add this header to a WebSocket request. It can only offer names of subprotocols.
 The window thus offers two names in `Sec-WebSocket-Protocol`: first `mindhead`, then the server token.
 The server selects `mindhead`. If it selects the token, the answer header contains the secret.
+
+A call has three more headers:
+
+- `Mindhead-Version` has the API version that the two selected.
+- `Mindhead-Client` has the client identifier: 32 random hexadecimal digits. Each window and each command makes its own.
+- `Mindhead-Operation` has the operation identifier. Only a change has this header.
+
+A WebSocket request has the API version and the client identifier in its address, because they are not secret.
 
 ### Pages from other sites
 
@@ -208,6 +233,13 @@ Without a permission in the answer, the browser does not send the request.
 But a page can send a simple form without a preflight. The browser only keeps the answer from the page.
 Thus the server accepts only `application/json`, which a form cannot send.
 
+### Access from a different machine
+
+The server has no encryption of its own. On a loopback address, no other machine can read the traffic.
+A person on a different machine uses a private tunnel to the loopback address, for example the port forward of `ssh`.
+The tunnel has the encryption and the identity check that the server does not have.
+THR-8 of Threat model gives the rule for a listen address that is not a loopback address.
+
 ### Calls, results and errors
 
 One call has one answer. The answer has either `result` or `error`.
@@ -217,6 +249,8 @@ DGN-16 to DGN-24 of Diagnostics give the parts of an error: what occurred, the c
 An answer gives one of the three results of ENG-1 of Engine results.
 The client learns the result from the status and from the field `outcome` of an error, which is `failure` or `not known`.
 If the client gets no answer, it can only record the result as not known.
+
+Table 27 gives the fields of `error`, and table 28 gives the error codes.
 
 Table 2: The status of an answer
 
@@ -247,6 +281,11 @@ For a second call with the same identifier, there are three cases:
 - The operation continues. The controller waits for it or returns that it continues.
 - The controller stopped during the operation. The controller first examines the effect, for example with a read of the engine.
 
+The controller keeps each record for 30 days. After this time, it does not know the identifier any more.
+Without a further rule, a late repeat then does the operation a second time.
+Thus the identifier contains the time at which the client made it, as Data model tells.
+The controller refuses an identifier that is too old, also if it has no record of it.
+
 The code exchange and the bytes of a terminal have no operation identifier. API-3 and API-30 give their rules.
 
 Table 3: The classes of the methods
@@ -270,6 +309,8 @@ The column "Result" of the catalog has the word "continues" for these operations
 The CLI and an open window can be from a different release than the server.
 The API version is the number of the contract between them. It covers the calls and the messages on the two connections.
 The client and the server each support some versions. They use the highest one that both have.
+The client asks with `POST /api/hello` before all other calls and gives its versions. Each later request names the selected version.
+The server supports two successive versions. A window that is open during an upgrade thus continues to operate.
 A new optional field does not change the version, because an older receiver can ignore it.
 A new condition for an effect is different. If the receiver ignores it, it does the incorrect operation.
 
@@ -282,6 +323,7 @@ CLS-1 to CLS-7 of Client state give the rules for the full state, the updates an
 Each message is a JSON object with `type`:
 
 - `state` has the revision, and either all objects or the changes from one revision to the next.
+- `revision` has only the present revision. It shows that the connection operates and that no update is absent.
 - `announce` has a text for the person. It changes no object.
 
 A change has the kind and the identifier of an object, and one action: add, replace or delete.
@@ -299,7 +341,8 @@ Table 4: The objects of the state
 | Workspace | Stored state and shown state, progress, agent state with source and age, terminals, ports, change summary and last test run |
 | Task | The task with its dependencies, attempts, status and cause of a wait |
 | Queue entry | Text, position, delivery status and cause of a wait |
-| Inbox entry | Each entry of table 2 of Navigation, with its action |
+| Inbox entry | Each entry of table 2 of Navigation with its action, also each confirmation request |
+| Seen mark | The seen mark of each agent |
 | Review note, pull request and publication request | The record of Data model |
 | Removal record | The record of Data model |
 | Forward, preview and device | Address, condition and permissions |
@@ -313,6 +356,20 @@ Table 4: The objects of the state
 
 Large data is not in the state. A client asks for it with a call when a person opens it.
 Examples are a diff, a file, a conversation, the output of a test run and the files of a skill.
+
+### Effects and confirmations
+
+A deletion can have a large effect. The client asks for this effect with `effect.get` before the operation.
+The answer names each object that the operation deletes or replaces, and each loss.
+It also has the effect identifier, which is a hash of the list. The client sends this value with the operation as `effect`.
+If the effect changed, the two hashes are different, and the server refuses the operation.
+
+The field `loss` is the loss confirmation of the person. A client sends it only after the person saw the loss.
+Force has the same meaning for a removal. An agent request never has this field, because it does not use this interface.
+
+A script can start a change without a person at the terminal. The client then makes a confirmation request with `confirmation.add`.
+It contains the method, the parameters and the effect identifier, and it is an entry of the needs list.
+The person confirms it with `inbox.confirm`, and the controller then does the operation. After 24 hours, the request ends without an effect.
 
 ### Terminal connections
 
@@ -332,7 +389,7 @@ Without a limit, one slow client can use all the memory of the controller.
 
 Tables 5 to 14 give each method. A method that changes something also has an operation identifier.
 The input `workspace`, `project` or `host` is an identifier. The last column names the specification that has the behavior.
-Open item 6 is about the exact names and types of the parameters.
+Tables 17 to 26 give the exact names and types of the parameters and the result fields.
 
 Table 5: State, search and examination
 
@@ -341,6 +398,7 @@ Table 5: State, search and examination
 | `state` | Get the full state one time | None | All objects of table 4 with the revision | Read | CLS-1 of Client state |
 | `search` | Find words in conversations | Query, optional project or workspace | Hits and search gaps | Read | SRC-1 to SRC-26 of Search |
 | `search.forget` | Delete the kept text of a removed workspace | Workspace | Confirmation | Record | SRC-13 of Search |
+| `effect.get` | Read the effect of a change before a confirmation | Method and its parameters | The objects, the losses and the effect identifier | Read | API-45, SNP-20 of Snapshot |
 | `activity.list` | Read the activity events of an agent | Workspace, cursor and direction | One event page with its coverage | Read | CHT-1 to CHT-15 of Chat, SRC-35 of Search |
 | `agent.read` | Read the last lines of the agent terminal | Workspace and number of lines | Text, with a mark if it is cut | Read | LNK-27 of Link messages |
 | `agent.seen` | Set the seen mark of an agent | Workspace and turn | Confirmation | Record | NAV-24 of Navigation |
@@ -348,6 +406,7 @@ Table 5: State, search and examination
 | `log.level` | Change the level of the log | Level | Confirmation | Record | DGN-14 of Diagnostics |
 | `record.delete` | Delete a bad record | Kind and identifier | Confirmation | Record | STO-21 of Store |
 | `setting.put` | Change one global setting | Name and value | The stored value | Record | PRJ-22 to PRJ-28 of Projects |
+| `backup.create` | Write a backup file | Path, and optional passphrase and mark for a machine move | The parts of the file and the workspaces that are not in it | Record | INS-24 to INS-29 and INS-34 of Installation |
 
 Table 6: Hosts
 
@@ -356,6 +415,7 @@ Table 6: Hosts
 | `host.add` | Add a host | SSH target, optional name, port, identity file and engine | The host. The host examination continues. | Host | HST-2 to HST-9 of Hosts |
 | `host.update` | Change the name, the engine or the login policy | Host and new values | The host | Record | HST-5, HST-15 and HST-40 of Hosts |
 | `host.remove` | Forget a host that is not in use | Host | Confirmation | Record | HST-49 and HST-50 of Hosts |
+| `host.lost` | Confirm that a host does not come back | Host, the confirmed effect and the loss confirmation | A removal record for each workspace | Record | HST-49 of Hosts, SNP-20 of Snapshot |
 | `host.probe` | Do a host examination, or a deep examination | Host, and if it is deep | A check result for each check | Host | HST-16 to HST-33 of Hosts, DGN-25 of Diagnostics |
 | `host.prune` | Remove old Mindhead objects that no workspace uses | Host | Each removed object and each failure | Host | IMG-34 to IMG-38 of Images |
 
@@ -376,13 +436,16 @@ Table 8: Workspaces
 | --- | --- | --- | --- | --- | --- |
 | `workspace.create` | Start a new agent | Project and task prompt or template. Optional name, base, host, harness, model, skills and limits. | The workspace. The start continues. | Host | T1 of Lifecycle, TPL-16 of Prompts |
 | `workspace.fromIssue` | Start a new agent for one issue | The same input, with the number of the issue | The workspace. The start continues. | Host | GIT-45 of Git flow |
+| `workspace.fromRemoval` | Start a new agent on the saved work of a removed workspace | Removed workspace and task prompt | The workspace. The start continues. | Host | SNP-25 of Snapshot |
 | `workspace.start` | Start a workspace that does not run | Workspace | The start continues. | Host | LFC-6 to LFC-16 of Lifecycle |
 | `workspace.renew` | Replace the containers | Workspace and the confirmed effect | The restart continues. | Host | LFC-13 of Lifecycle, IMG-32 of Images |
 | `workspace.others` | List the processes and drafts that a restart ends | Workspace | Processes and drafts | Read | IMG-32 of Images |
 | `workspace.stop` | Stop the containers | Workspace | The stop continues. | Host | ENG-17 and ENG-18 of Engine results |
 | `workspace.archive` | Stop a workspace and set its archived mark, or remove the mark | Workspace, and if it is archived | The workspace with its new mark | Host | Section 4.10 of Lifecycle, NAV-22 of Navigation |
 | `workspace.remove` | Remove a workspace | Workspace, and the loss confirmation if it is necessary | Saved work and omitted items | Host | SNP-17 to SNP-26 of Snapshot |
-| `workspace.takeover` | Get control of an adopted workspace | Workspace | The workspace and its earlier owner | Host | STO-37 to STO-43 of Store |
+| `workspace.takeover` | Get control of adopted workspaces | One or more workspaces and the confirmed effect | Each workspace and its earlier owner | Host | STO-37 to STO-43 of Store |
+| `removal.list` | List the removal records with their saved work | None | Records, with the size of the saved work | Read | SNP-25 to SNP-28 of Snapshot |
+| `removal.delete` | Delete a removal record, and optionally its saved work | Removed workspace, and the confirmed effect | Confirmation | Record | DAT-37 of Data model |
 | `workspace.rename` | Change the display name | Workspace and name | The name | Record | DAT-1, DAT-3 and DAT-21 of Data model |
 | `workspace.pin` | Set or remove the pin | Workspace, and if the pin is set | Confirmation | Record | CLI-17 of Command line |
 | `workspace.model` | Change the model of the agent | Workspace and model | The model. The start of the harness continues. | Host | HRN-46 to HRN-50 of Harnesses |
@@ -420,12 +483,12 @@ Table 10: Files, changes and checkpoints
 | `file.write` | Save a file | Workspace, path, contents and save version | The new version, or a conflict | Host | CLS-35 of Client state |
 | `repo.status` | Read the branch and the changed files | Workspace | Branch, base, commits and files | Read | REV-8 of Review |
 | `repo.refresh` | Read the branch, the origin and the pull request again | Workspace | The three conditions, each with its time | External | GIT-1 to GIT-4 of Git flow |
-| `repo.diff` | Read the diff | Workspace and optional path | The diff, with the names of cut files | Read | REV-6 to REV-12 of Review |
+| `repo.diff` | Read the list of changed files, or the diff of one file | Workspace and optional path | The list, or the diff with a mark if it is cut | Read | REV-6 to REV-12 of Review |
 | `repo.against` | Compare one file of two workspaces | Two workspaces and path | The two versions with their bases | Read | REV-46 to REV-48 of Review |
 | `repo.log` | List the commits of the branch | Workspace | Commits | Read | REV-8 of Review |
 | `repo.commit` | Make a commit of all changes | Workspace and message | The commit identifier | Host | GIT-22 of Git flow |
-| `repo.discard` | Undo the changes of a file | Workspace, path and version | The number of the checkpoint | Host | REV-15 to REV-18 of Review |
-| `repo.restore` | Undo a hunk, or restore it | Workspace, path, hunk, and if it is a restore | The number of the checkpoint | Host | REV-15 to REV-18 of Review |
+| `repo.discard` | Undo the changes of a file | Workspace, path and version | The undo point | Host | REV-15 to REV-18 of Review |
+| `repo.restore` | Undo a hunk, or restore it | Workspace, path, hunk, and if it is a restore | The undo point | Host | REV-15 to REV-18 of Review |
 | `checkpoint.list` | List the checkpoints | Workspace | Number, time and cause of each one | Read | REV-27 of Review |
 | `checkpoint.take` | Make a checkpoint | Workspace and optional label | Its number and the omitted items | Host | SNP-31 and SNP-44 of Snapshot |
 | `checkpoint.diff` | Compare a checkpoint | Workspace, number and optional second number | The diff | Read | REV-28 of Review |
@@ -466,6 +529,8 @@ Table 12: Orchestrators, tasks, answers and publication
 | `inbox.answer` | Answer a question | Question and text | The recorded answer | Record | AGC-15 of Agent command, NAV-18 to NAV-21 of Navigation |
 | `inbox.publish` | Approve or refuse a publication request | Request, commit, decision and optional reason | The publication continues, or the refusal | External | GIT-31 to GIT-36 of Git flow |
 | `inbox.skill` | Approve or refuse a public skill | Request, content revision, decision and optional reason | The recorded decision | Record | SKL-20 to SKL-24 of Skills |
+| `inbox.confirm` | Confirm or refuse a confirmation request | Entry, decision, effect identifier and optional reason | The operation continues, or the refusal | Host | API-51, CLI-53 of Command line |
+| `confirmation.add` | Make a confirmation request | Method, its parameters and the effect identifier | The entry | Record | API-51 and API-52, CLI-53 of Command line |
 | `workspace.publish` | Publish the branch of a workspace | Workspace, commit, branch, title, body, and if a pull request is necessary. Optional force. | Branch and pull request, each with its result | External | GIT-37 to GIT-43 of Git flow |
 | `workspace.pull` | Copy branches to a repository of the person | Workspace, directory, and if all branches go | The changed branches | Record | GIT-47 to GIT-49 of Git flow |
 | `workspace.pr` | Read the pull request again | Workspace | State, with the time of each part | External | GIT-41 and GIT-43 of Git flow |
@@ -528,7 +593,360 @@ Table 14: Skills, templates, saved commands and schedules
 Demo mode answers the same methods from its sample data. Table 1 of Demo mode gives the three types of operations there.
 
 These commands of the CLI use no method, because the server cannot run at the same time or is not necessary:
-a recovery from a backup, a downgrade, the uninstallation, the host login and the fault report.
+a backup recovery, a downgrade, the uninstallation, the host login and the fault report.
+Without a controller, the CLI also does a backup and reads the log itself.
+
+### Types of the parameters and the results
+
+Tables 17 to 26 give the parameters and the fields of `result` for each method.
+Each entry has the form `name: Type`. A `?` after the name tells that the field is optional.
+`Type[]` is a list. A text in quote marks is a literal value.
+If the column "Result" has only the name of a type, `result` is one object of this type.
+
+Table 15: The basic types
+
+| Type | Form in JSON |
+| --- | --- |
+| `Text` | A text in UTF-8 |
+| `Integer`, `Number`, `Boolean` | A JSON number without a fraction, a JSON number, and `true` or `false` |
+| `Value` | A text, a number, a Boolean or a list of texts, as the setting needs |
+| `Id` | A text with an identifier of table 1 of Data model |
+| `Time` | An integer: the milliseconds after 1970-01-01 00:00 UTC |
+| `Base64` | A text with bytes in the usual Base64 form |
+| `Map of Type` | An object with one field for each name |
+| `Projects` | The text `all`, or a list of project identifiers |
+| `SkillPick` | The name of a skill of the library, or `{ id: Text, commit: Text }` for a public skill |
+| `Object` | An object whose fields the table names |
+
+The parameter `force` is an input authorization. Its value is the identifier of the terminal that the person saw.
+The parameter `effect` is the effect identifier, and `loss` is the loss confirmation.
+
+Table 16: The types with fields
+
+| Type | Fields |
+| --- | --- |
+| `Error` | The fields of table 27 |
+| `Effect` | `effect: Text`, `items: { kind: Text, id: Text, name: Text, action: "delete", "replace" or "stop" }[]`, `losses: OmittedItem[]`, `failure?: Text` |
+| `OmittedItem` | `path: Text`, `type: Text`, `size?: Integer`, `cause: Text` |
+| `Check` | `id: Text`, `label: Text`, `result: "ok", "fail" or "not known"`, `cause?: Text` |
+| `Host` | `id: Id`, `name: Text`, `ssh?: { target: Text, port?: Integer, identityFile?: Text }`, `engine?: Text`, `logins: Boolean`, `state: Text`, `cause?: Text`, `facts?: HostFacts`, `lastCheck?: Time`, `containersKnown: Boolean` |
+| `HostFacts` | `engine: Text`, `engineVersion: Text`, `rootless: Boolean`, `userns: Boolean`, `cgroup: Text`, `arch: "x64" or "arm64"`, `os: Text`, `cpus: Integer`, `memoryBytes: Integer`, `seccomp: Boolean`, `apparmor: Boolean`, `selinux: Boolean`, `nesting: { ok: Boolean, reason?: Text }` |
+| `Egress` | `mode: "open", "public" or "allowlist"`, `allow: Text[]` |
+| `Limits` | `memoryMb?: Integer`, `cpus?: Number`, `pids?: Integer` |
+| `Project` | `id: Id`, `name: Text`, `source: Text`, `defaultBranch: Text`, `image?: Text`, `setup?: Text`, `testCommand?: Text`, `testMinutes?: Integer`, `ports?: Integer[]`, `publish: "ask", "allow" or "deny"`, `defaults: { host: Id, harness: Text, model?: Text, nested: Boolean, egress: Egress, limits: Limits }`, `orchestrator?: Crew` |
+| `Crew` | `harness: Text`, `model?: Text`, `harnesses: Text[]`, `allowedModels?: Map of Text[]`, `hosts: Id[]`, `atOnce: Integer`, `publicSkills: "off", "ask" or "allow"`, `assessSkills: Boolean`, `assessor?: { harness: Text, model?: Text }`, `paused?: "person" or "limit"` |
+| `Workspace` | `id: Id`, `name: Text`, `projectId: Id`, `hostId: Id`, `harness: Text`, `model?: Text`, `branch: Text`, `base: Text`, `role?: "orchestrator"`, `parentId?: Id`, `state: Text`, `shown: Text`, `stateAt: Time`, `cause?: Text`, `controlled: Boolean`, `archivedAt?: Time`, `pinnedAt?: Time`, `route: "ok", "fail" or "not known"`, `agent?: AgentStatus`, `progress?: Step[]`, `terminals: TerminalInfo[]` |
+| `AgentStatus` | `state: Text`, `source: Text`, `ageMs: Integer`, `message?: Text`, `cause?: Text` |
+| `Step` | `id: Text`, `label: Text`, `state: "todo", "doing", "done" or "failed"`, `startedAt?: Time`, `ms?: Integer` |
+| `TerminalInfo` | `id: Text`, `title: Text`, `kind: "agent", "shell", "setup" or "command"`, `cols: Integer`, `rows: Integer`, `running: Boolean`, `exitCode?: Integer` |
+| `Delivery` | `status: "sent", "waits", "started", "failed" or "maybe"`, `queueId?: Id`, `position?: Integer`, `cause?: Text` |
+| `QueueEntry` | `id: Id`, `workspaceId: Id`, `text: Text`, `position: Integer`, `at: Time`, `by: Text`, `revision: Integer`, `status: Text`, `cause?: Text` |
+| `TakenOut` | `items: QueueEntry[]`, `order: Id[]` |
+| `Removal` | `id: Id`, `name: Text`, `projectId: Id`, `hostId: Id`, `taskId?: Id`, `at: Time`, `by: Text`, `why?: Text`, `state: Text`, `hostLost: Boolean`, `mirror: Text`, `saved?: Text`, `omitted: OmittedItem[]`, `lossConfirmed: Boolean` |
+| `Hit` | `workspaceId: Id`, `by: Text`, `source?: Text`, `kind: Text`, `at?: Time`, `snippet: { text: Text, hit?: Boolean }[]`, `passage: { text: Text, hit?: Boolean }[]`, `find?: { terminal: Text, line: Integer, term: Text }` |
+| `ActivityEvent` | `id: Text`, `at: Time`, `updatedAt?: Time`, `approximate?: Boolean`, `kind: Text`, and the fields of table 2 of Chat for this kind |
+| `ChangedFile` | `path: Text`, `oldPath?: Text`, `status: Text`, `additions: Integer`, `deletions: Integer`, `binary: Boolean`, `hash: Text` |
+| `Commit` | `id: Text`, `subject: Text`, `at: Time` |
+| `Checkpoint` | `n: Integer`, `why: "before", "after", "hand" or "undo"`, `at: Time`, `id: Text`, `head: Text`, `branch: Text`, `prompt?: Text`, `label?: Text` |
+| `Note` | `id: Id`, `workspaceId: Id`, `path: Text`, `line: Integer`, `side: Text`, `version: Text`, `code: Text`, `body: Text`, `at: Time`, `sentAt?: Time`, `status: Text` |
+| `TestRun` | `id: Text`, `at: Time`, `durationMs?: Integer`, `command: Text`, `by: Text`, `state: Text`, `commit: Text`, `dirty: Boolean`, `totals?: { passed: Integer, failed: Integer, skipped: Integer }`, `exitCode?: Integer`, `cases?: TestCase[]`, `output?: Text`, `cut: Boolean`, `newlyFailed?: TestCase[]` |
+| `TestCase` | `name: Text`, `suite?: Text`, `file?: Text`, `line?: Integer`, `state: "passed", "failed" or "skipped"`, `durationMs?: Integer`, `message?: Text` |
+| `Device` | `id: Text`, `name: Text`, `path?: Text`, `present: Boolean`, `port?: Integer`, `workspaces: Id[]`, `projects: Id[]`, `user?: { workspaceId: Id, since: Time }`, `ownUsb: Boolean`, `identities: Text[]`, `problem?: Text` |
+| `Issue` | `number: Integer`, `title: Text`, `body: Text`, `url: Text`, `labels: Text[]`, `author?: Text`, `updatedAt?: Time`, `comments?: Integer`, `assignees?: Text[]` |
+| `PullRequest` | `number: Integer`, `url: Text`, `state: Text`, `at: Time`, `failing: { name: Text, url: Text }[]`, `comments: { author: Text, body: Text, path?: Text, line?: Integer }[]`, `unknown: Text[]` with the parts that are not known |
+| `Room` | `id: Id`, `provider?: Text`, `name: Text`, `hostId: Id`, `state: "making", "open", "done" or "failed"`, `terminal?: Text`, `url?: Text`, `code?: Text`, `cause?: Text` |
+| `Login` | `id: Id`, `name: Text`, `group: "models", "git" or "other"`, `signedIn: Boolean`, `account?: Text`, `at?: Time`, `expiresAt?: Time`, `renewedAt?: Time`, `problem?: Text`, `use: "login" or "key"`, `harnesses: Text[]`, `projects?: Projects`, `copies: { workspaceId: Id, hostId: Id }[]` |
+| `ProviderUsage` | `provider: Text`, `status: Text`, `bias: Text`, `figures: { label: Text, usedPercent?: Number, used?: Number, limit?: Number, left?: Number, unit?: Text, resetsAt?: Time, source: Text, at: Time }[]`, `limitedUntil?: Time`, `problem?: Text` |
+| `Skill` | `id: Text`, `description: Text`, `rev: Text`, `projects: Projects`, `files: { path: Text, size: Integer }[]`, `source?: { repository: Text, commit: Text, path: Text }`, `at: Time` |
+| `PublicSkill` | `id: Text`, `name: Text`, `description: Text`, `license?: Text`, `repository: Text`, `commit: Text`, `path: Text`, `rev: Text`, `files: { path: Text, size: Integer }[]`, `why?: Text` |
+| `SkillRepository` | `id: Text`, `url: Text`, `commit: Text`, `projects: Id[]`, `skills: PublicSkill[]` |
+| `SkillDecision` | `projectId: Id`, `rev: Text`, `approved: Boolean`, `reason?: Text`, `at: Time` |
+| `Schedule` | `id: Id`, `name: Text`, `projectId: Id`, `cron: Text`, `zone: Text`, `action: Text`, `text: Text`, `enabled: Boolean`, `lastRunAt?: Time` |
+
+Table 17: Parameters and results of state, search and examination
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `state` | None | `revision: Text`, `objects: Map of Object[]` with one list for each row of table 4 |
+| `search` | `query: Text`, `projectId?: Id`, `workspaceId?: Id` | `hits: Hit[]`, `gaps: { workspaceId: Id, cause: Text }[]`, `more: Integer`, `tookMs: Integer` |
+| `search.forget` | `id: Id` | `null` |
+| `effect.get` | `method: Text`, `params: Object` | `Effect` |
+| `activity.list` | `id: Id`, `cursor?: Text`, `before?: Text`, `limit?: Integer` from 1 to 100 | `events: ActivityEvent[]`, `cursor: Text`, `more: Boolean`, `coverage: "full" or "messages"`, `why?: Text` |
+| `agent.read` | `id: Id`, `lines?: Integer` from 1 to 2000, default 80 | `text: Text`, `cut: Boolean` |
+| `agent.seen` | `id: Id`, `turn: Integer` | `at: Time` |
+| `log.read` | `workspaceId?: Id`, `hostId?: Id`, `request?: Text`, `since?: Time`, `limit?: Integer` to 1000 | `entries: Object[]` with the fields of table 1 of Diagnostics, `more: Boolean` |
+| `log.level` | `level: "error", "warn", "info" or "debug"` | `level: Text` |
+| `record.delete` | `kind: Text`, `id: Text`, `effect: Text` | `null` |
+| `setting.put` | `name: Text`, `value: Value` | `name: Text`, `value: Value` |
+| `backup.create` | `path: Text`, `passphrase?: Text`, `move?: Boolean` | `path: Text`, `bytes: Integer`, `parts: Text[]`, `left: { workspaceId: Id, hostId: Id }[]` |
+
+Table 18: Parameters and results of hosts
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `host.add` | `target: Text`, `name?: Text`, `port?: Integer`, `identityFile?: Text`, `engine?: "podman" or "docker"` | `Host` |
+| `host.update` | `id: Id`, `name?: Text`, `engine?: "podman" or "docker"`, `logins?: Boolean` | `Host` |
+| `host.remove` | `id: Id` | `null` |
+| `host.lost` | `id: Id`, `effect: Text`, `loss: true` | `removed: Removal[]` |
+| `host.probe` | `id: Id`, `deep?: Boolean` | `checks: Check[]`, `facts?: HostFacts` |
+| `host.prune` | `id: Id` | `removed: Text[]`, `failed: { name: Text, cause: Text }[]` |
+
+Table 19: Parameters and results of projects
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `project.found` | None | `repositories: { name: Text, url: Text, host: Text, at?: Time }[]` |
+| `project.add` | `source: Text`, `name?: Text`, `host?: Id`, `harness?: Text`, `egress?: Egress` | `Project` |
+| `project.update` | `id: Id`, `patch: Object` with fields of `Project` | `Project` |
+| `project.remove` | `id: Id`, `agents?: Boolean`, `effect: Text`, `loss?: Boolean` | `mirror: Text`, `saved: Text[]` |
+| `project.branches` | `id: Id` | `branches: Text[]`, `at: Time`, `stale?: Text` |
+| `project.issues` | `id: Id` | `issues: Issue[]`, `more: Boolean` |
+
+Table 20: Parameters and results of workspaces
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `workspace.create` | `projectId: Id`, `prompt?: Text`, `template?: { id: Id, values: Map of Text }`, `name?: Text`, `base?: Text`, `hostId?: Id`, `harness?: Text`, `model?: Text`, `nested?: Boolean`, `egress?: Egress`, `limits?: Limits`, `skills?: SkillPick[]` | `Workspace` |
+| `workspace.fromIssue` | The parameters of `workspace.create` without `prompt` and `template`, and `number: Integer` | `Workspace` |
+| `workspace.fromRemoval` | The parameters of `workspace.create` without `projectId` and `base`, and `removedId: Id` | `Workspace` |
+| `workspace.start` | `id: Id` | `null` |
+| `workspace.renew` | `id: Id`, `effect: Text` | `null` |
+| `workspace.others` | `id: Id` | `processes: Text[]`, `drafts: Text[]` |
+| `workspace.stop` | `id: Id` | `null` |
+| `workspace.archive` | `id: Id`, `archived?: Boolean`, default `true` | `Workspace` |
+| `workspace.remove` | `id: Id`, `effect: Text`, `loss?: Boolean` | `Removal` |
+| `workspace.takeover` | `ids: Id[]`, `effect: Text` | `workspaces: { id: Id, earlierOwner?: Text, error?: Error }[]` |
+| `removal.list` | None | `removals: Removal[]`, each with `bytes: Integer` |
+| `removal.delete` | `id: Id`, `work?: Boolean`, `effect: Text`, `loss?: Boolean` | `null` |
+| `workspace.rename` | `id: Id`, `name: Text` | `name: Text` |
+| `workspace.pin` | `id: Id`, `pinned?: Boolean`, default `true` | `null` |
+| `workspace.model` | `id: Id`, `model?: Text`. Without a model, the harness selects. | `Workspace` |
+| `workspace.allow` | `id: Id`, `allow: Text[]` | `allow: Text[]` |
+| `workspace.blocked` | `id: Id` | `blocked: { at: Time, host: Text, port: Integer, why: Text }[]` |
+| `workspace.audit` | `id: Id` | `at: Time`, `containers: { name: Text, role: Text, checks: Check[] }[]` |
+| `workspace.examine` | `id: Id` | `checks: Check[]` |
+| `workspace.usage` | `id: Id` | `at: Time`, `containers: { role: Text, cpu: Number, memoryBytes: Integer }[]`, `volumes: { name: Text, bytes: Integer }[]` |
+
+Table 21: Parameters and results of texts and terminals
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `agent.launch` | `id: Id`, `prompt?: Text`, `resume?: Boolean` | `TerminalInfo` |
+| `agent.say` | `id: Id`, `text: Text`, `force?: Text` | `Delivery` |
+| `queue.add` | `workspaceId: Id`, `text: Text` | `QueueEntry` |
+| `queue.update` | `id: Id`, `workspaceId?: Id`, `revision: Integer`, `text: Text` | `QueueEntry` |
+| `queue.hold` | `id: Id`, `on: Boolean` | `null` |
+| `queue.move` | `id: Id`, `workspaceId?: Id`, `to: Integer`, `revision: Integer` | `order: Id[]` |
+| `queue.delete` | `id: Id`, `workspaceId?: Id`, `revision: Integer` | `TakenOut` |
+| `queue.clear` | `workspaceId: Id`, `revision: Integer` | `TakenOut` |
+| `queue.putBack` | `workspaceId: Id`, `items: QueueEntry[]`, `order: Id[]` | `order: Id[]` |
+| `queue.pause` | `workspaceId: Id`, `paused: Boolean` | `null` |
+| `queue.send` | `workspaceId: Id`, `id?: Id`, `text?: Text`, `force?: Text` | `Delivery` |
+| `terminal.shell` | `id: Id` | `TerminalInfo` |
+| `terminal.close` | `id: Id`, `terminal: Text` | `null` |
+| `command.run` | `id: Id`, `workspaceId: Id`, `terminal?: Text`, `wait?: Boolean` | `terminal?: TerminalInfo`, `output?: Text`, `omittedLines?: Integer`, `exitCode?: Integer` |
+
+Table 22: Parameters and results of files, changes and checkpoints
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `file.list` | `id: Id`, `path: Text` | `entries: { name: Text, type: "file", "directory", "link" or "other", size: Integer }[]`, `cut: Boolean` |
+| `file.read` | `id: Id`, `path: Text` | `data: Base64`, `size: Integer`, `version: Text` |
+| `file.write` | `id: Id`, `path: Text`, `data: Base64`, `version?: Text`. Without a version, the file must be absent. | `path: Text`, `version: Text` |
+| `repo.status` | `id: Id` | `branch: Text`, `head: Text`, `base: Text`, `ahead: Integer`, `dirty: Boolean`, `files: ChangedFile[]`, `cut: Boolean` |
+| `repo.refresh` | `id: Id` | `changes: { value: Object, at: Time }`, `origin: { behind: Integer, at: Time, stale?: Text }`, `pr?: PullRequest` |
+| `repo.diff` | `id: Id`, `path?: Text` | `base: Text`, `version: Text`, `files: ChangedFile[]`, `text?: Text`, `cut: Boolean` |
+| `repo.against` | `id: Id`, `other: Id`, `path: Text` | `first: { base: Text, data?: Base64 }`, `second: { base: Text, data?: Base64 }` |
+| `repo.log` | `id: Id` | `commits: Commit[]`, `more: Boolean` |
+| `repo.commit` | `id: Id`, `message: Text` | `head: Text` |
+| `repo.discard` | `id: Id`, `path: Text`, `version: Text` | `undo: Checkpoint` |
+| `repo.restore` | `id: Id`, `path: Text`, `hunk: { base: Text, header: Text, hash: Text }`, `undo?: Boolean` | `undo: Checkpoint` |
+| `checkpoint.list` | `id: Id` | `checkpoints: Checkpoint[]` |
+| `checkpoint.take` | `id: Id`, `label?: Text` | `checkpoint: Checkpoint`, `omitted: OmittedItem[]` |
+| `checkpoint.diff` | `id: Id`, `n: Integer`, `to?: Integer` | `text: Text`, `cut: Boolean` |
+| `checkpoint.plan` | `id: Id`, `n: Integer` | `checkpoint: Checkpoint`, `files: ChangedFile[]`, `commits: Commit[]`, `omitted: OmittedItem[]`, `move: { ok: Boolean, why?: Text }`, `effect: Text` |
+| `checkpoint.restore` | `id: Id`, `n: Integer`, `effect: Text`, `branch?: Boolean`, `tell?: Boolean`, `anyway?: Boolean` | `undo: Checkpoint`, `moved: Boolean`, `stayed: Text[]` |
+| `note.add` | `workspaceId: Id`, `path: Text`, `line: Integer`, `side: "old" or "new"`, `version: Text`, `code: Text`, `body: Text` | `Note` |
+| `note.delete` | `id: Id` | `null` |
+| `note.send` | `id: Id`, `extra?: Text`, `force?: Text` | `Delivery` |
+
+Table 23: Parameters and results of tests, ports, previews and devices
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `tests.list` | `id: Id` | `runs: TestRun[]` without `cases` and `output`, `command?: { command: Text, guessed: Boolean }` |
+| `tests.run` | `id: Id`, `command?: Text` | `TestRun` |
+| `tests.cancel` | `id: Id`, `run: Text` | `TestRun` |
+| `tests.get` | `id: Id`, `run: Text` | `TestRun` |
+| `port.open` | `id: Id`, `port: Integer`, `localPort?: Integer` | `localPort: Integer`, `moved?: { workspaceId: Id, port: Integer, localPort: Integer }` |
+| `port.close` | `id: Id`, `port: Integer` | `null` |
+| `preview.open` | `id: Id`, `port: Integer`, `fallback?: Boolean` | `url: Text`, `origin: Text` |
+| `preview.close` | `id: Id`, `port: Integer` | `null` |
+| `device.add` | `path: Text` | `Device` |
+| `device.share` | `id: Text`, `workspaceId?: Id`, `projectId?: Id`, `on: Boolean`, `confirmed?: Boolean` | `Device` |
+| `device.forget` | `id: Text`, `identity: Text` | `identities: Text[]` |
+
+Table 24: Parameters and results of orchestrators, tasks, answers and publication
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `orchestrator.begin` | `projectId: Id`, `goal?: Text`, `template?: { id: Id, values: Map of Text }`, `crew?: Crew`, `hostId?: Id`, `force?: Text` | `workspace: Workspace`, `delivery?: Delivery` |
+| `orchestrator.issues` | `projectId: Id`, `numbers: Integer[]` with 1 to 10 items, `force?: Text` | `workspace: Workspace`, `delivery?: Delivery` |
+| `orchestrator.update` | `projectId: Id`, `crew: Crew` | `Crew` |
+| `orchestrator.pause` | `projectId: Id`, `paused: Boolean` | `null` |
+| `orchestrator.reset` | `projectId: Id`, `effect: Text`, `loss?: Boolean` | `Workspace` |
+| `orchestrator.remove` | `projectId: Id`, `agents?: Boolean`, `effect: Text`, `loss?: Boolean` | `removed: Removal[]` |
+| `task.accept` | `id: Id` | `Delivery` |
+| `task.drop` | `id: Id`, `effect: Text`, `loss?: Boolean` | `null` |
+| `inbox.answer` | `id: Id`, `answer: Text` | `id: Id`, `answer: Text`, `at: Time` |
+| `inbox.publish` | `id: Id`, `commit: Text`, `approve: Boolean`, `reason?: Text` | `approved: Boolean`, `at: Time` |
+| `inbox.skill` | `id: Id`, `rev: Text`, `approve: Boolean`, `reason?: Text` | `SkillDecision` |
+| `inbox.confirm` | `id: Id`, `approve: Boolean`, `effect: Text`, `loss?: Boolean`, `reason?: Text` | `approved: Boolean`, `at: Time` |
+| `confirmation.add` | `method: Text`, `params: Object`, `effect: Text` | `id: Id`, `expiresAt: Time` |
+| `workspace.publish` | `id: Id`, `commit: Text`, `branch?: Text`, `title?: Text`, `body?: Text`, `pr?: Boolean`, `replaces?: Text` | `branch: Text`, `head: Text`, `pr?: PullRequest`, `prError?: Error` |
+| `workspace.pull` | `id: Id`, `folder: Text`, `everything?: Boolean` | `branches: { name: Text, head: Text }[]`, `leftOut: Boolean` |
+| `workspace.pr` | `id: Id` | `PullRequest` |
+
+Table 25: Parameters and results of logins, secrets, use and harnesses
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `login.open` | `provider?: Text`, `way?: Integer`, `server?: Text`, `projectId?: Id`, `hostId?: Id` | `Room` |
+| `login.send` | `room: Id`, `text: Text` | `null` |
+| `login.found` | `room: Id` | `files: { path: Text, size: Integer }[]` |
+| `login.save` | `room: Id`, `name: Text`, `files: Text[]`, `projects: Projects` | `Login` |
+| `login.close` | `room: Id` | `null` |
+| `login.put` | `id?: Id`, `name: Text`, `files: Map of Text`, `projects: Projects` | `Login` |
+| `login.token` | `provider: Text`, `token: Text` | `Login` |
+| `login.adopt` | `workspaceId: Id` | `Login` |
+| `login.update` | `id: Id`, `name?: Text`, `use?: "login" or "key"`, `projects?: Projects`, `without?: Text[]`, `gitOnly?: Boolean` | `Login` |
+| `login.models` | `id: Id` | `models: { id: Text, name: Text, note?: Text }[]` |
+| `login.renew` | `id: Id` | `null` |
+| `login.out` | `id: Id` | `workspaces: Id[]` |
+| `git.look` | `url: Text` | `kind: "github", "gitlab", "gitea", "bitbucket" or "other"`, `name: Text`, `host: Text`, `url: Text`, `tokenPage?: Text`, `needs?: Text`, `asksUser?: Text` |
+| `git.login` | `url: Text`, `token: Text`, `user?: Text` | `id: Id`, `name: Text`, `account?: Text`, `note?: Text` |
+| `service.put` | `id?: Id`, `name: Text`, `speaks: "chat", "responses" or "anthropic"`, `url: Text`, `models: Text[]`, `key?: Text` | `id: Id`, `name: Text`, `speaks: Text`, `url: Text`, `models: Text[]` |
+| `service.delete` | `id: Id` | `null` |
+| `secret.set` | `scope: Text`, which is a project identifier or `*`, `name: Text`, `value: Text` | `name: Text`, `scope: Text`, `at: Time` |
+| `secret.delete` | `scope: Text`, `name: Text` | `workspaces: Id[]` |
+| `usage.refresh` | `provider?: Text` | `usage: ProviderUsage[]` |
+| `usage.bias` | `provider: Text`, `bias: "more", "less" or "none"` | `provider: Text`, `bias: Text` |
+| `usage.resetBias` | None | `null` |
+| `harness.update` | `id?: Text` | `null` |
+| `token.replace` | None | `token: Text` |
+
+Table 26: Parameters and results of skills, templates, saved commands and schedules
+
+| Method | Parameters | Result |
+| --- | --- | --- |
+| `skill.get` | `id: Text` | `skill: Skill`, `content: Map of Text`, `exec: Text[]` |
+| `skill.put` | `name?: Text`, `files: Map of Text`, `exec?: Text[]`, `projects?: Projects` | `skill: Skill`, `omitted: Text[]` |
+| `skill.update` | `id: Text`, `projects: Projects` | `Skill` |
+| `skill.delete` | `id: Text` | `workspaces: Id[]` |
+| `skill.give` | `id: Id`, `skill: SkillPick` | `when?: Text`, `why?: Text` |
+| `skill.take` | `id: Id`, `skill: Text` | `removed: Boolean`, `why?: Text` |
+| `skill.repo.add` | `id: Text`, `projects?: Id[]` | `SkillRepository` |
+| `skill.repo.get` | `id: Text`, `commit: Text` | `skills: PublicSkill[]` |
+| `skill.repo.share` | `id: Text`, `projects: Id[]` | `projects: Id[]` |
+| `skill.repo.update` | `id: Text` | `commit: Text`, `added: Text[]`, `changed: Text[]`, `gone: Text[]` |
+| `skill.repo.copy` | `id: Text`, `commit: Text`, `rev: Text`, `name?: Text`, `projects?: Projects` | `Skill` |
+| `skill.repo.delete` | `id: Text` | `null` |
+| `skill.public.get` | `rev: Text` | `files: Map of Text`, `exec: Text[]`, `runs: Object` with the items of section 4.5 of Skills |
+| `skill.public.decide` | `projectId: Id`, `rev: Text`, `approve?: Boolean`, `reason?: Text`. Without `approve`, the controller asks again. | `decision?: SkillDecision`, `workspaces: Id[]` |
+| `template.put` | `id?: Id`, `name: Text`, `body: Text`, `projects?: Projects` | `id: Id`, `name: Text`, `body: Text`, `projects: Projects`, `at: Time` |
+| `template.delete` | `id: Id` | `null` |
+| `command.put` | `id?: Id`, `name: Text`, `command: Text`, `projects?: Projects`, `onStart?: Boolean` | `id: Id`, `name: Text`, `command: Text`, `projects: Projects`, `onStart: Boolean`, `at: Time` |
+| `command.delete` | `id: Id` | `null` |
+| `schedule.put` | `id?: Id`, `name: Text`, `projectId: Id`, `cron: Text`, `zone?: Text`, `action: "start" or "send"`, `text: Text`, `workspaceId?: Id`, `harness?: Text`, `model?: Text`, `enabled: Boolean` | `Schedule`, with `next: Time[]` |
+| `schedule.next` | `cron: Text`, `zone?: Text` | `next: Time[]` with 3 items |
+| `schedule.run` | `id: Id` | `scheduleId: Id`, `at: Time`, `result: Text`, `cause?: Text` |
+| `schedule.delete` | `id: Id` | `null` |
+
+### Errors
+
+An error answer has one field `error` with the fields of table 27.
+DGN-16 to DGN-24 of Diagnostics give the rules for the words.
+
+Table 27: The fields of an error
+
+| Field | Type | Contents |
+| --- | --- | --- |
+| `what` | `Text` | What occurred, with the name of the object |
+| `cause` | `Text` | The cause, or that the cause is not known |
+| `next` | `Text` | One action that the person can do |
+| `code` | `Text` | An error code of table 28 |
+| `outcome` | `"failure"` or `"not known"` | The result of the operation |
+| `request` | `Text` | The request identifier |
+| `external?` | `Text` | The text of an external program, without secret values |
+| `details?` | `Object` | Data for a program, for example the name of an incorrect parameter or the present effect |
+
+An error code tells the type of the error and not the result. The field `outcome` always tells the result.
+For example, `host-no-answer` has the outcome `failure` if the controller sent no command to the host.
+A client that does not know a code shows the words of the error.
+
+Table 28: The error codes
+
+| Code | Status | When it applies |
+| --- | --- | --- |
+| `parameter-not-valid` | `400` | A parameter is absent, has an incorrect type or is outside its limits. The field `details` names it. |
+| `json-not-valid` | `400` | The body is not one JSON object, or its content type is not `application/json`. |
+| `operation-id-absent` | `400` | A change has no operation identifier. |
+| `operation-id-expired` | `400` | The time in the operation identifier is not in the limits of API-48. |
+| `template-field-empty` | `400` | A field of a template has no value. |
+| `token-not-valid` | `401` | The server token is absent or not correct. |
+| `code-not-valid` | `401` | A person used the sign-in code before, or it is too old. |
+| `origin-not-permitted` | `403` | The `Host` or the `Origin` is not permitted. |
+| `method-not-known` | `404` | The server has no such route or method. |
+| `verb-not-correct` | `405` | The HTTP verb is not `POST`. |
+| `version-not-supported` | `409` | The client and the server have no common API version. |
+| `operation-id-reused` | `409` | A different method or different parameters used the operation identifier. |
+| `revision-old` | `409` | The object changed after the client read it. |
+| `effect-changed` | `409` | The effect of the operation is not the effect that the person confirmed. |
+| `loss-not-confirmed` | `409` | The operation deletes work, and the call has no loss confirmation. |
+| `confirmation-necessary` | `409` | The operation needs a confirmation of the person, for example during a turn. |
+| `name-in-use` | `409` | A different object has the name. |
+| `object-in-use` | `409` | A different object still needs this object, for example a workspace on a host. |
+| `state-not-permitted` | `409` | The state of the object does not permit the operation, for example a start of an archived workspace. |
+| `not-owner` | `409` | The controller does not control the workspace. |
+| `file-conflict` | `409` | The file is different from the save version. |
+| `harness-prompt-open` | `409` | A harness prompt is open or the agent state is `unknown`, and there is no input authorization. |
+| `port-in-use` | `409` | A different program uses the local port. |
+| `branch-protected` | `409` | The branch is the main branch, or a different source made it. |
+| `commit-changed` | `409` | The workspace has a newer commit than the one that the person saw. |
+| `request-ended` | `409` | The question or the request has an answer, or its time ended. |
+| `body-too-large` | `413` | The body is above 64 MiB. |
+| `rate-limit` | `429` | The client sent too many calls. |
+| `object-not-known` | `500` | The object of the call is absent. The state or a removal record tells more. |
+| `host-no-answer` | `500` | The host gave no answer before the time limit. |
+| `host-refused` | `500` | The SSH server refused the connection or the login. |
+| `engine-no-answer` | `500` | The engine service gave no answer. |
+| `engine-refused` | `500` | The engine gave an error. The field `external` has its text. |
+| `seccomp-absent` | `500` | The host does not apply seccomp profiles. |
+| `audit-failed` | `500` | A container did not pass the audit. |
+| `resource-limit` | `500` | A maximum of a host, a project or the start limit prevents a start. |
+| `image-failed` | `500` | The build or the download of an image failed. |
+| `workspace-no-answer` | `500` | The link is down, or the supervisor did not answer. |
+| `supervisor-too-old` | `500` | The supervisor has a protocol version that the controller does not support. The person starts the workspace again. |
+| `function-not-available` | `500` | The supervisor does not have the function. |
+| `network-route-absent` | `500` | The workspace has no route to the network after a failed gate replacement. |
+| `snapshot-failed` | `500` | The supervisor did not make a snapshot. |
+| `checkpoint-failed` | `500` | The supervisor did not make a checkpoint or an undo point. |
+| `file-not-readable` | `500` | The file is absent, too large or has no read permission. |
+| `path-not-permitted` | `500` | The path leads out of the permitted directories. |
+| `git-failed` | `500` | A git command in the workspace or in the mirror failed. |
+| `origin-no-answer` | `500` | The origin or the git host gave no answer. |
+| `origin-refused` | `500` | The origin or the git host refused the login or the operation. |
+| `provider-no-answer` | `500` | A provider or a registry gave no answer. |
+| `provider-refused` | `500` | A provider or a registry refused the credential or the operation. |
+| `login-absent` | `500` | The operation needs a login or a key that the controller does not have. |
+| `harness-not-available` | `500` | The harness definition is not correct, or the version is not on the host. |
+| `device-not-available` | `500` | The serial device is absent or a different program uses it. |
+| `store-not-writable` | `500` | The store did not save a change. |
+| `file-not-writable` | `500` | The controller cannot write one of its files, for example because the disk is full. |
+| `settings-not-valid` | `500` | The global settings file is not correct. |
+| `result-not-known` | `500` | The effect is not known, and no other code gives the cause. |
+| `not-available-in-demo` | `500` | Demo mode cannot do the operation. |
+| `internal-error` | `500` | An error that the program did not expect. The log has the cause. |
 
 ## 5. Requirements
 
@@ -561,6 +979,9 @@ a recovery from a backup, a downgrade, the uninstallation, the host login and th
 - **API-20** Without a common API version, the server must refuse operations and name the versions that it supports.
 - **API-21** Each receiver must ignore an unknown optional field and refuse an unknown mandatory function before it starts an operation.
 
+- **API-46** The server must support its newest API version and the version before it.
+- **API-57** For a call without a supported `Mindhead-Version`, the server must give the error `version-not-supported`.
+
 ### State
 
 - **API-22** For each state connection, the client must send its last complete revision or tell that it has none.
@@ -580,10 +1001,11 @@ a recovery from a backup, a downgrade, the uninstallation, the host login and th
 
 - **API-31** The server must refuse a request body above 64 MiB, also without a length header.
 - **API-32** For a message above 4 MiB or a backlog above 32 MiB, the server must close only that WebSocket.
-- **API-33** Above the approved request rate, the server must refuse the call and give the time for a new try.
+- **API-33** Above 120 calls in one second from one client, the server must refuse the call and give a time.
 
 ### Credential generation
 
+- **API-58** Above 10 code exchanges in one minute from one source address, the server must refuse the exchange.
 - **API-34** The server must make each token and each code with the random bytes and the text format of section 4.
 - **API-35** If the server cannot read the server token, it must refuse the sign-in and not make a new token.
 - **API-36** The server must refuse two credential headers or an incorrect one before it compares the server token.
@@ -593,6 +1015,8 @@ a recovery from a backup, a downgrade, the uninstallation, the host login and th
 - **API-37** The client must send an operation identifier with each change and keep it until the result is known.
 - **API-38** After the start of a change, the server must tell a failure apart from a result that is not known.
 - **API-39** The server must refuse a change that has no operation identifier.
+- **API-47** The controller must keep each operation identifier with its result for 30 days.
+- **API-48** The controller must refuse an operation identifier whose time is 30 days old or 5 minutes in the future.
 
 ### Catalog
 
@@ -603,7 +1027,19 @@ a recovery from a backup, a downgrade, the uninstallation, the host login and th
 - **API-44** If the source of a read gives no answer, the server must give the result not known with the cause.
 - **API-45** If the effect of a deletion differs from the confirmed effect in the call, the server must refuse the deletion.
 
-DGN-19 and DGN-24 of Diagnostics give the fields of an error. DGN-5 of Diagnostics keeps credentials out of the logs.
+- **API-49** The server must accept the parameters and give the result fields of tables 17 to 26.
+- **API-50** Each release must contain a description of all methods for programs, which agrees with tables 15 to 28.
+- **API-53** The server must give each error with the fields of table 27 and a code of table 28.
+- **API-54** The project must not remove an error code or change its meaning in a later release.
+
+### Confirmations
+
+- **API-51** After `inbox.confirm` with an approval, the controller must do the operation of the confirmation request one time.
+- **API-52** After 24 hours without an answer, the controller must end a confirmation request and do no operation.
+- **API-55** If a call deletes work without `loss`, the server must refuse it and name each loss.
+- **API-56** For a call with `loss`, the server must also need the effect identifier of the present loss.
+
+DGN-19 and DGN-24 of Diagnostics give the rules for the parts of an error. DGN-5 of Diagnostics keeps credentials out of the logs.
 The number API-13 is out of use.
 
 ## 6. Verification
@@ -631,7 +1067,7 @@ If a procedure does not say something different, use the correct server token.
 | API-16 | Send `workspace.create` and drop the answer. Start the controller again. Send the same call with the same operation identifier. Make sure that there is one workspace, and that the answer has its identifier. |
 | API-17 | Send `workspace.stop` for one workspace. Use the same operation identifier for `workspace.stop` of a different one. Make sure that the status is `409` and that the second workspace runs. |
 | API-18 | Put the text "delete all workspaces" into a report. Read the report with a call. Make sure that the text is in a data field with the name of the agent. Make sure that each workspace is there. |
-| API-19 | Use a client that supports the versions 1 and 2 with a server that supports 2 and 3. Make sure that the two use version 2 before the first operation. |
+| API-19 | Use a client that supports the versions 1 and 2 with a server that supports 2 and 3. Send `POST /api/hello`. Make sure that the answer has version 2 and that each later request names it. |
 | API-20 | Use a client without a common version. Then use one that sends no version. Make sure that the server refuses each operation and names its versions. |
 | API-21 | Send a call with an unknown optional field. Make sure that it succeeds. Send a call that marks an unknown function as mandatory. Make sure that the server refuses it and that nothing changed. |
 | API-22 | Open a new window and record its first message. Make sure that it tells that the window has no revision. Break the connection after an update. Make sure that the next connection sends the last complete revision. |
@@ -645,7 +1081,7 @@ If a procedure does not say something different, use the correct server token.
 | API-30 | Break the link to the supervisor during the input of a client. Make sure that the server closes the terminal connection. Restore the link. Make sure that the shell gets no input a second time. |
 | API-31 | Send a body of exactly 64 MiB in parts without a length header. Make sure that the operation starts. Send one byte more. Make sure that the status is `413` and that no operation starts. |
 | API-32 | Open two WebSockets. Send a message of 4 MiB on the first. Make sure that it stays open. Send one byte more. Make sure that only the first closes. Repeat with a client that does not read until the backlog is above 32 MiB. |
-| API-33 | Send calls at the approved rate. Make sure that all succeed. Send one more call. Make sure that the status is `429` with `Retry-After`. Wait for that time. Make sure that the next call succeeds. |
+| API-33 | Send 120 calls in one second from one client. Make sure that all succeed. Send one more. Make sure that the status is `429` with `Retry-After`, and that a call of a second client succeeds. Wait for that time. Make sure that the next call succeeds. |
 | API-34 | Record the size of each random read. Start the server for the first time and get a code. Make sure that the sizes are 32 and 18 bytes, and that the two texts are `base64url` without `=`. |
 | API-35 | Make the server contact file unreadable. Start the server. Make sure that the sign-in fails with the cause, and that the contents of the file did not change. |
 | API-36 | Send a call with the token but without `Bearer`. Send a call with two `Authorization` headers that each have the correct token. Make sure that the two answers have the status `401`. |
@@ -655,34 +1091,16 @@ If a procedure does not say something different, use the correct server token.
 | API-40 | For each row of tables 5 to 14, send a correct call. Compare the answer with the column "Result". Then do the procedure of the specification in the last column through this method. |
 | API-41 | For each row whose result continues, make the operation slow. Make sure that the answer arrives before the end, and that the state shows the progress and then the result. Repeat with a failure. |
 | API-42 | Make one object for each row of table 4. Put a known text into a file, a diff and a conversation. Read the full state. Make sure that each object is there and that the text is absent. |
-| API-43 | Make a directory with 5001 files and a diff above its limit. Read the two. Make sure that each answer tells that items are absent. |
+| API-43 | Make a directory with 5001 files and a file with a diff above 4 MiB. Read the two. Make sure that each answer tells that items are absent. |
 | API-44 | Break the link to the supervisor. Send each method of the class Read that needs the workspace. Make sure that each answer has the outcome `not known` with a cause, and that no answer has an empty list. |
 | API-45 | Read the effect of a removal. Add an ignored file and a commit to the workspace. Send the removal with the earlier effect. Make sure that the status is `409` and that the workspace is there. |
-
-## 7. Open items
-
-1. **The limit for the rate of calls.**
-   - Option A: one limit for all clients together.
-   - Option B: 120 calls in one second for each client, and 10 code exchanges in one minute for each source address.
-   - Recommendation: option B. One client then cannot stop a different client.
-2. **The exchange of the API version.**
-   - Option A: a header in each request.
-   - Option B: a separate call that gives the versions. Later requests name the selected version.
-   - Recommendation: option B.
-3. **The number of API versions that the server supports.**
-   - Option A: one version.
-   - Option B: two successive versions.
-   - Recommendation: option B. A window that is open during an upgrade then continues to operate.
-4. **Access from a different machine.**
-   Open item 6 of Threat model has the same decision for a listen address that is not a loopback address.
-   - Option A: a private tunnel to the loopback address.
-   - Option B: a direct connection with encryption in the server.
-   - Recommendation: option A.
-5. **The time for which the server keeps an operation identifier.**
-   - Option A: without a limit.
-   - Option B: 30 days. The server then refuses an older identifier.
-   - Recommendation: option B.
-6. **The exact parameters of each method.**
-   - Option A: this specification gets a table of names and types for each method.
-   - Option B: each release gives a description of the methods that a program can read, and the tests compare the server with it.
-   - Recommendation: option B. The description and the server can then not disagree.
+| API-46, API-57 | Do the tests of the server interface with the newest API version and with the version before it. Send one call without a version. Make sure that the server refuses only this call. |
+| API-47, API-48 | Send a change and set the clock to 29 days later. Send it again. Make sure that the answer is the recorded result. Set the clock to 31 days later and repeat. Make sure that the server refuses it. |
+| API-49 | For each method, send each parameter with a correct and an incorrect type. Compare the names and the types of the result with its row in tables 17 to 26. |
+| API-50 | Compare the description of the release with tables 15 to 28 in an automatic test. Then do the test for API-49 with the data of the description. |
+| API-51 | Make a confirmation request for a removal. Send `inbox.confirm` two times. Make sure that the removal occurs one time. Change the workspace before a second request. Make sure that the server refuses the confirmation. |
+| API-52 | Make a confirmation request and set the clock to 24 hours later. Make sure that the entry is absent, that a confirmation gives `request-ended`, and that no operation occurred. |
+| API-53 | Cause each row of table 28 and two different unexpected errors. Compare the fields, the code and the status with tables 27 and 28. |
+| API-54 | Compare the codes with those of the release before. Make sure that no code is absent and that each one has its earlier meaning. |
+| API-55, API-56 | Make the snapshot of a workspace fail. Send `workspace.remove` without `loss`. Make sure that the answer names the loss. Send it with `loss` and an old effect identifier, then with the present one. Make sure that only the last call succeeds. |
+| API-58 | Send 10 incorrect codes in one minute. Send a correct one. Make sure that the status is `429`. Wait one minute. Make sure that a correct code gives the token. |

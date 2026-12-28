@@ -28,7 +28,7 @@ This specification does not include:
 - the page addresses. Refer to NAV-39 to NAV-43 of Navigation.
 - the restore of a checkpoint. Refer to SNP-31 to SNP-37 of Snapshot and REV-29 to REV-33 of Review.
 - the use of the search with a keyboard or a screen reader. Refer to ACC-2 and ACC-19 of Accessibility.
-- the search in the files of a repository. No specification includes it.
+- the search in the files of a repository. It is not in the first complete case. A person uses a shell in the workspace.
 
 ## 3. Terms
 
@@ -84,6 +84,7 @@ This specification does not include:
 | secret value | A credential, a secret, the server token or a sign-in code. |
 | test command | The command of a project that starts its tests. |
 | screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
+| first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
 
 ## 4. Concepts
 
@@ -98,15 +99,21 @@ Table 1. The sources of the search
 | --- | --- | --- |
 | Kept text | The store of the controller | The task prompt, messages to the agent, questions, answers, reports, tasks and notes that are not sent |
 | Kept text | The store of the controller | Entries of the message queue, and the last text of the agent in each turn |
+| Copy of the own words | The store of the controller | The own words from the record of the harness, up to the last completed turn |
 | Own words | The home volume of the workspace | The record of a harness, if Mindhead can read it |
 | Own words | The memory of the supervisor | The lines of the agent terminal, if there is no record that Mindhead can read |
 
-The controller has the kept text also when the host does not answer.
+The controller has the kept text and the copy of the own words also when the host does not answer.
+After each completed turn, the controller gets the new own words from the supervisor and stores them.
 Only the supervisor can read the own words, and it runs only in a workspace that runs.
 The controller sends the query to each supervisor. The supervisor sends back only the passages, not the full record.
 
 One text can be in two sources. A message that Mindhead typed into the terminal is also in the record of the harness.
 Without a comparison, the search shows it two times.
+
+The chat and the search use the same readers for the records of the harnesses. Two sets of readers can disagree about one conversation.
+The search does not examine tool calls and their output, because they are large and can contain secret values.
+The filter of the Timeline view finds words in them.
 
 ### 4.2 The query
 
@@ -128,13 +135,13 @@ Table 2. The causes of a search gap
 
 | Cause | Definition |
 | --- | --- |
-| Stopped | The workspace does not run. The search examined only the kept text. |
-| Removed | The workspace is absent. The search examined only the kept text. |
+| Stopped | The workspace does not run, and the controller does not have all its own words. |
+| Removed | The workspace is absent, and the controller does not have all its own words. |
 | No contact | The link to the supervisor is down. |
 | No answer in time | The supervisor did not answer before the time limit. |
 | Error | The supervisor answered with an error, or its answer was not correct. |
 | Only a part | The record is larger than the limit. The supervisor examined the newest part. |
-| Old text deleted | The controller deleted the oldest kept text because of its limit. |
+| Old text deleted | The controller deleted the oldest kept text or own words because of a limit. |
 
 ### 4.4 Stopped and removed workspaces
 
@@ -143,9 +150,12 @@ At that time, the workspace is usually stopped or removed.
 The home volume of a stopped workspace still contains the record of the harness, but no supervisor runs that can read it.
 A removal deletes the home volume and the record.
 
-Thus only the kept text answers a question about this work.
-It contains each question, each report and the last text of each turn. These are usually the most important words.
-The kept text can also contain private data that a person typed. The time for which the controller keeps it is thus a decision of the owner.
+Thus only the store answers a question about this work, with the kept text and the copy of the own words.
+A harness without a readable record has no copy. The kept text then contains each question, each report and the last text of each turn.
+
+This text can also contain private data that a person typed. The person can thus change the time for which the controller keeps it.
+The default is 90 days after the removal, because most questions about old work come early.
+The copies have a limit for each workspace and a limit for all workspaces together. Without the second limit, many workspaces fill the disk.
 
 ### 4.5 From a hit to its place
 
@@ -222,18 +232,23 @@ An example is a publication that occurred before the controller started.
 - **SRC-2** The search must not make a difference between capital letters and small letters.
 - **SRC-3** The search must find a phrase that continues on the next line of the text.
 - **SRC-4** The search must let the person select all agents, one project or one agent.
-- **SRC-5** The controller must examine the kept text of each workspace in the selection, in each stored state.
+- **SRC-5** The controller must examine the kept text and the stored own words of each workspace in the selection.
 - **SRC-6** The controller must send the query to each supervisor in the selection that it can reach.
 - **SRC-7** If the supervisor can read the record of the harness, it must examine that record and not the terminal.
+- **SRC-52** The search and the chat must read the records of the same harnesses with the same readers.
 - **SRC-8** If two sources contain the same text of one time, the search must show one hit.
 
 ### The kept text
 
 - **SRC-9** The controller must keep each text of table 1 with the source "Kept text", its author and its time.
-- **SRC-10** The controller must keep the newest messages of each workspace up to the approved limit.
+- **SRC-10** The controller must keep the newest messages of each workspace up to 5 MiB.
 - **SRC-11** If the controller deletes or cuts kept text because of a limit, it must record this for the workspace.
-- **SRC-12** When the controller removes a workspace, it must keep its kept text for the approved time.
-- **SRC-13** When a person deletes the kept text of a removed workspace, the controller must delete it from the store.
+- **SRC-12** When the controller removes a workspace, it must keep its kept text and own words for 90 days by default.
+- **SRC-13** When a person deletes the kept text of a removed workspace, the controller must delete it and the own words.
+- **SRC-48** After each completed turn, the controller must get the new own words of a readable record and store them.
+- **SRC-49** The controller must keep the newest 16 MiB of own words for each workspace.
+- **SRC-50** Above 1 GiB for all workspaces, the controller must delete the oldest own words, those of removed workspaces first.
+- **SRC-51** The person must be able to set the time of SRC-12 from 0 to 3650 days.
 
 ### Limits and search gaps
 
@@ -294,17 +309,17 @@ Use known conversations, and a test supervisor that can delay its answers and gi
 | SRC-4 | Put the same word in two projects and three agents. Search with each selection. Compare the hits. |
 | SRC-5 | Put a word into a message to a workspace in each stored state. Search for it. Look for one hit from each workspace. |
 | SRC-6, SRC-7 | Let an agent write a word that is in its record and on its terminal. Look for a hit that leads to the chat. |
-| SRC-8 | Send a message to an agent with a record. Search for its words. Count the hits. |
+| SRC-8 | Send a message to an agent with a record. Search for its words during the turn and after it. Make sure that there is one hit each time. |
 | SRC-9 | Make one text of each type in table 1. Search for each one. Compare the author and the time. |
-| SRC-10, SRC-11 | Send one message more than the approved limit permits. Search for the first and for the last message. Look for the search gap. |
-| SRC-12 | Remove a workspace with a report. Search for the report. Move the test clock past the approved time and search again. |
+| SRC-10, SRC-11 | Send messages with 5 MiB in total, and then one more. Search for the first and for the last message. Look for the search gap. |
+| SRC-12 | Remove a workspace with a report. Search for the report. Set the clock to 89 days later and search again. Look for the hit. Set the clock to 91 days later. Make sure that the store does not have the words. |
 | SRC-13 | Delete the kept text of a removed workspace. Examine the store for its words. |
 | SRC-14 | Delay the answer of one supervisor by 10 seconds. Measure the time of the search and look for the hits of the others. |
 | SRC-15 | Make a record of 20 MiB with one word near its start and one near its end. Look for the second word and for the search gap. |
 | SRC-16, SRC-18 | Put a word into 20 messages of each of 25 workspaces. Count the hits, and compare the number of the others. |
 | SRC-17 | Do the procedure for SRC-16, and give one workspace only old hits. Look for one hit of that workspace. |
 | SRC-19 | Cause each search gap of table 2. Compare the names and the causes. |
-| SRC-20 | Stop a workspace. Search for a word that is only in its record. Read the message. |
+| SRC-20 | Break the link during a turn, then stop the workspace. Search for a word that is only in the record of that turn. Read the message. |
 | SRC-21 | Make the server answer with an error. Look for the failure. |
 | SRC-22, SRC-23, SRC-24 | Search for a word with hits from three agents. Compare the sequence, the data and the marks with the known texts. |
 | SRC-25 | Let an agent write HTML and a link around a word. Search for the word. Make sure that the passage shows only characters. |
@@ -328,29 +343,8 @@ Use known conversations, and a test supervisor that can delay its answers and gi
 | SRC-45 | Use each filter with known steps. Compare the steps with the expected ones. |
 | SRC-46 | Filter for a word that is only in an older event page. Look for the message and load the older steps. |
 | SRC-47 | Send one activity event with an unknown kind between two correct ones. Look for the mark and the two steps. |
-
-## 7. Open items
-
-1. **The time for which the controller keeps the text of a removed workspace, for SRC-12.**
-   - Option A: 90 days after the removal.
-   - Option B: until a person deletes it or removes the project.
-   - Option C: no time. The removal deletes the text.
-   - Recommendation: option A, with a value that the person can change. The text can contain private data, but most questions about old work come early.
-2. **The own words of a stopped workspace, for SRC-5 and SRC-19.**
-   - Option A: the search examines only the kept text and shows the search gap.
-   - Option B: the supervisor sends the own words to the controller after each turn, and the controller keeps the newest 16 MiB of each workspace.
-   - Option C: the controller starts the main container of the stopped workspace for the search.
-   - Recommendation: option B. A search then also operates after a removal. It needs more space, and the limit must apply to all workspaces together.
-3. **The number of kept messages, for SRC-10.**
-   - Option A: 400 messages for each workspace, with at most 20000 characters for each one.
-   - Option B: all messages, with a limit of 5 MiB for each workspace.
-   - Recommendation: option B, because an orchestrator can get more than 400 messages in one goal.
-4. **The commands and their output.**
-   - Option A: the search does not examine them.
-   - Option B: a person can also select the tool calls as a source.
-   - Recommendation: option A. The output is large, it can contain secret values, and the filter of the Timeline view finds words in it.
-5. **Records of the other harnesses, for SRC-7.**
-   Mindhead can read the record of some harnesses for the chat, but the search can use a different set.
-   - Option A: the search and the chat must read the same records.
-   - Option B: the two sets are independent.
-   - Recommendation: option A, because one reader for each harness is sufficient. Harnesses then contains the list.
+| SRC-48 | Let an agent write a word in its record and complete the turn. Stop the workspace and search. Remove the workspace and search again. Look for the hit each time, without a search gap. |
+| SRC-49 | Make own words of 17 MiB in one workspace. Make sure that the store has the newest 16 MiB and that the search shows the cause "Old text deleted". |
+| SRC-50 | Fill the store with own words of 70 workspaces, of which 10 are removed. Make sure that the total is at most 1 GiB and that the removed ones lost their words first. |
+| SRC-51 | Set the time to 0, 3650 and 3651 days. Make sure that the controller refuses only the last value. With 0, remove a workspace. Make sure that its words are absent. |
+| SRC-52 | For each harness with full coverage in the chat, search for a word of an earlier message. Look for the hit. |

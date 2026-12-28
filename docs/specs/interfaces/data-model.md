@@ -162,6 +162,12 @@ No specification gives the tables of the database, because no other program read
 | usage figure | One value that tells how much of a plan or of a balance is used or available. |
 | pinned commit | The commit of a public repository that Mindhead reads until a person requests an update. |
 | seen mark | The time at which a person last examined an agent in the window. |
+| local storage | The browser storage that keeps values for a site after the window closes. |
+| loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
+| own words | The text that an agent wrote in a conversation, without its tool calls and their results. |
+| confirmation request | An operation that waits in the Inbox until a person confirms or refuses its effect. |
+| long identifier | A text of 32 hexadecimal digits that identifies a message or an operation. |
+| client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
 
 ## 4. Concepts
 
@@ -182,6 +188,10 @@ If the controller joins the parts into one text, two different keys can give the
 The controller makes a short identifier of 10 random hexadecimal digits, `0-9` and `a-f`.
 Two random values can be equal by accident. The controller thus reserves a key before it uses the key.
 If the key is in use, the controller makes a different one.
+A message and an operation have a long identifier of 32 hexadecimal digits.
+Clients and supervisors make these values without a request to the controller. Thus no component can reserve them, and an accident must be almost impossible.
+The time in an operation identifier lets the controller refuse an identifier that is older than its records.
+
 At discovery, the controller reads identifiers from labels. CMP-32 of Components permits a wider range there.
 
 An identifier tells which object. A revision tells which version of that object.
@@ -194,10 +204,12 @@ Table 1: The form of identifiers and names
 | Local host identifier | `local` | One for each store |
 | Identifier of a remote host, a project, a workspace or a task | Short identifier | For each kind in the store |
 | Identifier of a project or a workspace at discovery | 6 to 32 characters from `a-z` and `0-9` | For each kind in the store |
+| Identifier of a message, an event, a question or a report | Long identifier | All records in the store |
+| Operation identifier | Long identifier. Its first 12 digits are the time at which the client made it, in milliseconds after 1970-01-01 00:00 UTC. | All operations of all clients |
 | Workspace name | 1 to 40 characters from `a-z`, `0-9` and `-`. No hyphen at an end, and no two hyphens together. | All workspaces in the store |
 | Task name | The same form as a workspace name | Active names in one project under SUP-8 and SUP-9 of Supervision |
 | Project name | 1 to 100 characters without control characters, as table 1 of Projects tells | All projects in the store |
-| Host name | Text that is not empty, without control characters. Open item 1 gives the limit. | All hosts in the store |
+| Host name | 1 to 100 characters without control characters | All hosts in the store, without a difference between capital and small letters |
 | Library skill name | 1 to 64 characters from `a-z`, `0-9` and `-`. No hyphen at the start. | In the library |
 | Public skill | `owner/repo/name`, at most 512 characters | For each content revision |
 | Custom harness identifier or provider identifier | 1 to 31 characters from `a-z`, `0-9` and `-`. No hyphen at the start. | For each kind |
@@ -246,7 +258,7 @@ Table 3: Records about projects and workspaces
 | Agent run | Workspace and run identifier | Exact harness version, model, start time and end | HRN-29 of Harnesses, AST-16 of Agent status |
 | Audit result | Workspace and time | A check result for each check of the last audit | ISO-21 to ISO-24 of Containers, DGN-31 of Diagnostics |
 | Failed start | Workspace identifier and time | The explanation, for the 200 newest failures | DGN-40 of Diagnostics |
-| Removal record | Identifier of the former workspace | Name, last state, actor, reason and time. Task. Git reference of the saved work, and the omitted items. | STO-10 of Store, SNP-27 and SNP-28 of Snapshot |
+| Removal record | Identifier of the former workspace | Name, last state, actor, reason and time. Task. Git reference of the saved work, and the omitted items. The loss that a person confirmed, and if the host is lost. | STO-10 of Store, SNP-27 and SNP-28 of Snapshot |
 | Forward | Workspace and workspace port | Local port, and if the person closed it | PRT-25 to PRT-29 of Ports |
 | Preview | Workspace and workspace port | The last preview address | PRV-11 of Preview |
 | Published branch | Workspace and branch | The last commit that Mindhead published there | GIT-39 and GIT-40 of Git flow |
@@ -269,8 +281,9 @@ Table 4: Records about tasks and messages
 | Report | Sender and report number | Text, receiver and time. The mark that the receiver has it. | AGC-11 of Agent command, LNK-36 of Link messages |
 | Publication request | Workspace and request identifier | Commit, branch, title and body. Decision, actor and reason. | GIT-31 to GIT-39 of Git flow |
 | Kept text | Workspace and entry number | Author, type, time and text of a message, for the search. The mark that older text is absent. | SRC-9 to SRC-13 of Search |
+| Copy of own words | Workspace and turn | The own words of the agent from the record of the harness, with the time | SRC-48 to SRC-50 of Search |
 | Activity event | Workspace and event number | Type, time, actor and data of an event that only the controller knows | SRC-35 and SRC-43 of Search |
-| Seen mark | Workspace | The last turn whose result the person saw. Item 102 gives the open decision about its location. | NAV-23 and NAV-24 of Navigation |
+| Seen mark | Workspace | The last turn whose result the person saw, and the time. All clients thus show the same finished turns. | NAV-23 and NAV-24 of Navigation |
 | Review note | Workspace and note identifier | File, line, version and text of the line. Text of the note and its delivery status. | REV-19 to REV-26 of Review |
 | Test run | Workspace and the identifier of the test run | Command, commit and changes without a commit. State, times, failed tests and output. | REV-37 to REV-41 of Review |
 
@@ -300,7 +313,8 @@ Table 6: Records about texts, settings and operations
 | Schedule | Schedule identifier and project | Cron expression, time zone, action and text. If it is on. | TPL-27 to TPL-30 and TPL-43 of Prompts |
 | Schedule run | Schedule and scheduled time | Result, cause and number of missed times | TPL-31 to TPL-35 of Prompts |
 | Setting | Setting name | A value that the controller keeps and that is not in the global settings file | TPL-8 of Prompts |
-| Operation | Operation identifier | Method, object and a hash of the parameters. Intention, result or the mark `not known`. | API-15 to API-17 of Server interface |
+| Operation | Operation identifier | Method, object and a hash of the parameters. Intention, result or the mark `not known`. | API-15 to API-17, API-47 and API-48 of Server interface |
+| Confirmation request | Request identifier | Method, parameters, effect identifier and end time. Decision, actor and reason. | API-51 and API-52 of Server interface |
 
 A record in these tables is a logical record.
 This specification does not say how the database divides it into tables.
@@ -324,7 +338,8 @@ Table 7: Values without a record
 | Branches and commits of the origin | The mirror after a refresh | GIT-1 to GIT-4 of Git flow |
 | Issues of a git host | The git host | GIT-44 to GIT-46 of Git flow |
 
-The browser keeps the view preferences under CMP-17 of Components. They are not records of the controller.
+The local storage of the browser can keep the view preferences and the text that a person did not send, and nothing else.
+They are not records of the controller. The seen marks are records, because a person can use two browsers.
 
 ### The end of a record
 
@@ -336,14 +351,19 @@ Table 8: The effect of a removal
 
 | Removal of | The controller deletes | The controller keeps |
 | --- | --- | --- |
-| Workspace | Its record, queue entries, agent messages, open questions and requests, notes, test runs, forwards, previews, given skills and device permissions | Removal record, saved work, task history, failed starts, and kept text for the approved time |
+| Workspace | Its record, queue entries, agent messages, open questions and requests, notes, test runs, forwards, previews, given skills and device permissions | Removal record, saved work, task history, failed starts, and kept text with the copy of the own words for its limited time |
 | Project | Its record, tasks, schedules, secrets, skill decisions and permissions, after the removal of its workspaces | Mirror with the saved work, removal records of its workspaces |
 | Host | Its record, the harness versions on the host and the host cleanup | Removal records that name the host |
+| Lost host, after the loss confirmation of a person | The same records as for a host, and the records of its workspaces as for a workspace | A removal record for each workspace, with the saved work that the controller has and the work that it did not save |
 | Login or provider definition | Its record and its private values | The names in the history of earlier agent runs |
 | Schedule, template or saved command | Its record and its schedule runs | Texts that the controller already sent |
 
 STO-9 and STO-10 of Store give the transaction for a workspace. PRJ-45 to PRJ-48 of Projects give the rules for a project.
 HST-49 and HST-50 of Hosts refuse the removal of a host that is in use.
+A host that never answers again is different: a person can confirm that it is lost.
+
+A removal record and its saved work stay until a person deletes them. A time limit must not delete work that nobody examined.
+A client shows the size of the saved work, thus the person can decide.
 
 ### Files on the machine of the person
 
@@ -511,6 +531,14 @@ A change of a copy never changes the original.
 - **DAT-32** The controller must keep each value of table 7 together with the time at which it got the value.
 - **DAT-33** After a restart, the controller must show each value of table 7 as not known until it reads the value.
 
+### Lifetime and form
+
+- **DAT-37** The controller must keep a removal record until a person deletes it.
+- **DAT-38** The controller must delete the saved work of a removal record only after a loss confirmation of a person.
+- **DAT-39** Each component must make the identifiers of messages and operations with a cryptographic random source.
+- **DAT-40** The controller must refuse a host name that differs from a different host name only in capital letters.
+- **DAT-41** A client must keep only view preferences and text that the person did not send in the local storage.
+
 ### Files of the controller
 
 - **DAT-34** The controller must keep each file of table 9 in the directory that the table names.
@@ -545,7 +573,7 @@ To read a record, use the store of the temporary installation.
 | DAT-2 | Set the random source to give the same value two times. Request two projects at the same time. Make sure that the two projects have different identifiers and that no record replaced a different one. |
 | DAT-3 | Record the identifier of a workspace and of its host. Rename the two objects and start the controller again. Make sure that the identifiers and all references to them are the same. |
 | DAT-4 | Make a workspace with a name of 40 characters. Request a second one with the same prompt words. Make sure that the second name ends with a number and has at most 40 characters. |
-| DAT-5 | Request a task with the name `!!!`. Make sure that the controller refuses it and that no task and no workspace exist. |
+| DAT-5 | Request a task with the name `!!!`. Make sure that the controller refuses it and that there is no task and no workspace. |
 | DAT-6 | For one workspace, make pull requests for the branches `a/b` and `a-b`. Start the controller again. Make sure that the store has two pull request records with the correct branches. |
 | DAT-7 | Remove a workspace that a task history names. Set the random source to give its identifier. Make a new workspace. Make sure that it has a different identifier. |
 | DAT-8 | Record each write to the store. Send a change from the window, from the CLI and from a supervisor. Make sure that only the controller process wrote to the store. |
@@ -577,18 +605,8 @@ To read a record, use the store of the temporary installation.
 | DAT-34 | Make each file of table 9 through its usual operation. List the Mindhead directories. Make sure that each file is in the directory of its row and that there is no other file. |
 | DAT-35 | Set the file mask of the shell to `000` and start the controller. Make each file of table 9. Make sure that no other account can read or write a file. |
 | DAT-36 | Write a harness definitions file with each name of table 10. Start an agent with this harness. Make sure that each element has its effect. Give one name a value of a different type. Make sure that the client shows the name and refuses the definition. |
-
-## 7. Open items
-
-1. **The largest length of a host name.**
-   - Option A: 64 characters.
-   - Option B: 100 characters, the same as for a project name.
-   - Recommendation: option B, without a difference between capital letters and small letters.
-2. **The time for which the controller keeps a removal record.**
-   - Option A: until a person deletes it.
-   - Option B: until the last reference to it goes away.
-   - Recommendation: option A.
-3. **The form of identifiers for messages and operations.**
-   - Option A: a short identifier.
-   - Option B: 32 hexadecimal digits.
-   - Recommendation: option B. Two identifiers are then not equal by accident.
+| DAT-37 | Remove a workspace and its project. Set the clock to two years later and start the controller again. Make sure that the removal record is there. Delete it as a person. Make sure that it is absent. |
+| DAT-38 | Delete a removal record without `work`. Make sure that the git reference of the saved work stays. Repeat with `work` and no loss confirmation. Make sure that the controller refuses it. Repeat with one. Make sure that the reference is absent. |
+| DAT-39 | Record 10000 identifiers of operations and messages from two clients. Make sure that each one has the form of table 1 and that no two are equal. Examine the source of the random digits. |
+| DAT-40 | Add a host with the name `Build`. Add a second one with the name `build`. Make sure that the controller refuses it and names the first host. |
+| DAT-41 | Use each view of the window and type text in each input field. Read the local storage. Make sure that it has only view preferences and text that was not sent. |
