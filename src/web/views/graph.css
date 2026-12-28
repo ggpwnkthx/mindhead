@@ -14,7 +14,8 @@
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4);
 }
-.graph .graph-total { flex: 1; color: var(--dim); white-space: nowrap; }
+.graph .graph-total { flex: 1; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph .graph-total b { color: var(--text); }
 .graph .graph-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .graph .graph-filters [aria-pressed="true"] { background: var(--select); }
 .graph .graph-diagram { display: flex; flex-direction: column; flex: 1; min-height: calc(10 * var(--space-6)); }
@@ -35,6 +36,8 @@
 .graph .graph-edges { display: block; pointer-events: none; overflow: visible; }
 .graph .graph-edge, .graph .graph-legend i { --graph-ink: var(--faint); }
 .graph .graph-edge[data-tone], .graph .graph-legend i[data-tone] { --graph-ink: var(--tone); }
+/* Purple means nothing else in the window, and an origin is no state. */
+.graph .graph-edge[data-kind="because"], .graph .graph-legend i[data-kind="because"] { --graph-ink: var(--t-keyword); }
 .graph .graph-edge {
   stroke: var(--graph-ink);
   fill: none;
@@ -43,8 +46,10 @@
   vector-effect: non-scaling-stroke;
 }
 .graph .graph-edge[data-tone] { stroke-dasharray: none; }
+.graph .graph-edge[data-kind="because"] { stroke-width: 2.5; stroke-dasharray: 0.1 5; stroke-linecap: round; }
 .graph .graph-edge[data-critical="true"] { stroke-width: var(--graph-chain-width); }
 .graph .graph-edge[data-dim="true"] { opacity: 0.24; }
+.graph .graph-alone { position: absolute; white-space: nowrap; }
 .graph .graph-node {
   position: absolute;
   display: grid;
@@ -98,6 +103,7 @@
 .graph .graph-legend { gap: var(--space-3); }
 .graph .graph-legend i { width: var(--space-4); border-top: 2px dashed var(--graph-ink); }
 .graph .graph-legend i[data-tone] { border-top-style: solid; }
+.graph .graph-legend i[data-kind="because"] { border-top: 3px dotted var(--graph-ink); }
 .graph .graph-legend .graph-mark { width: 9px; border: 0; background: var(--dim); }
 .graph .graph-legend .graph-chain-key { border-top-width: var(--graph-chain-width); }
 .graph .graph-keys { gap: var(--space-1); }

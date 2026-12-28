@@ -1,7 +1,8 @@
-/** What waits for what, on a project's page. */
+/** What waits for what and what came from what, on a project's page. */
 
-import { ArchiveRestore, ArrowRight, Bot, ListTree, Maximize, Minus, Plus, Workflow } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { ArchiveRestore, ArrowRight, Bot, ListTree, Maximize, Minus, Plus, Workflow, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { becauseOf, cameFrom, ledTo } from "../../shared/origin.ts";
 import { withoutControls } from "../../shared/plain.ts";
 import { indexOf, nameList, type Wait, waitOf, whyOf } from "../../shared/waiting.ts";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
@@ -17,8 +18,9 @@ import { TurnTimer } from "../timers.tsx";
 import { Act, Badge, Banner, Button, Dialog, Empty, Hint, IconButton, Kbd, List, ListRow, Loading, Notice, StatusBadge, Toolbar } from "../ui.tsx";
 import { SignalBadge, SignalList } from "../ui/task-signals.tsx";
 import { openWorkspace, useProject, useTaskLook } from "./kit.ts";
-import { type Bounds, resetCamera, useCanvas } from "./graph/canvas.ts";
-import { criticalChain, type Edge, layoutPlan, type Plan, type PlanTask, relatives } from "./graph/layout.ts";
+import { resetCamera, useCanvas } from "./graph/canvas.ts";
+import { drawing, svgPath } from "./graph/drawing.ts";
+import { around, criticalChain, layoutPlan, type Plan, type PlanTask, relatives } from "./graph/layout.ts";
 import "./graph.css";
 
 const text = (value: string, max = 160) => withoutControls(value.slice(0, max + 1)).slice(0, max) + (value.length > max ? "…" : "");
@@ -32,6 +34,10 @@ interface Row {
   wait?: Wait;
   note: string;
   after: string;
+  /** What it came from and why, or nothing. */
+  origin: string;
+  /** The same as `after`, and `origin` beside it. */
+  before: string;
   summary: string;
   critical: boolean;
   signals: string[];
@@ -64,7 +70,7 @@ function ProjectGraph({ projectId }: { projectId: string }) {
   </>;
 }
 
-interface GraphPrefs { outline?: boolean; foldIndependent?: boolean; foldFinished?: boolean }
+interface GraphPrefs { outline?: boolean; foldIndependent?: boolean; foldFinished?: boolean; /** The one task that is shown with its relatives, by ID. */ only?: string }
 
 function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Task[]; hasLead: boolean }) {
   useClock();
@@ -74,19 +80,19 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
   const [prefs, setPrefs] = useStored<GraphPrefs>(`graph.${projectId}`, {});
   const { outline = narrow, foldIndependent = false, foldFinished = false } = prefs;
   const pick = (patch: GraphPrefs) => {
-    if (patch.foldFinished !== undefined || patch.foldIndependent !== undefined) resetCamera(projectId);
+    if (patch.foldFinished !== undefined || patch.foldIndependent !== undefined || "only" in patch) resetCamera(projectId);
     setPrefs({ ...prefs, ...patch });
   };
   const [selected, setSelected] = useState<string>();
   // The window gets whole snapshots. Only changes to the plan should redo its geometry.
-  const topology = JSON.stringify(tasks.map(({ id, name, after }) => ({ id, name, after })));
+  const topology = JSON.stringify(tasks.map(({ id, name, after, because }) => ({ id, name, after, because })));
   const plan = useMemo(() => layoutPlan(JSON.parse(topology) as PlanTask[]), [topology]);
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const byName = indexOf(tasks, projectId);
   const byAgent = new Map(app.workspaces.map((agent) => [agent.id, agent]));
   const chain = criticalChain(plan, new Set(tasks.filter((task) => !finished(task)).map((task) => task.id)));
   const critical = new Set(chain);
-  const rows = new Map(plan.layers.flat().map((id): [string, Row] => {
+  const rows = new Map([...plan.layers.flat(), ...plan.alone].map((id): [string, Row] => {
     const task = byId.get(id)!;
     const agent = task.workspaceId ? byAgent.get(task.workspaceId) : undefined;
     const dependencies = plan.upstream.get(id)!.map((before) => byId.get(before)!);
@@ -95,24 +101,42 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
     const after = [...dependencies.map((before) => text(before.name)), ...missing.map((name) => `${text(name)} (missing)`)];
     const note = (limit: number) => wait ? whyOf(wait, limit) : plan.cyclic.has(id) ? "Dependency loop" : "";
     const dependenciesText = (limit: number) => after.length ? `After ${nameList(after, limit)}` : "No dependencies";
+    const origin = (limit: number) => text(cameFrom(task, limit), 2000);
+    const before = (limit: number) => [after.length || !origin(limit) ? dependenciesText(limit) : "", origin(limit)].filter(Boolean).join(" · ");
     return [id, {
       task, agent, look: taskLook(task), wait, signals: signalLines(signalsOf(task, agent, tasks)),
-      note: note(200), after: dependenciesText(200), summary: note(8) || dependenciesText(8), critical: critical.has(id),
+      note: note(200), after: dependenciesText(200), origin: origin(200), before: before(200), summary: note(8) || before(8), critical: critical.has(id),
     }];
   }));
-  const independent = (id: string) => !byId.get(id)!.after.length;
-  const visible = new Set([...rows.keys()].filter((id) =>
-    !(foldIndependent && independent(id)) && !(foldFinished && finished(byId.get(id)!)),
+  const independent = (task: Task) => !task.after.length && !becauseOf(task).length;
+  // One that was dropped from the plan since doesn't leave an empty graph behind.
+  const only = prefs.only ? rows.get(prefs.only) : undefined;
+  const family = only && around(plan, only.task.id);
+  // Its relatives are all there, also those that are folded away otherwise.
+  const visible = new Set([...rows.keys()].filter((id) => family ? family.has(id) :
+    !(foldIndependent && independent(byId.get(id)!)) && !(foldFinished && finished(byId.get(id)!)),
   ));
+  // What was pressed is gone then, so the keyboard goes on with what took its place.
+  const filters = useRef<HTMLDivElement>(null);
+  const shown = useRef(only?.task.id);
+  useEffect(() => {
+    if (shown.current === only?.task.id) return;
+    shown.current = only?.task.id;
+    filters.current?.querySelector("button")?.focus();
+  }, [only?.task.id]);
+  const told = family ? chain.filter((id) => family.has(id)) : chain;
   const blocked = [...rows.values()].filter(({ wait }) => wait && wait.on !== "room").length;
   const detail = selected ? rows.get(selected) : undefined;
 
   return <>
     <Toolbar>
-      <span className="graph-total">{plural(tasks.length, "task")}{blocked > 0 && ` · ${blocked} blocked`}</span>
-      <div className="graph-filters">
-        <Button aria-pressed={foldIndependent} onClick={() => pick({ foldIndependent: !foldIndependent })}>Fold tasks without dependencies</Button>
-        <Button aria-pressed={foldFinished} onClick={() => pick({ foldFinished: !foldFinished })}>Fold finished</Button>
+      <span className="graph-total">{only ? <>Only <b>{text(only.task.name)}</b> and what it is tied to · {visible.size} of {plural(tasks.length, "task")}</> :
+        <>{plural(tasks.length, "task")}{blocked > 0 && ` · ${blocked} blocked`}</>}</span>
+      <div className="graph-filters" ref={filters}>
+        {only ? <Button icon={X} onClick={() => pick({ only: undefined })}>Show all tasks</Button> : <>
+          <Button aria-pressed={foldIndependent} onClick={() => pick({ foldIndependent: !foldIndependent })}>Fold tasks without dependencies</Button>
+          <Button aria-pressed={foldFinished} onClick={() => pick({ foldFinished: !foldFinished })}>Fold finished</Button>
+        </>}
       </div>
       <Button icon={outline ? Workflow : ListTree} onClick={() => pick({ outline: !outline })}>{outline ? "Show graph" : "Show outline"}</Button>
     </Toolbar>
@@ -124,74 +148,34 @@ function TaskPlan({ projectId, tasks, hasLead }: { projectId: string; tasks: Tas
       Show all tasks to see the full plan.
     </Empty>}
     <div className="graph-diagram" hidden={outline || !visible.size}>
-      <Diagram key={`${foldIndependent} ${foldFinished}`} {...{ projectId, plan, rows, visible, chain }} onOpen={setSelected} />
+      <Diagram key={`${foldIndependent} ${foldFinished} ${only?.task.id}`} {...{ projectId, plan, rows, visible, chain }} onOpen={setSelected} />
     </div>
     {outline && visible.size > 0 && <div className="graph-outline">
       <h2>Task outline</h2>
-      {chain.length > 0 && <Hint>Critical chain · {nameList(chain.map((id) => text(rows.get(id)!.task.name)), 200)}</Hint>}
+      {told.length > 0 && <Hint>Critical chain · {nameList(told.map((id) => text(rows.get(id)!.task.name)), 200)}</Hint>}
       <List>{[...rows].filter(([id]) => visible.has(id)).map(([id, row]) => <ListRow key={id} title={text(row.task.name)} look={row.look}
-        note={<span>{row.look.label} · {row.after}{row.note && <> · {row.note}</>}{row.critical && " · Critical chain"}
+        note={<span>{row.look.label} · {row.before}{row.note && <> · {row.note}</>}{row.critical && " · Critical chain"}
           {row.task.state === "running" && row.agent && <> · <TurnTimer w={row.agent} /></>}{" "}
           <SignalBadge lines={row.signals} /></span>} onClick={() => setSelected(id)} />)}</List>
     </div>}
-    {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} hasLead={hasLead} onClose={() => setSelected(undefined)} />}
+    {detail && <TaskDetail key={detail.task.id} row={detail} cycle={plan.cyclic.has(detail.task.id)} hasLead={hasLead}
+      ledTo={ledTo(detail.task.name, tasks)} onClose={() => setSelected(undefined)}
+      onOnly={only !== detail && around(plan, detail.task.id).size > 1 ? () => { setSelected(undefined); pick({ only: detail.task.id }); } : undefined} />}
   </>;
-}
-
-// A fixed drawing grid leaves room between cards for lines, even when text changes.
-const card = { width: 180, height: 94 };
-const columnGap = 54;
-const rowGap = 24;
-const rail = 24;
-
-function drawing(plan: Plan) {
-  const positions = new Map<string, Bounds>();
-  const maxRows = Math.max(1, ...plan.layers.map((layer) => layer.length));
-  plan.layers.forEach((layer, column) => layer.forEach((id, row) => positions.set(id, {
-    x: column * (card.width + columnGap),
-    y: rail + (row + (maxRows - layer.length) / 2) * (card.height + rowGap),
-    ...card,
-  })));
-  return {
-    positions,
-    width: Math.max(1, plan.layers.length) * (card.width + columnGap) - columnGap + 24,
-    height: rail + maxRows * (card.height + rowGap) - rowGap,
-  };
-}
-
-function edgePath(edge: Edge, from: Bounds, to: Bounds) {
-  const x = from.x + from.width;
-  const y = from.y + from.height / 2;
-  const end = to.y + to.height / 2;
-  if (edge.cycle) {
-    const bend = x + 20;
-    const tip = edge.from === edge.to ? end - 20 : end;
-    return `M${x},${y} C${bend},${y} ${bend},${tip} ${x},${tip}`;
-  }
-  if (to.x - x > columnGap) {
-    // Lines that skip columns run above the cards so they stay visible.
-    return `M${x},${y} H${x + 12} Q${x + 20},${y} ${x + 20},${y - 8} V16 Q${x + 20},8 ${x + 28},8 H${to.x - 26} Q${to.x - 18},8 ${to.x - 18},16 V${end - 8} Q${to.x - 18},${end} ${to.x - 10},${end} H${to.x}`;
-  }
-  const mid = (x + to.x) / 2;
-  return `M${x},${y} C${mid},${y} ${mid},${end} ${to.x},${end}`;
 }
 
 function Diagram({ projectId, plan, rows, visible, chain, onOpen }: {
   projectId: string; plan: Plan; rows: Map<string, Row>; visible: Set<string>; chain: string[]; onOpen(id: string): void;
 }) {
-  const { positions, width, height } = useMemo(() => drawing(plan), [plan]);
+  const shown = JSON.stringify([...visible]);
+  const { positions, lines, heading, width, height } = useMemo(() => drawing(plan, new Set(JSON.parse(shown) as string[])), [plan, shown]);
   const [hover, setHover] = useState<string>();
   const [focus, setFocus] = useState<string>();
   const pointed = hover && visible.has(hover) ? hover : focus && visible.has(focus) ? focus : undefined;
   const related = useMemo(() => pointed ? relatives(plan, pointed) : undefined, [plan, pointed]);
   const family = (id: string) => id === pointed || related?.upstream.has(id) || related?.downstream.has(id);
   const predecessor = new Map(chain.slice(1).map((id, index) => [id, chain[index]]));
-  const nodes = [...visible].map((id) => positions.get(id)!);
-  const left = Math.min(...nodes.map((node) => node.x));
-  const right = Math.max(...nodes.map((node) => node.x + node.width));
-  const all = { x: 0, y: 0, width, height };
-  const view = nodes.length ? { x: left, y: 0, width: right - left + 24, height: Math.max(...nodes.map((node) => node.y + node.height)) } : all;
-  const { ref, camera, zoom, fitView, grabbing, reveal, events } = useCanvas(projectId, view);
+  const { ref, camera, zoom, fitView, grabbing, reveal, events } = useCanvas(projectId, { x: 0, y: 0, width, height });
   const label = useId();
   const marker = useId();
 
@@ -204,20 +188,23 @@ function Diagram({ projectId, plan, rows, visible, chain, onOpen }: {
             <defs><marker id={marker} viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" markerUnits="userSpaceOnUse" orient="auto">
               <path d="M0 0L8 4L0 8Z" fill="context-stroke" />
             </marker></defs>
-            {plan.edges.filter(({ from, to }) => visible.has(from) && visible.has(to)).map((edge) => {
-              const { from, to } = edge;
-              const holding = rows.get(to)!.task.state === "waiting" && rows.get(from)!.task.state !== "done";
-              return <path key={JSON.stringify([from, to])} className="graph-edge" data-tone={holding ? "held" : undefined}
-                data-critical={predecessor.get(to) === from} data-dim={!!related && !(family(from) && family(to))}
-                d={edgePath(edge, positions.get(from)!, positions.get(to)!)} markerEnd={`url(#${marker})`} />;
-            })}
+            {lines.map((line) => {
+              const { from, to, kind } = line.edge;
+              const holding = kind === "after" && rows.get(to)!.task.state === "waiting" && rows.get(from)!.task.state !== "done";
+              return { line, from, to, kind, holding, critical: kind === "after" && predecessor.get(to) === from };
+              // Where lines of one task share a way, what still blocks is on top.
+            }).sort((a, b) => Number(a.holding) - Number(b.holding) || Number(a.critical) - Number(b.critical)).map(({ line, from, to, kind, holding, critical }) =>
+              <path key={JSON.stringify([from, to])} className="graph-edge" data-kind={kind} data-tone={holding ? "held" : undefined}
+                data-critical={critical} data-dim={!!related && !(family(from) && family(to))}
+                d={svgPath(line)} markerEnd={`url(#${marker})`} />)}
           </svg>
+          {heading && <h2 className="graph-alone" style={{ left: heading.x, top: heading.y }}>{plural(heading.count, "task")} on {heading.count === 1 ? "its" : "their"} own</h2>}
           {[...rows].filter(([id]) => visible.has(id)).map(([id, row]) => {
             const { x, y, width, height } = positions.get(id)!;
             const name = text(row.task.name);
             return <Button key={id} className="graph-node" style={{ left: x, top: y, width, height }} data-tone={row.look.tone}
               data-critical={row.critical} data-related={!!related && !!family(id)} aria-haspopup="dialog"
-              data-tip={`${name} · ${row.summary}`}
+              data-tip={[name, row.summary, row.wait && row.origin].filter(Boolean).join(" · ")}
               onPointerEnter={(e) => { if (e.pointerType === "mouse") setHover(id); }} onPointerLeave={() => setHover(undefined)}
               onFocus={(e) => { setFocus(id); if (e.currentTarget.matches(":focus-visible")) reveal(positions.get(id)!); }}
               onBlur={() => setFocus(undefined)} onClick={() => onOpen(id)}>
@@ -242,6 +229,7 @@ function Diagram({ projectId, plan, rows, visible, chain, onOpen }: {
       <ul aria-label="Legend" className="graph-legend">
         <li><i data-tone="held" />Still blocks</li>
         <li><i />Doesn’t block</li>
+        <li><i data-kind="because" />Came from</li>
         <li><i className="graph-mark" />Waits for something else</li>
         <li><i className="graph-chain-key" data-tone="held" />Critical chain</li>
       </ul>
@@ -251,7 +239,9 @@ function Diagram({ projectId, plan, rows, visible, chain, onOpen }: {
   </>;
 }
 
-function TaskDetail({ row, cycle, hasLead, onClose }: { row: Row; cycle: boolean; hasLead: boolean; onClose(): void }) {
+function TaskDetail({ row, cycle, hasLead, ledTo, onOnly, onClose }: {
+  row: Row; cycle: boolean; hasLead: boolean; /** What came from it, by name. */ ledTo: string[]; /** Not for a task that nothing is tied to. */ onOnly?(): void; onClose(): void;
+}) {
   const app = useApp();
   const { harnesses, hosts } = app;
   const { task, agent } = row;
@@ -280,6 +270,7 @@ function TaskDetail({ row, cycle, hasLead, onClose }: { row: Row; cycle: boolean
     <Button kind="ghost" autoFocus onClick={() => { setConfirm(false); setError(""); }}>Cancel</Button>
     <Act kind="danger" run={drop}>Drop task</Act>
   </> : <>
+    {onOnly && <Button onClick={onOnly}>Show only this</Button>}
     {canDrop && <Button onClick={() => setConfirm(true)}>Drop task</Button>}
     {approval && <a className="btn primary" href={`#${pathOf({ page: "inbox", item: approval.key })}`}>{entryLabel(approval)}</a>}
     {agent && <Button kind="primary" icon={ArrowRight} onClick={() => { onClose(); openWorkspace(agent.id); }}>Open agent</Button>}
@@ -292,6 +283,8 @@ function TaskDetail({ row, cycle, hasLead, onClose }: { row: Row; cycle: boolean
       {cycle && <Notice>This task is part of a dependency loop.{hasLead && " Ask the orchestrator to check the plan."}</Notice>}
       <dl className="graph-detail-meta">
         <dt>Dependencies</dt><dd>{row.after}</dd>
+        {row.origin && <><dt>Origin</dt><dd>{row.origin}</dd></>}
+        {ledTo.length > 0 && <><dt>Led to</dt><dd>{nameList(ledTo.map((name) => text(name)), 200)}</dd></>}
         <dt>Harness</dt><dd>{text(harnesses.find((h) => h.id === harnessId)?.name ?? harnessId)}</dd>
         <dt>Model</dt><dd>{model ? text(model) : "Harness default"}</dd>
         <dt>Host</dt><dd>{hostId ? text(hosts.find((h) => h.id === hostId)?.name ?? hostId) : "Any host with room"}</dd>
