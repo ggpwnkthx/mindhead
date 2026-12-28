@@ -649,7 +649,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Implements: HST-60
 - Secondary: HST-49
 - Read: docs/specs/hosts/hosts.md section 4.11
-- Files: change `src/shared/host-removal-view.ts`; create `src/shared/host-removal-view.test.ts`; change `src/controller/hosts/host-service.ts`; change `src/controller/hosts/host-service.test.ts`
+- Files: change `src/shared/host-removal-view.ts`; create `src/shared/host-removal-view.test.ts`; change `src/controller/hosts/host-service.ts`; change `src/controller/hosts/host-service.test.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
   - `hostRemovalLines` in `src/shared/host-removal-view.ts`: `hostRemovalLines(hostName: string, ends: readonly HostObjectEnd[]): string[]`
   - `HostServiceDeps.store` in `src/controller/hosts/host-service.ts`: `store: Store`
@@ -671,7 +671,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Goal.** The removal of a host ends its checks and its record, and the person gets each object that stays there with the cause.
 
 **Steps**
-1. Add the field `store` to `HostServiceDeps`, and give it in each test of the file. Add the method `remove` to `HostService`. An unknown identifier gives `failure("not_found", "The host is not in the store.")`.
+1. Add the field `store` to `HostServiceDeps`. Give it in `start-controller.ts` at the call of `createHostService`, and in each test of the file. Add the method `remove` to `HostService`. An unknown identifier gives `failure("not_found", "The host is not in the store.")`.
 2. `remove` first calls `readHostUse` and `mayRemoveHost`. A refusal goes back to the caller: it sends no command and changes nothing.
 3. If the state of the host is `online`, call `cleanHost` with the access of its stored engine (`accessOf(host)`, then `programs[engine]`) and the identifiers of all records of `PROJECT`. `stays` has its entries with the result `stays`.
 4. For each other state, send no command. `stays` has one entry for each project, with the object `mindhead-repo-<id>` and the kind `volume`, and one with the object `images of Mindhead` and the kind `image`. The cause of each one is `the host is offline`.

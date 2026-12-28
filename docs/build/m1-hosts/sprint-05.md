@@ -64,10 +64,10 @@ Expected: exit code 0 for each command; the third one ends with `M1-S4 DEMO PASS
 
 **Steps**
 1. In `host-command.ts`, add the optional field `withoutEnv` to the two members of `HostRoute`. `runHostCommand` removes these names from the environment before it adds `LC_ALL` and `route.env`.
-2. In `run-git.ts`, export `runGit`. It starts `git`, then `-C <directory>` if the call has one, then `args`, through `runHostCommand` with a route of the kind `local`. `withoutEnv` has the 16 names that `git rev-parse --local-env-vars` prints, for example `GIT_DIR`, `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`. Write them as a constant.
+2. In `run-git.ts`, export `runGit`. It starts `git`, then `-C <directory>` if the call has one, then `args`, through `runHostCommand` with a route of the kind `local`. `withoutEnv` is a constant with the 15 names that `git rev-parse --local-env-vars` prints, for example `GIT_DIR`, `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT`.
 3. Give the settings through `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`: `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `fetch.fsckObjects=true`, `fetch.fsck.badTimezone=ignore`, `fetch.fsck.missingSpaceBeforeDate=ignore`, `fetch.fsck.zeroPaddedFilemode=ignore`, `fetch.recurseSubmodules=false`, `gc.autoDetach=false` and `maintenance.autoDetach=false`.
 4. Set `GIT_TERMINAL_PROMPT=0`, `GIT_ALLOW_PROTOCOL=file:git:http:https:ssh` and `GIT_NO_LAZY_FETCH=1`. Set `GIT_SSH_COMMAND` to `process.env.GIT_SSH_COMMAND`, else to the output of `git config core.sshCommand`, else to `ssh`, each with ` -o BatchMode=yes` at its end. Do this read one time for each process.
-5. A call with `transfer` has `timeLimitMs: null` and `idleLimitMs: GIT_TRANSFER_IDLE_LIMIT_MS`. All other calls have `timeLimitMs: 60000`.
+5. A call with `transfer` has `timeLimitMs: null` and `idleLimitMs: GIT_TRANSFER_IDLE_LIMIT_MS`. All other calls have `timeLimitMs: 60000` (addition to the specification).
 6. Exit code 0 is `success`. `unknown` with `no_engine_program` becomes `failure("git_absent", "The program git is not on this machine.")`. Each other `unknown` goes back unchanged. For each other exit code, look at standard error in the sequence of the steps 7 and 8, and give it as `externalText`.
 7. `Authentication failed`, `Permission denied`, `could not read Username`, `not found`, `does not appear to be a git repository`, `fsck error`, `returned error: 4` or `not allowed` gives `failure("git_refused", "git refused the command.", <text>)`.
 8. `Could not resolve`, `Connection refused`, `Could not connect`, `timed out`, `unable to access`, `early EOF`, `hung up` or `RPC failed` gives `unknown("connection_lost", ...)`. Each other text gives `unknown("error_text_not_known", ...)`. The message is the text of `CAUSE_TEXT`.
@@ -93,7 +93,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `run-git.ts` is the only file of `src/controller/` that starts `git`.
-- [ ] The first test sets `GIT_CONFIG_GLOBAL` back at its end.
+- [ ] Each test that sets a variable of `process.env` sets it back at its end.
 
 **Common mistakes.** Do not set `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM` in `runGit`. The person needs their own credential program and their SSH settings for the origin.
 
@@ -123,9 +123,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** The controller makes a bare copy of all branches and tags of an origin, or leaves nothing.
 
 **Steps**
-1. In `git-server.ts`, export `startGitServer` with `Bun.serve` on `127.0.0.1` and the port 0. `root` has one repository in each directory. `GET /<name>/info/refs` answers with the packet line `001e# service=git-upload-pack`, a line end, `0000`, and the output of `git upload-pack --stateless-rpc --advertise-refs <root>/<name>`, as `application/x-git-upload-pack-advertisement`.
+1. In `git-server.ts`, export `startGitServer` with `Bun.serve` on `127.0.0.1`, the port 0 and `idleTimeout: 0`. `root` has one repository in each directory. `GET /<name>/info/refs` answers with the packet line `001e# service=git-upload-pack`, a line end, `0000`, and the output of `git upload-pack --stateless-rpc --advertise-refs <root>/<name>`, as `application/x-git-upload-pack-advertisement`.
 2. `POST /<name>/git-upload-pack` gives the body, after `Bun.gunzipSync` for `Content-Encoding: gzip`, to `git upload-pack --stateless-rpc <root>/<name>`, and answers with its output as `application/x-git-upload-pack-result`. For the two requests, the header `Git-Protocol` goes into the variable `GIT_PROTOCOL`.
-3. `requests()` has `<method> <path>` of each request. `refuse` answers 401 with `WWW-Authenticate: Basic realm="test"`. `cut` and `hang` have an effect only on an answer to a `POST` of more than 1000 bytes: `cut` sends 1000 bytes and breaks the connection, `hang` sends 1000 bytes and then nothing. `hanging()` is the number of such open answers.
+3. `requests()` has `<method> <path>` of each request. `refuse` answers 401 with `WWW-Authenticate: Basic realm="test"`. `cut` and `hang` have an effect only on a `POST` whose body contains `command=fetch`: `cut` sends the first half of the answer and breaks the connection, `hang` sends this half and then nothing. `hanging()` is the number of such open answers.
 4. In `mirror.ts`, export `readOrigin`. It runs `ls-remote --symref -- <source>`. The line `ref: refs/heads/<name>`, a tab and `HEAD` gives `defaultBranch`. Each line with `refs/heads/<name>` gives a branch.
 5. Export `fetchOrigin`. It runs `fetch --prune --no-write-fetch-head --no-recurse-submodules -- <source> +refs/heads/*:refs/heads/* +refs/tags/*:refs/tags/*` in the mirror, as a call with `transfer`.
 6. Export `makeMirror`. It deletes an old `<mirror>.new`, runs `init --bare --quiet <mirror>.new`, calls `fetchOrigin` for it, and then renames it to `<mirror>`. After each result that is not `success`, it deletes `<mirror>.new`.
@@ -139,7 +139,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `GIT-7: a mirror has no working tree` | `src/controller/git-flow/mirror.test.ts` | The origin has the branches `main` and `dev`, the tag `v1` and the file `a.txt`. `for-each-ref` in the mirror gives the three names, `rev-parse --is-bare-repository` prints `true`, and no file with the name `a.txt` is below the mirror. |
 | `GIT-6: an incorrect object stops the copy` | same | The branch `bad` leads to a commit whose tree has an entry with the name `.git`. The result is `failure` with `git_refused`, and neither `<mirror>` nor `<mirror>.new` is there. |
 | `GIT-6: a repository with the three permitted errors is usable` | same | Three branches lead to a commit with the time zone `+051800`, a commit with `<a@b>1700000000` without a space, and a commit whose tree has the mode `040000`. The result is `success`, and `cat-file -t` prints `commit` for each one in the mirror. |
-| `GIT-7: a cut connection leaves no mirror` | same | The origin has a file of 200000 random bytes. In the mode `cut`, the result is `unknown` with `connection_lost`, and the parent directory of the mirror is empty. |
+| `GIT-7: a cut connection leaves no mirror` | same | In the mode `cut`, the result is `unknown` with `connection_lost`, and the parent directory of the mirror is empty. |
 | `TST-9: the git server serves a real client` | `src/testing/git-server.test.ts` | `git clone <url>` exits with 0, and the head of the clone is `head` of the repository. In the mode `refuse` with `GIT_TERMINAL_PROMPT=0`, it exits with 128. In the mode `hang`, `hanging()` becomes 1, and `stop()` ends. |
 
 **Acceptance**
@@ -305,7 +305,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-4: the record comes after the mirror` | `src/controller/projects/project-service.test.ts` | In the mode `hang`, `records.list()` is `[]` when `hanging()` is 1. In a second addition in the mode `normal`, the mirror has each branch of the origin, and the record has `refreshedAt` of the `TestClock`. |
+| `PRJ-4: the record comes after the mirror` | `src/controller/projects/project-service.test.ts` | In the mode `hang`, `records.list()` is `[]` when `hanging()` is 1; the test then aborts this addition. After an addition in the mode `normal`, the mirror has each branch of the origin, and the record has `refreshedAt` of the `TestClock`. |
 | `PRJ-5: a failed first copy leaves nothing` | same | In the mode `cut`, the result is `unknown`, `externalText` contains `RPC failed`, `records.list()` is `[]`, and the parent directory of the mirrors is empty. |
 | `PRJ-6: an absent default branch gives a question` | same | The origin has a detached `HEAD` and the branches `main` and `dev`. The reason is `main_branch_needed`, and `message` contains `dev, main`. With `mainBranch: "dev"`, `settings.mainBranch` of the record is `dev`. |
 | `PRJ-56: an origin without a commit is refused` | same | A repository after `git init` gives `no_commit`, `message` contains `Make the first commit`, and `records.list()` is `[]`. |
@@ -331,7 +331,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/controller/projects.md section 4.2 with table 1, section 5 "Values and their checks"
 - Files: create `src/shared/project-settings.ts`; create `src/shared/project-settings.test.ts`
 - Gives:
-  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }`
+  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }`
   - `ProjectSettingKey` in `src/shared/project-settings.ts`: `type ProjectSettingKey = "name" | "mainBranch" | "host" | "harness" | "model" | "nested" | "networkMode" | "allow" | "memoryMb" | "cpus" | "pids" | "image" | "newerImages" | "setup" | "testCommand" | "testMinutes" | "ports" | "publish" | "publicSkills"`
   - `ProjectSetting` in `src/shared/project-settings.ts`: `type ProjectSetting = { key: ProjectSettingKey; option: string; label: string; permitted: string; defaultValue: unknown; check(value: unknown, known: KnownValues): Outcome<unknown, "not_permitted"> }`
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]`
@@ -343,13 +343,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** One table has each project setting with its rule, its permitted values as text and its default, and one bad value refuses the full command.
 
 **Steps**
-1. Export the types of `Gives` and `PROJECT_SETTINGS` with one entry for each row of table 1 in its sequence, without the row "Source address" (M1-S5-T13 changes it). `label` is the text of the column "Setting", `option` that of the second column, and `permitted` that of "Permitted values".
+1. Export the types of `Gives` and `PROJECT_SETTINGS` with one entry for each row of table 1 in its sequence, without the row "Source address" (M1-S5-T13 changes it). `label` is the text of the column "Setting", `option` that of the second column, and `permitted` that of "Permitted values", without a period at its end. Write no backticks into these texts.
 2. `defaultValue`: `name`, `mainBranch`, `memoryMb`, `cpus`, `image`, `setup` and `testCommand` have `undefined`; `host` `local`; `harness` `claude`; `model` `default`; `nested` `false`; `networkMode` `public`; `allow` and `ports` `[]`; `pids` 4096; `newerImages` `true`; `testMinutes` 10; `publish` and `publicSkills` `ask`.
-3. `host`, `mainBranch` and `harness` must be in the sets of `KnownValues`. `model` must be `default` or a text of 1 to 200 characters without control characters for which `modelPermitted` is `true`. Give it the harness of the same command, else `claude`. `nested` and `newerImages` are Boolean values.
+3. `name` has 1 to 100 characters without control characters. `host`, `mainBranch` and `harness` must be in the sets of `KnownValues`. `model` must be `default` or a text of 1 to 200 characters (addition to the specification) for which `modelPermitted` is `true`. `harness` of `KnownValues` is the present harness of the project. `nested` and `newerImages` are Boolean values.
 4. `memoryMb` is an integer from 1024, `pids` one from 256, `testMinutes` one from 1 to 60, and `cpus` a finite number above 0. A text such as `4g` is refused. `setup` and `testCommand` have a maximum of 4096 characters. `image` matches the pattern of PRJ-12.
 5. `allow` and `ports` are lists without double entries. Export `isAllowlistName`: an optional `*.`, a server name of letters, digits, `-` and `.` that starts and ends with a letter or a digit, and an optional `:` with a port from 1 to 65535.
-6. Export `checkSettings`. The values `""`, `null` and `[]` put the key into `useDefault`, except for `name`, which has no default and is refused. All other values go through `check`. An unknown key is refused with its name as the label.
-7. If one value is refused, give `failure("not_permitted", ...)`. `message` has one line for each bad value: `<label> (<option>): <value> is not permitted. Permitted: <permitted>.`. `<value>` is the JSON text of the value, not longer than 100 characters.
+6. Export `checkSettings`. The values `""`, `null` and `[]` put the key into `useDefault`, except for `name`, which has no default and is refused. All other values go through `check`. If the command has a harness, `check` of `model` gets it as `known.harness`.
+7. If one value is refused, give `failure("not_permitted", ...)`. `message` has one line for each bad value: `<label> (<option>): <value> is not permitted. Permitted: <permitted>.`. `<value>` is the JSON text of the value, not longer than 100 characters. An unknown key gives the line `<key>: there is no such setting.`.
 
 **Tests**
 
@@ -387,10 +387,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ProjectServiceDeps.hostIds` in `src/controller/projects/project-service.ts`: `hostIds: () => readonly string[]`
   - `SetRefusal` in `src/controller/projects/project-service.ts`: `type SetRefusal = GitRefusal | EngineRefusal | "person_only" | "not_found" | "not_permitted" | "name_in_use" | "main_branch_needed" | "no_digest" | "host_not_online" | "not_saved"`
   - `ProjectService.set` in `src/controller/projects/project-service.ts`: `set(caller: ActionCaller, projectId: string, values: Record<string, unknown>, signal?: AbortSignal): Promise<Outcome<StoredProject, SetRefusal>>`
-  - `ProjectService.knownValues` in `src/controller/projects/project-service.ts`: `knownValues(projectId: string): Promise<Outcome<KnownValues, GitRefusal>>`
+  - `ProjectService.knownValues` in `src/controller/projects/project-service.ts`: `knownValues(projectId: string): Promise<Outcome<KnownValues, GitRefusal | "not_found">>`
+  - `ProjectService.add` in `src/controller/projects/project-service.ts`: `add(caller: ActionCaller, input: { source: string; name?: string; mainBranch?: string; settings?: Record<string, unknown> }, signal?: AbortSignal): Promise<Outcome<StoredProject, AddRefusal | "not_permitted">>`
 - Uses:
   - `testProjectDeps` in `src/testing/project-deps.ts`: `testProjectDeps(home: string, change?: Partial<ProjectServiceDeps>): Promise<ProjectServiceDeps>` (M1-S5-T04)
-  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
+  - `AddRefusal` in `src/controller/projects/project-service.ts`: `type AddRefusal = GitRefusal | "person_only" | "source_not_valid" | "source_has_login" | "no_directory" | "no_repository" | "name_in_use" | "name_not_valid" | "no_commit" | "main_branch_needed" | "main_branch_absent" | "not_saved"` (M1-S5-T04)
+  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
   - `checkSettings` in `src/shared/project-settings.ts`: `checkSettings(values: Record<string, unknown>, known: KnownValues): Outcome<CheckedSettings, "not_permitted">` (M1-S5-T05)
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T03b)
   - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: ActionCaller, action: string): Outcome<true, "person_only">` (M1-S5-T03b)
@@ -404,11 +406,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** A command with project settings writes all its values or nothing.
 
 **Steps**
-1. Add `hostIds` to `ProjectServiceDeps`, with `["local"]` in `testProjectDeps`. Add `knownValues` to `ProjectService`: the hosts of `hostIds()`, the branches of the mirror from `listBranches`, the harness `claude`, and a `modelPermitted` that is always `true`. M3-S3 and M5-S7 replace the last two.
+1. Add `hostIds` to `ProjectServiceDeps`, with `["local"]` in `testProjectDeps`. Add `knownValues` to `ProjectService`: the stored harness or `claude`, the hosts of `hostIds()`, the branches of the mirror from `listBranches`, the one harness `claude`, and a `modelPermitted` that is always `true`. M3-S3 and M5-S7 replace the last two.
 2. Add `set`. It calls `onlyPerson` with the action `change project settings` first, then finds the project (`not_found`), then calls `checkSettings` with the known values. A result that is not `success` goes back to the caller.
 3. If `useDefault` has `mainBranch`, call `readOrigin` and take its default branch. Without one, give `main_branch_needed` with the message of `add`.
 4. Write all values in one call of `records.update`. `name` goes into the field `name`; a name of a different project gives `failure("name_in_use", "A different project has the name <name>.")`. Each other value goes into `settings` below its key.
 5. For each key of `useDefault` except `mainBranch`, delete the key from `settings`. A stored project thus has only the values that a person selected, and the main branch.
+6. Add `settings` to the input of `add`, for example the host and the network mode that the person selects. After `readOrigin`, check it with `checkSettings` and the branches of the origin. A refusal goes back before the copy starts. Else the values go into `settings` of the new record. The keys `name` and `mainBranch` are not permitted there.
 
 **Tests**
 
@@ -417,6 +420,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `PRJ-10: one bad value refuses the command` | `src/controller/projects/project-service.test.ts` | `set` with `{ cpus: 2, memoryMb: "4g" }` gives `not_permitted`. `settings` of the record is the same as before, without `cpus`. |
 | `PRJ-16: an empty value gives the default` | same | `set` with `{ memoryMb: 2048, setup: "bun install" }`, then with `{ memoryMb: null, setup: "" }`. `settings` has neither `memoryMb` nor `setup`. After `set` with `{ mainBranch: "dev" }` and then `{ mainBranch: "" }`, `settings.mainBranch` is `main`. |
 | `PRJ-9: an absent host and an absent branch are refused` | same | `{ host: "aaaaaaaaaa" }` gives `not_permitted`. `{ mainBranch: "nope" }` gives `not_permitted`. `{ host: "local" }` gives `success`. |
+| `PRJ-10: an addition with a bad setting copies nothing` | same | `add` with `settings` `{ networkMode: "all" }` gives `not_permitted`, `records.list()` is `[]`, and the directory of the mirrors is empty. With `{ networkMode: "allowlist" }`, the record has this value in `settings`. |
 
 **Acceptance**
 
@@ -425,7 +429,7 @@ bun test src/controller/projects/project-service.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `set` calls `records.update` one time for each command.
@@ -446,7 +450,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
   - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02)
   - `exampleProject` in `src/testing/record-examples.ts`: `exampleProject(change?: Partial<ProjectRecord>): ProjectRecord` (M1-S4-T09)
-  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
+  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
 
 **Goal.** A new workspace gets its own values first, then those of the project, then the defaults, and keeps them.
 
@@ -473,7 +477,7 @@ bun test src/controller/projects/workspace-values.test.ts src/controller/project
 bun run check
 ```
 
-Expected: `12 pass`, `0 fail`; exit code 0.
+Expected: `13 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `valuesForWorkspace` has no parameter for the store.
@@ -494,7 +498,7 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 - Uses:
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
   - `ProjectSettingKey` in `src/shared/project-settings.ts`: `type ProjectSettingKey = "name" | "mainBranch" | "host" | "harness" | "model" | "nested" | "networkMode" | "allow" | "memoryMb" | "cpus" | "pids" | "image" | "newerImages" | "setup" | "testCommand" | "testMinutes" | "ports" | "publish" | "publicSkills"` (M1-S5-T05)
-  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
+  - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
   - `WorkspaceValues` in `src/controller/projects/workspace-values.ts`: `type WorkspaceValues = { host: string; harness: string; model: string; nested: boolean; networkMode: "open" | "public" | "allowlist"; allow: string[]; memoryMb: Found<number>; cpus: Found<number>; pids: number }` (M1-S5-T06)
   - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02)
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T03b)
@@ -525,7 +529,7 @@ bun test src/controller/projects/setting-problems.test.ts src/controller/project
 bun run check
 ```
 
-Expected: `12 pass`, `0 fail`; exit code 0.
+Expected: `13 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No function replaces a bad stored value by a default.
@@ -569,7 +573,7 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `IMG-14: the update request of a person changes the digest` | `src/controller/projects/project-image.test.ts` | The fake engine gives the digest `sha256:<64 times 1>`, and for the second `pull` `sha256:<64 times 2>`. After `set`, `imageDigest` is the first one. After `advance(1000)` and `updateImage`, it is the second one, and `imageDigestAt` is 1000 greater. |
+| `IMG-14: the update request of a person changes the digest` | `src/controller/projects/project-image.test.ts` | `image inspect` of the fake engine gives `Digest` `sha256:<64 times 1>` and `RepoDigests` with `docker.io/a/b@` and this digest. After a change with `setRules`, the digest is `sha256:<64 times 2>`. The image is `docker.io/a/b:1`. After `set`, `imageDigest` is the first one. After `advance(1000)` and `updateImage`, it is the second one, and `imageDigestAt` is 1000 greater. |
 | `IMG-14: an image that is not available changes nothing` | same | `pull` exits with 125 and `invalid reference format`. `set` with `{ image: "x:1", memoryMb: 2048 }` gives `failure`, `externalText` contains `invalid reference format`, and `settings` has neither `image` nor `memoryMb`. |
 | `IMG-14: an empty value removes the image` | same | After `set` with `{ image: "" }`, the record has no `settings.image`, `imageDigest` and `imageDigestAt`. `updateImage` then gives `no_custom_image`. |
 
@@ -580,7 +584,7 @@ bun test src/controller/projects/project-image.test.ts src/controller/projects/p
 bun run check
 ```
 
-Expected: `13 pass`, `0 fail`; exit code 0.
+Expected: `14 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `requestCustomImage` has two call places in `src/`, the two of this card.
@@ -627,11 +631,12 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-1: a start gets the new commit of the origin` | `src/controller/git-flow/refresh.test.ts` | The test adds a commit to the origin and calls `baseForStart`. `commit` is the new one, and `stale` is absent. For a commit that the test adds while `hanging()` of the git server is 1, a second call of `refresh`, in the mode `normal` after `advance(180000)`, brings it into the mirror. |
-| `GIT-2: a project with a running workspace is refreshed every 2 minutes` | same | After `start`, `countRunning` 1 and `advance(120000)`, `requests()` of the git server has a new `GET`. With `countRunning` 0 it has none after a second `advance(120000)`. |
+| `GIT-1: a start gets the new commit of the origin` | `src/controller/git-flow/refresh.test.ts` | The test adds a commit to the origin and calls `baseForStart`. `commit` is the new one, and `stale` is absent. `stale` stays absent for a branch without a new commit. |
+| `GIT-2: a project with a running workspace is refreshed every 2 minutes` | same | After `start`, `countRunning` 1 and `advance(120000)`, `requests()` of the git server gets a new `GET` in less than 5000 ms of real time. With `countRunning` 0 it has none after a second `advance(120000)`. |
 | `GIT-3: a start continues with the mirror` | same | The test stops the git server. `baseForStart` for `main` gives `success` with the old commit and `stale.at` equal to `refreshedAt`. For the branch `nope`, the reason is `no_base_commit`. |
 | `GIT-4: a failed refresh keeps the time of the last good one` | same | In the mode `refuse`, `refreshedAt` stays, and `refreshFailure` is `git refused the command.`. After a refresh in the mode `normal`, `refreshFailure` is absent, and `refreshedAt` is the new time. |
 | `GIT-4: the lines show the cause and the time` | `src/shared/refresh-view.test.ts` | `refreshLines({ refreshedAt: 0, failure: "time limit" }, 125000)` is `["commits of the origin: read 2 min ago", "last refresh failed: time limit", "last successful refresh: 1970-01-01T00:00:00.000Z"]`. |
+| `GIT-1: a commit that comes during a fetch gets a fetch of its own` | `src/controller/git-flow/refresh.test.ts` | The test adds a commit and calls `refresh` in the mode `hang`. When `hanging()` is 1, it adds a second commit, sets the mode `normal` and calls `refresh` two times. After `advance(180000)`, the first result is `unknown`, the two others are `success`, and the mirror has the second commit. The two calls caused one `GET`. |
 
 **Acceptance**
 
@@ -640,7 +645,7 @@ bun test src/controller/git-flow/refresh.test.ts src/shared/refresh-view.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] A failed refresh deletes no branch from the mirror.
@@ -825,7 +830,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 2. A bad file at the start: `settings` is `DEFAULT_GLOBAL_SETTINGS`, and `mayMakeWorkspace` is `failure("settings_not_correct", ...)`. `message` is `The global settings file <path> is not correct.`, then ` <setting>: <cause>` for each error. The first correct contents make it `success(true)`.
 3. A bad file after correct contents: `settings` keeps the last correct values, `mayMakeWorkspace` stays `success(true)`, and `errors` has the new errors. M2-S7 examines `mayMakeWorkspace` before it makes a workspace.
 4. Watch the parent directory with `fs.watch`, because a rename ends the watch of a file. Make this directory with the mode 0700 if it is absent.
-5. After an event for the name of the file, wait 100 ms with `clock.after`, then read the file. A new event starts the wait again. Call `onChange` only if the JSON text of the new state is different from the old one.
+5. After an event for the name of the file, wait 100 ms (addition to the specification) with `clock.after`, then read the file. A new event starts the wait again. Call `onChange` only if the JSON text of the new state is different from the old one.
 6. `close` ends the watch and the timer. After it, `onChange` is not called.
 
 **Tests**
@@ -906,7 +911,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: PRJ-23, PRJ-26
 - Read: docs/specs/controller/projects.md section 5 "Global settings"; docs/specs/interfaces/server-interface.md table 28 row `settings-not-valid`
-- Files: change `src/controller/components/start-controller.ts`; create `src/controller/settings/settings-problems.ts`; create `tests/e2e/settings.test.ts`
+- Files: change `src/controller/components/start-controller.ts`; change `src/controller/diagnostics/events.ts`; create `src/controller/settings/settings-problems.ts`; create `tests/e2e/settings.test.ts`
 - Gives:
   - `Controller.settings` in `src/controller/components/start-controller.ts`: `settings: SettingsFile`
 - Uses:
@@ -928,7 +933,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. The error is an `ErrorBody` with the code `settings-not-valid`, the outcome `failure`, `what` `The global settings file is not correct.`, `next` `Correct the file <path>.` and `request` `ids.randomId(32)`.
 3. `cause` has `<setting>: <cause>` for each error, then `<name>: unknown name` for each unknown name, with one space between two entries.
 4. In `startController`, after the store is open, call `openSettingsFile` with `controllerFiles(directories).globalSettings`. Call `tellSettings` for its state, and again in `onChange`. Put the result into the new field `settings` of `Controller`. `stop` calls `close`. A bad file does not end the start.
-5. Write each error and each unknown name also to the log, with the event `settings.not_correct`.
+5. In `events.ts`, add the event `settings.not_correct` with the level `warn` and the text of `cause`, in the form of the other functions of this file. `onChange` and the start write it to `logger` when they call `problems.raise`.
 
 **Tests**
 
@@ -1004,7 +1009,7 @@ bun test src/controller/projects/change-source.test.ts src/controller/projects/p
 bun run check
 ```
 
-Expected: `15 pass`, `0 fail`; exit code 0.
+Expected: `16 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] After each test, the directory of the mirrors has only the mirror.
@@ -1030,7 +1035,7 @@ Expected: `15 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. Export `directoryLines`: one line for each branch, then `Each agent of this project can read all these branches, also those that you never published.`.
-2. Export `networkOffer`. It gives first `public` with `selected: true`, no destinations and the text `Agents reach the internet, but not the network of the host.`. Then it gives `allowlist` with `selected: false`, the given names as `destinations` and the text `Agents reach only these names.`.
+2. Export `networkOffer`. It gives first `public` with `selected: true`, no destinations and the text `Agents reach the internet, but not the network of the host.`. Then it gives `allowlist` with `selected: false`, the given names as `destinations` and the text `Agents reach only these names.`. The two texts are an addition to the specification.
 3. The mode `open` is not in the offer. Export `OPEN_NETWORK_TEXT` for a person who selects it: `Agents then also reach the network of the host.`.
 4. Export `publishWarning`. `allow` gives `Agents of this project then publish without a further approval.`. `ask` and `deny` give `ABSENT`.
 
@@ -1073,7 +1078,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. Export `setupCommandStart`. It gives `argv` `["bash", "-c", command]`, `directory` `/workspace` and `terminal` `setup`. M2-S7 sends it to the supervisor. The controller never runs it.
-2. Export `setupResultText`. The exit code 0 gives `ABSENT`.
+2. Export `setupResultText`. The exit code 0 gives `ABSENT`. The texts of the steps 3 and 4 are an addition to the specification.
 3. For each other exit code, `person` is `The setup command ended with exit code <n>. Its output is in the terminal "setup".`.
 4. `agent` is `The setup command of this project ended with exit code <n>. The preparation of the workspace is not complete. Read the terminal "setup".`.
 
@@ -1133,7 +1138,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-51 GIT-52: a directory shows its branches before the addition` | `src/controller/projects/project-service.test.ts` | `preview` of a directory with the branches `dev`, `main` and `x` gives these names and `fromDirectory` `true`. `directoryLines` of them has four lines. `records.list()` is `[]`, and the directory of the mirrors is empty. |
-| `PRJ-51: the preview has the destinations of the allowlist` | same | With `harnessDestinations` `["api.example", "pypi.org"]`, `allowlist` starts with these two names, has ten entries, and has `pypi.org` one time. `networkOffer(allowlist)[1].destinations` is the same list. |
+| `PRJ-51: the preview has the destinations of the allowlist` | same | With `harnessDestinations` `["api.example", "pypi.org"]`, `allowlist` starts with these two names, has nine entries, and has `pypi.org` one time. `networkOffer(allowlist)[1].destinations` is the same list. |
 
 **Acceptance**
 
@@ -1142,7 +1147,7 @@ bun test src/controller/projects/project-service.test.ts
 bun run check
 ```
 
-Expected: `12 pass`, `0 fail`; exit code 0.
+Expected: `13 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `preview` leaves no file on the machine.
@@ -1178,7 +1183,7 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 2. Call `createProjectService`. `hostIds` gives the identifiers of the host records. `harnessDestinations` gives `[]`. `engineOf` gives the access of the stored engine for a host with the state `online` in `hosts.status(id)`, else `failure("host_not_online", "The host is not online.")`. Put the result into the new field `projects`.
 3. `stop` first stops the refresher, then the host checks, then closes the store.
 4. Create `project-child.ts` as its entry in `Gives` says. It prints `READY` before the addition.
-5. In `projects.test.ts`, make a repository with an executable hook for each name of `ls "$(git --exec-path)/../../share/git-core/templates/hooks"` without `.sample`, and `core.fsmonitor`, `uploadpack.packObjectsHook`, `diff.external` and a filter `x` (`* filter=x` in `.gitattributes`). Each program makes a file in the directory `ran`.
+5. In `projects.test.ts`, make a repository with one commit (`* filter=x` in `.gitattributes`). Then add the executable hooks `reference-transaction`, `pre-receive`, `update`, `post-update`, `post-checkout`, `pre-auto-gc` and `pre-push`, and the settings `core.fsmonitor`, `uploadpack.packObjectsHook`, `diff.external` and `filter.x.smudge`. Each program makes a file in the directory `ran`.
 6. With this repository, do an addition, `refresh`, `keepBase`, `takeCommits` (the repository is the source) and `setSource` (to a `git clone --mirror` of it). Before the addition and at the end, make the SHA-256 of each file of the repository directory.
 
 **Tests**
@@ -1186,8 +1191,8 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-7 GIT-8: no program of a repository runs on this machine` | `tests/e2e/projects.test.ts` | After the five operations, each one with `success`, the directory `ran` is empty, and the list of the SHA-256 values is the same as before. |
-| `PRJ-4: a project is there after a new start of the controller` | same | `project-child.ts` prints `ADDED <id>`, and the test ends it with `SIGTERM`. After `startController` with the same `MINDHEAD_HOME`, `projects` has a project with this `id`, name and `source` in `problems(id)` and in the store, and its mirror has the branch `main`. |
-| `PRJ-5: a controller that ends during the first copy leaves nothing` | same | The git server is in the mode `hang`. When `hanging()` is 1, the test ends `project-child.ts` with `SIGKILL`. After `startController`, `store.list(PROJECT)` is `[]`, and the directory of the mirrors is empty. |
+| `PRJ-4: a project is there after a new start of the controller` | same | `project-child.ts` prints `ADDED <id>`, and the test ends it with `SIGTERM`. After `startController` with the same `MINDHEAD_HOME`, `store.list(PROJECT)` has one record with this `id` and the same `source`, `projects.problems(id)` is `success`, and the mirror has the branch `main`. |
+| `PRJ-5: a controller that ends during the first copy leaves nothing` | same | The git server is in the mode `hang`. The source is its `url`. When `hanging()` is 1, the test ends `project-child.ts` with `SIGKILL`. After `startController`, `store.list(PROJECT)` is `[]`, and the directory of the mirrors is empty. |
 
 **Acceptance**
 
@@ -1213,6 +1218,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord>` (M0-S3-T02)
   - `Controller.projects` in `src/controller/components/start-controller.ts`: `projects: ProjectService` (M1-S5-T15)
   - `Controller.refresher` in `src/controller/components/start-controller.ts`: `refresher: Refresher` (M1-S5-T15)
   - `Controller.settings` in `src/controller/components/start-controller.ts`: `settings: SettingsFile` (M1-S5-T12c)
@@ -1221,7 +1227,6 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `listBranches` in `src/controller/git-flow/mirror.ts`: `listBranches(clock: Clock, mirror: string): Promise<Outcome<{ name: string; commit: string }[], GitRefusal>>` (M1-S5-T02)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // mirror(projectId: string): string, globalSettings: string, logFile(name: string): string and the other rows of table 9 of data-model.md` (M0-S3-T12)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
-  - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
   - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource` (M0-S1-T08)
 
@@ -1230,7 +1235,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. The script starts a controller with a temporary `MINDHEAD_HOME`, makes a repository with the branches `dev`, `main` and `x`, and starts a git server for it. Step 1 calls `preview` with the path of the repository and prints `directoryLines`.
 2. Step 2 adds the project from the address of the git server and prints the names of `listBranches` for its mirror. Step 3 calls `set` with `{ cpus: 2, memoryMb: "4g" }` and prints the message of the refusal. It fails if `cpus` is stored.
-3. Step 4 stops the git server, calls `refresh` and prints `refreshLines` for the record. Step 5 writes `{"alow": []}` into the global settings file, waits at most 5000 ms for `unknownNames`, and prints them.
+3. Step 4 stops the git server, calls `refresh` and prints `refreshLines` for the record in `store.list(PROJECT)`. Step 5 writes `{"alow": []}` into the global settings file, waits at most 5000 ms for `unknownNames`, and prints them.
 4. The script prints `STEP <n> OK: <text>` after each step and `M1-S5 DEMO PASSED` as the last line. At the first step that fails, it prints `STEP <n> FAILED: <cause>` and exits with 1. In each case it stops the controller and the server and deletes its directories.
 
 **Tests**
@@ -1276,7 +1281,7 @@ Expected: `STEP 1 OK` to `STEP 5 OK`, then the last line `M1-S5 DEMO PASSED`; ex
 **Steps**
 1. The script starts a controller with a temporary `MINDHEAD_HOME` and `systemClock`, and waits at most 60000 ms for the state `online` of the host `local`. Step 1 prints the engine, its version, the mode (`rootless` or `root`) and the state from `facts` of `hosts.status("local")`.
 2. Step 2 calls `ensureWorkspaceImages` with `buildSettingsOf(settings.state().settings, <processor of the facts>)` and `productPrograms()`. It prints the name, the labels and the `id` of each image with `inspectObject`. Then it calls it again and prints `reused` if `built` is empty.
-3. Step 3 makes a git repository with the branches `main` and `dev`, adds it with `projects.add`, and prints the branches of the mirror.
+3. Step 3 makes a git repository with the branches `main` and `dev`, adds it with `projects.add` as a person, and prints the branches of the mirror.
 4. Step 4 writes a shell script `podman` that runs `exec sleep 1000`. It calls `checkHost` with this program and a `TestClock`, a status with the state `online`, and a `reconcile` that does nothing. The script calls `advance(60000)` after 500 ms.
 5. Step 4 prints `containers: not known: <cause>` from `containers` of the new status, and compares the host record in the store before and after. It fails if the record changed or if the cause is not `time limit`.
 6. The script prints `STEP <n> OK: <text>` after each step and `M1 DEMO PASSED` as the last line. At the first step that fails, it prints `STEP <n> FAILED: <cause>` and exits with 1. In each case it ends its processes and deletes its directories.
@@ -1289,14 +1294,14 @@ Expected: `STEP 1 OK` to `STEP 5 OK`, then the last line `M1-S5 DEMO PASSED`; ex
 
 ```sh
 bun scripts/demo/m1.ts
-bun scripts/demo/m1.ts | grep -c reused
 bun run check
 ```
 
-Expected: `STEP 1 OK` to `STEP 4 OK`, then the last line `M1 DEMO PASSED`; `1`; exit code 0.
+Expected: `STEP 1 OK` to `STEP 4 OK`, then the last line `M1 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] `podman images --filter label=mindhead.managed=1` lists the images of step 2 after the script.
+- [ ] Step 2 prints `reused`.
 - [ ] The script does not change the global settings file or the store of the person.
 
 ## Carried

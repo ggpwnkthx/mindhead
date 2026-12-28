@@ -1056,7 +1056,7 @@ Expected: `STEP 1 OK` to `STEP 5 OK`, then the last line `M1-S3 DEMO PASSED`; ex
 
 **Done when**
 - [ ] Step 4 prints the cause `A hash or a signature that is not correct`.
-- [ ] After step 4, `podman images --filter label=mindhead.managed=1` lists no image that step 1 did not make.
+- [ ] `podman images --filter label=mindhead.managed=1` prints the same list before and after step 4.
 
 ## Carried
 
