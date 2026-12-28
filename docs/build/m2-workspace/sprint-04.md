@@ -207,7 +207,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `EGR-41: a network with all properties is used again` | `src/controller/network-access/network-reuse.test.ts` | Written reports for Podman 5.7.0 and Docker 28.0.0, for an internal network, a network of the mode `open` and `mindhead-out`: `success` with the subnet `10.213.7.16/28`. With `makeObjectModel`, a second `ensureWorkspaceAccess` sends no `network create`, and its `subnet` is the same. |
-| `EGR-42: each different or absent property refuses the reuse` | same | For the six properties in turn, one report with a different value and one without the field: `property_differs`, and the message contains the name of the property. The subnet `10.213.7.32/28` with the label `10.213.7.16/28` gives `subnet`. `fault("inspect network", unknown("timeout", "x"))` gives `unknown`. |
+| `EGR-42: each different or absent property refuses the reuse` | same | For the six properties in turn, one report with a different value and one without the field: `property_differs` with the text of step 4, for example `mindhead-aaaaaaaaaa: the property dns is absent and not false`. The subnet `10.213.7.32/28` with the label `10.213.7.16/28` gives `subnet`. `fault("inspect network", unknown("timeout", "x"))` gives `unknown`. |
 | `EGR-41 EGR-42: a prepared network with a direct route is refused` | `tests/e2e/network-reuse.test.ts` | The test makes `mindhead-<id>` with the correct labels and without `--internal`. `makeTestWorkspace` with this `id` throws a message with `the property internal is false and not true`, and there is no container `mindhead-<id>`. For a correct workspace, `id` of the network is the same before and after `replace()`. |
 
 **Acceptance**
@@ -710,7 +710,7 @@ bun scripts/dev/demo-m2-s4.ts
 bun run check
 ```
 
-Expected: five lines `STEP <n> OK`, the last line `M2-S4 DEMO PASSED`; exit code 0.
+Expected: five lines `STEP 1 OK` to `STEP 5 OK`, the last line `M2-S4 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script contacts no server outside this machine.

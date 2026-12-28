@@ -116,7 +116,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** The store gets only a schedule that can run, with a copy of its text.
 
 **Steps**
-1. In `texts.ts` of the records, let `scheduleKind` have the fields of `ScheduleRecord`. `harness`, `model`, `countFrom` and `lastWorkspaceId` are not in the row of Data model (addition to the specification). A name is in use only in the same project.
+1. In `texts.ts` of the records, let `scheduleKind` have the fields of `ScheduleRecord`. `name`, `harness`, `model`, `countFrom` and `lastWorkspaceId` are not in the row of Data model (addition to the specification). A name is in use only in the same project.
 2. In `schedules.ts`, export `putSchedule` with `checkName`, `checkTemplate` for the text, and `parseCron`. Accept exactly one of `cron` and `date`, else give `bad_time`. A `date` at `now` or earlier gives `in_the_past` (TPL-47). `countFrom` is the time of the write.
 3. Each field of `fieldsOf` that is not `project`, `base`, `branch` or `workspace` gives `unknown_field` with its name (TPL-29).
 4. The record has only a text. A client that makes a schedule from a template sends the text of the template, thus a later change of the template has no effect (TPL-50).
@@ -275,7 +275,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Goal.** A due schedule makes one workspace with its text, and its record is in the store before the first action.
 
 **Steps**
-1. In `texts.ts` of the records, let `scheduleRunKind` have the fields of `ScheduleRunRecord`. Its key is the schedule identifier and the scheduled time in milliseconds.
+1. In `texts.ts` of the records, let `scheduleRunKind` have the fields of `ScheduleRunRecord`. Its key stays `[projectId, scheduleId, at]`, and `at` is the scheduled time. `state`, `rule`, `workspaceId` and `endedAt` are an addition to the specification.
 2. In `schedule-runs.ts`, export `ScheduleTimer`. `tick` runs at each full minute of the `Clock`, and 10 seconds or less after a schedule changed (TPL-33). It takes the scheduled times of each schedule that is on, after its `countFrom` and its newest run.
 3. In one transaction, make the run with the state `open` only if its key is absent. If it is present, do nothing (TPL-32). Call `startWork` only after this transaction (TPL-31).
 4. In `start-controller.ts`, make one `ScheduleTimer`. `startWork` calls `createWorkspace` with the harness and the model in `values`. Its `taskPrompt` is a `PromptText` that calls `fillTemplate` with the known fields of the new record.
@@ -589,7 +589,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `scheduleRunKind` in `src/shared/records/texts.ts`: `const scheduleRunKind: RecordKind<ScheduleRunRecord>` (M0-S3-T07c)
   - `Schedule` in `src/shared/api/types.ts`: `type Schedule = z.infer<typeof scheduleSchema>` (M4-S1-T06b)
   - `scheduleKind` in `src/shared/records/texts.ts`: `const scheduleKind: RecordKind<ScheduleRecord>` (M0-S3-T07c)
-  - `readProjectEffect` in `src/controller/projects/remove-project.ts`: `readProjectEffect(deps: SnapshotDeps, projectId: string, agents: boolean, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "has_workspaces">>` (M3-S12-T09)
+  - `readProjectEffect` in `src/controller/projects/remove-project.ts`: `readProjectEffect(deps: ProjectRemovalDeps, projectId: string, agents: boolean, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "has_workspaces">>` (M3-S12-T09)
   - `effect.get` in `src/shared/api/effects.ts`: `effect.get({ method: string; params: object }): Effect` (M3-S2-T09)
 
 **Goal.** The removal of a project names each schedule that it deletes, before the person confirms it.
@@ -616,7 +616,7 @@ bun test tests/e2e/command-line.test.ts
 bun run check
 ```
 
-Expected: `11 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The transaction of the removal deletes all or nothing.

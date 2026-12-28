@@ -94,7 +94,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `tryAsAgent` in `src/testing/agent-attempts.ts`: `tryAsAgent(bench: AgentBench, workspace: string, method: string, params: unknown): Promise<Outcome<unknown>>` (M5-S12-T01)
   - `AGENT_COMMAND_RUNNERS` in `src/agentcmd/run.ts`: `const AGENT_COMMAND_RUNNERS: Record<string, (args: string[], io: AgentCommandIo) => Promise<number>>` (M5-S1-T01b)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `linkSupervisor` in `src/testing/agent-bench.ts`: `linkSupervisor(workspace: string, answers?: SupervisorScript["answers"]): Promise<TestSupervisor> // a member of AgentBench; received() has the link requests of the controller` (M5-S8-T04)
 
@@ -138,7 +138,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[]; secretsNotSent?: string[] }>>`
 - Uses:
   - `skillDeliveryKind` in `src/shared/records/skills.ts`: `const skillDeliveryKind: RecordKind<{ delivered: { name: string; revision: string; way: string }[]; exceptions: { name: string; cause: string }[] }> // key: [workspaceId]` (M5-S8-T04)
-  - `secretsNotSent` in `src/controller/projects/select-secrets.ts`: `secretsNotSent(controller: Controller, projectId: string, harnessId: string, hostId: string): Outcome<string[], "not_readable">` (M3-S8-T10)
+  - `secretsNotSent` in `src/controller/projects/select-secrets.ts`: `secretsNotSent(controller: Controller, projectId: string, harnessId: string, hostId: string): Promise<Outcome<string[], "not_readable">>` (M3-S8-T10)
   - `planTask` in `src/controller/supervision/plan.ts`: `planTask(ctx: AgentCommandContext, caller: AgentCaller, params: PlanInput): Promise<Outcome<{ name: string; state: "starts" | "waits"; reason?: string; usage?: string[] }>>` (M5-S6-T08)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
@@ -147,7 +147,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The answer of `spawn` names the secrets that the new agent does not get, and `--skill` puts real files into its workspace.
 
 **Steps**
-1. In `plan.ts` and `children.ts`, add `secretsNotSent?: string[]` to the value of the answer (addition to the specification). It is the result of `secretsNotSent` for the project, the harness and the host. A result other than `success` omits the field and prints `It is not known which secrets the new agent does not get.`
+1. In `plan.ts` and `children.ts`, add `secretsNotSent?: string[]` to the value of the answer (addition to the specification). Await `secretsNotSent` for the project, the harness and the host, and use the names of its `success`. A result other than `success` omits the field and prints `It is not known which secrets the new agent does not get.`
 2. In `spawn.ts` of the agent command, print for a list that is not empty the line `Secrets that the new agent does not get: <names>.` after the line with the name and the status. Never print a value.
 3. In the end-to-end test, share the library skill `lint` with the project, and let a scripted orchestrator run `mindhead spawn "$ cat <skill directory>/lint/SKILL.md" --name db --skill lint`.
 
@@ -508,7 +508,7 @@ Expected: `7 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `readBoard` in `src/controller/supervision/board.ts`: `readBoard(ctx: AgentCommandContext, projectId: string): Outcome<BoardRow[]>` (M5-S2-T10)
   - `limitAgent` in `src/testing/agent-bench.ts`: `limitAgent(workspace: string, endsAt?: number): Promise<void> // a member of AgentBench; endsAt is a time in milliseconds` (M5-S3-T06)
   - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01c)
-  - `StateTask` in `src/controller/supervision/board.ts`: `type StateTask = BoardRow & { id: string; projectId: string; problem?: string; acceptedAt?: number } // acceptedAt until the task is done` (M5-S4-T07b)
+  - `StateTask` in `src/controller/supervision/board.ts`: `type StateTask = TaskObject & { row?: BoardRow; problem?: string } // id is the objectId of the key, as in TaskObject` (M5-S2-T13b)
   - `taskObjects` in `src/controller/supervision/board.ts`: `taskObjects(ctx: AgentCommandContext): StateTask[] // the state objects of the kind "task"` (M5-S2-T13b)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `BoardView` in `src/window/navigation/board-view.tsx`: `BoardView(props: { projectId: string }): ReactElement` (M4-S3-T08)
@@ -516,17 +516,17 @@ Expected: `7 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 **Goal.** The window shows for each waiting task the real cause: a dependency, a full host, an `offline` host or a usage limit.
 
 **Steps**
-1. The task object of the state is a `StateTask`, thus it already has `hold` of `readBoard`. In `board.ts`, make sure that `hold` names the cause for a full host and for an `offline` host with the name of the host, for example `<host> is full` and `<host> is offline`.
-2. In `board-view.tsx`, show `hold` below the name of each task with the status `planned`. For a task with `waitsFor`, the present line with the provider and the end time stays in place of `hold`, so that the cause is there one time.
-3. A task that is `planned` without a `hold` shows `starts soon`.
+1. The task object of the state is a `StateTask`, thus its field `waits` has the `hold` of the row of `readBoard`. In `board.ts`, make the text for a full host exactly `<name of the host> is full` and for a host that is `offline` exactly `<name of the host> is offline`.
+2. In `board-view.tsx`, show `waits` below the name of each task with the status `planned`. For a task with `waitsFor`, the present line with the provider and the end time stays in the place of `waits`, so that the cause is there one time.
+3. A task that is `planned` without `waits` shows `starts soon`.
 4. In the end-to-end test, make the four conditions with real records: a dependency that is not `done`, `atOnce: 1` with a running task, a stopped SSH target, and `limitAgent` of a scripted harness.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-9: the state has the cause of each real wait` | `src/controller/server-interface/state.test.ts` | On a bench with 4 planned tasks, one for each condition, `state` gives 4 objects `task` with `hold`. The texts contain the name of the task that is not done, `full`, `offline` and `scripted`. |
-| `NAV-9: the window shows each cause` | `src/window/navigation/board-view.test.tsx` | With `renderInPage`, the page of `BoardView` contains the 4 causes, each in the row of its task. A task without a `hold` has `starts soon`. |
+| `NAV-9: the state has the cause of each real wait` | `src/controller/server-interface/state.test.ts` | On a bench with 4 planned tasks, one for each condition, `state` gives 4 objects `task` with `waits`. The texts contain the name of the task that is not done, `full`, `offline` and `scripted`. |
+| `NAV-9: the window shows each cause` | `src/window/navigation/board-view.test.tsx` | With `renderInPage`, the page of `BoardView` contains the 4 causes, each in the row of its task. A task without `waits` has `starts soon`. |
 | `NAV-9: a real dependency is in the window` | `tests/browser/orchestration.browser.ts` | A scripted orchestrator runs `mindhead spawn` for `one` and for `two --after one`. The row of `two` contains `one` until `one` is accepted, and then the text is absent. |
 
 **Acceptance**

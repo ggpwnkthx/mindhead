@@ -125,7 +125,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LGN-37: files of a different account are refused` | `src/controller/logins/check-renewal.test.ts` | The current account is `person@example.test`. The answer of `startAccountServer` in the mode `other-account` gives `failure` `other_account`, and the message has the two accounts and no token. New values without an account give the same failure. |
+| `LGN-37: files of a different account are refused` | `src/controller/logins/check-renewal.test.ts` | The current account is `person@example.test`. The answer of `startAccountServer` in the mode `other-account` gives `failure` with `other_account` and a text that starts with `The renewal gave the account `, ends with `, expected person@example.test.` and contains no token. New values without an account give the same failure. |
 | `LGN-41: a token that ends 30 seconds earlier is refused` | same | An `expiresAt` 30000 ms before the current one gives `earlier_expiry`. The same time and a time 1 ms later give `success`. |
 | `LGN-37: a login without an account accepts the files` | same | The result is `success` with `account` `person@example.test`. |
 | `LGN-41: an incomplete answer is refused` | same | An absent `expiresAt`, an empty access token, and an absent refresh token with `refreshReusable` `false` each give `bad_file`. With `true`, the result has the current refresh token. |
@@ -151,7 +151,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/logins/renew-login.ts`; change `src/shared/records/credentials.ts`; change `src/controller/logins/login-view.ts`; change `src/controller/logins/renew-login.test.ts`; change `tests/e2e/login-renewal.test.ts`
 - Gives:
   - `renewLogin` in `src/controller/logins/renew-login.ts`: `renewLogin(controller: Controller, loginId: string, hostId: string): Promise<Outcome<{ expiresAt?: number }, string>>`
-  - `LoginRecord` in `src/shared/records/credentials.ts`: `type LoginRecord // the fields of M3-S7-T02, and renewedAt?: number; problem?: { cause: string; at: number }; toSend?: boolean`
+  - `LoginRecord` in `src/shared/records/credentials.ts`: `type LoginRecord = { id: string; provider: string; name: string; account?: string; expiresAt?: number; at: number; revision: number; renewedAt?: number; problem?: { cause: string; at: number }; toSend?: boolean } // also group, projects, harnesses, without, gitOnly, git, valueRef of M3-S7-T02`
 - Uses:
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `Rooms.removeOld` in `src/controller/logins/room.ts`: `removeOld(): Promise<Outcome<true>>` (M3-S7-T04b)
@@ -396,7 +396,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRJ-64 PRJ-65: 100 secrets are accepted and one more is refused` | `src/controller/projects/secret-limits.test.ts` | Through `set`, 100 secrets are accepted, one of them with exactly 65536 bytes with its name. The secret 101 gives `too_many`, and a value with 1 more byte gives `too_large`. The bytes of the key file are the same after the two. |
-| `PRJ-65 PRJ-66: the total of 1 MiB is examined for each project and harness` | same | Secrets of 1024000 bytes for a project and one of 24576 bytes for `*` with the name `SCRIPTED_KEY` are accepted. The same with 24577 bytes gives `total_too_large`, and the message has `1 MiB`, the project and `scripted`. |
+| `PRJ-65 PRJ-66: the total of 1 MiB is examined for each project and harness` | same | Secrets of 1024000 bytes for a project and one of 24576 bytes for `*` with the name `SCRIPTED_KEY` are accepted. The same with 24577 bytes gives `total_too_large` with `The secrets of one workspace can have at most 1 MiB. <project name> with scripted has 1048577 bytes.` |
 | `PRJ-66: a secret of all projects that no harness uses does not count` | same | A secret of 65536 bytes for `*` with the name `UNUSED` does not refuse a secret of the project at the limit. |
 | `PRJ-65: a smaller value is accepted above the limit` | same | With 101 secrets in the list `all`, a smaller value for one of them gives `success`. |
 

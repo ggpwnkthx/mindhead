@@ -142,7 +142,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SCHEMA_RELEASES` in `src/controller/installation/releases.ts`: `const SCHEMA_RELEASES: readonly SchemaRelease[]`
   - `upgradePath` in `src/controller/installation/releases.ts`: `upgradePath(storeSchema: number, version: string, releases: readonly SchemaRelease[]): Outcome<true, "too_old" | "newer">`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
   - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
@@ -201,7 +201,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile`
 - Uses:
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
-  - `package.json` in `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
+  - `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: ProtocolSupport` (M2-S5-T08)
   - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer; refused?: HelloRefused }` (M2-S9-T04b)
@@ -340,7 +340,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>`
   - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
   - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
@@ -602,7 +602,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S5-T07b
 - Implements: INS-28
 - Read: docs/specs/product/installation.md section 4.6 table 2; docs/specs/workspaces/snapshot.md requirements SNP-25 and SNP-47
-- Files: create `src/controller/installation/saved-work.ts`; create `src/controller/installation/saved-work.test.ts`; change `src/controller/installation/backup.ts`; change `src/cli/commands/backup.ts`
+- Files: create `src/controller/installation/saved-work.ts`; create `src/controller/installation/saved-work.test.ts`; change `src/controller/installation/backup.ts`; change `src/cli/commands/backup.ts`; change `package.json`; change `bun.lock`
 - Gives:
   - `listSavedWork` in `src/controller/installation/saved-work.ts`: `listSavedWork(clock: Clock, mirror: string): Promise<Outcome<{ ref: string; commit: string }[], "git_failed">>`
   - `bundleSavedWork` in `src/controller/installation/saved-work.ts`: `bundleSavedWork(clock: Clock, mirror: string, target: string): Promise<Outcome<{ refs: number }, "git_failed">>`
@@ -622,11 +622,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `saved-work.ts`, export `listSavedWork`. It runs `for-each-ref --format=%(refname) %(objectname) refs/mindhead/` in the mirror with `runGit`.
 2. Export `bundleSavedWork`. It runs `bundle create <target> --glob=refs/mindhead/*` without an excluded commit, thus the bundle has the full history of these references. A mirror without saved work gives `refs: 0` and no file, because git refuses an empty bundle.
-3. Then it runs `bundle verify <target>` in a new empty bare repository. A failure gives `git_failed` and stops the backup: a backup that leaves out saved work is not a success.
+3. Then it runs `bundle verify <target>` in a new empty bare repository. A failure gives `failure("git_failed", "git cannot read the saved work of the project <project identifier>: <text of git>")` and stops the backup: a backup that leaves out saved work is not a success.
 4. Export `lfsObjects`. It lists the objects with `rev-list --objects --glob=refs/mindhead/*`, gets their sizes with `cat-file --batch-check`, and reads each blob below 1024 bytes with `cat-file --batch`. A blob that starts with `version https://git-lfs.github.com/spec/v1` gives its value of `oid sha256:`.
 5. In `createBackup`, add for each mirror of the data directory the parts `mirrors/<project identifier>.bundle` and `lfs/<oid>`, each `oid` one time. The data is in the directory `gitExtras(<project identifier>)` of `controllerFiles`. Put the `oid` values of each project into `lfsOf`, and an `oid` without data into `absentLfs`.
 6. Do this also for a mirror without a project record (PRJ-59). Take the names of the mirrors from the data directory and not from the store. Give the sum of the references as `savedWorks`.
 7. In the command, print `<n> saved works are in this file.` For each entry of `absentLfs`, print `The Git LFS data <oid> is not in this file, because the machine does not have it.`
+8. For the next card, add the package with `bun add --exact age-encryption@0.4.0`. No file imports it yet.
 
 **Tests**
 
@@ -635,7 +636,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `INS-28: git reads two saved works from the backup` | `src/controller/installation/saved-work.test.ts` | A mirror has two references below `refs/mindhead/` that are in no branch. After `createBackup`, `git fetch <bundle> 'refs/mindhead/*:refs/mindhead/*'` into an empty bare repository gives the two commits, and `git fsck` exits with 0. `savedWorks` is 2. |
 | `INS-28: a mirror of a removed project is there` | same | A mirror `gone1234` without a project record gives the part `mirrors/gone1234.bundle`. |
 | `INS-28: Git LFS data of the saved work is there` | same | A saved commit has a pointer file. The part `lfs/<oid>` has the SHA-256 `<oid>`, and `lfsOf` has it. After the deletion of the data, `absentLfs` has the `oid`. |
-| `INS-28: a damaged mirror stops the backup` | same | The object file of a saved commit is deleted. The result is `git_failed` with the project identifier in the message, and no backup file is there. |
+| `INS-28: a damaged mirror stops the backup` | same | The object file of a saved commit is deleted. The result is `git_failed`, its text starts with `git cannot read the saved work of the project <project identifier>: `, and no backup file is there. |
 
 **Acceptance**
 
@@ -657,11 +658,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S5-T08
 - Implements: INS-27, INS-52, INS-53
 - Read: docs/specs/product/installation.md section 4.6, the paragraphs about the passphrase
-- Files: create `src/controller/installation/credentials-part.ts`; create `src/controller/installation/credentials-part.test.ts`; change `src/controller/installation/backup.ts`; change `src/cli/commands/backup.ts`; change `src/cli/commands/backup.test.ts`; change `package.json`; change `bun.lock`
+- Files: create `src/controller/installation/credentials-part.ts`; create `src/controller/installation/credentials-part.test.ts`; change `src/controller/installation/backup.ts`; change `src/cli/commands/backup.ts`; change `src/cli/commands/backup.test.ts`; change `scripts/build.ts`
 - Gives:
   - `sealCredentials` in `src/controller/installation/credentials-part.ts`: `sealCredentials(plain: Uint8Array, passphrase: Secret): Promise<Uint8Array>`
   - `openCredentials` in `src/controller/installation/credentials-part.ts`: `openCredentials(sealed: Uint8Array, passphrase: Secret): Promise<Outcome<Uint8Array, "cannot_open">>`
-  - `CredentialFiles` in `src/controller/installation/credentials-part.ts`: `type CredentialFiles = { name: string; data: string }[] // the name in the configuration directory and the bytes in Base64`
+  - `CredentialFiles` in `src/controller/installation/credentials-part.ts`: `type CredentialFiles = { name: "logins" | "keys"; data: string }[] // data is the Base64 text of the bytes`
   - `readCredentialFiles` in `src/controller/installation/credentials-part.ts`: `readCredentialFiles(directories: MindheadDirectories): Outcome<CredentialFiles, "not_readable">`
 - Uses:
   - `createBackup` in `src/controller/installation/backup.ts`: `createBackup(directories: MindheadDirectories, store: Store, options: BackupOptions): Promise<Outcome<BackupResult, BackupFailure>>` (M6-S5-T07)
@@ -673,29 +674,33 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `writeBackupArchive` in `src/controller/installation/backup-archive.ts`: `writeBackupArchive(path: string, about: Omit<BackupDescription, "parts">, parts: { name: string; source: string }[]): Promise<Outcome<BackupDescription, "write_failed" | "too_large">>` (M6-S4-T11)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
+  - `readBackupArchive` in `src/controller/installation/backup-archive.ts`: `readBackupArchive(path: string): Promise<Outcome<{ description: BackupDescription; members: BackupMember[] }, "not_a_backup" | "member_refused" | "part_damaged">>` (M6-S4-T11)
 
 **Goal.** The logins and the keys go into the backup file only on request, and then with encryption by a passphrase of the person.
 
 **Steps**
-1. Add the package with `bun add --exact age-encryption@0.4.0`. Only `credentials-part.ts` imports it.
-2. In this file, export `sealCredentials` with `new Encrypter()`, `setPassphrase(text)` and `await encrypt(plain)`, and `openCredentials` with `new Decrypter()`, `addPassphrase(text)` and `await decrypt(sealed)`. Keep the default work factor of the package, and write no cryptography here.
-3. `decrypt` throws one error for an incorrect passphrase and a different one for changed contents. Give `cannot_open` with `The credentials cannot be opened with this passphrase.` for each of them. Do the work in a worker of the runtime, because one call takes about 0.7 seconds and would break the limit of STO-28.
-4. Export `CredentialFiles` and `readCredentialFiles` for the login file, the key file and the credential files of the configuration directory. An absent file is left out. A file that cannot be read gives `not_readable`.
-5. In `createBackup` with `passphrase`, seal the JSON text of `readCredentialFiles` and add the part `credentials.age`. Only the sealed bytes go to the disk. Without `passphrase`, the part is absent (INS-27).
-6. In the command, `--credentials` asks for the passphrase two times with `readSecretValue`. `PASSPHRASE_MIN = 12 // INS-53`. A shorter one gives `The passphrase has fewer than 12 characters.`, and two different texts give `The two passphrases are different.` The two end with 1, and there is no file.
-7. Without a terminal, end with 1 and `The passphrase comes only from a terminal.` A value after `--credentials` is refused as an unknown argument, and is not printed (CLI-49).
+1. Only `credentials-part.ts` imports `age-encryption` (M6-S5-T08 added it). Encryption uses `new Encrypter()`, `setPassphrase(text)` and `await encrypt(plain)`; the other direction uses `new Decrypter()`, `addPassphrase(text)` and `await decrypt(sealed)`. Keep the default work factor, and write no cryptography here.
+2. One call takes about 0.7 seconds and would break STO-28. Thus `sealCredentials` and `openCredentials` start this file as a `Worker`. Send one message `{ kind, bytes, passphrase }` with `kind` `seal` or `open` and the revealed text, take one answer `{ ok: true, bytes }` or `{ ok: false }`, and end the worker. If `Bun.isMainThread` is `false`, the file sets `self.onmessage` for this.
+3. The address of the worker is `import.meta.url.includes("$bunfs") ? "./controller/installation/credentials-part.ts" : import.meta.url`. In `scripts/build.ts`, add this file after the file of the writer worker. For `ok: false`, `openCredentials` always gives `failure("cannot_open", "The credentials cannot be opened with this passphrase.")`, also for a changed part.
+4. Export `readCredentialFiles`. It reads `loginFile` (the name `logins`) and `keyFile` (the name `keys`) of `controllerFiles`; Mindhead has no other file with a credential. An absent file is left out. Each other error gives `failure("not_readable", "The file <path> is not readable.")`, and `createBackup` gives it as `write_failed` with this message.
+5. In `createBackup` with `passphrase`, seal the bytes of `JSON.stringify` of `readCredentialFiles`. Write only the sealed bytes, with the mode `0600`, as `credentials.age` into the temporary directory with the copy of the store, and add the part `credentials.age` with this source. It goes away with the other temporary files. Without `passphrase`, the part is absent (INS-27).
+6. In the command, `--credentials` without `context.stdin.isTTY` ends with 1 and `The passphrase comes only from a terminal.`, before a file is made. A value after it is refused as an unknown argument and is not printed (CLI-49).
+7. Else call `readSecretValue` with `New passphrase: `, then with `The same passphrase: `. `PASSPHRASE_MIN = 12 // INS-53`: a shorter first one, also `empty`, gives at once `The passphrase has fewer than 12 characters.` Two different texts give `The two passphrases are different.` `interrupted` gives `No backup was made.` Each one ends with 1, and there is no file.
 8. After a success, print `Without this passphrase, no one can read the logins in this file. Mindhead does not keep it.`
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-27: a backup without the option has no credential` | `src/controller/installation/credentials-part.test.ts` | `logins.json` and `keys.json` have the values `known-login-1` and `known-key-1`. The bytes of the file contain neither these texts nor their Base64 form, and the description has no part `credentials.age`. |
-| `INS-52: a backup with the option has them only in sealed form` | same | The same texts are absent from the file. No file of the temporary directory contained them during the call: a watcher of the test read each new file. `openCredentials` with the passphrase gives the bytes of the two files. |
+| `INS-27: a backup without the option has no credential` | `src/controller/installation/credentials-part.test.ts` | In a temporary home, the test writes the texts `{"a":"known-login-1"}` and `{"b":"known-key-1"}` into `loginFile` and `keyFile` of `controllerFiles`, opens a store with `openStore`, and calls `createBackup` with `move: false`, `machineId` `m1` and a `TestClock`. The bytes of the file contain neither of the two values nor their Base64 form, and the description has no part `credentials.age`. |
+| `INS-52: a backup with the option has them only in sealed form` | same | The same with `passphrase` = `parseSecret("correct horse 12")`, and with `TMPDIR` set to an empty directory. Until the call ends, the test reads all files below this directory and the directory of the backup file each 5 ms: no file contains a value or its Base64 form. `openCredentials` with the bytes of the part and the passphrase gives the JSON text with the bytes of the two files. |
 | `INS-52: a changed part and an incorrect passphrase do not open` | same | A changed byte in the first line, in the recipient line and in the last byte, a different passphrase and an empty part give `cannot_open` with the same message. |
 | `INS-52: the sealed part is in the age format` | same | The first line is `age-encryption.org/v1`, the second one starts with `-> scrypt `, and only one line starts with `-> `. |
-| `INS-53: a short passphrase is refused` | `src/cli/commands/backup.test.ts` | In the pseudo terminal of `runWithAnswer`, 11 characters give the exit code 1 and `The passphrase has fewer than 12 characters.` The output does not contain the characters, and there is no file. |
+| `INS-53: a short passphrase is refused` | `src/cli/commands/backup.test.ts` | `runWithAnswer(["bun", "src/cli/main.ts", "backup", <file>, "--credentials"], ["abcdefghijk"], { env: { MINDHEAD_HOME: <home> } })` on a home with a store gives the exit code 1 and `The passphrase has fewer than 12 characters.` The output does not contain `abcdefghijk`, and there is no file. An empty answer gives the same. |
 | `INS-53: the passphrase is not an argument` | same | `runCli(["backup", <file>, "--credentials", "abcdefghijklmn"], { home })` exits with 1, and `stderr` does not contain `abcdefghijklmn`. |
+| `INS-52: the program file finds the worker` | same | After `buildProgram("src/cli/main.ts", <temporary file>)`, `runWithAnswer([<temporary file>, "backup", <file>, "--credentials"], ["correct horse 12", "correct horse 12"], { env: { MINDHEAD_HOME: <home> } })` gives the exit code 0, and `readBackupArchive(<file>)` has the part `credentials.age`. |
 
 **Acceptance**
 
@@ -704,7 +709,7 @@ bun test src/controller/installation/credentials-part.test.ts src/cli/commands/b
 bun run check
 ```
 
-Expected: `9 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The passphrase is a `Secret` in each function.
@@ -754,7 +759,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-30: one changed byte refuses the whole file` | `src/controller/installation/recover.test.ts` | For each part, also for `credentials.age` with the correct passphrase, one changed byte gives `part_damaged` with the part name in the message. The hash of each file in the directories is equal, and there is no `.before-recover-` directory. |
+| `INS-30: one changed byte refuses the whole file` | `src/controller/installation/recover.test.ts` | For each part, also for `credentials.age` with the correct passphrase, one changed byte gives `part_damaged` with `The part <name> is damaged.` The hash of each file in the directories is equal, and there is no `.before-recover-` directory. |
 | `INS-30: a refused member changes no file` | same | An archive with the additional member `../x` gives `member_refused`. The parent directory has no new entry. |
 | `INS-32: the earlier data is kept` | same | Directories with a store, a setting and a mirror give three paths in `kept` with equal contents. After the recovery, the store has the records of the backup, and `for-each-ref refs/mindhead/` gives the saved work. |
 | `INS-31: a running controller stops the recovery` | same | The test holds the store with `openStore`. The result is `controller_runs`, and the hash of each file is equal. |
@@ -1313,7 +1318,7 @@ bun scripts/dev/demo-m6-s5.ts
 bun run check
 ```
 
-Expected: exit code 0; five lines `STEP <n> OK` and `M6-S5 DEMO PASSED`; exit code 0.
+Expected: exit code 0; five lines `STEP 1 OK` to `STEP 5 OK` and `M6-S5 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script leaves no container, no volume and no directory.

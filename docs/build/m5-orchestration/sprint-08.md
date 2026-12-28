@@ -57,7 +57,7 @@ Expected: `M5-S7` with `done`; exit code 0; `true`.
 **Steps**
 1. In `skill-files.ts`, export `SkillFileBytes` and `CheckedSkill`. `text` is the part of `SKILL.md` below its first block.
 2. Export the constants `SKILL_FILES_MAX = 200`, `SKILL_FILE_MAX_BYTES = 1048576`, `SKILL_MAX_BYTES = 4194304`, `SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/` and `RESERVED_SKILL_NAMES = ["mindhead", "find-skills"]`, each with the comment `SKL-1`.
-3. Export `checkSkill` with the checks of table 1. The message names the file and the limit, for example `big.txt has 1048577 bytes. The limit is 1048576.` The parameter `name` wins over the name in `SKILL.md`.
+3. Export `checkSkill` with the checks of table 1. The texts are `<file> has <n> bytes. The limit is 1048576.`, `The skill has <n> files. The limit is 200.` and `The skill has <n> bytes. The limit is 4194304.` The parameter `name` wins over the name in `SKILL.md`.
 4. Export `checkSkillPath`. It gives `false` for an absolute path, an empty part, the parts `.` and `..`, a backslash and a control character (SKL-2).
 5. Read the lines between the first two lines `---` with a small reader: `key: value`, a value in single or double quotes, and `>` or `|` with indented lines below it. Use only the keys `name`, `description` and `allowed-tools`. Do not add a YAML package. A block that the reader cannot read gives `no_description`.
 6. Export `contentRevision`: the SHA-256 value in hexadecimal digits of the files in the byte sequence of their paths, with `crypto.subtle`. For each file, hash the length of the path as 4 bytes, the path, one byte 0 or 1 for the executable mark, the length of the contents as 4 bytes, and the contents.
@@ -67,7 +67,7 @@ Expected: `M5-S7` with `done`; exit code 0; `true`.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-1: each limit of table 1 holds` | `src/shared/skill-files.test.ts` | 200 files, one file of 1048576 bytes and a sum of 4194304 bytes each give a `success`. One more file or byte gives `too_many_files`, `file_too_large` and `skill_too_large`, and the message has the limit. `mindhead` and `find-skills` give `reserved_name`. |
+| `SKL-1: each limit of table 1 holds` | `src/shared/skill-files.test.ts` | 200 files, one file of 1048576 bytes and a sum of 4194304 bytes each give a `success`. One more file or byte gives `too_many_files`, `file_too_large` and `skill_too_large` with the texts of step 3 and `201`, `1048577` and `4194305`. `mindhead` and `find-skills` give `reserved_name`. |
 | `SKL-2: a path outside the directory is refused` | same | `../x`, `/etc/x`, `a//b` and `a\b` give `bad_path`. |
 | `SKL-18: each change gives a different content revision` | same | One changed byte, one changed path and one changed executable mark give three new values. A different sequence of the same files gives the same value. |
 | `SKL-1: the first block is read in its three forms` | same | `description: a`, `description: "a: b"` and `description: >` with two indented lines give the descriptions `a`, `a: b` and the two lines joined by a space. |
@@ -99,6 +99,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `getSkill` in `src/controller/skills/library.ts`: `getSkill(store: Store, name: string): Promise<Outcome<LibrarySkill, "no_skill" | "not_readable">>`
   - `listSkills` in `src/controller/skills/library.ts`: `listSkills(store: Store): Promise<{ name: string; skill?: LibrarySkill; problem?: string }[]>`
   - `skillHandlers` in `src/controller/skills/calls.ts`: `skillHandlers(controller: Controller): Map<string, Handler>`
+  - `librarySkillKind` in `src/shared/records/skills.ts`: `const librarySkillKind: RecordKind<{ name: string; description: string; files: SkillFile[]; revision: string; projects: "all" | string[]; source?: { repository: string; commit: string; path: string }; at: number }>`
 - Uses:
   - `librarySkillKind` in `src/shared/records/skills.ts`: `const librarySkillKind: RecordKind<LibrarySkillRecord>` (M0-S3-T07b)
   - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Promise<Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">>` (M5-S8-T01)
@@ -113,7 +114,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** The controller keeps the skills of the library, a damaged one does not hide the others, and an agent cannot change one.
 
 **Steps**
-1. In `src/shared/records/skills.ts`, let the value of `librarySkillKind` be the fields of `LibrarySkill`, with `bytes` of each file as Base64 text in the field `content`.
+1. In `src/shared/records/skills.ts`, let the value of `librarySkillKind` have the form of `Gives`: `content` is the Base64 text of `bytes`, and `description` is a plain text. `description`, `at` and the fields of `source` are an addition to the specification.
 2. In `library.ts`, export `putSkill`. It calls `checkSkill` and stores the record with the revision and the time. An existing name gets the new contents and keeps its `projects` if the input has none.
 3. Export `getSkill` and `listSkills`. They calculate the revision again at each read. A difference, or a record that its schema refuses, gives `not_readable` for this skill only, and `problem` has the text `The stored files of <name> are not readable.` (SKL-6)
 4. Export `shareSkill(store, name, projects, actor)` and `deleteSkill(store, name, actor)`, each a `Promise<Outcome<true, "not_a_person" | "no_skill">>`.
@@ -574,7 +575,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 1. In `repositories.ts`, export `REPOSITORY_LIMITS = { bytes: 524288000, ms: 600000, skills: 1000 } // SKL-53`, `RepositoryDeps` and the four functions of Gives. Each repository has the directory `<dataDirectory>/skill-repositories/<random>`.
 2. In `fetchCommit`, use the `limits`. A timer of the `Clock` adds the sizes of the files below `directory` each second. Above `bytes` it aborts and gives `too_large`. At `ms` it aborts and gives `too_slow`.
 3. `listPublicSkills` gives `too_many_skills` for more than `limits.skills` skills before a read of contents. Pass the number as a third parameter with the default 1000.
-4. `addRepository` and `updateRepository` fetch into a new directory and read the complete list. Only then they write `skillRepositoryKind` with the commit and the directory in one transaction, and delete the old directory. Add the field `directory: string` to this kind.
+4. `addRepository` and `updateRepository` fetch into a new directory and read the complete list. Only then they write `skillRepositoryKind` with the commit and the directory in one transaction, and delete the old directory. Add the field `directory: string` to this kind (addition to the specification).
 5. Each failure deletes the new directory and keeps the old commit and its skills (SKL-15). The message has the cause, and for a limit the limit.
 6. `updateRepository` compares the names and the content revisions of the two lists: `added`, `changed` and `gone` have names in the sequence of the letters.
 7. `readPinned` reads only the stored commit and sends no request (SKL-13). It first calls `git cat-file -e <commit>`; an absent object gives `not_readable`.
@@ -767,6 +768,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>`
   - `decideSkill` in `src/controller/skills/approvals.ts`: `decideSkill(ctx: AgentCommandContext, input: { projectId: string; revision: string; approve: boolean | null; reason?: string; actor: ActionCaller }): Promise<Outcome<SkillDecision | null, "not_a_person" | "no_request" | "needs_assessment">>`
   - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ revision: string; files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [revision]`
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; harness: string; model: string; at: number; result?: string; cause?: string; notText?: string[]; findings: string[]; progress?: string }`
 - Uses:
   - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord>` (M0-S3-T07b)
   - `skillDecisionKind` in `src/shared/records/skills.ts`: `const skillDecisionKind: RecordKind<SkillDecisionRecord>` (M0-S3-T07b)
@@ -781,7 +783,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** A public skill needs the approval of a person for its content revision in each project, and an assessment before it.
 
 **Steps**
-1. In `assessment-record.ts`, export `putAssessmentRecord`. It writes `assessmentKind` with the harness `scripted` and the model `test`. It stands for the assessment that M5-S9 builds.
+1. In the records file `skills.ts`, add the optional fields `cause` and `notText` to `AssessmentRecord` (addition to the specification). In `assessment-record.ts`, export `putAssessmentRecord`. It writes `assessmentKind` with the harness `scripted`, the model `test`, the given fields, and `findings` `[]` and `at` 0 without them. It stands for the assessment that M5-S9 builds.
 2. In the records file `skills.ts`, add `type SkillRequestRecord = { projectId: string; repository: string; commit: string; path: string; at: number }` and the optional list `requests` to `keptSkillKind`: the open requests for an approval (addition to the specification).
 3. In `approvals.ts`, export the pure function `canApprove`. It gives `success` for `nothing found` and `found`, and for `unclear` only if its cause is `not_text` (table 4). An absent record gives `not_assessed`, and each other one `no_model_read` (SKL-56).
 4. Export `skillPermission`. It first reads the setting `publicSkills` of the project: `off` gives `setting_off`, also with an approval (SKL-55). A refusal gives `refused` with the reason of the person as its message. An approval gives `success`. Else it gives `needs_assessment` or `needs_approval` by `canApprove`.
@@ -1053,7 +1055,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-54 SKL-17: the result is there before the confirmation` | `src/cli/commands/skill.test.ts` | `runWithAnswer([..., "skill", "add", "acme/skills/demo"], ["n"])` on `startTestServer({ clock: "system" })` with a record of `putAssessmentRecord`: the output has the repository, the first 12 digits of the commit, `Program: run.sh`, `Assessment: nothing found, by test with scripted` and then `[y/N]`. `mindhead skill` then prints `The library has no skill.` |
+| `SKL-54 SKL-17: the result is there before the confirmation` | `src/cli/commands/skill.test.ts` | `runWithAnswer([..., "skill", "add", "acme/skills/demo"], ["n"], { env: { MINDHEAD_HOME: <home of the server> } })` on `startTestServer({ clock: "system" })` with a record of `putAssessmentRecord`: the output has the repository, the first 12 digits of the commit, `Program: run.sh`, `Assessment: nothing found, by test with scripted` and then `[y/N]`. `mindhead skill` then prints `The library has no skill.` |
 | `SKL-54: without a result the CLI asks nothing` | same | Without a record, the output has `This skill has no assessment result.`, no `[y/N]`, and the exit code is 1. |
 
 **Acceptance**

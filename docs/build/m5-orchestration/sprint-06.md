@@ -172,7 +172,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `Controller.credentials` in `src/controller/components/start-controller.ts`: `controller.credentials: CredentialStore` (M3-S7-T02)
-  - `CredentialStore` in `src/controller/logins/credential-store.ts`: `interface CredentialStore { logins(): StoredLogin[]; values(id: string): Outcome<Found<LoginValues>, "not_readable">; save(login: NewLogin, values?: LoginValues): Promise<Outcome<StoredLogin, CredentialRefusal>>; removeLogin(id: string): Promise<Outcome<true, CredentialRefusal>>; keys: KeyStore }` (M3-S7-T02)
+  - `CredentialStore` in `src/controller/logins/credential-store.ts`: `interface CredentialStore { logins(): StoredLogin[]; values(id: string): LoginRead; save(login: NewLogin, values?: LoginValues): Promise<Outcome<StoredLogin, CredentialRefusal>>; removeLogin(id: string): Promise<Outcome<true, CredentialRefusal>>; keys: KeyStore }` (M3-S7-T02)
 
 **Goal.** The server state has the usage of each provider, and one shared file has the words that all clients show for it.
 
@@ -320,7 +320,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `providerOf` in `src/controller/usage/agent-provider.ts`: `providerOf(definition: HarnessDefinition, model: string | undefined): string`
   - `presentAccount` in `src/controller/usage/agent-provider.ts`: `presentAccount(store: Store, provider: string): string`
-  - `usageCredential` in `src/controller/usage/agent-provider.ts`: `usageCredential(controller: Controller, provider: string): Outcome<Found<Secret>, "not_readable">`
+  - `usageCredential` in `src/controller/usage/agent-provider.ts`: `usageCredential(controller: Controller, provider: string): Promise<Outcome<Found<Secret>, "not_readable">>`
   - `Controller.usageQuestions` in `src/controller/components/start-controller.ts`: `controller.usageQuestions: QuestionTimer`
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>`
 - Uses:
@@ -342,7 +342,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `agent-provider.ts`, export `providerOf`. It gives the text before the first `/` of the model, else the first key of `accounts` of the definition, else its `id`.
 2. Export `presentAccount`. It gives the `account` of the record of `loginKind` for this provider, or its login identifier if it has none. Without a login record it gives `key`, because the provider is then used with a key (addition to the specification).
-3. Export `usageCredential`. It takes the name of `keyNameOf(controller.harnesses.list(), provider)` and gives `controller.credentials.keys.get(<name>)`. Without a name or a key, it gives the `accessToken` of `controller.credentials.values(provider)`, else `ABSENT`. A `failure` of a read stays a `failure`. It uses no other entry (USG-10).
+3. Export `usageCredential`. It takes the name of `keyNameOf(controller.harnesses.list(), provider)` and gives the answer of `await controller.credentials.keys.get(<name>)`. Without a name or a key, it gives the `accessToken` of `await controller.credentials.values(provider)`, else `ABSENT`. A `failure` of a read stays a `failure`. It uses no other entry (USG-10).
 4. In `start-controller.ts`, add the option `providerInterfaces` with the default `PROVIDER_INTERFACES`. All options of the earlier form stay, also those that the signature in Gives does not show. Make the field `usageQuestions`, a `QuestionTimer`. Its `ask` calls `askProvider` with `presentAccount` and `usageCredential`, and its `save` calls `recordFigures`. Start and stop it with the controller.
 5. `providersInUse` gives each provider of `providerInterfaces` that `providerOf` gives for the harness and the model of a workspace record in the state `running`.
 6. In a function of `onCommit`, compare the `revision` of each record of `loginKind` with the earlier one, and call `signedIn` for each provider with a higher or a new one. No function of this card renews or writes a login (USG-12).
@@ -888,6 +888,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives:
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }`
   - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>`
+  - `restartTarget` in `src/testing/e2e-target.ts`: `E2eTarget.restartTarget(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>`
 - Uses:
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
@@ -908,8 +909,9 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 2. In `e2e-target.ts`, export `targetController`. It calls `startAndServe` with `startController` and the port 0, in the test process. `env` is `process.env`, then `realEnvironment`, then `MINDHEAD_HOME` = `target.home`. The default of `clock` is `systemClock`. The harness `scripted` comes from the file of the target. A start that fails throws an error.
 3. Keep the running controller in a map with `target.home` as its key. A second call for the same target gives the same controller and does not read its options. `runCli` and `startScriptedWorkspace` reach the server through the contact file in `target.home`, thus such a test starts no `mindhead serve`.
 4. `cleanup` of `openE2eTarget` first stops the server and the controller of its `home`, and then removes the objects.
-5. In the test, call `targetController(target, { clock })` with `clock = new JumpClock(systemClock)`. Start two workspaces with `startScriptedWorkspace` and the prompt `$ !refuse 60`, and wait until `agentView` gives `limited` for each one.
-6. Read the two terminals for 5 seconds of real time: a comment gives the reason for the wait. Then call `clock.jump(3660000)`.
+5. Add `restartTarget` to `E2eTarget`. It stops the server and the controller of `target.home` with `stop()`, removes them from the map, and calls `targetController` again with the same `home`. An option that is absent keeps its value of the start before. A target without a controller of `targetController` throws the error `This target has no controller of targetController.`
+6. In the test, call `targetController(target, { clock })` with `clock = new JumpClock(systemClock)`. Start two workspaces with `startScriptedWorkspace` and the prompt `$ !refuse 60`, and wait until `agentView` gives `limited` for each one.
+7. Read the two terminals for 5 seconds of real time: a comment gives the reason for the wait. Then call `clock.jump(3660000)`.
 
 **Tests**
 
@@ -917,7 +919,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `USG-34: a jump runs the timers in their sequence` | `src/testing/jump-clock.test.ts` | A `JumpClock` on a `TestClock` with `after(2000)` and `after(1000)`: `jump(1500)` runs only the second one, `jump(500)` the first one, and `now()` is higher by 2000. |
 | `USG-29 USG-34 USG-44: the scripted harness continues after a limit` | `tests/e2e/usage-limit.test.ts` | Before the jump, no terminal contains `The usage limit ended`. After it, `waitForText(<first>, "The usage limit ended")` gives `success`, and then the same for the second workspace. The time of the first text in `/home/agent/.scripted/record.jsonl` is lower than that of the second one. |
-| `USG-34: a target has one controller, and its cleanup ends it` | same | For a target of `openE2eTarget(target.name)`, two calls of `targetController` give the same object, and `runCli(["status"], { home })` has the exit code 0. After `cleanup()`, a `fetch` of the address that `status` printed fails. |
+| `USG-34: a target has one controller, and its cleanup ends it` | same | For a target of `openE2eTarget(target.name)`, two calls of `targetController` give the same object, and `runCli(["status"], { home })` has the exit code 0. After `restartTarget()`, a third call gives a different object, and `runCli(["status"], { home })` has the exit code 0 again. After `cleanup()`, a `fetch` of the address that `status` printed fails. |
 
 **Acceptance**
 
@@ -1114,7 +1116,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `Controller.credentials` in `src/controller/components/start-controller.ts`: `controller.credentials: CredentialStore` (M3-S7-T02)
-  - `CredentialStore` in `src/controller/logins/credential-store.ts`: `interface CredentialStore { logins(): StoredLogin[]; values(id: string): Outcome<Found<LoginValues>, "not_readable">; save(login: NewLogin, values?: LoginValues): Promise<Outcome<StoredLogin, CredentialRefusal>>; removeLogin(id: string): Promise<Outcome<true, CredentialRefusal>>; keys: KeyStore }` (M3-S7-T02)
+  - `CredentialStore` in `src/controller/logins/credential-store.ts`: `interface CredentialStore { logins(): StoredLogin[]; values(id: string): LoginRead; save(login: NewLogin, values?: LoginValues): Promise<Outcome<StoredLogin, CredentialRefusal>>; removeLogin(id: string): Promise<Outcome<true, CredentialRefusal>>; keys: KeyStore }` (M3-S7-T02)
   - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
 
 **Goal.** A person sets one preference, or removes all, with `mindhead usage bias`, and reads the preferences in `mindhead usage`.

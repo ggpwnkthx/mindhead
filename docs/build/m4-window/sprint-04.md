@@ -55,7 +55,7 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `recordObjects` in `src/controller/server-interface/record-objects.ts`: `recordObjects(controller: Controller, kind: string, omit?: readonly string[]): { id: string }[]` (M4-S1-T12)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `RequestView` in `src/controller/git-flow/decide-request.ts`: `type RequestView = { id: string; workspaceId: string; request: PublicationRequest; status: RepositoryStatus }` (M3-S9-T09)
+  - `RequestView` in `src/controller/git-flow/decide-request.ts`: `type RequestView = { id: string; workspaceId: string; request: PublicationRequestRecord; status: RepositoryStatus }` (M3-S9-T09)
   - `RepositoryStatus` in `src/shared/api/repository.ts`: `type RepositoryStatus = { branch: string; head: string; base: string; ahead: number | "not_known"; commits: Commit[]; files: ChangedFile[]; cut: boolean; dirty: boolean | "not_known"; dirtyFiles: number | "not_known"; causes: string[] }` (M3-S9-T02b)
   - `publicationRequestKind` in `src/shared/records/messages.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord>` (M0-S3-T06b)
   - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
@@ -437,7 +437,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. `decisionEntries` never drops a question, a request or a confirmation because its workspace is `unreachable` or `stopped`.
 2. In `inbox-facts.ts`, keep the last agent state of each workspace that was `running`. If the workspace is now `unreachable` and that state was `waiting` or `signed-out`, `decisionEntries` keeps the entry `harness-prompt` or `signed-out` with the same `id` and `at`, and sets `lastKnown: true`.
 3. In `entry-actions.tsx`, export `actionCondition`. `store` is always `now`. `delivery` (an answer that goes to the agent) and `terminal` (an input in the terminal) are `after-contact` for a workspace with `shown` `unreachable`, with its cause.
-4. Export `EntryAction`. For `delivery` after the contact, its control stays on, with the text "Mindhead sends this when the contact comes back." For `terminal` after the contact, it sets the control to off and shows the cause.
+4. Export `EntryAction`. For `delivery` after the contact, its control stays on, with the text "Mindhead sends this when the contact comes back." For `terminal` after the contact, it sets the control to off and shows the `cause` of `actionCondition` below it.
 5. In `decision-entries.tsx`, use `EntryAction` with `terminal` for the link of `harness-prompt`. An entry with `lastKnown: true` shows "Last known before the loss of contact". M4-S4-T06 uses `delivery` for the answer.
 
 **Tests**
@@ -480,7 +480,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person answers a question of an agent, the words of the agent are only characters, and no answer is lost.
@@ -749,7 +749,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }` (M4-S2-T04)
 
 **Goal.** A hidden window tells the person about each new entry, and all windows of one browser together tell it one time.
 

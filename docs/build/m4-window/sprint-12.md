@@ -65,7 +65,7 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
 1. In `types.ts`, export the three types, and add their fields as optional fields to the schemas of `Host`, `Project` and `Workspace` (additions to the specification). `Egress` is the type of table 16.
 2. In `state-facts.ts`, export `stateFacts`. `host` has the three values of `load` of `controller.hosts.status(id)`, which is a `HostLoad`, and `at`, which is its `lastGoodCheck`. A host that was never examined has no `load`.
 3. `project` has `refreshedAt` of its record as `refresh.at` and `refreshFailure` as `refresh.cause`. `problems` is `label`, `value` and `cause` of each entry of `controller.projects.problems(id)`. This call is asynchronous: keep its last answer in memory, give `[]` before the first one, and ask again after a change of the record.
-4. `workspace`: `image` is `older` if `olderImage` of `readWorkspaceNotes` is `true`, `not known` if the record has no `images` in `lifecycle`, else `current`. For an adopted workspace, `owner` comes from `owner` of its entry in `viewsOf`: the name, or the cause of a read without an answer. `egress` is that of the record.
+4. `workspace`: `image` is `older` if `olderImage` of `readWorkspaceNotes` is `true`, `not known` if the record has no `images` in `lifecycle`, else `current`. For an adopted workspace, `owner` comes from `owner` of its entry in `viewsOf`: the name, or the cause of a read without an answer. `egress` is `{ mode, allow }` from `networkMode` and `allow` of its `startSettings`.
 5. `explanation` has `at` and the text of the newest `failedStartKind` record of a workspace in `error`. It is absent in each other state. The state makes no read of the engine.
 6. The readers `host`, `project` and `workspace` in `STATE_READERS` add these fields.
 
@@ -112,7 +112,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ProjectService.updateImage` in `src/controller/projects/project-service.ts`: `updateImage(caller: ActionCaller, projectId: string, signal?: AbortSignal): Promise<Outcome<StoredProject, SetRefusal | "no_custom_image">>` (M1-S5-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply; openStream(args: string[]): ByteProcess } // also run, facts of M2-S1-T01` (M2-S5-T06b)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
@@ -124,7 +124,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. `workspace.usage`: read `stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}"` for the containers `main`, `gate` and `engine` of `workspaceNames` that exist. `cpu` is the percent value. The memory is the part before `/`, with the units `kB`, `MB`, `GB` (1000) and `KiB`, `MiB`, `GiB` (1024).
 4. The volumes come from `readVolumeSizes`: a `null` is an absent `bytes`. A line of `stats` that has a different form gives a container without values.
 5. `workspace.blocked`: read `logs --tail 1000` of the container `gate`. Each line that is a JSON object of `GateLogLine` gives one entry, the newest first. `destination` is `<host>:<port>`, and the last `:` divides it. Ignore each other line. `why` is `reason`.
-6. In `projectHandlers`, add `project.image`. It calls `controller.projects.updateImage` with `{ kind: "person" }` and gives `imageDigest` and `imageAt`. `no_custom_image` and `no_digest` give `parameter-not-valid`, `not_found` gives `object-not-known`, `host_not_online` gives `host-no-answer`, and an engine reason gives `image-failed`.
+6. In `projectHandlers`, add `project.image`. It calls `controller.projects.updateImage` with `{ kind: "person" }` and gives `imageDigest` and, as `imageAt`, the `imageDigestAt` of the project that it returns. `no_custom_image` and `no_digest` give `parameter-not-valid`, `not_found` gives `object-not-known`, `host_not_online` gives `host-no-answer`, and an engine reason gives `image-failed`.
 
 **Tests**
 
@@ -161,7 +161,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `environmentHandlers` in `src/controller/lifecycle/environment-calls.ts`: `environmentHandlers(controller: Controller): Map<string, Handler>` (M4-S12-T01b)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `gateRules` in `src/controller/network-access/rule-sources.ts`: `gateRules(mode: "public" | "allowlist", sources: RuleSources): Outcome<GateRules, "bad_rule">` (M2-S3-T09)
-  - `workspaceRuleSources` in `src/controller/network-access/workspace-rules.ts`: `workspaceRuleSources(controller: Controller, workspaceId: string): Outcome<RuleSources, "not_readable">` (M3-S7-T14)
+  - `workspaceRuleSources` in `src/controller/network-access/workspace-rules.ts`: `workspaceRuleSources(controller: Controller, workspaceId: string): Promise<Outcome<RuleSources, "not_readable">>` (M3-S7-T14)
   - `startReplacement` in `src/controller/network-access/resume-replacement.ts`: `startReplacement(store: Store, deps: ReplacementDeps, operationId: string, input: ReplacementInput): Promise<Outcome<true, string>>` (M2-S4-T09b)
   - `isAllowlistName` in `src/shared/project-settings.ts`: `isAllowlistName(text: string): boolean` (M1-S5-T05)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
@@ -172,9 +172,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `change-destinations.ts`, export `changeDestinations`. Each name must pass `isAllowlistName`; else give `parameter-not-valid` with the name in the message. A workspace whose mode is not `allowlist` gives `state-not-permitted`. An absent one gives `object-not-known`.
-2. Make `oldRules` with `gateRules` from `workspaceRuleSources`, and `newRules` from the same sources with `allow` as `workspace`.
+2. Make `oldRules` with `gateRules` from the awaited result of `workspaceRuleSources`, and `newRules` from the same sources with `allow` as `workspace`. A `not_readable` gives `failure("engine-refused", <its message>)`, and the gate stays.
 3. For the stored state `running`, read the network of `workspaceNames` with `inspect`. Its label `mindhead.subnet` gives the subnet, and `images.helper` in `lifecycle` of the record gives the image. Call `startReplacement` with them, with `operationId` and with the dependencies that the start uses for a gate.
-4. Only after a `success`, write the list into `allow` of the egress settings of the record. For a `failure`, the old gate stays: give `network-route-absent` for `no_gate` and `engine-refused` for each other reason. An `unknown` stays `unknown`.
+4. Only after a `success`, write the list into `startSettings.allow` of the record. For a `failure`, the old gate stays: give `network-route-absent` for `no_gate` and `engine-refused` for each other reason. An `unknown` stays `unknown`.
 5. For the stored state `stopped`, only write the list: the next start uses it. Each other state gives `state-not-permitted`.
 6. In `environmentHandlers`, add `workspace.allow`, which calls this function. `examine` gives the list of the record if it is equal to the parameter, else `ABSENT`.
 
@@ -226,7 +226,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 3. Show the processor load, the free memory and the free volume space, each with `KnownValue` and the time of the read. Without `load`, show "not known: the host was not examined".
 4. For `containersKnown: false` of a host in the state `online`, show "The containers of this host are not known." with the cause of the host.
 5. For `facts.nesting.ok: false`, show "A nested engine is not possible:" and `reason`, which has the condition and the repair of table 2. Without `nesting`, show it as not known.
-6. For the state `offline`, show the cause with `VisibleText`. If the cause contains `mindhead host login`, show the command `mindhead host login <name>` as a code line with the button "Copy". Remove the present line of `HostSettings` with this command.
+6. For the state `offline`, show `cause` of the host object with `VisibleText`. If the cause contains `mindhead host login`, show the command `mindhead host login <name>` as a code line with the button "Copy". Remove the present line of `HostSettings` with this command.
 
 **Tests**
 
@@ -642,7 +642,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. For `more: true`, show "This list is not complete." and the button "More", which reads the next `page` and adds its issues. A failed next page keeps the issues that are there and shows its cause.
 3. Each issue has "Start an agent", which opens `#/new` with the items `project` and `issue`.
 4. For a failure and a result that is not known, show "The issues are not known: <cause>" with "Try again", and no table. An empty answer with success shows "The project has no open issues."
-5. In `git-cause.tsx`, export `GitCause`. It shows the cause. If the cause contains `mindhead login`, it also shows the git host of `source` and the command `mindhead login <scheme>://<host and port>` as a code line with "Copy". Use it here and for `refresh.cause` in `ProjectFacts`.
+5. In `git-cause.tsx`, export `GitCause`. It shows the text `cause` with `VisibleText`. If this text contains `mindhead login`, it also shows the git host of `source` and the command `mindhead login <scheme>://<host and port>` as a code line with "Copy". Use it here and for `refresh.cause` in `ProjectFacts`.
 
 **Tests**
 

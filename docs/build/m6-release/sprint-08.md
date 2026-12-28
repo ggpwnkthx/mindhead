@@ -398,7 +398,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `BROWSER_MAIN_VERSIONS` in `src/shared/browser-level.ts`: `const BROWSER_MAIN_VERSIONS: readonly [number, number]`
   - `browserLevel` in `src/shared/browser-level.ts`: `browserLevel(facts: BrowserFacts | undefined): SupportLevel`
   - `BrowserMessage` in `src/window/navigation/browser-message.tsx`: `BrowserMessage(props: { env: WindowEnvironment }): ReactNode`
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { browser(): BrowserFacts | undefined } (and the members of M4-S5-T05)`
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document; browser(): BrowserFacts | undefined }`
 - Uses:
   - `SupportLevel` in `src/shared/support-levels.ts`: `type SupportLevel = "supported" | "experimental"` (M6-S8-T01)
   - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
@@ -455,7 +455,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Crew` (M5-S2-T04)
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
 
 **Goal.** A new project uses a `supported` harness, and an orchestrator gets an `experimental` one only with the permission of the person.
@@ -472,7 +472,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRD-31: the default harness of a new project is supported` | `src/controller/definition/harness-permission.test.ts` | The entry of `PROJECT_SETTINGS` with the option `--harness` has the default `claude`, and its `supportLevel` is `supported`. |
-| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, `runInProcess("lead-shop", ["spawn", "--harness", "scripted", "x"])` ends with 1, has the message of step 2, and makes no task record. With `harnesses: ["claude", "scripted"]`, the task gets its workspace. |
+| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, `runInProcess("lead-shop", ["spawn", "--harness", "scripted", "x"])` ends with 1, prints `scripted is experimental, and the person did not permit it. You can use: claude. A person permits it with: mindhead orchestrate --agents claude,scripted`, and makes no task record. With `harnesses: ["claude", "scripted"]`, the task gets its workspace. |
 | `PRD-32: a removed permission holds a task that waits` | same | A planned task with `scripted` whose permission the person removes makes no call of `start` and has the cause `experimental_not_permitted`. |
 
 **Acceptance**
@@ -1235,7 +1235,7 @@ bun run trace M6-S8
 bun run check
 ```
 
-Expected: five lines `STEP <n> OK` and the last line `M6-S8 DEMO PASSED`; `0 requirements without a test`; exit code 0.
+Expected: five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M6-S8 DEMO PASSED`; `0 requirements without a test`; exit code 0.
 
 **Done when**
 - [ ] The demonstration writes no file below `docs/`.

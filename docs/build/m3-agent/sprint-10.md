@@ -563,7 +563,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `readNamedAddresses` in `src/controller/git-flow/external-addresses.ts`: `readNamedAddresses(controller: Controller, repository: string, commit: string, source: string): Promise<Outcome<NamedAddress[], "git_failed">>` (M3-S10-T04)
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>` (M3-S10-T04)
-  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
+  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `runOrigin: (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>> // the type OriginRunner` (M3-S9-T05b)
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `AbsentItem` in `src/shared/records/projects.ts`: `type AbsentItem = { path: string; kind: "lfs" | "submodule"; cause: AbsentCause }` (M3-S10-T05)
   - `originAddress` in `src/controller/git-flow/push.ts`: `originAddress(controller: Controller, project: ProjectRecord): Promise<Outcome<string, "git_failed">>` (M3-S9-T02)
@@ -753,7 +753,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `collect-lfs.ts`, export `collectLfsData`. Find the pointers of each commit of `rev-list <from>..<to>` with `findLfsPointers`. For an object that the store of the project does not have, read `/workspace/.git/lfs/objects/<2>/<2>/<oid>` as a `tar` stream with `readEngine`, check the size and the SHA-256, and store it. An object that is not there gives `absent_object` with the path.
 2. In `lfs-client.ts`, export `uploadLfs`. Ask with the operation `upload`. An object with the action `upload` goes with `PUT` to its `href` and its headers, then `POST` to the action `verify` if there is one. An object without an action is at the origin already. For a directory, write the object into `<git directory>/lfs/objects` with a rename.
-3. In `publishCommit`, run `collectLfsData` from the base commit and then `uploadLfs` directly before each push (GIT-64). A `failure` or an `unknown` ends the publication before the push starts (GIT-65). The message has the paths and the cause.
+3. In `publishCommit`, run `collectLfsData` from the base commit and then `uploadLfs` directly before each push (GIT-64). A `failure` or an `unknown` ends the publication before the push starts (GIT-65). Its message is `The Git LFS data of <paths with a comma> is not at the origin: <message of the failure>. Nothing was pushed.`
 4. The address is the usual one of the origin. A different `lfs.url` in the commit needs `approved` of `addressDecision`; else the publication gives a `failure` with the address and the next step `mindhead inbox`.
 5. Export `sendLfsObjects`, which sends objects of the store as a `tar` stream into `/workspace/.git/lfs/objects` of a workspace. In `handOver`, call `collectLfsData` for the sender, and after the push `sendLfsObjects` with `controller.lifecycle` for the receiver only (GIT-63).
 
@@ -762,7 +762,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-64: the server has the data before the branch` | `tests/e2e/large-files-publish.test.ts` | On `serveTarget`, an agent commits a new Git LFS file. After the publication, `lfsObjects()` has its `oid`, and in `requests()` the `PUT` comes before the `POST` of `git-receive-pack`. |
-| `GIT-65: without the data the branch does not change` | `src/controller/git-flow/collect-lfs.test.ts` | On `startGitFlowBench` with a repository of `startGitHostServer` as `origin` and the modes `hang` and then `403`, the server got no `POST` of `git-receive-pack`, the origin has no branch, and the message has the path. |
+| `GIT-65: without the data the branch does not change` | `src/controller/git-flow/collect-lfs.test.ts` | On `startGitFlowBench` with a repository of `startGitHostServer` as `origin` and the modes `hang` and then `403`, the server got no `POST` of `git-receive-pack`, the origin has no branch, and the text starts with `The Git LFS data of big.bin is not at the origin: `. The file of the test is `big.bin`. |
 | `GIT-63: a handover brings the full contents` | `tests/e2e/large-files-publish.test.ts` | After `handOver` to a second workspace, `git checkout refs/remotes/mindhead/<sender name>` there gives the file with the SHA-256 of the sender. |
 | `GIT-64: a repeated publication uploads nothing` | `src/controller/git-flow/collect-lfs.test.ts` | A second `uploadLfs` for the same object sends one batch request and no `PUT`. |
 | `GIT-65: an object that the workspace lost stops the push` | same | Without the object in `/workspace`, the result is `absent_object` with the path, and no push starts. |
@@ -1148,7 +1148,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `checkpoint.take` in `src/shared/api/checkpoints.ts`: `checkpoint.take({ id: string; label?: string }): { checkpoint: Checkpoint; omitted: OmittedItem[] }` (M3-S10-T13)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
+  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `runOrigin: (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>> // the type OriginRunner` (M3-S9-T05b)
   - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>` (M3-S4-T07)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)

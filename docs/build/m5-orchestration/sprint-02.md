@@ -62,7 +62,7 @@ Expected: exit code 0; `true`; the line `TASK M5-S2-T01 ...`.
   - `reserveId` in `src/controller/data-model/reserve.ts`: `reserveId(tx: Transaction, ids: IdSource, kind: RecordKind<unknown>, kinds: readonly RecordKind<unknown>[]): Outcome<string, "no_free_identifier">` (M0-S3-T03)
   - `checkForOrchestrator` in `src/controller/harnesses/selection.ts`: `checkForOrchestrator(harness: KnownHarness): Outcome<true, "no-structured-source" | "no-status-fixtures" | "not-built-in">` (M3-S3-T10)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `Controller.harnesses` in `src/controller/components/start-controller.ts`: `controller.harnesses: HarnessSet` (M3-S3-T01)
   - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
   - `newShortId` in `src/shared/records/identifiers.ts`: `newShortId(ids: IdSource): string` (M0-S3-T01)
@@ -185,7 +185,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `WorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `interface WorkspaceOperations { start(input: StartInput): Promise<Outcome<{ id: string; name: string }>>; remove(workspaceId: string, by: string, reason?: string): Promise<Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }>> }` (M5-S1-T10)
   - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
   - `orchestratorOf` in `src/controller/supervision/orchestrator.ts`: `orchestratorOf(ctx: AgentCommandContext, projectId: string): string | undefined // the workspace of the orchestrator` (M5-S2-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `liveStates` in `src/controller/agent-command/live-states.ts`: `liveStates(controller: Controller): LiveStates` (M5-S1-T08)
   - `addTaskEvent` in `src/controller/data-model/task-history.ts`: `addTaskEvent(tx: Transaction, event: { projectId: string; taskId: string; at: number; by: RecordActor; type: string; evidence?: Record<string, unknown>; testException?: boolean }): number // the number of the event; the store has evidence as JSON text` (M5-S1-T14)
@@ -305,7 +305,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `TaskOptions` in `src/shared/records/tasks.ts`: `type TaskOptions = { from?: string; hostId?: string; harness?: string; model?: string; skills: string[]; expectMs?: number; why?: string }` (M5-S2-T02)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
 **Goal.** A task with `--after` starts only when each named task is `done`. A reason from `--because` holds nothing.
@@ -369,7 +369,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `checkForOrchestrator` in `src/controller/harnesses/selection.ts`: `checkForOrchestrator(harness: KnownHarness): Outcome<true, "no-structured-source" | "no-status-fixtures" | "not-built-in">` (M3-S3-T10)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
   - `setTaskDone` in `src/testing/agent-bench.ts`: `setTaskDone(name: string): Promise<void> // a member of AgentBench; sets the status "done" and runs the task queue` (M5-S2-T03)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `Controller.harnesses` in `src/controller/components/start-controller.ts`: `controller.harnesses: HarnessSet` (M3-S3-T01)
   - `valuesForWorkspace` in `src/controller/projects/workspace-values.ts`: `valuesForWorkspace(request: Partial<WorkspaceValues>, project: ProjectRecord): WorkspaceValues` (M1-S5-T06)
@@ -435,7 +435,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `askQuestion` in `src/controller/agent-command/questions.ts`: `askQuestion(ctx: AgentCommandContext, caller: AgentCaller, params: { text: string }): Promise<Outcome<{ id: string; wait: boolean }>>` (M5-S1-T06)
   - `newsOf` in `src/testing/agent-bench.ts`: `newsOf(workspace: string): string[] // a member of AgentBench; the texts of the news that wait` (M5-S1-T08)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
 
 **Goal.** After 30 attempts, no task of the project starts until a person renews the limit.
 
@@ -552,7 +552,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `connectAgentCommands` in `src/controller/agent-command/connect.ts`: `connectAgentCommands(controller: Controller): AgentCommandContext` (M5-S1-T02b)
   - `agentCommandContext` in `src/controller/agent-command/dispatch.ts`: `agentCommandContext(controller: Controller): AgentCommandContext` (M5-S1-T01)
   - `restartController` in `src/testing/agent-bench.ts`: `restartController(): Promise<void> // a member of AgentBench; opens the same store and new links` (M5-S1-T04)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T06b)
 
@@ -613,7 +613,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `WorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `interface WorkspaceOperations { start(input: StartInput): Promise<Outcome<{ id: string; name: string }>>; remove(workspaceId: string, by: string, reason?: string): Promise<Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }>> }` (M5-S1-T10)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `stopController` in `src/testing/agent-bench.ts`: `stopController(): Promise<void> // a member of AgentBench; ends the links and closes the store` (M5-S1-T04)
   - `restartController` in `src/testing/agent-bench.ts`: `restartController(): Promise<void> // a member of AgentBench; opens the same store and new links` (M5-S1-T04)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
@@ -666,37 +666,39 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives:
   - `RemovalEnd` in `src/controller/agent-command/workspace-operations.ts`: `type RemovalEnd = { state: "removed" | "continues" | "waits_for_person"; cause?: string; omitted?: { path: string; cause: string }[] } // the result of remove of WorkspaceOperations`
   - `stopKeepVolumes` in `src/controller/agent-command/workspace-operations.ts`: `stopKeepVolumes(workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>> // a member of WorkspaceOperations`
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench`
 - Uses:
   - `continueRetry` in `src/controller/supervision/retry.ts`: `continueRetry(ctx: AgentCommandContext, projectId: string, taskId: string): Promise<void>` (M5-S2-T07)
   - `retryTask` in `src/controller/supervision/retry.ts`: `retryTask(ctx: AgentCommandContext, projectId: string, taskId: string, by: string, changes: RetryChanges): Promise<Outcome<{ state: "starts" | "waits_for_removal" | "waits"; oldWorkspace?: string }, "task_done">>` (M5-S2-T07)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `orchestratorOf` in `src/controller/supervision/orchestrator.ts`: `orchestratorOf(ctx: AgentCommandContext, projectId: string): string | undefined // the workspace of the orchestrator` (M5-S2-T01)
   - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S4-T09)
   - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
   - `told` in `src/testing/agent-bench.ts`: `told: { key: string; what: string; cause: string; nextStep: string }[] // a member of AgentBench; the notices for the person` (M5-S2-T05b)
   - `newsOf` in `src/testing/agent-bench.ts`: `newsOf(workspace: string): string[] // a member of AgentBench; the texts of the news that wait` (M5-S1-T08)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `AgentNews` in `src/controller/agent-command/answers.ts`: `interface AgentNews { send(tx: Transaction, workspaceId: string, key: string, text: string): void } // one Mindhead news message; a key is sent one time` (M5-S1-T08)
+  - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
 
 **Goal.** If a removal for a retry can delete work, the old workspace stops and stays, and the task continues in a new workspace.
 
 **Steps**
-1. In `workspace-operations.ts`, export `RemovalEnd` as the result of `remove`. After a refusal of `removeWorkspace`, `omitted` comes from `savedWork.report` of the workspace record, if the snapshot was incomplete. Add `stopKeepVolumes`, which calls `stopWorkspace(controller.lifecycle, workspaceId)`. The bench records it as `stop` with `operations.stopResult`.
-2. In `continueRetry`, for `waits_for_person`: write `keepOld: true` into `retry`, and `Kept after a retry of <task>` as the `explanation` of the old workspace record, in one transaction. A task with `keepOld` does not call `remove` again.
-3. Then call `stopKeepVolumes`, and wait at most 60000 ms for its answer (addition to the specification). `failure`, `unknown` and the end of this time do not hold the task (SUP-40).
-4. In one transaction, send one news message to the orchestrator with the key `kept:<old workspace identifier>`: `The old workspace <name> of the task <task> stays: <cause>.`, then each omitted path and its cause as an `outsideText` through `quoteAgentText`.
-5. Call `ctx.person.tell` with the same key, `what` `The old workspace <name> of the task <task> stays.`, the cause with each omitted path, and `nextStep` `mindhead rm <name>`. If the stop did not succeed, the cause also has `It is not known if <name> stopped.`.
-6. Remove `retry` and the hold, and call `onSupervisionEvent`. The new attempt gets a new workspace identifier, and the start gives its name a suffix because the old name is in use.
+1. In `workspace-operations.ts`, export `RemovalEnd` as the result of `remove`. For `waits_for_person`, `omitted` is `path` and `cause` of each item of `savedWork.report.omitted` of the workspace record, if that report has the result `incomplete`, else it is absent.
+2. Add `stopKeepVolumes`, which calls `stopWorkspace(controller.lifecycle, workspaceId)`. The bench records it as `stop` and gives `operations.stopResult`, else `success({ state: "stopped" })`.
+3. In `continueRetry`, for `waits_for_person`, write in one `transact`: `keepOld: true` into `retry` of the task, and `Kept after a retry of <name of the task>` into `explanation` of the old workspace record. A task with `keepOld: true` does not call `remove` again: it continues with step 4.
+4. Call `stopKeepVolumes` and wait for its answer, or 60000 ms of `ctx.clock.after` (addition to the specification). After this time, go on without it: the stop itself continues. A `failure`, an `unknown` and the end of this time do not hold the task (SUP-40).
+5. Call `ctx.person.tell` with the key `kept:<old workspace identifier>`, `what` `The old workspace <name> of the task <task> stays.`, `cause` = the cause, then for each omitted item `; <path>: <its cause>`, and `nextStep` `mindhead rm <name>`. If the stop gave no `success`, `cause` ends with ` It is not known if <name> stopped.`. An equal key tells nothing again.
+6. Then, in one `transact`, call `ctx.news.send(tx, <the workspace of orchestratorOf>, <the same key>, text)`, and remove `retry` and the hold of the task. `text` is `The old workspace <name> of the task <task> stays: <cause>.`, and for each omitted item a line with `quoteAgentText(outsideText("<path>: <its cause>", "agent"))`. Without an orchestrator, send no news.
+7. After the `transact`, call `onSupervisionEvent`. The new attempt gets a new workspace identifier. `start` gives the workspace the name of the task with the first free suffix `-2`, `-3` and so on, because the old workspace keeps its name.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SUP-40 SUP-57: a failed snapshot gives a new workspace and keeps the old one` | `src/controller/supervision/keep-old-workspace.test.ts` | `removeResult` is `{ state: "waits_for_person", cause: "no space" }`. After `retryTask` for `api`, there is one `start` with a new identifier, and the record of `api-1` stays with the text `Kept after a retry of api`. |
+| `SUP-40 SUP-57: a failed snapshot gives a new workspace and keeps the old one` | `src/controller/supervision/keep-old-workspace.test.ts` | On `startAgentBench`, `operations.removeResult` is `success({ state: "waits_for_person", cause: "no space" })`. After `retryTask(ctx, id("shop"), id("api"), "person", {})`, `operations.calls` has one `start` whose `id` is not `id("api-1")`. The record of `api-1` is in the store with `explanation` `Kept after a retry of api`. |
 | `SUP-42: the stop of the old workspace comes before the new start` | same | `operations.calls` for `api` has the names `remove`, `stop` and `start` in this sequence. |
-| `SUP-41: the person and the orchestrator each get one message` | same | With `omitted` `[{ path: "data/big.bin", cause: "permission denied" }]`, `told` and `newsOf("lead-shop")` each have one item with `api-1`, `data/big.bin` and `permission denied`. `stopController()` and `restartController()` add none. |
-| `SUP-40: a stop that is not known does not hold the task` | same | `stopResult` is `unknown("timeout", ...)`. There is one `start`, and the notice in `told` has `It is not known if api-1 stopped.`. |
+| `SUP-41: the person and the orchestrator each get one message` | same | `removeResult` also has `omitted` `[{ path: "data/big.bin", cause: "permission denied" }]`. `told` and `newsOf("lead-shop")` each have one item with `api-1`, `data/big.bin` and `permission denied`. After `stopController()` and `restartController()`, each has the same one item. |
+| `SUP-40: a stop that is not known does not hold the task` | same | `stopResult` is `unknown("timeout", "x")`. There is one `start`, and the `cause` of the notice in `told` ends with `It is not known if api-1 stopped.`. |
 
 **Acceptance**
 
@@ -735,7 +737,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
   - `setTaskDone` in `src/testing/agent-bench.ts`: `setTaskDone(name: string): Promise<void> // a member of AgentBench; sets the status "done" and runs the task queue` (M5-S2-T03)
   - `newsOf` in `src/testing/agent-bench.ts`: `newsOf(workspace: string): string[] // a member of AgentBench; the texts of the news that wait` (M5-S1-T08)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `addTaskEvent` in `src/controller/data-model/task-history.ts`: `addTaskEvent(tx: Transaction, event: { projectId: string; taskId: string; at: number; by: RecordActor; type: string; evidence?: Record<string, unknown>; testException?: boolean }): number // the number of the event; the store has evidence as JSON text` (M5-S1-T14)
 
@@ -965,7 +967,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<AttemptRecord>` (M0-S3-T06)
   - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `agentTerminalId` in `src/controller/delivery/say.ts`: `agentTerminalId(controller: Controller, workspaceId: string): Found<string>` (M3-S5-T01b)
 
@@ -1018,7 +1020,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
   - `readDiff` in `src/controller/agent-command/workspace-operations.ts`: `readDiff(workspaceId: string): Promise<Outcome<{ text: string; files: number; cut: boolean }>> // a member of WorkspaceOperations` (M5-S2-T11)
   - `readTerminal` in `src/controller/agent-command/workspace-operations.ts`: `readTerminal(workspaceId: string, lines: number): Promise<Outcome<{ text: string; cut: boolean }>> // a member of WorkspaceOperations` (M5-S2-T11)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
 
 **Goal.** `mindhead diff` prints the changes or that there are none, and `mindhead read` prints the last lines of the terminal.
@@ -1073,7 +1075,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
   - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `addTaskEvent` in `src/controller/data-model/task-history.ts`: `addTaskEvent(tx: Transaction, event: { projectId: string; taskId: string; at: number; by: RecordActor; type: string; evidence?: Record<string, unknown>; testException?: boolean }): number // the number of the event; the store has evidence as JSON text` (M5-S1-T14)
@@ -1128,7 +1130,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `sendAgentRequest` in `src/agentcmd/run.ts`: `sendAgentRequest(io: AgentCommandIo, method: string, params: unknown): Promise<Outcome<unknown>>` (M5-S1-T01b)
   - `printOutcome` in `src/agentcmd/run.ts`: `printOutcome(io: AgentCommandIo, outcome: Outcome<unknown>, text: (value: unknown) => string): number` (M5-S1-T04)
   - `sendText` in `src/controller/agent-command/workspace-operations.ts`: `sendText(workspaceId: string, text: string, terminalId?: string): Promise<Outcome<{ status: "sent" | "waits" | "started"; cause?: string }>> // a member of WorkspaceOperations; terminalId is an input authorization` (M5-S2-T12)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
 
@@ -1432,7 +1434,7 @@ bun scripts/dev/demo-m5-s2.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M5-S2 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M5-S2 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The script and the tests wait for each event with a limit of 120 seconds.

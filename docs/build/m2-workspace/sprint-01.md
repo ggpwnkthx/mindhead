@@ -956,7 +956,7 @@ podman ps -aq --filter label=mindhead.managed=1 | wc -l
 bun run check
 ```
 
-Expected: five lines `STEP <n> OK`, the last line `M2-S1 DEMO PASSED`; `0`; exit code 0.
+Expected: five lines `STEP 1 OK` to `STEP 5 OK`, the last line `M2-S1 DEMO PASSED`; `0`; exit code 0.
 
 **Done when**
 - [ ] The script checks each result itself and does not only print it.

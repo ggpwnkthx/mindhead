@@ -69,7 +69,7 @@ Expected: exit code 0; `0 requirements without a test`; `true`.
 5. For each other input, `runCommand` calls `parseCommand` and then `run`. A usage failure prints its text on standard error and gives 1. A success or a wait prints `text` on standard output and gives 0. Each other result prints `what`, `cause` and `next` on standard error and gives 1. M3-S2-T04 replaces this output.
 6. Let `main.ts` make the context of the process and exit with the number of `runCommand`. Keep `--version` and `-v`. Remove the exit code 2 for an unknown command, because 2 means "not known" now, and change its test in `build.test.ts` to the exit code 1 and `Unknown command: <word>`.
 7. In `status.ts`, export `STATUS_COMMANDS` with `status`. Its `run` gives `commandFailure("function-not-available", ...)` until M3-S2-T02.
-8. In `run-cli.ts`, export `runCli`. It starts `bun src/cli/main.ts` with `runProgram`, with `MINDHEAD_HOME` as `home`. A result of `runProgram` other than `success` throws an error with its message.
+8. In `run-cli.ts`, export `runCli`. It starts `bun src/cli/main.ts` with `runProgram`, with `home` as `MINDHEAD_HOME`. Without `home`, this is a new empty temporary directory (addition to the specification). A result of `runProgram` other than `success` throws an error with its message.
 
 **Tests**
 
@@ -426,7 +426,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CLI-10: host.update changes only the named values` | `src/controller/hosts/calls.test.ts` | Through `createCallTarget` on `startTestController`, `host.update` with `{ id: "local", logins: false, maxWorkspaces: 3 }` gives a `Host` with these two values and the name `local`. |
-| `CLI-11: a host with a workspace stays` | same | A second host whose identifier a workspace record has: `host.remove` gives `failure` with `object-in-use`, the message has the name of the workspace, and the host record is there. Without the workspace, the record is absent after the call. |
+| `CLI-11: a host with a workspace stays` | same | A second host whose identifier a workspace record has: `host.remove` gives `failure` with `object-in-use` and the text `The host has these workspaces: <name of the workspace>.`, and the host record is there. Without the workspace, the record is absent after the call. |
 | `CLI-10: a value that is not permitted has its code` | same | `host.add` with the port 70000 gives `parameter-not-valid`, and with the name `local` it gives `name-in-use`. The store has no new host. |
 | `CLI-10: host.probe gives not known without an answer` | same | With `programs` of a fake engine whose rule for `info` has `hang: true`, and a `TestClock` that the test moves by 30000 ms: `checks` has five entries with `result: "not known"` and a cause. |
 
@@ -559,7 +559,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] The checks of the values are in the project service. No handler has a limit of its own.
 
-**Out of scope.** The command line (M3-S2-T07b). `project.remove` (M3-S12) and `project.image` (M6-S8).
+**Out of scope.** The command line (M3-S2-T07b). `project.remove` (M3-S12) and `project.image` (M4-S12-T01b).
 
 ### M3-S2-T07b Add the command project
 
@@ -718,7 +718,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `CLI-16: new sends the selected values` | `src/cli/commands/workspaces.test.ts` | With the bench, a project `demo` and the host `local`, `new "x" --project demo --host local --name red --base main` gives one `workspace.create` with `{ projectId: <id>, prompt: "x", hostId: "local", name: "red", base: "main" }`. |
 | `CLI-17: a workspace with a pin is first in the list` | same | `sortWorkspaces` of `a` (stateAt 3), `b` (stateAt 2) and `c` (stateAt 1, pinnedAt 9) gives `c`, `a`, `b`. Without the pin it gives `a`, `b`, `c`. |
 | `CLI-17: pin and unpin send the pin of one workspace` | same | `pin red` gives one `workspace.pin` with `{ id: <id of red>, pinned: true }`, and `unpin red` gives one with `pinned: false`. |
-| `CLI-16: new makes a workspace with the name on the host` | `tests/e2e/command-line.test.ts` | `runCli(["new", "x", "--project", "demo", "--host", "local", "--name", "red"])` gives `exitCode` 0. `ls --json` then gives one entry with the name `red`, `hostId: "local"` and, in the time limit, `shown: "running"`. |
+| `CLI-16: new makes a workspace with the name on the host` | `tests/e2e/command-line.test.ts` | `runCli(["new", "x", "--project", "demo", "--host", "local", "--name", "red"], { home: target.home })` gives `exitCode` 0. `ls --json` then gives one entry with the name `red`, `hostId: "local"` and, in the time limit, `shown: "running"`. |
 
 **Acceptance**
 
@@ -931,9 +931,9 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `Terminals.pid` in `src/supervisor/terminals.ts`: `pid(terminal: string): number | undefined`
   - `listOtherProcesses` in `src/supervisor/others.ts`: `listOtherProcesses(procDirectory: string, own: number, agentPid: number | undefined): Promise<Outcome<string[]>>`
 - Uses:
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void; onStart?(events: StateEvents): void }` (M2-S6-T08)
 
 **Goal.** The supervisor answers the link request `others` with the processes that a restart ends.
 
@@ -1148,16 +1148,16 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `TerminalClientMessage` in `src/shared/api/terminals.ts`: `type TerminalClientMessage = { cols: number; rows: number }`
   - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "too_large" | "not_open">; resize(cols: number, rows: number): Promise<Outcome<true, string>>; detach(): Promise<void> }`
   - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onTerminalEnded(exitCode?: number): void; onLinkClosed(): void }`
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)`
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>>; onData(frame: Frame): void }`
 - Uses:
   - `WorkspaceLink.onStateEvent` in `src/controller/transport/workspace-link.ts`: `onStateEvent(listener: (name: string, changes: StateChanges) => void): () => void` (M2-S6-T08b)
   - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
   - `WorkspaceLink.workspaceStatus` in `src/controller/transport/workspace-link.ts`: `readonly workspaceStatus: WorkspaceStatus` (M3-S1-T08c)
   - `TerminalConnection` in `src/controller/transport/terminal-clients.ts`: `type TerminalConnection = { input(bytes: Uint8Array): void; detach(): Promise<void> }` (M2-S5-T12b)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<TerminalConnection, string>> } (and the members of M2-S5-T10b and M2-S5-T12b)` (M2-S6-T06b)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void }` (M2-S6-T06b)
   - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void; onTerminalEnded(): void }` (M2-S6-T14)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `TerminalInfo` in `src/shared/api/state.ts`: `type TerminalInfo = { id: string; title: string; kind: "agent" | "shell" | "setup" | "command"; cols: number; rows: number; running: boolean; exitCode?: number }` (M3-S1-T10)
@@ -1210,7 +1210,7 @@ Expected: `19 pass`, `0 fail`; exit code 0.
   - `SocketRoute` in `src/server/sockets.ts`: `type SocketRoute = { open(socket: ServerSocket, query: URLSearchParams): void; message(socket: ServerSocket, data: string | Uint8Array): void; close(socket: ServerSocket): void }` (M3-S1-T07)
   - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)` (M3-S2-T13)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>>; onData(frame: Frame): void }` (M3-S2-T13)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A client opens one terminal of one workspace over `/ws/terminal`, gets its screen, sends input and gets output. This is the thin form that `attach` needs.
@@ -1332,7 +1332,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 | `CLI-20: attach restores the terminal mode` | `src/cli/commands/attach.test.ts` | The test starts `attach red --shell` in a pseudo terminal of `Bun.spawn` against `startServer` with a route of the test for `/ws/terminal`. After 0x1C, after a close with 1011 and after `ended`, `stty -a` in the pseudo terminal shows `echo` and `icanon`. |
 | `CLI-20 API-2: the terminal connection offers mindhead and the token` | same | The header `Sec-WebSocket-Protocol` of the request is `mindhead, <token>`, and the address does not contain the token. |
 | `CLI-20: attach --shell opens a new terminal and Ctrl-\ ends only the connection` | `tests/e2e/command-line.test.ts` | In a pseudo terminal, after `echo $((40+2))` the output has a line `42`. After 0x1C, the exit code is 0, and `state` still has a terminal with `kind: "shell"` and `running: true`. |
-| `CLI-20: audit shows a result for each check` | same | `runCli(["audit", "red"])` gives `exitCode` 0, at least 10 rows, and `ok` in each row. |
+| `CLI-20: audit shows a result for each check` | same | `runCli(["audit", "red"], { home: target.home })` gives `exitCode` 0, at least 10 rows, and `ok` in each row. |
 
 **Acceptance**
 

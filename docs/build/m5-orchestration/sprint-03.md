@@ -824,7 +824,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CLI-60: a changed effect needs a new answer` | `src/cli/commands/approve.test.ts` | Each test of this card uses `serveBench`; `runCli` gets its `home`, and `runWithAnswer` gets it as `MINDHEAD_HOME`. A confirmation for `task.drop` of `api` is open. The test calls `setLosses("api-1", ["no space"])` between the question and the answer `y`. The output has `no space` before a second question. After the answer `n`, `api` is `started`. |
-| `CLI-53: an approval of the entry does the operation` | same | `runCli(["task", "drop", "api", "--project", "shop"])` with an empty standard input gives the exit code 3, and `api` is `started`. After `approve <entry>` with the answer `y`, `api` is `dropped`, and `operations.calls` has one `remove` of `api-1`. |
+| `CLI-53: an approval of the entry does the operation` | same | `runCli(["task", "drop", "api", "--project", "shop"], { home })` with an empty standard input gives the exit code 3, and `api` is `started`. After `approve <entry>` with the answer `y`, `api` is `dropped`, and `operations.calls` has one `remove` of `api-1`. |
 | `CLI-53: a refusal of the entry does nothing` | same | The same with `refuse <entry>`. `api` is `started`, `operations.calls` has no `remove`, and the entry is absent. |
 | `CLI-58: an address is shown before its approval` | same | The output has the address `https://git.example/x.git` and the project `shop` before the question. After the answer `n`, the address is not in `approvedAddresses`. |
 | `CLI-58: a skill is not approved without its text` | same | `approve` for a `public-skill` entry gives the exit code 1, and the state still has the entry. |
@@ -1042,7 +1042,7 @@ bun scripts/dev/demo-m5-s3.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M5-S3 DEMO PASSED`; exit code 0.
+Expected: `3 pass`, `0 fail`; five lines `STEP 1 OK` to `STEP 5 OK` and the last line `M5-S3 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] Each wait of the script and the tests has a limit of 120 seconds and ends with the event.

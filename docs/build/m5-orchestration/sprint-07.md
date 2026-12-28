@@ -771,7 +771,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
   - `collectMoveFacts` in `src/controller/harnesses/move-conditions.ts`: `collectMoveFacts(controller: Controller, workspaceId: string): Promise<MoveFacts>` (M5-S7-T08b)
   - `moveDecision` in `src/controller/harnesses/move-conditions.ts`: `moveDecision(facts: MoveFacts): { move: true } | { move: false; condition: keyof MoveFacts; known: boolean }` (M5-S7-T08b)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[]): EngineReply; change(args: string[], stdin?: string): EngineReply; inspect(kind: ObjectKind, name: string): InspectReply; readHostFile(path: string): FileReply; openStream(args: string[]): ByteProcess } // also run, facts of M2-S1-T01` (M2-S5-T06b)
   - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(deps: SelectionDeps, harness: KnownHarness, hostId: string): Promise<Outcome<SelectedVersion, "installation_failed" | "no_version" | "pin_failed">>` (M3-S6-T11)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `recordPaths` in `src/shared/harness-definition.ts`: `recordPaths(definition: HarnessDefinition): string[]` (M5-S7-T09)
@@ -1047,7 +1047,7 @@ bun test src/window/harnesses/model-select.test.tsx src/window/navigation/new-ag
 bun run check
 ```
 
-Expected: `9 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `model-select.tsx` contains no text about a source, an age or a model choice. These come from `src/shared/`.

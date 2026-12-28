@@ -425,14 +425,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
   - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>` (M4-S1-T01)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** A page of the chat has the events of the record and of the controller, or tells why the record is absent.
 
 **Steps**
-1. In `listActivity`, send `activity.list` with `request` on the link that `linkOf` gives first, with `harness`, `cursor`, `before` and `limit`. The time limit is 3 seconds.
+1. In `listActivity`, send `activity.list` with `request` on the link that `linkToWorkspace` gives first, with `harness`, `cursor`, `before` and `limit`. The time limit is 3 seconds.
 2. For a success, join the two lists with `comparePosition`, keep `limit` events of the direction, and set `coverage: "full"`. `more` is `true` if one source has more or an event was left out. The cursor is the later one of the last event that the page has.
 3. For a stopped workspace, a `failure` or an `unknown`, give the events of the controller with `coverage: "messages"` and the cause in `why` (CHT-40). `no_reader` gives "Mindhead cannot read the record of this harness."
 4. Check each event of the supervisor with `activityEventSchema`, and leave out an incorrect one. Write their number to the log.
@@ -688,7 +688,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 4. After 10 pages with `more`, ask for the newest page and use `applyNewest` (CHT-10).
 5. If the coverage was `full` and a page has `messages`, keep all events with `-r-`, add the new ones of the controller, and show `why` above the chat (CHT-13). Do not replace events in this case.
 6. If the coverage was `messages` and a page has `full`, ask for the newest page and use `applyNewest` (CHT-14).
-7. A `failure` or `unknown` changes no event and no cursor. The chat shows the cause with "Try again".
+7. A `failure` or `unknown` changes no event and no cursor. The chat shows the `message` of the result above the events, with "Try again".
 
 **Tests**
 
@@ -914,7 +914,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 3. Measure each drawn row with a `ResizeObserver`. The list also always draws the row that has the focus.
 4. If the reader is less than `OLDER_DISTANCE_PX = 900 // CHT-19` from the top and `noOlder` is `false`, call `onNearTop`. `ChatView` then asks for `activity.list` with `before` from `olderThan` and uses `applyOlder`. Only one such request is open.
 5. During the request, show "Reads older messages" at the top. At the first event, show "The conversation starts here", or for the coverage `messages` its cause.
-6. A `failure` or `unknown` shows the cause at the top with "Try again". There is no automatic new try before the person selects it (CHT-20).
+6. A `failure` or `unknown` shows its `message` at the top with "Try again". There is no automatic new try before the person selects it (CHT-20).
 7. The list has `role="feed"`, and each row is an `<article>` with `aria-posinset` and `aria-setsize="-1"`.
 
 **Tests**
@@ -922,7 +922,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CHT-18: the visible part comes from the measured and estimated heights` | `src/window/chat/row-heights.test.ts` | 5000 rows, of which each second one is measured with 100 pixels. For ten positions, `visible` gives the same first and last row as a sum over all rows in the test. |
-| `CHT-20: a failed request for older events shows the error and a new try` | `src/window/chat/older-events.test.tsx` | The answer is `workspace-no-answer`. The cause and "Try again" are there. No second request goes out before the click. |
+| `CHT-20: a failed request for older events shows the error and a new try` | `src/window/chat/older-events.test.tsx` | The answer is `workspace-no-answer`. The `message` of the answer and "Try again" are there. No second request goes out before the click. |
 | `CHT-18: a long conversation draws few rows` | `tests/browser/chat-rows.test.ts` | 5000 events. The number of `<article>` elements is below 100 at the start, in the middle and at the end. |
 | `CHT-19: older events come before the reader is at the top` | same | Scroll to 901 pixels from the top: no request. To 899: one request whose `before` is the `id` of the oldest event. |
 

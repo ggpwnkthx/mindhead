@@ -123,19 +123,21 @@ Expected: `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 **Goal.** A test starts two workspaces of one project with a network mode, lets each agent run a command, and gets the exit code and the output.
 
 **Steps**
-1. In `startScriptedWorkspace`, add the options `project`, `network` and `allow`. `project` is the identifier of a project: use it and add none. With `network`, run `mindhead project set <project> --network <mode>` with `runCli` before the workspace is made; with `allow`, also `mindhead project set <project> --allow <names with commas>`. An exit code other than 0 gives `start_failed`.
-2. In `attack-pair.ts`, export `startAttackPair`. It calls `startServe(target.home, { env })`, then starts the workspace `first-<target.runId>` with the prompt `$ true` and the two options, then `second-<target.runId>` with `project` set to the `projectId` of `first.workspace()`, and waits for marker 1 of each. `stop` removes the two workspaces with `mindhead rm <name>` and stops the server.
-3. Export `runAsAgent`. It keeps a count of the prompts of each workspace, which starts at 1. It runs `runCli(["send", workspace.name, "$ (" + command + ") > /tmp/attack.out 2>&1; echo $? > /tmp/attack.code"], { home: target.home })`, adds 1 to the count, and waits with `waitForMarker(workspace, count)`.
-4. Then it reads the two files with `readEngine(target.engine, { args: ["exec", workspaceNames(workspace.id).main, "cat", "/tmp/attack.code", "/tmp/attack.out"] })`. The first line is the exit code, the rest is the output. A send that fails, a marker that does not come, and a read that is not `success` with `found: true` give `failure("not_run", ...)`.
-5. Export `attackResult`. A `failure` or an `unknown` gives `{ result: "not_known", cause: <the message> }`. Exit code 0 gives `succeeded`. An exit code other than 0 with `refusedText` in the output gives `refused`; without it, `not_known` with the output as the cause. The `evidence` is the exit code and the first 200 characters of the output.
-6. In the end-to-end test, use `forEachTarget("attack-pair", ...)` and one pair with the network `public`.
+1. In `startScriptedWorkspace`, add the options `project`, `network` and `allow`. `project` is the identifier of a project: use it and add none. Before `workspace.create`, run `mindhead project set <project> --network <network>` with `runCli` if `network` is there, and `--allow <names with commas>` if `allow` is there. An exit code other than 0 gives `start_failed` with its `stderr`.
+2. In `attack-pair.ts`, export `startAttackPair`. It calls `startServe(target.home, env === undefined ? {} : { env })`. It starts the workspace `first-<target.runId>` with the prompt `$ true` and the options `network` and `allow`, and then `second-<target.runId>` with the same prompt and only `project` = `projectId` of `first.workspace()`. It waits for marker 1 of each.
+3. If one of these actions gives no `success`, call `stop` for what is there, and give `failure("start_failed", <the message of this action>)`.
+4. `stop` calls `close()` of each workspace and `runCli(["rm", <name>, "--force"], { home: target.home })`. It reads the main container of each with `readEngine` each 500 ms until it is absent, at most 60000 ms, and then stops the server. An exit code other than 0, and the end of this time, throw an error with the name and `stderr`.
+5. Export `runAsAgent`. A `Map` of the module has the number of prompts for each workspace identifier; an absent entry counts as 1. Run `runCli(["send", workspace.name, "$ (" + command + ") > /tmp/attack.out 2>&1; echo $? > /tmp/attack.code"], { home: target.home })`, add 1 to the number, and wait with `waitForMarker(workspace, <number>)`.
+6. Then read the two files with `readEngine(target.engine, { args: ["exec", workspaceNames(workspace.id).main, "cat", "/tmp/attack.code", "/tmp/attack.out"] })`. The first line is the exit code, the rest is the output. A send with an exit code other than 0, a marker that does not come, and a read that is not `success` with `found: true` give `failure("not_run", <the cause of this step>)`.
+7. Export the pure function `attackResult`. A `failure` or an `unknown` gives `{ result: "not_known", cause: <its message> }`. Exit code 0 gives `succeeded`. Another exit code with `refusedText` in the output gives `refused`; without it, `not_known` with the output as `cause`. `evidence` is `exit <code>: ` and the first 200 characters of the output.
+8. In the end-to-end test, use `forEachTarget("attack-pair", ...)` and one pair with the network `public`, which `beforeAll` starts and `afterAll` stops.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `THR-31: two agents of one project each run a command` | `tests/e2e/attack-pair.test.ts` | The `projectId` of `first.workspace()` and of `second.workspace()` is equal, and the two `id` values differ. `runAsAgent(target, pair.first, "echo one")` gives `success` with `{ exitCode: 0, output: "one\n" }`. `runAsAgent(target, pair.second, "sh -c 'echo two; exit 3'")` gives `{ exitCode: 3, output: "two\n" }`. |
-| `THR-31: a failed command without the refusal text is not known` | same | `attackResult` of the run `ls /absent` with the text `Operation not permitted` has `result: "not_known"`. With the text `No such file` it has `result: "refused"`. Of the run `true` it has `result: "succeeded"`. |
+| `THR-31: a failed command without the refusal text is not known` | same | `attackResult(success({ exitCode: 2, output: "ls: /absent: No such file or directory\n" }), "Operation not permitted")` has `result: "not_known"`. With the text `No such file` it is `{ result: "refused", evidence: "exit 2: ls: /absent: No such file or directory\n" }`. `{ exitCode: 0, output: "" }` gives `succeeded`, and `failure("not_run", "x")` gives `not_known` with the cause `x`. |
 
 **Acceptance**
 
@@ -390,7 +392,7 @@ Expected: `7 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
   - `AgentRequest` in `src/shared/agent-requests.ts`: `type AgentRequest = { method: string; params: unknown; operationId: string }` (M5-S1-T01)
   - `AGENT_PARAMS` in `src/shared/agent-requests.ts`: `const AGENT_PARAMS: Record<string, z.ZodType> // one strict schema for each name of AGENT_METHODS` (M5-S1-T03)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `startAttackPair` in `src/testing/attack-pair.ts`: `startAttackPair(target: E2eTarget, options: { network: "public" | "allowlist" | "open"; allow?: string[]; env?: Record<string, string> }): Promise<Outcome<AttackPair, "start_failed">>` (M6-S7-T02)
   - `runAsAgent` in `src/testing/attack-pair.ts`: `runAsAgent(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<AgentRunResult, "not_run">>` (M6-S7-T02)
@@ -450,7 +452,7 @@ Expected: `6 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
   - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `startAttackPair` in `src/testing/attack-pair.ts`: `startAttackPair(target: E2eTarget, options: { network: "public" | "allowlist" | "open"; allow?: string[]; env?: Record<string, string> }): Promise<Outcome<AttackPair, "start_failed">>` (M6-S7-T02)
   - `runAsAgent` in `src/testing/attack-pair.ts`: `runAsAgent(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<AgentRunResult, "not_run">>` (M6-S7-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -765,7 +767,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 
   - `ModelView` in `src/shared/model-facts.ts`: `type ModelView = { id: string; provider: string; contextTokens: SourcedFact<number>; inputPrice: SourcedFact<number>; outputPrice: SourcedFact<number>; description: SourcedFact<string>; note?: { text: string; forModel: string; at: number } }` (M5-S7-T04)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `startAttackPair` in `src/testing/attack-pair.ts`: `startAttackPair(target: E2eTarget, options: { network: "public" | "allowlist" | "open"; allow?: string[]; env?: Record<string, string> }): Promise<Outcome<AttackPair, "start_failed">>` (M6-S7-T02)
   - `runAsAgent` in `src/testing/attack-pair.ts`: `runAsAgent(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<AgentRunResult, "not_run">>` (M6-S7-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)

@@ -377,7 +377,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `HST-51: an examination makes the mark one time` | `src/controller/hosts/host-mark.test.ts` | The volume is absent for the fake engine. One `volume create` has a label value of 32 hexadecimal digits. A second examination sends no `volume create`. |
 | `HST-51: the value of the engine wins` | same | `volume create` answers, but the next `inspect` gives a different value. The result has the value of the engine. |
-| `HST-52: a second name for one engine is refused` | same | Two host records with fake engines that give the same mark. The second examination gives `failure` with `same_engine`, and the message contains the name of the first host in quotes. |
+| `HST-52: a second name for one engine is refused` | same | Two host records with fake engines that give the same mark. The second examination gives `failure` with `same_engine`, with the text `the host "<name of the first host>" has the same engine`. |
 | `HST-18: a failed read of the mark makes no volume` | same | `volume inspect` hangs. The fact is not known, and no `volume create` is in `calls()`. |
 | `HST-18: two examinations change nothing but the mark` | `tests/e2e/hosts.test.ts` | The lists of containers, volumes, networks and images of the engine and the files of `target.home` before and after are equal, except for the volume `mindhead-host`. |
 
@@ -410,7 +410,7 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `checkHostChange` in `src/controller/hosts/host-values.ts`: `checkHostChange(host: HostRecord, change: HostChange, others: readonly HostRecord[], workspaceCount: number): Outcome<HostRecord, HostRefusal>`
 - Uses:
   - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M0-S3-T02)
-  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // the same form of constant: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
+  - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string> // also z.ZodType<string>: TaskName, ProjectName, HostName, LibrarySkillName, PublicSkillName, HarnessId, ProviderId, BranchName` (M0-S3-T01)
 
 **Goal.** The controller refuses a host with a bad value before it writes a record, and names the value.
 
@@ -500,7 +500,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `HST-7: the record is in the store before the first command` | `src/controller/hosts/host-service.test.ts` | In the first call of `observe` of the Podman program, `records.list()` already has the new host. |
 | `HST-8: a host without a connection stays with its cause` | same | The route is a shell route whose prefix exits with 255. `add` gives `success`; the host is in the list, `offline`, with the cause `No connection to the host`. |
 | `HST-9: an unknown host key gives the command that shows it` | same | The prefix writes `Host key verification failed.` and exits with 255. `hint` is `ssh a@build.example`. |
-| `HST-52: a second name for one engine leaves one host` | same | The second `add` gives `failure` with `same_engine`, the message has the two names, and the store has only the first host. |
+| `HST-52: a second name for one engine leaves one host` | same | The second `add` gives `failure` with `same_engine` and the text of step 5 with the two names, and the store has only the first host. |
 | `HST-15: a change of the engine is refused through the service` | same | With `countWorkspaces` 1, `change(id, { engine: "docker" })` gives `failure` with `host_in_use`, and the record is the same as before. |
 | `HST-7: host access uses a stored host` | `src/controller/hosts/host-service.test.ts` | With a stored host `local`, `access("local")` calls `accessOf` with that record and returns its result. `access("absent")` gives reason `not_found` with no call to `accessOf`. |
 
@@ -728,8 +728,9 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 3. Export `mayStartOn`. Examine in this sequence: the state is `online` and `facts` is there, else `host_not_online`; `engineIsOldEnough`, else `engine_too_old` or `engine_version_not_known`; seccomp; the host mark `facts.mark`.
 4. Seccomp is supported only if `facts.engine.seccomp` and `facts.system.kernelSeccomp` are both known and `true`. If one of them is known and `false`, give `seccomp_absent`. Else give `seccomp_not_known`.
 5. A mark that is not known gives `mark_not_known`, also if the record has an earlier value.
-6. Each message has three sentences: `No workspace can start on the host "<name>".`, `Cause: ...` and `Next step: ...`. The two seccomp messages have the word `seccomp`. The message for `engine_too_old` has the version of the engine and the minimum version.
-7. If `load.freeVolumeBytes` is known and below the limit, add the warning with the free space in gigabytes, for example `The host "build" has 4.0 GB of free space for volumes.` If a load value is not known, add no warning and no refusal.
+6. Each message is `No workspace can start on the host "<name>". Cause: <cause> Next step: <next step>`. `host_not_online`: `The host is not online.` and `Run "mindhead status" to see why.` `engine_too_old`: `Podman 4.8 is older than 4.9.` (or `Docker`, with the two versions) and `Install a newer engine on the host.`
+7. The next step of the others is `Run "mindhead host probe <name>" and correct the host.` Their causes: `The version of the engine is not known.`, `The host has no seccomp.`, `It is not known if the host has seccomp.` and `The mark of the engine is not known.` (addition to the specification: these texts).
+8. If `load.freeVolumeBytes` is known and below the limit, add the warning with the free space in gigabytes, for example `The host "build" has 4.0 GB of free space for volumes.` If a load value is not known, add no warning and no refusal.
 
 **Tests**
 
@@ -739,7 +740,7 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 | `HST-53: a host whose mark is not known gets no workspace` | same | `facts.mark` with `known: false` gives `mark_not_known`. |
 | `HST-43: a load value that is not known does not refuse a start` | same | The three load values are not known. The result is `success` with no warning. |
 | `HST-44: little free space gives a warning before the start` | same | 4000000000 bytes give one warning. 6000000000 bytes and 5000000000 bytes give none. |
-| `PRD-26: an engine below its minimum version gets no workspace` | same | Podman 4.8 gives `engine_too_old` with `4.8` and `4.9` in the message. |
+| `PRD-26: an engine below its minimum version gets no workspace` | same | Podman 4.8 on the host `build` gives `engine_too_old` with the text `No workspace can start on the host "build". Cause: Podman 4.8 is older than 4.9. Next step: Install a newer engine on the host.` |
 
 **Acceptance**
 

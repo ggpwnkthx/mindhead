@@ -66,7 +66,7 @@ Expected: exit code 0 for each; the two traces print `0 requirements without a t
   - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, ids: IdSource, record: Omit<ProjectRecord, "id">): Promise<Outcome<ProjectRecord, StoreRefusal | "no_free_identifier">>` (M0-S3-T03)
   - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, ids: IdSource, record: unknown): Promise<Outcome<WorkspaceRecord, StoreRefusal | "host_absent" | "project_absent" | "no_free_identifier">>` (M0-S3-T03)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** The kinds of the state have one list, and a test starts the real server in one line. The state connection follows in T01b and T01c.
 
@@ -87,7 +87,7 @@ Expected: exit code 0 for each; the two traces print `0 requirements without a t
 | `the test server answers a call with the real handlers` | `src/testing/test-server.test.ts` | `call("state")` gives 200 and a `result` with `revision`. `call("state", {}, { Authorization: "" })` gives 401. |
 | `a part replaces a handler` | same | With a handler for `state` in `parts.handlers` that returns `failure("engine-refused", "no")`, `call("state")` gives 500 and the code `engine-refused`. |
 | `the test server leaves nothing` | same | After `stop`, the directory of `controller.directories` does not exist, and a connection to `address` is refused. |
-| `a test makes workspaces and links them to a test supervisor` | same | `seedWorkspaces(server, ["w1", "w2"])` gives two identifiers, and `call("state")` has the project `demo` and the two workspaces. After `connectSupervisor` for the first one with a supervisor of `startTestSupervisor(defaultScript())`, `linkOf` gives `success` for it and `failure` for the second. |
+| `a test makes workspaces and links them to a test supervisor` | same | `seedWorkspaces(server, ["w1", "w2"])` gives two identifiers, and `call("state")` has the project `demo` and the two workspaces. After `connectSupervisor` for the first one with a supervisor of `startTestSupervisor(defaultScript())`, `linkToWorkspace` gives `success` for it and `failure` for the second. |
 
 **Acceptance**
 
@@ -1092,7 +1092,7 @@ Expected: `4 pass`, `0 fail`; exit code 0; `there`; exit code 0.
 **Steps**
 1. In `calls.ts`, look for the method in `ALL_METHODS`. The parameters that go to the handler are the result of the schema. If a handler of `src/controller/` parses its parameters a second time, remove that.
 2. Before an answer with 200, check the value with the schema `result` of the definition. A value that does not fit gives `internal-error` and a log entry with the path of the fault. It is never a changed or empty result.
-3. In `open-methods.ts`, export `OPEN_METHODS` from each method of `ALL_METHODS` that has no handler to the sprint of `docs/build/roadmap.md` that has its specification, for example `"search": "M4-S10"`. The first test prints the methods that are in neither place.
+3. In `open-methods.ts`, export `OPEN_METHODS` from each method of `ALL_METHODS` that has no handler to the sprint of `docs/build/roadmap.md` that has its specification, for example `"search": "M4-S10"`. The value for `workspace.usage`, `workspace.blocked`, `workspace.allow` and `project.image` is `"M4-S12"`. The first test prints the methods that are in neither place.
 4. In `call-target.ts`, a method without a handler gives `failure("function-not-available", "This version of Mindhead cannot do <method> yet.")`.
 5. In `call-target.ts`, give an `unknown` of a handler to the caller without a change, with its cause (API-44). The definition has the code in `unanswered`. If a handler fails the last test because it returns an empty value, write a question that names it: that is a fault of an earlier card.
 6. An answer that does not contain all items has the field `cut` or `more` of its row with `true` (API-43). The schema makes the field mandatory where the row has no `?`.
@@ -1342,7 +1342,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `API-41: each long operation of a workspace answers before its end` | `src/server/progress.test.ts` | For `workspace.create`, `workspace.start`, `workspace.stop` and `workspace.renew`: the answer has 200 while the engine command hangs, and the state shows `creating` or `stopping`. |
 | `API-41: a failure after the answer is in the state` | same | The engine stand-in refuses `create` with exit code 125 and the text `no space`. The workspace object gets the state `error` and a `cause` that contains `no space`. |
 | `API-41: the state shows the steps of a real start` | `tests/e2e/state.test.ts` | Create a workspace. The answer arrives during the shown state `creating`. The updates show at least two steps of `progress`, then `running`. |
-| `API-41: the state shows the cause of a real failed start` | same | The project has the image `127.0.0.1:9/absent:1`. The workspace object gets the state `error` and a `cause` that is not empty. |
+| `API-41: the state shows the cause of a real failed start` | same | The project has the image `127.0.0.1:9/absent:1`. The workspace object gets the state `error` and a `cause` that contains `127.0.0.1:9`. |
 
 **Acceptance**
 
@@ -1354,7 +1354,7 @@ bun scripts/dev/demo-m4-s1.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0; six lines `STEP <n> OK` and the last line `M4-S1 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0; six lines `STEP 1 OK` to `STEP 6 OK` and the last line `M4-S1 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] The demonstration leaves no process and no directory.

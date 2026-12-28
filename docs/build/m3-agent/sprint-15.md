@@ -179,7 +179,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | `HST-48: an offline host has the time of the last good check` | same | A report with `state: "offline"` and `lastGoodCheck` 1767225600000 gives a line that contains `last good check: ` and `2026-01-01`. |
 | `HST-22: the warning has the repair` | same | A report with the warning `The containers end at the logout. Run: loginctl enable-linger dev` gives the line `Warning: The containers end at the logout. Run: loginctl enable-linger dev`. |
 | `HST-14 HST-24: the causes and the repairs are in the output` | same | A report with two engine causes and the failed condition `tun` gives a `stdout` with the two causes and the text `Repair: `. |
-| `HST-42: a real host has its free memory with a time` | `tests/e2e/command-output.test.ts` | `runCli(["host", <name of the target host>])` has `exitCode` 0, and three lines of `stdout` contain `(read `. |
+| `HST-42: a real host has its free memory with a time` | `tests/e2e/command-output.test.ts` | `runCli(["host", <name of the target host>], { home: target.home })` has `exitCode` 0, and three lines of `stdout` contain `(read `. |
 
 **Acceptance**
 
@@ -424,13 +424,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `BuildReport` in `src/shared/build-failure.ts`: `type BuildReport = { type: ImageType; cause: BuildCause; lines: readonly string[] }` (M1-S3-T14)
   - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: (host: LifecycleHost) => Outcome<ProductBuild, string>): StartImages` (M2-S11-T01)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
 
 **Goal.** The explanation of a start that failed in an image build has the type of the image, the cause, the next step and the last 40 lines, and `mindhead logs <workspace>` prints it.
 
 **Steps**
 1. In `build-error.ts`, export `buildErrorText`. It calls `buildFailureText` and joins its parts with line feeds: `<what>`, `Cause: <cause>`, `Next step: <nextStep>`, `Last output:`, then each line of `output`. Without an output line, leave the line `Last output:` out.
-2. In the function of `productImages`, use `buildErrorText(result.build)` as the message of the failure or of the unknown result, if the result of `ensureWorkspaceImages` has the field `build` of the image builder.
+2. In the function of `productImages`, use `buildErrorText(result.build)` as the message of the failure or of the unknown result, if the `ImageResult` of `ensureWorkspaceImages` has the field `build`. Without this field, the message stays the one of the result.
 3. Change nothing in the end of a failed start: it already stores the same text with `recordFailedStart`, or the error text of the failed step if `writeExplanation` throws (M2-S7-T05). The message of step 2 thus gets into the explanation.
 4. In `explanation.test.ts`, start a controller with `startController` on a temporary home, put one workspace record in the state `error`, call `recordFailedStart` with the text of the test, call `serveController` with the port 0, and run `runCli` with this home.
 5. In the end-to-end test, set the global setting `build.registry` to `http://127.0.0.1:9`, where no server listens. Run `mindhead new "x" --name red`, and wait until the stored state is `error`.
@@ -443,7 +443,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `IMG-41: the command prints the last 40 lines` | `src/cli/commands/explanation.test.ts` | The explanation is `buildErrorText` of 100 lines `line 1` to `line 100`. `logs red` prints `line 61` and `line 100`, and does not print `line 60`. |
 | `IMG-42: the command prints that the cause is not known` | same | The explanation is `buildErrorText` with the cause `not_known`. The line of `stdout` with `Cause: ` contains `not known`. |
 | `LFC-39: the command prints the error text of the failed step` | same | The stored explanation is `step text 7`, the error text of a failed step without the other parts. `logs <workspace>` prints `step text 7`. |
-| `IMG-40: a real failed build has its explanation in one command` | `tests/e2e/command-output.test.ts` | After step 5, `runCli(["logs", "red"])` has `exitCode` 0, and `stdout` contains `Cause: ` and `Next step: `. |
+| `IMG-40: a real failed build has its explanation in one command` | `tests/e2e/command-output.test.ts` | After step 5, `runCli(["logs", "red"], { home: target.home })` has `exitCode` 0, and `stdout` contains `Cause: ` and `Next step: `. |
 
 **Acceptance**
 
@@ -476,7 +476,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; keep: boolean; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T12)
   - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
 
 **Goal.** The controller knows for each workspace that starts which image it builds and what the build printed last.
 
@@ -525,7 +525,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `workspaceImageDefinition` in `src/controller/images/workspace-image.ts`: `workspaceImageDefinition(from: string, programs: MindheadFiles, settings: BuildSettings): ImageDefinition` (M1-S3-T12b)
   - `harnessImageDefinition` in `src/controller/images/harness-image.ts`: `harnessImageDefinition(from: string, harness: HarnessPackage, settings: BuildSettings): ImageDefinition` (M3-S6-T05b)
   - `HarnessPackage` in `src/controller/images/harness-image.ts`: `type HarnessPackage = { id: string; version: string; packageName: string; bin: string; lock: string }` (M3-S6-T05b)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
   - `productBuild` in `src/controller/images/product-build.ts`: `productBuild(settings: GlobalSettings, programs: MindheadFiles, processor: BuildSettings["processor"]): Outcome<ProductBuild, "file_not_readable" | "no_certificate">` (M2-S11-T01)
   - `readCurrentVersion` in `src/controller/harnesses/version-store.ts`: `readCurrentVersion(store: Store, harnessId: string): Found<{ version: string; record: HarnessVersionRecord }>` (M3-S6-T04)
   - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)
@@ -655,7 +655,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | `IMG-33: status marks a workspace with an older image` | same | With `olderImage: true`, `run(["status"])` prints `red uses an older image. Run "mindhead restart red" to move it.` |
 | `IMG-39: ls shows the image and the last line` | same | With `building: { type: "base", line: "Get:1 packages" }`, `ls` prints `red: image base: Get:1 packages`. After a change of the line by the test, a second `ls` prints the new line. |
 | `DGN-39: ls gives the command for the explanation` | same | With `shown: "error"`, `ls` prints `red: the start failed. Read the explanation: mindhead logs red`. |
-| `LFC-7: a real workspace without an answer is unreachable` | `tests/e2e/command-output.test.ts` | After step 5, the row of `red` in `runCli(["ls"])` contains `unreachable` and not `stopped`. After `unpause`, it contains `running` again. |
+| `LFC-7: a real workspace without an answer is unreachable` | `tests/e2e/command-output.test.ts` | After step 5, the row of `red` in `runCli(["ls"], { home: target.home })` contains `unreachable` and not `stopped`. After `unpause`, it contains `running` again. |
 
 **Acceptance**
 
@@ -1042,7 +1042,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-11: a refused value has its setting and the permitted values` | `src/cli/commands/project-set.test.ts` | A real store with the project `shop`, through `serveController`. `runCli(["project", "set", "shop", "--cpus", "2", "--memory", "4g"])` has `exitCode` 1. `stderr` contains `--memory`, `4g` and `1024`, and does not contain `--cpus`. |
+| `PRJ-11: a refused value has its setting and the permitted values` | `src/cli/commands/project-set.test.ts` | A real store with the project `shop`, through `serveController`; `home` is the `MINDHEAD_HOME` of its controller. `runCli(["project", "set", "shop", "--cpus", "2", "--memory", "4g"], { home })` has `exitCode` 1. `stderr` contains `--memory`, `4g` and `1024`, and does not contain `--cpus`. |
 | `PRJ-11: one bad value changes nothing` | same | After the same command, the record of `shop` has the same limits as before. |
 | `PRJ-63: allow tells that agents publish without an approval` | same | `project set shop --publish allow` has `exitCode` 0, and `stderr` contains `Agents of this project then publish without a further approval.` |
 | `PRJ-63: ask gives no such text` | same | `project set shop --publish ask` has an empty `stderr`. |
@@ -1089,7 +1089,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-50: the projects that use the host are in the error` | `src/cli/commands/host-rm.test.ts` | A real store with the host `one` and the projects `shop` and `blog` that have it as their default host. `runCli(["host", "rm", "one"])` has `exitCode` 1, `stderr` contains `shop` and `blog`, and the record of `one` stays. |
+| `HST-50: the projects that use the host are in the error` | `src/cli/commands/host-rm.test.ts` | A real store with the host `one` and the projects `shop` and `blog` that have it as their default host, through `serveController`; `home` is the `MINDHEAD_HOME` of its controller. `runCli(["host", "rm", "one"], { home })` has `exitCode` 1, `stderr` contains `shop` and `blog`, and the record of `one` stays. |
 | `HST-60: an object that stays has its cause` | same | `host.remove` answers with `stayed: [{ name: "volume mindhead-repo-ab", cause: "volume is in use" }]`. `stdout` has the line `stays on one: volume mindhead-repo-ab: volume is in use`. |
 | `HST-60: a host without an object says so` | same | With an empty list, `stdout` contains `one has no object of this controller`. |
 

@@ -846,7 +846,7 @@ podman network ls --filter label=mindhead.workspace -q | wc -l
 bun run check
 ```
 
-Expected: six lines `STEP <n> OK`, the last line `M2-S3 DEMO PASSED`; `0`; exit code 0.
+Expected: six lines `STEP 1 OK` to `STEP 6 OK`, the last line `M2-S3 DEMO PASSED`; `0`; exit code 0.
 
 **Done when**
 - [ ] The script contacts no server outside this machine.

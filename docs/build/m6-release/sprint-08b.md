@@ -84,7 +84,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)` (M2-S5-T09)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { notify(event: string, data: unknown): void; close(): void; setRules(rules: ProtocolRules): void; setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } // also constructor, request, sendData, receive of M2-S5-T03, M2-S5-T08` (M2-S5-T09)
   - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string | undefined): Promise<Outcome<true, "not_owner" | "no_record">>; owner(): Promise<Outcome<Found<OwnershipRecord>>> }` (M2-S9-T04)
   - `OwnershipRecord` in `src/shared/ownership.ts`: `type OwnershipRecord = { version: 1; controllerId: string; controllerName: string; revision: number; changedAt: number }` (M2-S9-T01)
   - `supervisorHandlers` in `src/controller/transport/supervisor-requests.ts`: `supervisorHandlers(workspaceId: string, handle: SupervisorRequestHandler): LinkHandlers` (M2-S5-T11)
@@ -397,7 +397,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 **Steps**
 1. `AutomaticContacts` reads the object `setting` with the name `automaticContactList` (M6-S7-T13). Its value is a list of `{ id, purpose, addresses, interval, on }`.
 2. Show a table with the columns `Purpose`, `Addresses`, `Interval` and `On`. The column `On` is a check box with the purpose as its label. Without the object, show `The list of automatic contacts is not known.`
-3. A change of a check box sends `setting.put` with `useAction`: the name `automaticContacts` and the full object of the present values with the one change. For `release_check` the name is `releaseCheck` with `true` or `false`. A refused change shows the cause, and the check box shows the stored value.
+3. A change of a check box sends `setting.put` with `useAction`: the name `automaticContacts` and the full object of the present values with the one change. For `release_check` the name is `releaseCheck` with `true` or `false`. A refused change shows `ActionResult` with the state of `useAction`, and the check box shows the stored value.
 4. Read the object `setting` with the name `newestVersion`. Its value is `{ version, address }`. If it is there, show `Mindhead <version> is available: <address>` as characters above the table. No control starts an upgrade.
 5. Show the component below the fields of the part `mindhead` of the settings page. Add one entry to `SETTING_PLACES` for the name `automaticContacts`, with the level `mindhead` and the address `#/settings/mindhead`.
 
@@ -406,7 +406,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRD-9: the window shows each contact with its address and purpose` | `src/window/navigation/automatic-contacts.test.tsx` | Six entries give six rows with their purpose and each address. Without the object, the text of step 2 is there and no row. |
-| `PRD-9: a switch changes only its contact` | same | A click on the check box of `usage` sends one `setting.put` with the name `automaticContacts` and an object in which only `usage` changed to `false`. A refused answer shows its cause, and the check box is on. |
+| `PRD-9: a switch changes only its contact` | same | A click on the check box of `usage` sends one `setting.put` with the name `automaticContacts` and an object in which only `usage` changed to `false`. A refused answer shows its `message`, and the check box is on. |
 | `PRD-9: a newer version is a text only` | same | With `newestVersion`, the page has the version and the address. The number of buttons on the page is the same as without it. |
 
 **Acceptance**
@@ -460,7 +460,7 @@ bun run trace M6-S8b
 bun run check
 ```
 
-Expected: four lines `STEP <n> OK` and the last line `M6-S8b DEMO PASSED`; `0 requirements without a test`; exit code 0.
+Expected: four lines `STEP 1 OK` to `STEP 4 OK` and the last line `M6-S8b DEMO PASSED`; `0 requirements without a test`; exit code 0.
 
 **Done when**
 - [ ] The demonstration needs no engine and no browser.

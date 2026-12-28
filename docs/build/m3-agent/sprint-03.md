@@ -309,7 +309,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `writeAgentFiles` in `src/controller/lifecycle/agent-start.ts`: `writeAgentFiles(link: WorkspaceLink, files: Record<string, string>): Promise<Outcome<true>>`
 - Uses:
   - `fileHandlers` in `src/supervisor/files.ts`: `fileHandlers(roots: readonly string[], record: OperationRecord): LinkHandlers` (M2-S6-T11)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `openInside` in `src/supervisor/workspace-path.ts`: `openInside(roots: readonly string[], path: string, flags: number): Promise<Outcome<{ handle: FileHandle; realPath: string }, "outside" | "absent" | "not_readable">>` (M2-S6-T10)
   - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: StartContext, commands: AgentCommands, argv: string[]): Promise<Outcome<true>>` (M2-S7-T11)
@@ -526,10 +526,10 @@ Expected: `2 pass`, `0 fail`; `0 fail`; the last line is `M2 DEMO PASSED`; the l
   - `ProcessEnd` in `src/supervisor/terminals.ts`: `type ProcessEnd = { exitCode: number } | { signal: string }`
 - Uses:
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
-  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void; onStart?(events: StateEvents): void }` (M2-S6-T08)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M2-S5-T13b)
 
@@ -626,7 +626,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `startGuestSocket` in `src/supervisor/guest-socket.ts`: `startGuestSocket(path: string, answer: (line: string) => Promise<string | undefined>): Promise<Outcome<{ stop(): Promise<void> }, "cannot_listen">>`
 - Uses:
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void; onStart?(events: StateEvents): void }` (M2-S6-T08)
   - `startGuestSocket` in `src/supervisor/guest-socket.ts`: `startGuestSocket(path: string): Promise<Outcome<{ stop(): Promise<void> }, "cannot_listen">>` (M2-S5-T05b)
   - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns implements SupervisorPart { constructor(deps: { clock: Clock; ids: IdSource }); open(params: AgentOpenParams): OpenedRun; newest(): AgentRun | undefined; onChange(listener: (run: AgentRun, params: AgentOpenParams) => void): () => void }` (M3-S3-T05)
   - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; ended(exit: ProcessEnd): void; status(): AgentStatus }` (M3-S3-T05)
@@ -781,13 +781,13 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/transport/workspace-status.ts`; change `src/controller/transport/workspace-status.test.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/server-interface/state.test.ts`; change `src/controller/lifecycle/agent-start.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
   - `noteAgentEnd` in `src/controller/lifecycle/agent-start.ts`: `noteAgentEnd(controller: Controller, workspaceId: string): Promise<Outcome<true>>`
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { agent(): Found<AgentStatus & { receivedAt: number }> } (and the members of M2-S6-T08b)`
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, changes: StateChanges): void; view(): LinkStatusView | undefined; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]>; agent(): Found<AgentStatus & { receivedAt: number }> }`
 - Uses:
   - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
   - `onLinkOpen` in `src/controller/lifecycle/control.ts`: `onLinkOpen(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
   - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
   - `readStatusEvent` in `src/shared/link/event-text.ts`: `readStatusEvent(name: string, changes: StateChanges): Outcome<StatusEvent, "bad_event">` (M2-S6-T12)
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]> } (and the members of M2-S5-T13b)` (M2-S6-T08b)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, changes: StateChanges): void; view(): LinkStatusView | undefined; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]> }` (M2-S6-T08b)
   - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>` (M0-S2-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `agentRunKind` in `src/shared/records/runs.ts`: `const agentRunKind: RecordKind<AgentRunRecord>` (M0-S3-T05)
@@ -856,7 +856,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 | `AST-1: the column has the state, the source and the age` | `src/cli/agent-column.test.ts` | `idle`, `event`, 12500 ms gives `idle (event, 12 s)`; `working` with 10800000 ms gives `working (event, 3 h)`; `undefined` gives `no agent`. |
 | `AST-1: the state follows the turns of the harness` | `tests/e2e/agent.test.ts` | The prompt `$ !ask go` gives `agent.state: "waiting"` in `workspace()`. After `type("y")`, it becomes `idle` with the source `event`, in at most 10000 ms. |
 | `AST-22: a helper event from the workspace keeps the state` | same | The prompt `$ echo '{"event":"helper-end"}' \| mindhead hook; sleep 3` gives `working` during the 3 seconds, and then `idle`. |
-| `AST-7: ls shows the exit code` | same | The prompt `$ !exit 3` leads to a line of `runCli(["ls"])` with `exited (code 3)`. |
+| `AST-7: ls shows the exit code` | same | The prompt `$ !exit 3` leads to a line of `runCli(["ls"], { home: target.home })` with `exited (code 3)`. |
 
 **Acceptance**
 
@@ -892,7 +892,7 @@ Expected: `1 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
   - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
   - `TerminalInfo` in `src/shared/api/state.ts`: `type TerminalInfo = { id: string; title: string; kind: "agent" | "shell" | "setup" | "command"; cols: number; rows: number; running: boolean; exitCode?: number }` (M3-S1-T10)
   - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(taskPrompt: string): string[]; resume(): string[]; promptRoute: "argument" | "terminal"; env: Record<string, string>; files: Record<string, string>; statusInterface?: string }` (M3-S3-T02c)
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)` (M2-S9-T04b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; refusal(workspaceId: string): Found<HelloRefused> } // also onStateEvent, onStatus, onEnd of M2-S7-T01b, M2-S8-T10` (M2-S9-T04b)
   - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
   - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T02c)
   - `agentStepOf` in `src/controller/harnesses/start-agent.ts`: `agentStepOf(controller: Controller): AgentStep` (M3-S3-T03)
@@ -965,8 +965,8 @@ Expected: `19 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `LFC-16: launch sends if the conversation continues` | `src/cli/commands/workspaces.test.ts` | `launch red` gives one `agent.launch` with `resume: true`, and `launch red "go" --new` one with `prompt: "go"` and `resume: false`. |
 | `LFC-16: the harness continues the conversation after a restart` | `tests/e2e/agent.test.ts` | After `workspace.stop` and `workspace.start`, the record has the task prompt 1 time. The next typed prompt gives `MINDHEAD-SCRIPTED-DONE 2`. |
-| `LFC-16: launch starts a harness that ended` | same | After the prompt `$ !exit 0`, `runCli(["launch", <name>])` gives `exitCode` 0. The state becomes `idle`, the `runId` is different, and the record has the first prompt 1 time. |
-| `LFC-15: launch of an agent that runs fails` | same | `runCli(["launch", <name>])` gives `exitCode` 1, and `exec(["pgrep", "-fc", "scripted/main.js"])` gives `1`. |
+| `LFC-16: launch starts a harness that ended` | same | After the prompt `$ !exit 0`, `runCli(["launch", workspace.name], { home: target.home })` gives `exitCode` 0. The state becomes `idle`, the `runId` is different, and the record has the first prompt 1 time. |
+| `LFC-15: launch of an agent that runs fails` | same | `runCli(["launch", workspace.name], { home: target.home })` gives `exitCode` 1, and `exec(["pgrep", "-fc", "scripted/main.js"])` gives `1`. |
 
 **Acceptance**
 

@@ -495,7 +495,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/isolation/nested-engine.md requirement NST-5
 - Files: change `src/controller/containers/main-container.ts`; change `src/controller/containers/workspace-objects.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/testing/linked-workspace.ts`; change `tests/e2e/nested-engine.test.ts`
 - Gives:
-  - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { nestedEngine: boolean } (and the fields of M2-S3-T10b)`
+  - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { workspaceId: string; projectId: string; images: { workspace: string; helper: string }; discovery: DiscoveryData; limits: ResourceLimits; network: WorkspaceNetworkInput; nestedEngine: boolean }`
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget, options?: { nestedEngine?: boolean }): Promise<LinkedWorkspace>`
 - Uses:
   - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { workspaceId: string; projectId: string; images: { workspace: string; helper: string }; discovery: DiscoveryData; limits: ResourceLimits; network: WorkspaceNetworkInput }` (M2-S3-T10b)
@@ -556,7 +556,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `createEngineContainer` in `src/controller/nested-engine/engine-container.ts`: `createEngineContainer(engine: HostEngine, input: Parameters<typeof engineContainerSpec>[0]): Promise<Outcome<AuditTarget, string>>` (M2-S10-T06b)
   - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, never>` (M2-S5-T09)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)` (M2-S9-T04b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; refusal(workspaceId: string): Found<HelloRefused> } // also onStateEvent, onStatus, onEnd of M2-S7-T01b, M2-S8-T10` (M2-S9-T04b)
   - `Audit` in `src/controller/containers/startup-sequence.ts`: `type Audit = (targets: AuditTarget[]) => Promise<Outcome<true, "audit_failed">>` (M2-S1-T14)
   - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(engine: HostEngine, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)

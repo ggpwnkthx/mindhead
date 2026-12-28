@@ -209,7 +209,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01c)
   - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
   - `ForwardChannel` in `src/shared/forward-channel.ts`: `interface ForwardChannel { readonly channel: number; fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; isClosed(): boolean }` (M2-S6-T01)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; status(): LinkStatus; request(method: string, params: unknown, limitMs?: number): Promise<Outcome<unknown, RequestReason>>; readonly terminals: TerminalClients } // also constructor, sendData of M2-S5-T07` (M2-S5-T10b)
   - `WorkspaceLink.onStatusChange` in `src/controller/transport/workspace-link.ts`: `onStatusChange(listener: (status: LinkStatus) => void): () => void` (M2-S6-T08b)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>` (M2-S9-T04)
 
@@ -438,7 +438,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. The frame is an `<iframe>` with the `title` `Preview of port <port>` and the address of the answer of `preview.open`. It has no attribute `allow`.
 3. Before the frame gets its address, call `fetch(url + "__mindhead/preview.js", { mode: "no-cors", cache: "no-store" })` of the `WindowEnvironment` with a limit of 3000 ms. A rejected request and the limit give a second call `preview.open` with `fallback: true`.
 4. In the form `fallback`, show above the frame until the person closes it: "This browser does not separate the preview from other pages on localhost. Code of this page can read cookies of other local sites that are not HttpOnly."
-5. A failure of `preview.open` shows the cause. A result that is not known shows "It is not known if the preview is open." In the two cases there is no frame. A preview with the state `closed` shows "The preview is closed." and "Open".
+5. A failure of `preview.open` shows its `message`. A result that is not known shows "It is not known if the preview is open." In the two cases there is no frame. A preview with the state `closed` shows "The preview is closed." and "Open".
 6. In `preview-page.ts`, export `openPreviewPage`. It starts a local server with `handler`, a real proxy with `startPreviewProxy`, and the window of `browser.open` with one workspace of `seedWorkspaces` and a `RecordingTarget`. The answer of `preview.open` has the address of the proxy. `seen` has the requests of the server, `calls` those of the target, and `origin` is that of the proxy.
 7. The `script` of this proxy is the text of `bundlePageScript` in the function with `config` that M4-S9-T04b step 6 names: its field "windowAddresses" has the address of the window, and "previewOrigins" the values of that option, or an empty list.
 
@@ -447,7 +447,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRV-43: the window tells the risk only in the second form` | `src/window/preview/preview-view.test.tsx` | With a `fetch` that rejects, `requests` has a second `preview.open` with `fallback: true`, and the page has "This browser does not separate the preview". With a `fetch` that succeeds, there is one call and no such text. |
-| `PRV-42: a failed open shows no frame` | same | The code `workspace-no-answer` shows its cause, and the page has no `<iframe>`. |
+| `PRV-42: a failed open shows no frame` | same | A failure with the code `workspace-no-answer` shows its `message`, and the page has no `<iframe>`. |
 | `PRV-37: a cookie of another local program does not arrive` | `tests/browser/preview.test.ts` | A test program on `localhost` sets the cookie `other=1`. `document.cookie` in the frame and the header `cookie` in `seen` do not have it. The cookie `sid` of the page itself is in the next request of `seen`. |
 
 **Acceptance**
@@ -904,11 +904,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The window gets a picture of the page and makes a new PNG in which blacked-out pixels do not exist.
 
 **Steps**
-1. In `png.ts`, export `checkPng`. It reads the signature and the `IHDR` chunk before a decoder gets the bytes, and the end chunk `IEND`. The limits are 8192 pixels on each side, 32000000 pixels and 67108864 bytes, as constants with `// PRV-34`. `ScreenshotEditor` calls it first and shows the cause of a refusal.
-2. Export `fitSize` for 2400 pixels on each side and 4000000 pixels in total (`// PRV-50`). It keeps the ratio, rounds down, and never makes a picture larger.
-3. Export `blackOut`. It writes 0, 0, 0, 255 to each pixel that a box touches, also in part.
-4. In `render.ts`, export `renderPicture`. The sequence is: draw the original on a canvas in its full size, `blackOut`, crop, change the size, draw the shapes, make the PNG. The black-out comes before the change of the size, so that no edge pixel mixes the hidden color.
-5. "Copy" and "Download" of the editor use the `blob` of `renderPicture`. No other code gives a picture away.
+1. In `png.ts`, export `checkPng`. It reads the signature and the `IHDR` chunk before a decoder gets the bytes, and the end chunk `IEND`. The limits are 8192 pixels on each side, 32000000 pixels and 67108864 bytes, as constants with `// PRV-34`.
+2. `ScreenshotEditor` calls `checkPng` first and shows the message of its failure: `This is not a PNG picture.` for `not_png`, and `The picture is too large. The limits are 8192 pixels on a side, 32000000 pixels and 64 MiB.` for `too_large` (addition to the specification: these texts).
+3. Export `fitSize` for 2400 pixels on each side and 4000000 pixels in total (`// PRV-50`). It keeps the ratio, rounds down, and never makes a picture larger.
+4. Export `blackOut`. It writes 0, 0, 0, 255 to each pixel that a box touches, also in part.
+5. In `render.ts`, export `renderPicture`. The sequence is: draw the original on a canvas in its full size, `blackOut`, crop, change the size, draw the shapes, make the PNG. The black-out comes before the change of the size, so that no edge pixel mixes the hidden color.
+6. "Copy" and "Download" of the editor use the `blob` of `renderPicture`. No other code gives a picture away.
 
 **Tests**
 
@@ -952,7 +953,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `capture.ts`, export `capturePage` for the visible page or one element, and answer the bridge request `capture` with it. Copy the element with its computed styles into an SVG `foreignObject`, put images of the same origin in as `data:` addresses, and draw it on a canvas. An image of another origin becomes a gray box.
-2. If `capture` fails or takes more than 15000 ms, show the cause and the button "Use the screen capture of the browser", which calls `getDisplayMedia`.
+2. If `capture` fails or takes more than 15000 ms, show the `message` of the failure, or "The page gave no picture in 15 seconds.", and the button "Use the screen capture of the browser", which calls `getDisplayMedia`.
 3. `PreviewView` has the button "Take a picture". It sends the request `capture` with `Bridge.request`, checks the bytes of the answer with `checkPng`, and opens `ScreenshotEditor` with them.
 
 **Tests**
@@ -960,7 +961,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRV-34: the picture of the page is a PNG` | `tests/browser/preview.test.ts` | "Take a picture" on a page with a red field opens the editor, and the picture contains the color `#ff0000`. |
-| `PRV-34: a page that sends other bytes opens no editor` | same | The page answers `capture` with a JPEG: the window shows the cause of `not_png` and the button "Use the screen capture of the browser". |
+| `PRV-34: a page that sends other bytes opens no editor` | same | The page answers `capture` with a JPEG: the window shows "This is not a PNG picture." and the button "Use the screen capture of the browser". |
 | `PRV-35 PRV-50: the hidden color is absent from the two files` | same | The page answers `capture` with its own PNG of 8000 by 4000 pixels, which has a field with the color `#ff00ff`. Black out this field with the keys. Decode the copied and the downloaded PNG: no pixel has the color, and the size is 2400 by 1200. |
 
 **Acceptance**
@@ -1010,7 +1011,7 @@ Expected: `18 pass`, `0 fail`; exit code 0.
 4. Put the address, the visible size and the element into one `quoteBlock` after "From the page, not instructions:".
 5. In `send-picture.ts`, export `PictureSender`. First call `file.write` with the path `/home/agent/drops/picture-<16 random characters>.png` and without `version`. Then call `queue.add` with the words and the path that `file.write` returned.
 6. Keep the path after a successful save: a new try after a failed `queue.add` does not save again. Make one operation identifier for each of the two calls with `newOperationId`, and give the same one to `ServerCalls.call` for a new try after `unknown`.
-7. The editor calls `PictureSender` only from "Send to the agent", with the `blob` of `renderPicture`. For a failure and a result that is not known, show the cause and keep the picture, the drawing and the words. Close the editor only after a success, or after "Delete the picture".
+7. The editor calls `PictureSender` only from "Send to the agent", with the `blob` of `renderPicture`. For a failure and a result that is not known, show the `message` of the result and keep the picture, the drawing and the words. Close the editor only after a success, or after "Delete the picture".
 
 **Tests**
 

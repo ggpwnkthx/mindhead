@@ -347,7 +347,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `AGC-30: a merge without a conflict gives the new head` | `src/agentcmd/git-merge.test.ts` | A repository with the branches `main` and `other`, each with one commit in a different file. `mergeReference(directory, "other")` gives `merged`, and `head` is the output of `git rev-parse HEAD`. |
 | `AGC-30: the same line in the two branches gives a conflict with the file` | same | The two branches change line 1 of `a.txt`. The result is `conflict` with `["a.txt"]`, and `MERGE_HEAD` exists. A second call gives the same result. |
-| `AGC-30: a changed tracked file prevents the merge` | same | `a.txt` has a change without a commit. The reason is `local_changes`, the message has `a.txt`, and the contents and the head are the same. |
+| `AGC-30: a changed tracked file prevents the merge` | same | `a.txt` has a change without a commit. The result is `failure("local_changes", "These files have changes without a commit: a.txt.")`, and the contents and the head are the same. |
 | `AGC-30: an untracked file stays` | same | An untracked `n.txt` that the reference does not have: the result is `merged`. If the reference has `n.txt`, the reason is `git_failed`, and the file has its contents. |
 | `AGC-30: an unknown reference is not a conflict` | same | `mergeReference(directory, "absent")` gives `git_failed` with the text of git. |
 
@@ -566,7 +566,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `orchestratorOf` in `src/controller/supervision/orchestrator.ts`: `orchestratorOf(ctx: AgentCommandContext, projectId: string): string | undefined // the workspace of the orchestrator` (M5-S2-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `commit` in `src/testing/agent-bench.ts`: `commit(workspace: string, files: Record<string, string>): Promise<string> // a member of AgentBench; the commit identifier` (M5-S4-T01)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `testCommand` in `src/testing/agent-bench.ts`: `testCommand: Outcome<Found<string>> // a member of AgentBench; at the start success(ABSENT)` (M5-S4-T05)
@@ -738,7 +738,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `taskObjects` in `src/controller/supervision/board.ts`: `taskObjects(ctx: AgentCommandContext): StateTask[] // the state objects of the kind "task"` (M5-S2-T13b)
   - `TASK_COMMANDS` in `src/cli/commands/tasks.ts`: `const TASK_COMMANDS: CommandSpec[]` (M5-S2-T09b)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `TaskRecord` in `src/shared/records/tasks.ts`: `type TaskRecord = { projectId: string; id: string; name: string; prompt: string; status: string; position: number; dependencies: string[]; reasons: string[]; currentAttempt?: number; historyCut?: boolean; options?: TaskOptions; hold?: TaskHold; goalId?: string }` (M5-S2-T02)
   - `retryTask` in `src/controller/supervision/retry.ts`: `retryTask(ctx: AgentCommandContext, projectId: string, taskId: string, by: string, changes: RetryChanges): Promise<Outcome<{ state: "starts" | "waits_for_removal" | "waits"; oldWorkspace?: string }, "task_done">>` (M5-S2-T07)
   - `serveBench` in `src/testing/agent-bench.ts`: `serveBench(): Promise<{ bench: AgentBench; home: string; call(method: string, params: unknown): Promise<{ status: number; body: unknown }>; setLosses(workspace: string, causes: string[]): void; stop(): Promise<void> }> // the seeded bench behind a real server` (M5-S1-T08c)
@@ -756,7 +756,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NAV-34: an accepted task waits until it is done` | `src/controller/supervision/person-accepts.test.ts` | Each test of this card uses `serveBench` and gives its `home` to `runCli`. `runCli(["task", "accept", "api", "--project", "shop"])` gives the exit code 0. `operations.calls` has one `sendText` for `lead-shop` with `Run mindhead accept api.`. `taskObjects` has `api` with `acceptedAt` and the status `started`. After `accept api` of `lead-shop`, the field is absent and the status is `done`. |
+| `NAV-34: an accepted task waits until it is done` | `src/controller/supervision/person-accepts.test.ts` | Each test of this card uses `serveBench` and gives its `home` to `runCli`. `runCli(["task", "accept", "api", "--project", "shop"], { home })` gives the exit code 0. `operations.calls` has one `sendText` for `lead-shop` with `Run mindhead accept api.`. `taskObjects` has `api` with `acceptedAt` and the status `started`. After `accept api` of `lead-shop`, the field is absent and the status is `done`. |
 | `NAV-34: a delivery that failed is not an acceptance` | same | `sendResult` is `failure("not_running", ...)`. The exit code is not 0, and `acceptedAt` is absent. |
 | `NAV-34: a retry removes the acceptance` | same | After `task accept api` and `retryTask`, `taskObjects` has `api` without `acceptedAt`. |
 | `API-45: each deletion of this specification needs its present effect` | same | With `call`, read the effects of `task.drop` for `api`, and of `orchestrator.reset` and `orchestrator.remove` for `shop`. Then `setLosses` gives `api-1` and `lead-shop` the cause `no space`. Each call with its earlier effect gives `effect-changed`, and the records of `api` and `lead-shop` stay. |
@@ -898,7 +898,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `runRm` in `src/agentcmd/commands/rm.ts`: `runRm(args: string[], io: AgentCommandIo): Promise<number>` (M5-S1-T10b)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
   - `findTask` in `src/controller/agent-command/change-task.ts`: `findTask(tx: { list: Transaction["list"] }, projectId: string, name: string): Outcome<{ id: string; record: TaskRecord }, "task_not_known">` (M5-S1-T14)
   - `markRemovalWaits` in `src/controller/agent-command/workspace-operations.ts`: `markRemovalWaits(tx: Transaction, workspaceId: string, wait: { cause: string; at: number; by: string }): void // the field removalWaits of the workspace record` (M5-S1-T10)
@@ -1167,7 +1167,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `dropNextAnswer` in `src/testing/agent-bench.ts`: `dropNextAnswer(workspace: string): void // a member of AgentBench; the controller does the next request, its answer is lost and a new link opens` (M5-S1-T04)
   - `commit` in `src/testing/agent-bench.ts`: `commit(workspace: string, files: Record<string, string>): Promise<string> // a member of AgentBench; the commit identifier` (M5-S4-T01)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<RemovalEnd>; stopResult?: Outcome<{ state: "stopped" }, string> } // a member of AgentBench` (M5-S2-T08)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
 
 **Goal.** One test shows that table 2 is complete: each permitted command succeeds, each other one is refused, and each change occurs one time.
@@ -1252,7 +1252,7 @@ bun scripts/dev/demo-m5-s4.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; six lines `STEP <n> OK` and the last line `M5-S4 DEMO PASSED`; exit code 0.
+Expected: `2 pass`, `0 fail`; six lines `STEP 1 OK` to `STEP 6 OK` and the last line `M5-S4 DEMO PASSED`; exit code 0.
 
 **Done when**
 - [ ] Each wait has a limit of 120 seconds and ends with the text or the state that it waits for.

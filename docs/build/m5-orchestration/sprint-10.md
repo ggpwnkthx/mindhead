@@ -64,7 +64,7 @@ Expected: `M5-S9` with `done`; exit code 0; `true`.
 2. Export `fieldsOf`. A field is `{{name}}` with a name that matches `^[A-Za-z0-9_-]+$`. Two opening braces with a different content up to two closing braces give `bad_field` with the text of the field in the message (TPL-4). Two opening braces without closing braces are normal text. A repeated name occurs one time in the list.
 3. Export `checkTemplate` with `TEMPLATE_MAX = 20000 // TPL-3` characters and `checkCommand` with `COMMAND_MAX = 4000 // TPL-5` characters. A text of only white space is `empty`.
 4. In `items.ts`, export `putItem` and `deleteItem` on `templateKind` and `savedCommandKind`. Add the optional field `at`, the time of the last change, to the two records (addition to the specification). With an `id`, `putItem` changes this item. `onStart` of a `PromptItem` is the field `atStart` of the record.
-5. Compare names with `toLocaleLowerCase("en")`. A second item of the same kind with the same name gives `name_in_use` (TPL-2). The check and the write are in one transaction.
+5. Compare names with `toLocaleLowerCase("en")`. A second item of the same kind with the same name gives `failure("name_in_use", "The name <name> is in use.")` (TPL-2). The check and the write are in one transaction.
 6. Export `offered`, which gives only the items whose `projects` is `all` or contains the project, in the sequence of their names. `findOffered` gives `not_in_project` for each other one (TPL-6).
 
 **Tests**
@@ -129,7 +129,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `TPL-7: an agent changes no template and no command` | `src/controller/prompts/calls.test.ts` | On `startAgentBench`, `dispatchAgentRequest` with each of the four methods from `lead-shop` gives 4 times `method_not_known`, and the records of the two kinds are the same as before. |
 | `TPL-9: a damaged record leaves the others` | same | On `startTestServer`, of two templates and two commands, one of each has bytes that are not JSON. `state` has one object of the kind `template`, one of `savedCommand` and two of `badRecord`, and `findOffered` finds the good ones. |
-| `TPL-2: the refusal has a code and a message` | same | A second `template.put` with the name `REVIEW` gives the code `parameter-not-valid`, and the message contains `REVIEW`. |
+| `TPL-2: the refusal has a code and a message` | same | A second `template.put` with the name `REVIEW` gives the code `parameter-not-valid` with the text `The name REVIEW is in use.` |
 
 **Acceptance**
 
@@ -210,7 +210,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** One pure function fills a template, and each problem names its field.
 
 **Steps**
-1. In `fill-template.ts`, export `KnownFields` and `fillTemplate`. The message of each failure has the names of all fields with this problem.
+1. In `fill-template.ts`, export `KnownFields` and `fillTemplate`. Its texts are `These fields have no value: <names>.`, `These fields have only white space: <names>.` and `The text has no field with these names: <names>.`, with all names of this problem and `, ` between them.
 2. Find the fields with `fieldsOf`. A name in `given` that is not a field of the text gives `unknown_field` (TPL-13).
 3. A value of white space only gives `blank_value` (TPL-12). A field with no value in `known` and in `given` gives `field_without_value` (TPL-11). A value in `given` for a known field wins over `known`.
 4. Go through the template one time from left to right and join the parts and the values. Do not read the result again and do not use `replace` with a text as the replacement (TPL-14).
@@ -221,9 +221,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `TPL-10: the four known fields get their values` | `src/shared/fill-template.test.ts` | `{{project}} {{base}} {{branch}} {{workspace}}` gives `shop main mh/api-1 api-1`. |
-| `TPL-11: a field without a value is named` | same | `{{what}} {{why}}` without values gives `field_without_value`, and the message contains `what` and `why`. |
-| `TPL-12: white space is not a value` | same | `{ what: " " }` gives `blank_value`, and the message contains `what`. |
-| `TPL-13: a value for an absent field is refused` | same | `{ waht: "x" }` for `Fix {{what}}` gives `unknown_field`, and the message contains `waht`. |
+| `TPL-11: a field without a value is named` | same | `{{what}} {{why}}` without values gives `field_without_value` with `These fields have no value: what, why.` |
+| `TPL-12: white space is not a value` | same | `{ what: " " }` gives `blank_value` with `These fields have only white space: what.` |
+| `TPL-13: a value for an absent field is refused` | same | `{ waht: "x" }` for `Fix {{what}}` gives `unknown_field` with `The text has no field with these names: waht.` |
 | `TPL-14: braces in a value stay` | same | `Fix {{what}}` with the value `{{branch}} $&` and a known `branch` gives `Fix {{branch}} $&`. |
 
 **Acceptance**
@@ -545,18 +545,18 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `connectRealSupervisor` in `src/testing/test-controller.ts`: `connectRealSupervisor(test: TestController, workspaceId: string): Promise<{ directory: string; requests: { method: string; params: unknown }[]; setLink(on: boolean): void; stop(): Promise<void> }>` (M5-S10-T06b)
   - `openCommand` in `src/controller/prompts/run-command.ts`: `openCommand(controller: Controller, input: { workspaceId: string; commandId: string; op: string; cols?: number; waitForInput?: boolean }): Promise<Outcome<{ terminal: string; generation: number }, "not_found" | "not_in_project" | "not_running">>` (M5-S10-T06b)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }` (M3-S2-T13)
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onEnd(exitCode?: number): void; onLinkClosed(): void }` (M3-S2-T13)
-  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "link_down">; resize(cols: number, rows: number): Promise<Outcome<true>>; detach(): void }` (M3-S2-T13)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>>; onData(frame: Frame): void }` (M3-S2-T13)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onTerminalEnded(exitCode?: number): void; onLinkClosed(): void }` (M3-S2-T13)
+  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "too_large" | "not_open">; resize(cols: number, rows: number): Promise<Outcome<true, string>>; detach(): Promise<void> }` (M3-S2-T13)
   - `commandHandlers` in `src/controller/projects/saved-commands.ts`: `commandHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T15)
 
 **Goal.** The controller gives the last lines of the output of a saved command and its exit code.
 
 **Steps**
 1. In `last-lines.ts`, export `LastLines`. It keeps the last lines only and counts all of them. A line longer than 65536 bytes counts as more than one line. A last line without a line feed counts. A character that two chunks divide stays complete.
-2. In `run-command.ts`, export `runAndWait`. It calls `openCommand` with 1000 columns and `waitForInput: true` and subscribes with `TerminalClients.attach`. Each output of the command goes to `LastLines` with `RUN_OUTPUT_LINES`.
+2. In `run-command.ts`, export `runAndWait`. It calls `openCommand` with 1000 columns and `waitForInput: true` and subscribes with `TerminalClients.attach`, with the `id` and the `generation` of the terminal that `openCommand` gives. Each output of the command goes to `LastLines` with `RUN_OUTPUT_LINES`.
 3. To lose no output before the subscription, `waitForInput` changes the `argv` of `openCommand` to `["sh", "-c", 'stty -echo; printf ready; read -r _; stty echo; exec "$@"', "sh", "bash", "-lc", <text>]`. After `attach`, wait for `ready` in the screen or the output, drop everything up to its end, and send one line feed as terminal input.
-4. `onEnd` of the `TerminalClient` gives the end and the exit code. Without a code, read it with `term.state`. Then close the terminal with `term.close`.
+4. `onTerminalEnded` of the `TerminalClient` gives the end and the exit code. Without a code, read it with `term.state`. Then close the terminal with `term.close`.
 5. Remove only the carriage return before a line feed, which a terminal adds. After a second call of `onScreen`, which means lost output, omit `omittedLines` from the answer: the number is not known.
 6. In `saved-commands.ts`, connect `wait: true` to `runAndWait` in the place of the earlier branch. The call has no time limit of its own. It stays open as long as the link operates. Remove the test of the lost link in the test file of these handlers: M5-S10-T08 tests it with a real supervisor.
 

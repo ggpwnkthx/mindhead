@@ -234,19 +234,19 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 **Goal.** After a restore, the agent knows that its files are different, unless the person switched this off.
 
 **Steps**
-1. In `restore.ts`, export `restoreMessage`. For `done` it gives "A person restored checkpoint <n>. The files in /workspace are as they were at <time in UTC>. Read a file again before you change it." With `head`, add " The branch is at commit <12 characters>."
+1. In `restore.ts`, export `restoreMessage`. For `done` it gives "A person restored checkpoint <n>. The files in /workspace are as they were at <time>. Read a file again before you change it." `<time>` is `new Date(at).toISOString()`. With `head`, add " The branch is at commit <the first 12 characters>."
 2. For `not_known` it gives "A person asked for a restore of checkpoint <n>, and its result is not known. Read a file again before you change it."
-3. In `restoreForPerson`, after a `success` and after an `unknown` of the change, and if `tell` is not `false`, call `controller.news.add(workspaceId, { text, source: "restore" })` one time, in place of the earlier message. The controller sends it when the agent is idle. `head` is given only if `moved` is `true`.
-4. If `add` gives no `success`, the restore stays a `success`. Give the cause in `told: { ok: false, why }` (addition to the specification). Else give `told: { ok: true }`. A `failure` of the change adds no message.
-5. Put the check box "Tell the agent" into `RestoreDialog`. It is on each time the dialog opens, and its value goes into `tell`. For `told.ok` `false`, show "The agent did not get the message: <why>".
+3. In `restoreForPerson`, after a `success` and after an `unknown` of the change, and if `tell` is not `false`, call `controller.news.add(id, { text, source: "restore" })` one time, in place of the earlier message. `at` and `head` are those of `checkpoint` in the plan that the function read first; give `head` only if `moved` is `true`. A `failure` of the change adds no message.
+4. After a `success` of the change, a `success` of `add` gives `told: { ok: true }`. Each other result gives `told: { ok: false, why }` with its `message` as `why` (addition to the specification), and the restore stays a `success`. After an `unknown` of the change, the result stays this `unknown` without `told`. Then write a failed `add` to the log with the level `warn`.
+5. Put the check box "Tell the agent" into `RestoreDialog`. It is on each time the dialog opens, and its value goes into `tell` of the call. If the answer of `checkpoint.restore` has `told.ok` `false`, show "The agent did not get the message: <why>" below the text for `done`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-33: the agent gets the message unless it is off` | `src/controller/review/restore.test.ts` | `tell` absent and `tell: true` each give one message in `controller.news.nextBatch` whose text contains `restored checkpoint 4`. `tell: false` and a refused restore give `found: false`. |
-| `REV-33: a message that cannot be stored does not make the restore a failure` | same | A store that refuses the write of the message (`faults` of `startTestController`): the result is `success` with `told: { ok: false, why: <the message> }`. |
-| `REV-33: the message is in the conversation of the agent` | `tests/e2e/checkpoint-review.test.ts` | After a restore, `activity.list` has exactly one prompt that contains "A person restored checkpoint". |
+| `REV-33: the agent gets the message unless it is off` | `src/controller/review/restore.test.ts` | With `startTestController` and the connected supervisor of the test for REV-30, `tell` absent and `tell: true` each give one message in `controller.news.nextBatch(id)` whose text contains `restored checkpoint 4`. `tell: false`, and an `effect` that is not the one of the plan, give `found: false`. |
+| `REV-33: a message that cannot be stored does not make the restore a failure` | same | The test replaces `controller.news.add` by a function that gives `failure("store-not-writable", "The store is full.")`. The result is `success` with `told: { ok: false, why: "The store is full." }`. |
+| `REV-33: the message is in the conversation of the agent` | `tests/e2e/checkpoint-review.test.ts` | After a restore of a finished turn, call `activity.list` with `{ id, limit: 100 }` through the field `client` of the workspace until it has an event whose text contains "A person restored checkpoint", at most 60000 ms. It has exactly one such event. |
 
 **Acceptance**
 
@@ -283,7 +283,7 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `TestRun` in `src/shared/api/types.ts`: `type TestRun = z.infer<typeof testRunSchema>` (M4-S1-T07)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void>; input(id: string): Found<InputTarget> }` (M2-S6-T07)
   - `runRecordedChange` in `src/supervisor/run-recorded-change.ts`: `runRecordedChange(record: OperationRecord, request: { op: string; method: string; params: unknown }, examine: () => Promise<Outcome<Found<unknown>>>, act: () => Promise<Outcome<unknown>>): Promise<Outcome<ChangeAnswer>>` (M2-S6-T05)
   - `changeAnswerSchema` in `src/shared/link/change-answer.ts`: `const changeAnswerSchema: z.ZodType<ChangeAnswer>` (M2-S6-T04)
 
