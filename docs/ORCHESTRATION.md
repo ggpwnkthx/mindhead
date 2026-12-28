@@ -282,7 +282,7 @@ You stay in charge of what matters:
   the origin every two minutes while the orchestrator runs, so it knows by itself when the
   branch or its pull request was merged there.
 - **What it may use** is in the project's Settings tab, under Orchestrator: harnesses, the models each of them
-  may use, hosts, and how many agents at once. With no models picked for a harness, its
+  may use, hosts, how many agents at once, and how many starts before a pause. With no models picked for a harness, its
   agents may use any that there is a login for, as they always could. `mindhead status`
   shows the orchestrator what it may use and which model a task gets when it names none,
   and how much of each service's plan is used up;
@@ -295,7 +295,10 @@ You stay in charge of what matters:
   runs on is picked separately and isn't limited by this. Its agents get its network,
   containers and limits, never more, and can't start agents themselves.
 - **Pause** stops new agents and new messages; what runs finishes. Mindhead pauses by
-  itself after 30 new agents, until you say that it may go on.
+  itself after 30 new agents, until you say that it may go on; then the count starts again.
+  Another number, or no limit, is "Starts before a pause" in the same settings, or
+  `mindhead orchestrate --starts 100` (up to 1000, `--starts none` for no limit). A new
+  number doesn't end a pause.
 - You can open any of its agents, answer a question in its place, or drop a task.
 - **Archiving** one of its agents puts it out of the way. Mindhead tells the
   orchestrator once, sends nothing to it, and it takes no room. The orchestrator

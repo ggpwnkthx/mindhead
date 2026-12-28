@@ -36,6 +36,7 @@ export function Several({ label, prefix = "", icon: Icon, value, options, onChan
 }
 
 export const AT_ONCE = [1, 2, 3, 4, 6, 8, 12, 16].map((n) => ({ value: String(n), label: `${n} at once` }));
+export const START_LIMITS = [...[10, 20, 30, 50, 100, 200].map((n) => ({ value: String(n), label: `${n} starts` })), { value: "0", label: "No limit" }];
 
 export function useCrew(projectId: string): { crew: Crew; harnesses: { value: string; label: string }[]; hosts: { value: string; label: string; note?: string }[]; save(patch: Partial<Crew>): Promise<unknown> } {
   const app = useApp();
