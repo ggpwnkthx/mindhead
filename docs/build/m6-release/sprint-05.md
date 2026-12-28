@@ -142,17 +142,17 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SCHEMA_RELEASES` in `src/controller/installation/releases.ts`: `const SCHEMA_RELEASES: readonly SchemaRelease[]`
   - `upgradePath` in `src/controller/installation/releases.ts`: `upgradePath(storeSchema: number, version: string, releases: readonly SchemaRelease[]): Outcome<true, "too_old" | "newer">`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: LoadedRecord[]; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
-  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION: number // the version if MIGRATIONS is empty` (M0-S2-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
+  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `machineIdentifier` in `src/controller/installation/machine-id.ts`: `machineIdentifier(deps: { stateDir: string; ids: IdSource; readValue: () => Promise<Outcome<Secret, "no_machine_value">> }): Promise<Outcome<string, "no_machine_value" | "random_not_usable">>` (M2-S9-T02b)
   - `readMachineValue` in `src/controller/installation/machine-id.ts`: `readMachineValue(env: Record<string, string | undefined>, path?: string): Promise<Outcome<Secret, "no_machine_value">>` (M2-S9-T02b)
-  - `writeIdentityFile` in `src/controller/store/controller-identity.ts`: `writeIdentityFile(stateDirectory: string, identity: { controllerId: string; machine: string; stateDirectory: string }): Promise<Outcome<true, "not_writable">>` (M2-S9-T02)
+  - `writeIdentityFile` in `src/controller/store/controller-identity.ts`: `writeIdentityFile(dirs: MindheadDirectories, identity: IdentityFile): Promise<Outcome<true, "not_writable">>` (M2-S9-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
 
 **Goal.** The controller starts with the directories of each release that it can upgrade, and stops without a change for an older one.
 
@@ -203,26 +203,26 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
   - `package.json` in `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
-  - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: { newest: ProtocolRules; previous: ProtocolRules | undefined }` (M2-S5-T08)
-  - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer }` (M2-S5-T07)
-  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options: object): Promise<LifecycleBench> // store, fake engine, test supervisor, TestClock and the engine commands with their times` (M2-S7-T01)
-  - `WorkspaceView` in `src/controller/lifecycle/workspace-view.ts`: `type WorkspaceView = ShownState & { id: string; name: string; hostId: string; projectId: string }` (M2-S7-T14)
+  - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: ProtocolSupport` (M2-S5-T08)
+  - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer; refused?: HelloRefused }` (M2-S9-T04b)
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>, owners: OwnerReadings): WorkspaceView[]` (M2-S9-T11)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `WorkspaceView` in `src/controller/lifecycle/workspace-view.ts`: `type WorkspaceView = { workspaceId: string; name: string; hostId: string; projectId: string; shown: ShownState; explanation: string | null; mainEnd: MainEnd | null; owner: Outcome<{ controllerId: string; controllerName: string } | null>; own: boolean }` (M2-S9-T11)
 
 **Goal.** A new program file continues with the workspaces that run, and the state tells which workspace needs a restart.
 
 **Steps**
 1. In `build.ts`, add the option `version` to `buildProgram`. If present, add `--define process.env.MINDHEAD_BUILD_VERSION='"<version>"'`. The main part passes the version of `package.json`, or that of `--product-version <version>`, and takes `--outfile <path>`.
 2. In `version.ts`, `PRODUCT_VERSION` is `process.env.MINDHEAD_BUILD_VERSION` if the build defined it, else the version of `package.json`. A test or a person cannot change the value of a built file with the environment, because the build replaces the expression.
-3. In `workspace-view.ts`, export `RESTART_CAUSE`. For a link with the state `refused` because of the protocol version, the field `cause` of the view is `<RESTART_CAUSE> Next step: mindhead restart <name>`. The stored state stays `running` (INS-17).
+3. In `workspace-view.ts`, export `RESTART_CAUSE`. For a link with the state `refused` because of the protocol version, `shown.cause` of the view is `<RESTART_CAUSE> Next step: mindhead restart <name>`. The stored state stays `running` (INS-17).
 4. Do not call a stop, a start or a removal in the path of a refused supervisor. The controller waits for a command of the person.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-17: the protocol of the release before works and an older one needs a restart` | `src/controller/installation/upgrade.test.ts` | `PROTOCOL` of the test has the versions 3 and 2. A test supervisor with 2 gives a link with the state `open`. One with 1 gives a `cause` that starts with `RESTART_CAUSE`, and the stored state is `running`. |
-| `INS-17: a refused supervisor gets no command` | same | The engine commands of `makeLifecycleBench` have no `stop`, `start`, `create` and `rm` in the 60 seconds after the refusal, on the `TestClock`. |
+| `INS-17: the protocol of the release before works and an older one needs a restart` | `src/controller/installation/upgrade.test.ts` | `PROTOCOL` of the test has the versions 3 and 2. A test supervisor with 2 gives a link with the state `open`. One with 1 gives a view of `readWorkspaceViews` whose `shown.cause` starts with `RESTART_CAUSE`, and the stored state is `running`. |
+| `INS-17: a refused supervisor gets no command` | same | `commands()` of `makeLifecycleBench` has no `stop`, `start`, `create` and `rm` in the 60 seconds after the refusal, on the `TestClock`. |
 | `INS-17: a built file has its own version` | same | `buildProgram` with `version: "0.1.99"` makes a file that prints `0.1.99` for `--version`, also with `MINDHEAD_BUILD_VERSION=9.9.9` in the environment. |
 
 **Acceptance**
@@ -247,19 +247,19 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: change `src/cli/commands/status.ts`; create `src/cli/commands/status-restart.test.ts`; create `tests/e2e/upgrade.test.ts`
 - Gives: none
 - Uses:
-  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T02)
+  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `RESTART_CAUSE` in `src/controller/lifecycle/workspace-view.ts`: `const RESTART_CAUSE = "Needs a restart. The supervisor of this workspace is from a different release."` (M6-S5-T03)
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
 
 **Goal.** The containers and the agents continue during an upgrade, and the command line names each workspace that needs a restart.
 
 **Steps**
-1. In `status.ts`, `status` and `ls` print the field `cause` of a workspace in a line below it if the field starts with `RESTART_CAUSE`, also for the state `running`. The window shows the field `cause` of each workspace already (M4-S4), thus it needs no change.
+1. In `status.ts`, `status` and `ls` print the field `shown.cause` of a workspace in a line below it if it starts with `RESTART_CAUSE`, also for the state `running`. The window shows the field `cause` of each workspace already (M4-S4), thus it needs no change.
 2. In `upgrade.test.ts`, make a second file with `buildProgram` and the version `0.1.99`. Start three workspaces with the first file, one of them with the prompt `$ sleep 60`.
 3. End the controller of the first file with `SIGTERM`, start the second file with the same `MINDHEAD_HOME`, and wait until `status --json` gives the link `ok` for the three workspaces, for a maximum of 60 seconds.
 
@@ -267,7 +267,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-17: the command line shows the restart` | `src/cli/commands/status-restart.test.ts` | A `RecordingTarget` answers `state` with two `running` workspaces, the second one with the cause. `ls` and `status` print `Needs a restart.` one time, and `mindhead restart <name of the second one>`. |
+| `INS-17: the command line shows the restart` | `src/cli/commands/status-restart.test.ts` | The target of `makeCliBench` answers `state` with two `running` workspaces, the second one with the cause. `ls` and `status` print `Needs a restart.` one time, and `mindhead restart <name of the second one>`. |
 | `INS-16: each container and agent stays through the upgrade` | `tests/e2e/upgrade.test.ts` | The container identifiers, the start times and the process identifiers of the three agents are equal before and after the upgrade. The prompt with `sleep 60` ends with its marker, and a later prompt to each workspace gets its marker. |
 
 **Acceptance**
@@ -296,23 +296,24 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `API_VERSIONS` in `src/shared/api/version.ts`: `const API_VERSIONS: readonly number[]` (M4-S1-T03)
-  - `CliContext` in `src/cli/command.ts`: `type CliContext = { env: Record<string, string | undefined>; stdin: NodeJS.ReadStream; stdout: NodeJS.WriteStream; stderr: NodeJS.WriteStream; cwd: string }` (M3-S2-T01)
+  - `CliContext` in `src/cli/command.ts`: `type CliContext = { env: Record<string, string | undefined>; stdin: NodeJS.ReadStream; stdout: NodeJS.WritableStream; stderr: NodeJS.WritableStream; cwd: string; clock: Clock; ids: IdSource; connect(): Promise<Outcome<ApiClient, string>> }` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
+  - `writeServerContact` in `src/controller/data-model/server-contact.ts`: `writeServerContact(path: string, contact: ServerContact): Promise<Outcome<true, "not_writable">>` (M3-S1-T02)
 
 **Goal.** A person learns that a server of a different version still runs.
 
 **Steps**
 1. In `server-version.ts`, export the pure function `versionNotice`. For equal versions it gives `undefined`. Else it gives `This command is Mindhead <cli>. The server is Mindhead <server>. Next step: end the server, then run "mindhead serve".`
 2. With `processId`, the next step is `end the process <n>, then run "mindhead serve"`. The number comes from `store.owner` of the state directory (M0-S2-T06). A file that cannot be read gives no number.
-3. In `connectToServer`, take `product` of the answer to `POST /api/hello`, and print the notice one time on standard error before the command runs. The command then continues.
+3. In `connectToServer`, send `POST /api/hello`, take `product` of the answer to `POST /api/hello`, and print the notice one time on standard error before the command runs. The command then continues.
 4. Without a common API version, print the notice and the error `version-not-supported`, and end with 1. The command never ends a server.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-18: two versions give a notice with the next step` | `src/cli/server-version.test.ts` | A server of the test answers `POST /api/hello` with the product `0.0.9`. `runCli(["ls"])` has the notice with the two versions one time in `stderr`, and `stdout` has the list. The exit code is 0. |
+| `INS-18: two versions give a notice with the next step` | `src/cli/server-version.test.ts` | A server of the test answers `GET /health` and `POST /api/hello` with the product `0.0.9`, and `writeServerContact` names it in the home of the test. `runCli(["ls"], { home })` has the notice with the two versions one time in `stderr`, and `stdout` has the list. The exit code is 0. |
 | `INS-18: equal versions give no notice` | same | `versionNotice("0.1.0", "0.1.0")` is `undefined`, and `stderr` of `ls` is empty. |
 | `INS-18: no common API version stops the command` | same | The server answers 409 with `version-not-supported`. The exit code is 1, and `stderr` has the notice and the code. |
 
@@ -339,10 +340,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>`
   - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
-  - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: LoadedRecord[]; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
-  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION: number // the version if MIGRATIONS is empty` (M0-S2-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
+  - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
+  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `SERVE_COMMANDS` in `src/cli/commands/serve.ts`: `const SERVE_COMMANDS: CommandSpec[]` (M3-S2-T02)
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -360,7 +361,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-22: a slow migration is told before it ends` | `src/cli/migration-notice.test.ts` | A migration of the test writes 200000 rows. `runCli(["ls"])` on a store of the schema 1 has `updates its store from schema 1 to 2` in `stderr`, before the server contact file exists. The command then exits with 0. |
+| `INS-22: a slow migration is told before it ends` | `src/cli/migration-notice.test.ts` | A migration of the test writes 200000 rows. `runCli(["ls"], { home })` on a store of the schema 1 has `updates its store from schema 1 to 2` in `stderr`, before the server contact file exists. The command then exits with 0. |
 | `INS-22: a failed migration has the path of the store copy` | same | A migration with the statement `BAD SQL` gives the exit code 1. `stderr` has the path of a file that exists and whose name starts with `store-copy-`. |
 | `INS-22: a start without a migration prints nothing about it` | same | On a store of the present schema, `stderr` has no `updates its store`. |
 
@@ -387,14 +388,11 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `findJsonError` in `src/shared/json-position.ts`: `findJsonError(text: string): Found<{ line: number; column: number; what: string }>`
 - Uses:
   - `openPrivateValues` in `src/controller/components/private-values.ts`: `openPrivateValues(path: string, registry: SecretRegistry): PrivateValues` (M0-S4-T12)
-  - `openSettingsFile` in `src/controller/settings/settings-file.ts`: `openSettingsFile(deps: { path: string; clock: Clock; onChange(state: SettingsState): void }): { state(): SettingsState; set(caller: "person" | "agent", setting: string, value: unknown): Promise<Outcome<true, string>>; close(): void }` (M1-S5-T12)
-  - `parseGlobalSettings` in `src/shared/global-settings.ts`: `parseGlobalSettings(text: string): { settings: Found<GlobalSettings>; errors: { setting: string; cause: string }[]; unknownNames: string[] }` (M1-S5-T11)
-  - `readHarnessDefinitions` in `src/controller/data-model/harness-file.ts`: `readHarnessDefinitions(path: string): Promise<Outcome<{ definitions: HarnessDefinitionInput[]; refused: { item: string; name: string; message: string }[] }, "not_readable" | "not_a_list">>` (M0-S3-T13)
-  - `readLoginValues` in `src/controller/logins/credential-files.ts`: `readLoginValues(directories: MindheadDirectories): Promise<Outcome<Map<string, LoginValues>, "unreadable">> // LoginValues = { files: Map<string, Secret>; accessToken?: Secret; refreshToken?: Secret }` (M3-S7-T02)
-  - `readKeys` in `src/controller/logins/credential-files.ts`: `readKeys(directories: MindheadDirectories): Promise<Outcome<Map<string, Secret>, "unreadable">>` (M3-S7-T02)
-  - `writeLoginValues` in `src/controller/logins/credential-files.ts`: `writeLoginValues(directories: MindheadDirectories, values: Map<string, LoginValues>): Promise<Outcome<true, "unreadable" | "not_writable">>` (M3-S7-T02)
-  - `writeKeys` in `src/controller/logins/credential-files.ts`: `writeKeys(directories: MindheadDirectories, keys: Map<string, Secret>): Promise<Outcome<true, "unreadable" | "not_writable">>` (M3-S7-T02)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+  - `openSettingsFile` in `src/controller/settings/settings-file.ts`: `openSettingsFile(deps: { path: string; clock: Clock; onChange(state: SettingsState): void }): SettingsFile` (M1-S5-T12)
+  - `parseGlobalSettings` in `src/shared/global-settings.ts`: `parseGlobalSettings(text: string): ParsedSettings` (M1-S5-T11)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `readHarnessFile` in `src/controller/data-model/harness-file.ts`: `readHarnessFile(path: string): Promise<Outcome<HarnessFile, "not_readable" | "not_a_list">>` (M0-S3-T13)
+  - `createSecretRegistry` in `src/controller/diagnostics/redact.ts`: `createSecretRegistry(): SecretRegistry` (M0-S4-T03)
 
 **Goal.** The controller never replaces a settings file that it cannot read, and tells the person where the error is.
 
@@ -410,8 +408,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `INS-20: the position of an error is found` | `src/shared/json-position.test.ts` | A table of ten texts gives the line, the column and `what`: for example `{"a":1 "b":2}` gives line 1, column 8, `a comma is absent`, and `{"a":1,}` gives column 8, `a name must be in double quotes`. For 200 texts of `JSON.stringify` on generated values, the result is `found: false`. |
-| `INS-20: a settings file with an error is not written` | `src/controller/installation/settings-error.test.ts` | `config.json`, `logins.json` and `keys.json` each have a syntax error in line 3. the settings setter and the setters of the two stores from `openPrivateValues` give a `failure` whose message has the path and `line 3, column `. The bytes of the files are equal after it. |
-| `INS-20: the harness definitions file gives the position` | same | `readHarnessDefinitions` on a file with an absent comma in line 2 gives a `failure` with `harnesses.json, line 2, column `. |
+| `INS-20: a settings file with an error is not written` | `src/controller/installation/settings-error.test.ts` | `config.json`, `logins.json` and `keys.json` each have a syntax error in line 3. `set` of `openSettingsFile` and `set` of `openPrivateValues` for the two other files give a `failure` whose message has the path and `line 3, column `. The bytes of the files are equal after it. |
+| `INS-20: the harness definitions file gives the position` | same | `readHarnessFile` on a file with an absent comma in line 2 gives a `failure` with `harnesses.json, line 2, column `. |
 | `INS-20: a secret is not in the message` | same | The line with the error in `keys.json` has the value `sk-known-value`. The message and the log do not contain it. |
 
 **Acceptance**
@@ -442,8 +440,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `DOWNGRADE_COMMANDS` in `src/cli/commands/downgrade.ts`: `const DOWNGRADE_COMMANDS: CommandSpec[]`
 - Uses:
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
@@ -466,7 +464,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `INS-23: the store has the records from before the migration` | `src/controller/installation/downgrade.test.ts` | `openStore` with a migration of the test to the schema 2 gets one more record and is closed. After `downgradeStore`, `examineStore` gives the schema 1, and the store opens without the added record. The file `kept` has it. |
-| `CLI-63 INS-23: a running controller stops the downgrade` | same | A child process has the store open. `runCli(["downgrade"])` exits with 1 before a question, and `stderr` has `The process <its number> has the store.` The hash of each file in the state directory is equal. |
+| `CLI-63 INS-23: a running controller stops the downgrade` | same | A child process has the store open. `runCli(["downgrade"], { home })` exits with 1 before a question, and `stderr` has `The process <its number> has the store.` The hash of each file in the state directory is equal. |
 | `INS-23: a damaged or absent copy leaves the store` | same | A copy with 4096 random bytes gives `copy_not_readable`, and no copy gives `no_copy`. The store opens with all its records after each of them. |
 | `INS-23: the command asks first` | same | `runWithAnswer` with `n` exits with 1 and changes no file. With `y`, it exits with 0, and the output has `Next step: start the earlier release of Mindhead.` |
 
@@ -501,15 +499,15 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `backup.create` in `src/shared/api/installation.ts`: `backup.create({ path: string; passphrase?: string; move?: boolean }): { path: string; bytes: number; parts: string[]; left: { workspaceId: string; hostId: string }[] }`
   - `move.cancel` in `src/shared/api/installation.ts`: `move.cancel({ confirmed: true }): null`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `writeBackupArchive` in `src/controller/installation/backup-archive.ts`: `writeBackupArchive(path: string, about: Omit<BackupDescription, "parts">, parts: { name: string; source: string }[]): Promise<Outcome<BackupDescription, "write_failed" | "too_large">>` (M6-S4-T11)
   - `readBackupArchive` in `src/controller/installation/backup-archive.ts`: `readBackupArchive(path: string): Promise<Outcome<{ description: BackupDescription; members: BackupMember[] }, "not_a_backup" | "member_refused" | "part_damaged">>` (M6-S4-T11)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
-  - `readIdentityFile` in `src/controller/store/controller-identity.ts`: `readIdentityFile(stateDirectory: string): Promise<Outcome<Found<{ controllerId: string; machine: string; stateDirectory: string }>, "not_readable">>` (M2-S9-T02)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `readIdentityFile` in `src/controller/store/controller-identity.ts`: `readIdentityFile(dirs: MindheadDirectories): Promise<Outcome<Found<IdentityFile>, "not_readable">>` (M2-S9-T02)
   - `examineStore` in `src/controller/store/store-access.ts`: `examineStore(path: string): Outcome<{ schema: number }, "not_readable"> // read-only, with PRAGMA integrity_check` (M6-S5-T06)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
-  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition // adds it to METHODS` (M3-S1-T03)
+  - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
 
 **Goal.** One function writes a file with a consistent store, the settings files and a description.
 
@@ -566,7 +564,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `answeringServer` in `src/cli/commands/offline-logs.ts`: `answeringServer(context: CliContext): Promise<ApiClient | undefined> // undefined if no server answers, starts none` (M6-S4-T09b)
   - `holdStore` in `src/controller/store/store-access.ts`: `holdStore(stateDirectory: string): Outcome<{ release(): void }, "controller_runs"> // the exclusive write access of STO-25 without a migration` (M6-S5-T06)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
 **Goal.** `mindhead backup <file>` works with and without a controller, and tells what is not in the file.
@@ -582,7 +580,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-64 INS-24: the command works with and without a controller` | `src/cli/commands/backup.test.ts` | `runCli(["backup", <file>])` exits with 0 without a server and with `startController` and `serveController` in the test process. `readBackupArchive` gives the same part names for the two files. |
+| `CLI-64 INS-24: the command works with and without a controller` | `src/cli/commands/backup.test.ts` | `runCli(["backup", <file>], { home })` exits with 0 without a server and with `startController` and `serveController` in the test process. `readBackupArchive` gives the same part names for the two files. |
 | `INS-29: the command names the volumes that are not in the file` | same | The store has the `running` workspace `fix` on the host `attic`. `stdout` has `The volumes of the workspaces are not in this file.` and the line `fix on attic`. |
 | `CLI-64: a controller that does not answer stops the command` | same | A child process has the store open and answers no request. The exit code is 1, `stderr` has `A controller has the store and does not answer.`, and there is no file. |
 
@@ -610,10 +608,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `bundleSavedWork` in `src/controller/installation/saved-work.ts`: `bundleSavedWork(clock: Clock, mirror: string, target: string): Promise<Outcome<{ refs: number }, "git_failed">>`
   - `lfsObjects` in `src/controller/installation/saved-work.ts`: `lfsObjects(clock: Clock, mirror: string): Promise<Outcome<string[], "git_failed">>`
 - Uses:
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M1-S5-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `createBackup` in `src/controller/installation/backup.ts`: `createBackup(directories: MindheadDirectories, store: Store, options: BackupOptions): Promise<Outcome<BackupResult, BackupFailure>>` (M6-S5-T07)
   - `BackupResult` in `src/controller/installation/backup.ts`: `type BackupResult = { path: string; bytes: number; parts: string[]; left: { workspaceId: string; hostId: string }[]; savedWorks: number }` (M6-S5-T07)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `readBackupArchive` in `src/controller/installation/backup-archive.ts`: `readBackupArchive(path: string): Promise<Outcome<{ description: BackupDescription; members: BackupMember[] }, "not_a_backup" | "member_refused" | "part_damaged">>` (M6-S4-T11)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -668,7 +666,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `createBackup` in `src/controller/installation/backup.ts`: `createBackup(directories: MindheadDirectories, store: Store, options: BackupOptions): Promise<Outcome<BackupResult, BackupFailure>>` (M6-S5-T07)
   - `BackupOptions` in `src/controller/installation/backup.ts`: `type BackupOptions = { path: string; passphrase?: Secret; move: boolean; machineId: string; clock: Clock }` (M6-S5-T07)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `BACKUP_COMMANDS` in `src/cli/commands/backup.ts`: `const BACKUP_COMMANDS: CommandSpec[]` (M6-S5-T07b)
   - `readSecretValue` in `src/cli/secret-input.ts`: `readSecretValue(prompt: string, context: CliContext): Promise<Outcome<Secret, "empty" | "interrupted">>` (M3-S2-T12)
@@ -697,7 +695,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `INS-52: a changed part and an incorrect passphrase do not open` | same | A changed byte in the first line, in the recipient line and in the last byte, a different passphrase and an empty part give `cannot_open` with the same message. |
 | `INS-52: the sealed part is in the age format` | same | The first line is `age-encryption.org/v1`, the second one starts with `-> scrypt `, and only one line starts with `-> `. |
 | `INS-53: a short passphrase is refused` | `src/cli/commands/backup.test.ts` | In the pseudo terminal of `runWithAnswer`, 11 characters give the exit code 1 and `The passphrase has fewer than 12 characters.` The output does not contain the characters, and there is no file. |
-| `INS-53: the passphrase is not an argument` | same | `runCli(["backup", <file>, "--credentials", "abcdefghijklmn"])` exits with 1, and `stderr` does not contain `abcdefghijklmn`. |
+| `INS-53: the passphrase is not an argument` | same | `runCli(["backup", <file>, "--credentials", "abcdefghijklmn"], { home })` exits with 1, and `stderr` does not contain `abcdefghijklmn`. |
 
 **Acceptance**
 
@@ -733,11 +731,11 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `examineStore` in `src/controller/store/store-access.ts`: `examineStore(path: string): Outcome<{ schema: number }, "not_readable"> // read-only, with PRAGMA integrity_check` (M6-S5-T06)
   - `pathInside` in `src/controller/installation/directories.ts`: `pathInside(base: string, ...parts: string[]): Outcome<string, "outside">` (M0-S1-T12)
   - `makeDirectories` in `src/controller/installation/directories.ts`: `makeDirectories(dirs: MindheadDirectories): Promise<Outcome<MindheadDirectories, "not_a_directory" | "no_permission">>` (M0-S1-T12)
-  - `writeIdentityFile` in `src/controller/store/controller-identity.ts`: `writeIdentityFile(stateDirectory: string, identity: { controllerId: string; machine: string; stateDirectory: string }): Promise<Outcome<true, "not_writable">>` (M2-S9-T02)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+  - `writeIdentityFile` in `src/controller/store/controller-identity.ts`: `writeIdentityFile(dirs: MindheadDirectories, identity: IdentityFile): Promise<Outcome<true, "not_writable">>` (M2-S9-T02)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M1-S5-T01)
-  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION: number // the version if MIGRATIONS is empty` (M0-S2-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
+  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `createBackup` in `src/controller/installation/backup.ts`: `createBackup(directories: MindheadDirectories, store: Store, options: BackupOptions): Promise<Outcome<BackupResult, BackupFailure>>` (M6-S5-T07)
 
 **Goal.** `recoverBackup` examines the whole file first, keeps a copy of the present data, and then writes the parts.
@@ -813,7 +811,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-63 INS-31: a running controller stops recover and downgrade` | `src/cli/commands/recover.test.ts` | A child process has the store open. `runCli(["recover", <file>])` and `runCli(["downgrade"])` exit with 1, `stderr` has `The process <its number> has the store.`, and the hash of each file in the three directories is equal. |
+| `CLI-63 INS-31: a running controller stops recover and downgrade` | `src/cli/commands/recover.test.ts` | A child process has the store open. `runCli` with `["recover", <file>]` and with `["downgrade"]` and the option `home` exit with 1, `stderr` has `The process <its number> has the store.`, and the hash of each file in the three directories is equal. |
 | `INS-54: the command tells the person to sign in again` | same | `runWithAnswer` gives `y` and an incorrect passphrase. The exit code is 0, and the output has `The logins are not recovered. Next step: sign in again with "mindhead login".` |
 | `INS-31: the command asks before it writes` | same | With `n`, the exit code is 1, the hash of each file is equal, and there is no `.before-recover-` directory. |
 
@@ -845,16 +843,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `localWorkspaces` in `src/controller/installation/machine-move.ts`: `localWorkspaces(store: Store): { workspaceId: string; hostId: string; name: string }[]`
   - `cancelMove` in `src/controller/installation/machine-move.ts`: `cancelMove(store: Store): Promise<Outcome<true, "not_saved">>`
 - Uses:
-  - `machineMoveKind` in `src/shared/records/hosts.ts`: `const machineMoveKind: RecordKind<MachineMoveRecord> // key: "machine"; field: oldMachineId` (M0-S3-T02)
+  - `machineMoveKind` in `src/shared/records/hosts.ts`: `const machineMoveKind: RecordKind<{ oldMachineId: string }> // key ["machine"]` (M0-S3-T02)
   - `createBackup` in `src/controller/installation/backup.ts`: `createBackup(directories: MindheadDirectories, store: Store, options: BackupOptions): Promise<Outcome<BackupResult, BackupFailure>>` (M6-S5-T07)
   - `BackupOptions` in `src/controller/installation/backup.ts`: `type BackupOptions = { path: string; passphrase?: Secret; move: boolean; machineId: string; clock: Clock }` (M6-S5-T07)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `checkControl` in `src/controller/lifecycle/control.ts`: `checkControl(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, "adopted" | "not_owner" | "no_record">>` (M2-S9-T05)
-  - `runControlled` in `src/controller/lifecycle/control.ts`: `runControlled<T>(deps: LifecycleDeps, workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<Outcome<T>>): Promise<Outcome<T>>` (M2-S9-T05)
+  - `runControlled` in `src/controller/lifecycle/control.ts`: `runControlled<T>(deps: LifecycleDeps, workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<Outcome<T, string>>): Promise<Outcome<T, string>>` (M2-S9-T05)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
   - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
-  - `readIdentityFile` in `src/controller/store/controller-identity.ts`: `readIdentityFile(stateDirectory: string): Promise<Outcome<Found<{ controllerId: string; machine: string; stateDirectory: string }>, "not_readable">>` (M2-S9-T02)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options: object): Promise<LifecycleBench> // store, fake engine, test supervisor, TestClock and the engine commands with their times` (M2-S7-T01)
+  - `readIdentityFile` in `src/controller/store/controller-identity.ts`: `readIdentityFile(dirs: MindheadDirectories): Promise<Outcome<Found<IdentityFile>, "not_readable">>` (M2-S9-T02)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** After a backup for a machine move, the controller on the old machine refuses each change to a workspace.
 
@@ -907,17 +905,17 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `BACKUP_COMMANDS` in `src/cli/commands/backup.ts`: `const BACKUP_COMMANDS: CommandSpec[]` (M6-S5-T07b)
   - `answeringServer` in `src/cli/commands/offline-logs.ts`: `answeringServer(context: CliContext): Promise<ApiClient | undefined> // undefined if no server answers, starts none` (M6-S4-T09b)
   - `holdStore` in `src/controller/store/store-access.ts`: `holdStore(stateDirectory: string): Outcome<{ release(): void }, "controller_runs"> // the exclusive write access of STO-25 without a migration` (M6-S5-T06)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; migrations?: readonly Migration[]; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T08)
-  - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T10)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `HostService.startChecks` in `src/controller/hosts/host-service.ts`: `startChecks(): void` (M1-S2-T10)
 
 **Goal.** A person sees the workspaces that stay before the move starts, and cancels a move only with a clear answer.
 
 **Steps**
 1. In the command, `backup <file> --move` first prints `These workspaces stay on this machine. Publish or pull their work first:` with one line `<name>` for each local workspace, or `No workspace is on this machine.` (INS-34). The list comes from `state`, or without a server from `localWorkspaces`.
 2. Then it prints `After this backup, this machine cannot change a workspace.` and asks `Continue? [y/N]`. Only then it writes the backup with `move: true`.
-3. In `calls.ts`, add the handler of `move.cancel`. It needs `confirmed: true`, calls `cancelMove`, and then `onHostOnline` for each host that is `online`, so that the links open again.
+3. In `calls.ts`, add the handler of `move.cancel`. It needs `confirmed: true`, and calls `cancelMove`. Then it calls `stopChecks` and `startChecks` of `controller.hosts`, because a new host check opens the links again.
 4. `backup --cancel-move` prints `Did a controller start from this backup file on a different machine? If yes, two controllers can give contrary commands.` and asks `Type "no" to cancel the machine move:`. Only the word `no` continues. Each other answer prints `The machine move stays.` and ends with 1 (INS-57).
 5. It calls `move.cancel` if `answeringServer` gives a client. Else it opens the store with `openStore`, calls `cancelMove` and closes the store. Without a mark, it prints `There is no machine move.` and ends with 0.
 
@@ -956,32 +954,33 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `MoveMark` in `src/controller/installation/machine-move.ts`: `type MoveMark = { oldMachineId: string; at: number; left: string[] }` (M6-S5-T11)
   - `readMoveMark` in `src/controller/installation/machine-move.ts`: `readMoveMark(store: Store): Found<MoveMark>` (M6-S5-T11)
-  - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, list: Outcome<ContainerReport[]>): Promise<void>` (M2-S8-T04)
-  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
+  - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[], continueRemoval: ContinueRemoval): Promise<void>` (M2-S8-T05)
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>, owners: OwnerReadings): WorkspaceView[]` (M2-S9-T11)
   - `checkControl` in `src/controller/lifecycle/control.ts`: `checkControl(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, "adopted" | "not_owner" | "no_record">>` (M2-S9-T05)
   - `recoverBackup` in `src/controller/installation/recover.ts`: `recoverBackup(path: string, directories: MindheadDirectories, options: { passphrase?: Secret; machineId: string; clock: Clock }): Promise<Outcome<RecoverReport, RecoverFailure>>` (M6-S5-T10)
   - `createBackup` in `src/controller/installation/backup.ts`: `createBackup(directories: MindheadDirectories, store: Store, options: BackupOptions): Promise<Outcome<BackupResult, BackupFailure>>` (M6-S5-T07)
-  - `adoptWorkspaces` in `src/controller/lifecycle/adoption.ts`: `adoptWorkspaces(deps: LifecycleDeps, hostId: string, list: ContainerReport[]): Promise<AdoptionResult[]>` (M2-S8-T08)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options: object): Promise<LifecycleBench> // store, fake engine, test supervisor, TestClock and the engine commands with their times` (M2-S7-T01)
+  - `adoptWorkspaces` in `src/controller/lifecycle/adoption.ts`: `adoptWorkspaces(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[]): Promise<void>` (M2-S8-T08)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
 
 **Goal.** After a recovery, the controller removes nothing that it does not know, and shows the workspaces of the old machine as not moved.
 
 **Steps**
 1. In `after-recovery.ts`, export the pure function `isNotMoved`. It is `true` if the mark has a different machine identifier, the host is the local host and `left` has the workspace.
 2. For such a workspace, `reconcileHost` does no engine command, changes no stored state and starts no removal.
-3. In `workspace-view.ts`, the field `cause` of this workspace is `Not moved. It is on the machine <first 8 characters of the identifier> of the backup.` (INS-35). The command line and the window show this field already.
+3. In `workspace-view.ts`, `shown.cause` of this workspace is `Not moved. It is on the machine <first 8 characters of the identifier> of the backup.` (INS-35). The command line and the window show this field already.
 4. In `control.ts`, `checkControl` gives `failure("not_owner", <this cause>)` for it. The one exception is the removal of its record after a loss confirmation, which sends no engine command.
 5. A workspace that is new on this machine has a new identifier. Thus it is not in `left` and works as usual, also on the local host.
 6. A workspace on a host whose ownership record names this controller, but without a record in the store, goes to `adoptWorkspaces`. Examine each function that deletes an engine object: `reconcileHost`, the host cleanup, `host.prune` and the start. None of them deletes an object of a workspace that has no record (INS-33). If one does, correct it here.
-7. In the end-to-end test, the second machine is a second `MINDHEAD_HOME` with the variable `MINDHEAD_MACHINE_VALUE`, which M2-S9-T02b reads if `/etc/machine-id` is not used. Call `recoverBackup` with the machine identifier of this home.
+7. In the end-to-end test, the second machine is a second `MINDHEAD_HOME` with the variable `MINDHEAD_MACHINE_VALUE`, which M2-S9-T02b reads if `/etc/machine-id` is not used. Call `recoverBackup` with the machine identifier of this home. Start and end the server of a home with `startServe(home)` and its `stop`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-35: a workspace of the old local host is not moved` | `src/controller/installation/after-recovery.test.ts` | `recoverBackup` runs with the machine identifier `m2`. The record is there, its `cause` starts with `Not moved. It is on the machine`, `runCli(["status"])` prints this text, and the fake engine got no `stop`, `start` and `rm`. |
+| `INS-35: a workspace of the old local host is not moved` | `src/controller/installation/after-recovery.test.ts` | `recoverBackup` runs with the machine identifier `m2`. The record is there, its `shown.cause` starts with `Not moved. It is on the machine`, `runCli(["status"], { home })` prints this text, and the engine got no `stop`, `start` and `rm`. |
 | `INS-56: the new machine controls the remote workspace` | same | With the machine `m2`, `workspace.stop` of the workspace on the remote host gives `success`. With the machine `m1`, it gives `not-owner`. |
 | `INS-33: an object without a record is not removed` | same | The container list has the workspace `after01`, which is not in the store. After `reconcileHost` and `host.prune`, no `rm` and no `rmi` has `after01`, and the store has it with `adopted: true`. |
 | `INS-33: a workspace from after the backup stays` | `tests/e2e/recover.test.ts` | A backup is made, a workspace starts, the controller ends, and `recover` puts the backup back. After the next start, the containers and the volumes have the same identifiers, and `ls` prints the workspace. |
@@ -1012,37 +1011,37 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
   - `HostObjects` in `src/controller/installation/uninstall-plan.ts`: `type HostObjects = { hostId: string; name: string; objects: Outcome<EngineObject[]> }`
   - `UninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `type UninstallPlan = { hosts: HostObjects[]; workspaces: { id: string; name: string; hostName: string }[]; directories: { path: string; bytes: number; delete: boolean }[]; savedWorks: number; programFile?: string }`
   - `makeUninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `makeUninstallPlan(controller: Controller, options: { deleteWork: boolean }): Promise<UninstallPlan>`
-  - `releaseWorkspace` in `src/controller/installation/uninstall-work.ts`: `releaseWorkspace(controller: Controller, id: string, confirm: (effect: Effect) => Promise<boolean>): Promise<Outcome<true, "kept">>`
+  - `releaseWorkspace` in `src/controller/installation/uninstall-work.ts`: `releaseWorkspace(deps: SnapshotDeps, id: string, confirm: (effect: Effect) => Promise<boolean>): Promise<Outcome<true, "kept">>`
 - Uses:
-  - `EngineObject` in `src/controller/engine-results/objects.ts`: `type EngineObject = { kind: "container" | "volume" | "network" | "image"; name: string }` (M1-S1-T08)
-  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; engineOf(hostId: string): Promise<Outcome<HostEngine>>; imageBuilder: ImageBuilder }` (M2-S7-T01)
-  - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(engine: HostEngine, workspaceId: string): Promise<Outcome<Found<OwnershipRecord>, "bad_record">>` (M2-S9-T01)
+  - `EngineObject` in `src/controller/engine-results/objects.ts`: `type EngineObject = { kind: ObjectKind; name: string }` (M1-S1-T08)
+  - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(place: OwnerPlace): Promise<Outcome<Found<OwnershipRecord>>>` (M2-S9-T01)
   - `listMindheadImages` in `src/controller/images/image-list.ts`: `listMindheadImages(engine: EngineAccess): Promise<Outcome<MindheadImage[], EngineRefusal>>` (M1-S4-T01)
   - `listSavedWork` in `src/controller/installation/saved-work.ts`: `listSavedWork(clock: Clock, mirror: string): Promise<Outcome<{ ref: string; commit: string }[], "git_failed">>` (M6-S5-T08)
-  - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(id: string, operationId: string): Promise<Outcome<{ report: SnapshotReport }, string>>` (M3-S11-T11)
-  - `removalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `removalEffect(id: string, operationId: string): Promise<Outcome<Effect, "not_found" | "not_owner">>` (M3-S12-T03)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(id: string, answer: { effect?: string; loss?: boolean }, actor: Actor, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01)
-  - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options: object): Promise<LifecycleBench> // store, fake engine, test supervisor, TestClock and the engine commands with their times` (M2-S7-T01)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
+  - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }` (M3-S11-T09)
+  - `ownerPlace` in `src/controller/lifecycle/owner-place.ts`: `ownerPlace(deps: LifecycleDeps, workspaceId: string): Outcome<OwnerPlace, string>` (M2-S9-T02c)
+  - `RemovalCommand` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalCommand = { by: ActionCaller; reason?: string; effect?: string; loss?: boolean }` (M3-S12-T01b)
 
 **Goal.** The plan has each object that belongs to this controller, and a workspace goes away only with its work saved or a loss confirmation.
 
 **Steps**
 1. In `uninstall-plan.ts`, export the types and `makeUninstallPlan`. The workspaces are those of the store that are not adopted. An adopted workspace belongs to a different controller.
-2. For each host, `objects` has the containers, volumes and networks with the label `mindhead.workspace` of a workspace whose ownership record names this controller (`readOwnership`, STO-31), the repository volumes of its projects, and the images of `listMindheadImages`. A host without an answer has the `unknown` of the read.
+2. For each host, `objects` has the containers, volumes and networks with the label `mindhead.workspace` of a workspace whose ownership record names this controller (`readOwnership` with `ownerPlace`, STO-31), the repository volumes of its projects, and the images of `listMindheadImages`. A host without an answer has the `unknown` of the read.
 3. `directories` has the state, the configuration, the control sockets and the data directory with their sizes. The data directory has `delete: false` without `deleteWork`. `savedWorks` is the number of the references of `listSavedWork` for all mirrors.
 4. `programFile` is `process.execPath` only if the build defined `MINDHEAD_BUILD_VERSION`, thus only for a compiled program.
-5. In `uninstall-work.ts`, export `releaseWorkspace`. It reads `removalEffect`. If the snapshot is complete, it calls `removeWorkspace` with the effect and without a loss.
-6. For a failed or an incomplete snapshot, it calls `confirm` with the effect, which has the omitted items. Only `true` calls `removeWorkspace` with `loss: true` and the actor `person` (SNP-21). `false`, a failure and an `unknown` of the removal give `kept`, and all objects of the workspace stay (INS-44).
+5. In `uninstall-work.ts`, export `releaseWorkspace`. It reads `readRemovalEffect` with a new operation identifier; this read makes the snapshot. If `effect` has no `losses` and no `failure`, it calls `removeWorkspace` with `effect` set to the `id` of this read, `by: { kind: "person" }` and without `loss`.
+6. For a failed or an incomplete snapshot, it calls `confirm` with the effect, which has the omitted items. Only `true` calls `removeWorkspace` also with `loss: true` (SNP-21). `false`, a failure and an `unknown` of the removal give `kept`, and all objects of the workspace stay (INS-44).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-43: the plan has each object of this controller` | `src/controller/installation/uninstall-plan.test.ts` | Two hosts of the fake engine have three workspaces of this controller and one of a second controller. The plan has the 3 main containers with their volumes and networks and no object of the fourth workspace. Nothing in `calls()` is a delete command. |
+| `INS-43: the plan has each object of this controller` | `src/controller/installation/uninstall-plan.test.ts` | Two hosts of `makeLifecycleBench` have three workspaces of this controller and one of a second controller. The plan has the 3 main containers with their volumes and networks and no object of the fourth workspace. Nothing in `commands()` is a delete command. |
 | `INS-43: a host without an answer is not empty` | same | `objects` of this host is `unknown`, and the other host has its list. |
-| `INS-44: a workspace with a loss keeps its volumes` | same | `removalEffect` has one omitted item. `confirm` gives `false`: the result is `kept`, and `calls()` has no `rm`. With `true`, the volumes are removed. |
+| `INS-44: a workspace with a loss keeps its volumes` | same | The test supervisor reports one omitted item. `confirm` gives `false`: the result is `kept`, and `commands()` has no `rm`. With `true`, the volumes are removed. |
 | `INS-44: a complete snapshot needs no question` | same | `confirm` was called 0 times, and the mirror has the reference of the saved work. |
 
 **Acceptance**
@@ -1073,7 +1072,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }` (M6-S5-T04b)
   - `makeUninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `makeUninstallPlan(controller: Controller, options: { deleteWork: boolean }): Promise<UninstallPlan>` (M6-S5-T13)
   - `UninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `type UninstallPlan = { hosts: HostObjects[]; workspaces: { id: string; name: string; hostName: string }[]; directories: { path: string; bytes: number; delete: boolean }[]; savedWorks: number; programFile?: string }` (M6-S5-T13)
-  - `releaseWorkspace` in `src/controller/installation/uninstall-work.ts`: `releaseWorkspace(controller: Controller, id: string, confirm: (effect: Effect) => Promise<boolean>): Promise<Outcome<true, "kept">>` (M6-S5-T13)
+  - `releaseWorkspace` in `src/controller/installation/uninstall-work.ts`: `releaseWorkspace(deps: SnapshotDeps, id: string, confirm: (effect: Effect) => Promise<boolean>): Promise<Outcome<true, "kept">>` (M6-S5-T13)
   - `listSavedWork` in `src/controller/installation/saved-work.ts`: `listSavedWork(clock: Clock, mirror: string): Promise<Outcome<{ ref: string; commit: string }[], "git_failed">>` (M6-S5-T08)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>` (M6-S5-T04b)
   - `holdStore` in `src/controller/store/store-access.ts`: `holdStore(stateDirectory: string): Outcome<{ release(): void }, "controller_runs"> // the exclusive write access of STO-25 without a migration` (M6-S5-T06)
@@ -1081,7 +1080,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
+  - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
 
 **Goal.** `mindhead uninstall` lists each item before it deletes one, and deletes saved work only after its number.
 
@@ -1089,7 +1088,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. Export `UNINSTALL_COMMANDS` with `uninstall [--delete-work]`, and add them to `COMMANDS`. The command uses no server. If `holdStore` gives `controller_runs`, print its message and `Next step: end Mindhead, then try again.`, and end with 1.
 2. Else start the controller functions with `startController` in the process of the command, and wait for one host check of each host, for a maximum of 60 seconds. In `start-controller.ts`, add the option `automatic`. With `false`, the controller starts no schedule, no delivery and no workspace.
 3. Print the plan: each host with each object, each workspace, each directory with `deleted` or `kept`, and the program file. For a host without an answer, print `<host>: not known. Cause: <cause>`. Then ask `Continue? [y/N]`. Without a terminal, end with 1. Nothing is deleted before this answer (INS-43).
-4. Call `releaseWorkspace` for each workspace of the plan. For a loss, print each omitted item with its cause and ask `Delete "<name>" with this loss? [y/N]`.
+4. Call `releaseWorkspace` for each workspace of the plan, with `makeSnapshotDeps(controller.lifecycle)`. For a loss, print each omitted item with its cause and ask `Delete "<name>" with this loss? [y/N]`.
 5. Without `--delete-work`, ask nothing about saved work, and print `The saved work stays in <path of the data directory>.` at the end (INS-60).
 6. With `--delete-work`, count the references again after the releases, and ask `Type the number of saved works to delete them (<n>):`. Only the exact number sets `delete: true` for the data directory. Each other answer keeps it and prints the text of INS-60 (INS-45).
 
@@ -1127,22 +1126,23 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `runUninstall` in `src/controller/installation/uninstall-run.ts`: `runUninstall(controller: Controller, plan: UninstallPlan, released: readonly string[]): Promise<UninstallReport>`
 - Uses:
   - `UninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `type UninstallPlan = { hosts: HostObjects[]; workspaces: { id: string; name: string; hostName: string }[]; directories: { path: string; bytes: number; delete: boolean }[]; savedWorks: number; programFile?: string }` (M6-S5-T13)
-  - `EngineObject` in `src/controller/engine-results/objects.ts`: `type EngineObject = { kind: "container" | "volume" | "network" | "image"; name: string }` (M1-S1-T08)
-  - `removeObject` in `src/controller/engine-results/end-object.ts`: `removeObject(engine: EngineAccess, object: EngineObject): Promise<Outcome<true, EngineRefusal>> // no force option, an absent object is a success` (M1-S1-T11)
-  - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(engine: HostEngine, workspaceId: string): Promise<Outcome<Found<OwnershipRecord>, "bad_record">>` (M2-S9-T01)
+  - `EngineObject` in `src/controller/engine-results/objects.ts`: `type EngineObject = { kind: ObjectKind; name: string }` (M1-S1-T08)
+  - `removeObject` in `src/controller/engine-results/end-object.ts`: `removeObject(engine: EngineAccess, object: EngineObject): Promise<Outcome<true, EngineRefusal>>` (M1-S1-T11)
+  - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(place: OwnerPlace): Promise<Outcome<Found<OwnershipRecord>>>` (M2-S9-T01)
   - `listMindheadImages` in `src/controller/images/image-list.ts`: `listMindheadImages(engine: EngineAccess): Promise<Outcome<MindheadImage[], EngineRefusal>>` (M1-S4-T01)
   - `UNINSTALL_COMMANDS` in `src/cli/commands/uninstall.ts`: `const UNINSTALL_COMMANDS: CommandSpec[]` (M6-S5-T13b)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `ownerPlace` in `src/controller/lifecycle/owner-place.ts`: `ownerPlace(deps: LifecycleDeps, workspaceId: string): Outcome<OwnerPlace, string>` (M2-S9-T02c)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
 
 **Goal.** The uninstallation deletes each object of this controller on each host, keeps the objects of other controllers, and lists what stays.
 
 **Steps**
 1. In `uninstall-run.ts`, export the types and `runUninstall`. It does the hosts at the same time, and the objects of a host in the sequence containers, volumes, networks, images, each with `removeObject`.
-2. Before the first delete of a workspace, read its ownership record again. A different owner, an absent record and an unreadable record all keep the objects and add them to `stayed` (DAT-24). Remove a repository volume only if no container uses it (HST-59).
+2. Before the first delete of a workspace, read its ownership record again with `ownerPlace`. A different owner, an absent record and an unreadable record all keep the objects and add them to `stayed` (DAT-24). Remove a repository volume only if no container uses it (HST-59).
 3. Before an image is removed, read the containers of all owners on the host, also those that do not run. If a container of a different owner uses the image, keep it and add it to `keptImages` with the controller identifier of its ownership record, or with `not known` (INS-47, INS-61). If the list is not known, add the image to `stayed`.
 4. A `failure` or an `unknown` of a removal adds the object to `stayed`. If the plan has no list for a host, add one entry for each workspace of the store on it, with the name `the objects with the label mindhead.workspace=<identifier>`.
 5. `command` of an entry is the engine command, for example `podman volume rm <name>`, with `ssh <target> ` before it for a remote host. For an unknown list, it is `podman ps --all --filter label=mindhead.workspace=<identifier>`.
@@ -1158,8 +1158,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `INS-49: the command does not say that it is complete` | same | With this report, the exit code is 1, `stdout` and `stderr` do not contain `complete`, and `store.db` is there. |
 | `INS-47: an object of a different controller gets no command` | same | The ownership records of three workspaces name a second controller, are absent, and are not readable. No delete command in `calls()` has one of their names. |
 | `INS-47 INS-61: an image in use by a different owner stays` | same | The image is in `keptImages`, and `complete` is `true`. With `ps --all` without an answer, the image is in `stayed`. |
-| `INS-46: no object of this controller stays` | `tests/e2e/uninstall.test.ts` | After `uninstall` of a controller with two workspaces, `ps --all`, `volume ls` and `network ls` with the filter `label=mindhead.workspace=<identifier>` give no line for the two identifiers. |
-| `INS-47 INS-61: the workspace of a second controller stays` | same | A second `MINDHEAD_HOME` has a workspace. The identifiers of its containers, volumes and image are equal after the uninstallation of the first one, its agent answers a prompt, and the output has `This image stays`. |
+| `INS-46: no object of this controller stays` | `tests/e2e/uninstall.test.ts` | `startServe(target.home)` runs the controller. After `uninstall` with two workspaces, `ps --all`, `volume ls` and `network ls` with the filter `label=mindhead.workspace=<identifier>` give no line for the two identifiers. |
+| `INS-47 INS-61: the workspace of a second controller stays` | same | A second `MINDHEAD_HOME`, also with `startServe`, has a workspace. The identifiers of its containers, volumes and image are equal after the uninstallation of the first one, its agent answers a prompt, and the output has `This image stays`. |
 
 **Acceptance**
 
@@ -1190,10 +1190,10 @@ Expected: `4 pass`, `0 fail`; `2 pass`, `0 fail` for each test target; exit code
 - Uses:
   - `UninstallPlan` in `src/controller/installation/uninstall-plan.ts`: `type UninstallPlan = { hosts: HostObjects[]; workspaces: { id: string; name: string; hostName: string }[]; directories: { path: string; bytes: number; delete: boolean }[]; savedWorks: number; programFile?: string }` (M6-S5-T13)
   - `UninstallReport` in `src/controller/installation/uninstall-run.ts`: `type UninstallReport = { complete: boolean; stayed: Stayed[]; keptImages: { hostId: string; name: string; owner: string }[]; deleted: string[] }` (M6-S5-T14)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; problems: Problems; stop(): Promise<void> } // later cards add members` (M0-S4-T08)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
-  - `loginKind` in `src/shared/records/credentials.ts`: `const loginKind: RecordKind<LoginRecord> // key: loginId, providerId; field: name` (M0-S3-T07)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // store, storeCopy(time, version), controllerIdentity, serverContact, logFile(name), globalSettings, harnessDefinitions, loginFile, keyFile, mirror(projectId), gitExtras(projectId)` (M0-S3-T12)
+  - `loginKind` in `src/shared/records/credentials.ts`: `const loginKind: RecordKind<LoginRecord>` (M0-S3-T07)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `UNINSTALL_COMMANDS` in `src/cli/commands/uninstall.ts`: `const UNINSTALL_COMMANDS: CommandSpec[]` (M6-S5-T13b)
 
 **Goal.** After all objects are gone, the directories and the program file go away, and the person learns what only they can end.
@@ -1236,21 +1236,21 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/installation.md section 4.8, the last paragraph, and requirement INS-63; docs/specs/window/client-state.md requirement CLS-1
 - Files: create `src/window/client-state/sign-out.ts`; change `src/window/navigation/shell.tsx`; change `src/shared/client-storage.ts`; create `tests/browser/sign-out.test.ts`
 - Gives:
-  - `signOut` in `src/window/client-state/sign-out.ts`: `signOut(env: WindowEnvironment, store: ClientStore): void`
+  - `signOut` in `src/window/client-state/sign-out.ts`: `signOut(env: WindowEnvironment, storage: ClientStorage): void`
   - `ClientStorage.clear` in `src/shared/client-storage.ts`: `clear(): void // deletes each value of Mindhead and refuses each later write of this object`
 - Uses:
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
-  - `ClientStore` in `src/window/client-state/client-store.ts`: `class ClientStore { close(): void } // the state of the window and its connection` (M4-S2-T04)
-  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }): ClientStorage // clear() deletes each value of Mindhead` (M0-S3-T14)
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
-  - `SignInScreen` in `src/window/navigation/sign-in.tsx`: `SignInScreen(props: { env: WindowEnvironment }): ReactNode` (M4-S2-T03)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
+  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: StorageBackend): ClientStorage` (M0-S3-T14)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
+  - `SignInScreen` in `src/window/navigation/sign-in.tsx`: `SignInScreen(props: { env: WindowEnvironment; code: string | null; onSignedIn(): void }): ReactElement` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `ClientStorage` in `src/shared/client-storage.ts`: `interface ClientStorage { setViewPreference(name: string, value: string): void; viewPreference(name: string): Found<string>; setUnsentText(field: string, text: string): void; unsentText(field: string): Found<string>; removeUnsentText(field: string): void; clear(): void }` (M4-S3-T07)
 
 **Goal.** After "Sign out", the browser has no value of Mindhead and the window shows the sign-in screen.
 
 **Steps**
 1. In `client-storage.ts`, let `clear` delete each key that starts with `view.` or `draft.`, and let each later write of the same object do nothing. A text that waits for its save is thus not written after the sign-out.
-2. In `sign-out.ts`, export `signOut`. It closes the connections of `ClientStore`, calls `clear`, deletes each key that starts with `mindhead.` from the session storage and the local storage, and shows the sign-in screen.
+2. In `sign-out.ts`, export `signOut`. It calls `clear`, deletes each key that starts with `mindhead.` from the session storage and the local storage, and loads the page again with `env.location.reload()`. The new page has no token, thus it has no connection and shows the sign-in screen.
 3. In `shell.tsx`, add the button "Sign out" at the end of the menu of the window, as the last item. It calls `signOut` without a question, because it deletes nothing on the server.
 4. Other tabs of the window get the event `storage`. If the key `mindhead.token` or a view preference is deleted by it, do nothing: each tab has its own token in the session storage.
 
@@ -1287,11 +1287,12 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
 
 **Goal.** One script shows the deliveries of the sprint with the program file.
 
 **Steps**
-1. Create `scripts/dev/demo-m6-s5.ts` with two directories for `MINDHEAD_HOME` and one workspace of `startScriptedWorkspace`. Each command that asks runs with `runWithAnswer`.
+1. Create `scripts/dev/demo-m6-s5.ts` with two directories for `MINDHEAD_HOME` `startServe` for the first one, and one workspace of `startScriptedWorkspace`. Each command that asks runs with `runWithAnswer`.
 2. STEP 1 starts a copy of `dist/mindhead` with a `PATH` that has only `git` and `ssh`, and prints its version. STEP 2 makes a second program file with `buildProgram` and the version `0.1.99`, starts it with the same directories, and prints the identifier of the container before and after the change.
 3. STEP 3 removes the workspace, runs `mindhead backup`, runs `mindhead recover` in the second directory, and prints the saved commit from the mirror there.
 4. STEP 4 runs `mindhead backup --move`, prints the refusal `not-owner` of a `mindhead stop`, and runs `mindhead backup --cancel-move` with the answer `no`.

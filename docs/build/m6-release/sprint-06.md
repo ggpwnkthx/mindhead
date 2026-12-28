@@ -112,10 +112,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `sampleCount` in `src/testing/measurement.ts`: `sampleCount(full: number): number` (M6-S6-T01)
-  - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Outcome<Found<ServerConnection>, "contact-file-not-readable">` (M3-S2-T02)
+  - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Promise<Outcome<Found<ServerConnection>, "contact-file-not-readable">>` (M3-S2-T02)
   - `ServerConnection` in `src/cli/api-client.ts`: `type ServerConnection = { address: string; token: Secret }` (M3-S1-T09)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }>; demo?: boolean } // demo: the answer of /api/hello, absent before the first call` (M6-S3-T15b)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
   - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource` (M0-S1-T08)
@@ -163,27 +163,28 @@ Expected: `1 pass`, `0 fail`; exit code 0.
   - `SshRule` in `src/testing/fake-ssh.ts`: `type SshRule = { target?: string; answer: { stdout: string; exitCode: number } | { refuse: true } | { hang: true } | { run: true; env: Record<string, string>; delayMs: number } }`
   - `REFERENCE_WORKLOAD` in `src/testing/reference-workload/values.ts`: `const REFERENCE_WORKLOAD: { workspaces: 60; running: 40; tasks: 240; projects: 10; hosts: 4; runningOnEachHost: 10; remoteDelayMs: 50; changesEachSecond: 25; changeSeconds: 60; outputBytesEachSecond: 1048576; outputSeconds: 10; aged: { removals: 1000; messages: 100000; tasks: 10000 } }`
   - `writeWorkloadRecords` in `src/testing/reference-workload/records.ts`: `writeWorkloadRecords(home: string, options: { hosts: number; aged: boolean }): Promise<Outcome<{ workspaceIds: string[]; hostIds: string[]; projectId: string }, string>>`
+  - `FakeSsh` in `src/testing/fake-ssh.ts`: `type FakeSsh = { directory: string; lines(): string[][]; setAction(a: FakeSshAction, times?: number): void; setRules(rules: SshRule[]): void; remove(): Promise<void> }`
+  - `FakeSshAction` in `src/testing/fake-ssh.ts`: `type FakeSshAction = { kind: "answer"; stdout: string; exitCode: number } | { kind: "refuse"; stderr: string } | { kind: "hang" } | { kind: "ask"; question: string }`
 - Uses:
   - `FakeRule` in `src/testing/fake-engine/fake-engine.ts`: `type FakeRule = { match: readonly string[]; times?: number; answer: FakeAnswer }` (M1-S1-T05)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
-  - `FakeSsh` in `src/testing/fake-ssh.ts`: `type FakeSsh = { directory: string; setRules(rules: SshRule[]): void; calls(): string[][]; remove(): void }` (M3-S13-T02)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
 
 **Goal.** The fake engine can answer a command with a program, and the fake ssh can run the remote command on this machine with a delay. One function writes the records of the reference workload. The next card joins the three.
 
 **Steps**
 1. Add `run?: string[]` to `FakeAnswer`. In `main.ts`, a rule with `run` starts this argument list with the standard input, output and error of the fake engine, and exits with its exit code. A signal `SIGTERM` goes to the program.
-2. In `fake-ssh.ts`, add the answer `{ run: true, env, delayMs }`. The program runs the last argument (the command line that the product made) with `sh -c`, with `env` added to its environment.
+2. In `fake-ssh.ts`, name the parameter type of `setAction` `FakeSshAction`, and add `setRules`. The first rule whose `target` is that of the call, or that has none, applies; else the action of `setAction`. For the answer `{ run: true, env, delayMs }`, the program runs its last argument (the command line of the product) with `sh -c` and `env` added to its environment.
 3. For this answer, it delays the bytes of the standard input and of the standard output each by one half of `delayMs`, in their sequence, with one queue for each direction. It exits with the exit code of the command.
 4. With `run: true`, an argument list that has `-O` (a control command of a shared connection) exits with 0 and runs nothing.
 5. In `values.ts`, write `REFERENCE_WORKLOAD` with the values of table 1 and a comment `PRF-1`.
-6. In `records.ts`, open the store of `<home>/state` with `openStore` and write, in one `transact`: the hosts with `hostKind` (host 1 without `sshTarget`, the others with `sshTarget: "w@host-<n>.test"`, all with `engine: "podman"`), 10 projects with `projectKind`, 60 workspaces with `workspaceKind` and 240 tasks of the status `planned` with `taskKind`.
+6. In `records.ts`, open the store of `<home>/state` with `openStore` and write, in one `transact`: the hosts with `hostKind` (host 1 is `local` without `ssh`, the others have `ssh: { target: "w@host-<n>.test" }`, all have `engine: "podman"`), 10 projects with `projectKind`, 60 workspaces with `workspaceKind` and 240 tasks of the status `planned` with `taskKind`.
 7. The first 40 workspaces have the state `running`, `agentStartMark: "started"` and `supervisorInstance: "ref-<n>"`, 10 on each of the first 4 hosts. The other 20 have the state `stopped`. Then close the store.
 8. `aged: true` gives `failure("not_available", "The aged store comes with M6-S6-T05.")` in this card.
 
@@ -241,7 +242,7 @@ Expected: `8 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 2. In `start.ts`, call `writeWorkloadRecords` for a new temporary home.
 3. Start one test supervisor for each running workspace: `startTestSupervisor(defaultScript({ instance: "ref-<n>" }))`, with the answer `{ ok: { entries: [], cut: false } }` for the method `fs.list` in `answers`. With `helloDelayMs`, its first answer to `hello` is `{ afterMs: helloDelayMs, ok: <the answer of defaultScript> }`.
 4. Make one fake engine for each host. Its rules answer `version`, `info`, `ps` and `container inspect` with the containers of its workspaces (the main container has the name `mindhead-<workspace id>`, the label `mindhead.managed=1`), `exec` with `/mindhead/owner/owner.json` with the `OwnershipRecord` of the store, and `exec -i <main container>` with `run: <argv of the test supervisor>`.
-5. The `PATH` of the server has first a directory with a program `podman` that starts the fake engine of the host number in `HOSTNO` (1 without the variable), then the directory of the fake ssh. Its rule for `w@host-<n>.test` is `{ run: true, env: { HOSTNO: "<n>" }, delayMs: 50 }`. For `silentHost: <n>` it is `{ hang: true }`.
+5. The `PATH` of the server has first a directory with a program `podman` that starts the fake engine of the host number in `HOSTNO` (1 without the variable), then the directory of the fake ssh. The rule of `setRules` for `w@host-<n>.test` is `{ run: true, env: { HOSTNO: "<n>" }, delayMs: 50 }`. For `silentHost: <n>` it is `{ hang: true }`.
 6. Start the server with `startMeasuredServe({ home, env })`. Call `state` every 100 ms until 40 workspaces (30 with `silentHost`) have `shown: "running"`. With `helloDelayMs`, do not wait. After 60 seconds, stop all and give `unknown("timeout", <the first call of a fake engine that has no rule>)`.
 7. `stop` ends the server, each test supervisor and each stand-in, and removes the temporary home. `hosts` above 4 is for PRF-27: the hosts above 4 have no workspace, each remote host other than the last one gives no answer (`{ hang: true }`), and the wait of step 6 is for the 10 workspaces of host 1.
 
@@ -290,8 +291,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `startReferenceWorkload` in `src/testing/reference-workload/start.ts`: `startReferenceWorkload(options: { aged?: boolean; silentHost?: number; helloDelayMs?: number; hosts?: number }): Promise<Outcome<Workload, "start_failed">>` (M6-S6-T02)
   - `REFERENCE_WORKLOAD` in `src/testing/reference-workload/values.ts`: `const REFERENCE_WORKLOAD: { workspaces: 60; running: 40; tasks: 240; projects: 10; hosts: 4; runningOnEachHost: 10; remoteDelayMs: 50; changesEachSecond: 25; changeSeconds: 60; outputBytesEachSecond: 1048576; outputSeconds: 10; aged: { removals: 1000; messages: 100000; tasks: 10000 } }` (M6-S6-T01c)
   - `ServeProcess` in `src/testing/serve-process.ts`: `type ServeProcess = { pid: number; spawnedAt: number; address: string; token: Secret; client: ApiClient; stop(): Promise<void> }` (M6-S6-T01b)
-  - `ServerMessage` in `src/shared/api/state.ts`: `type ServerMessage = { type: "state"; revision: string; objects: StateObjects } | { type: "state"; from: string; revision: string; changes: StateChange[] } | { type: "revision"; revision: string; recovery?: true } | { type: "announce"; text: string }` (M4-S1-T01)
-  - `TestSupervisor` in `src/testing/test-supervisor.ts`: `type TestSupervisor = { argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }` (M2-S5-T04)
+  - `ServerMessage` in `src/shared/api/state.ts`: `type ServerMessage = { type: "state"; revision: string; objects: StateObjects } | { type: "state"; from: string; revision: string; changes: StateObjectChange[] } | { type: "revision"; revision: string; recovery?: true } | { type: "announce"; text: string }` (M4-S1-T01c)
+  - `TestSupervisor` in `src/testing/test-supervisor.ts`: `type TestSupervisor = { argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; answers(): Promise<unknown[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }` (M2-S5-T04)
   - `ScriptedStep` in `src/testing/test-supervisor.ts`: `type ScriptedStep = { request: string; params: unknown } | { event: string; data: unknown } | { raw: string } | { frame: { kind: number; channel: number; payload: string } }` (M2-S5-T04)
   - `TRAFFIC_LIMIT_BYTES` in `src/testing/reference-state.ts`: `const TRAFFIC_LIMIT_BYTES = 102400` (M4-S2-T11)
   - `encodeFrame` in `src/shared/link/frames.ts`: `encodeFrame(frame: Frame): Outcome<Uint8Array, "too_large">` (M2-S5-T01)
@@ -352,15 +353,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `isShortRun` in `src/testing/measurement.ts`: `isShortRun(): boolean` (M6-S6-T01)
   - `startMeasuredServe` in `src/testing/serve-process.ts`: `startMeasuredServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
   - `ServeProcess` in `src/testing/serve-process.ts`: `type ServeProcess = { pid: number; spawnedAt: number; address: string; token: Secret; client: ApiClient; stop(): Promise<void> }` (M6-S6-T01b)
-  - `StoreRequest` in `src/controller/store/messages.ts`: `type StoreRequest = { type: "open"; path: string } | { type: "commit"; id: number; writes: { kind: string; key: string; value: string | null; revision: number }[] } | { type: "close" }` (M0-S2-T01)
-  - `StoreReply` in `src/controller/store/messages.ts`: `type StoreReply = { type: "opened" } | { type: "committed"; id: number } | { type: "refused"; id: number; reason: string; message: string } | { type: "closed" }` (M0-S2-T01)
   - `WRITE_TIME_LIMIT_MS` in `src/controller/store/store.ts`: `const WRITE_TIME_LIMIT_MS = 5000` (M0-S2-T05)
+  - `ToWorker` in `src/controller/store/messages.ts`: `type ToWorker = { type: "open"; path: string; version: number; migrations: readonly Migration[]; time: number; faults?: StoreFaults } | { type: "commit"; id: number; writes: StoreWrite[]; faults?: StoreFaults; flag: SharedArrayBuffer } | { type: "close" }` (M0-S2-T08)
+  - `FromWorker` in `src/controller/store/messages.ts`: `type FromWorker = { type: "opened"; rows: StoreRow[]; revision: number; migration?: { from: number; to: number } } | { type: "open_refused"; reason: OpenRefusal; message: string } | { type: "committed"; id: number } | { type: "refused"; id: number; message: string } | { type: "closed" }` (M0-S2-T08)
 
 **Goal.** Three values under the reference workload have a measurement: the response time, the block time and the time of each write.
 
 **Steps**
 1. In `block-meter.ts`, start an interval of 5 ms when the file loads. Keep each time between two runs that is above 15 ms, minus the 5 ms. A comment says why it also counts writes: STO-28 limits them to 10 ms.
-2. In the same file, replace the global `Worker` by a subclass. For each message `StoreRequest` with `type: "commit"`, keep the time of its `id`. For the `StoreReply` with this `id`, keep the difference as a write time.
+2. In the same file, replace the global `Worker` by a subclass. For each message `ToWorker` with `type: "commit"`, keep the time of its `id`. For the message `FromWorker` with `type: "committed"` and this `id`, keep the difference as a write time.
 3. Write `{ blockMs, writeMs }` as JSON to the file `MINDHEAD_BLOCK_LOG` one time in each second and at the exit of the process.
 4. In `measure.ts`, write `readMeterLog`. An absent or damaged file gives `failure("not_readable", ...)`. Write `measureReads`: it sends `count` calls one after the other, in turn `state` and `file.list` with `{ id, path: "." }` for the next workspace, and gives each time in milliseconds. A call without `success` throws an error with its message.
 5. In `start.ts`, start the server with `preload: "./src/testing/block-meter.ts"` and a file for `MINDHEAD_BLOCK_LOG`. `meter()` waits 1100 ms and gives `readMeterLog` of this file.
@@ -404,8 +405,8 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LIMITS` in `src/shared/performance-limits.ts`: `const LIMITS: Record<LimitId, { name: string; requirement: string; value: number; remoteValue?: number; unit: string; kind: "operations" | "each" | "minimum" }>` (M6-S6-T01)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: Secret; clock: TestClock; controller: Controller; call(method: string, params?: object, headers?: Record<string, string>): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01)
-  - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; close(): Promise<void> }` (M4-S1-T01)
+  - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: string; clock: TestClock; controller: Controller; engine: FakeEngine; call(method: string, params?: object, headers?: object): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01c)
+  - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; closed: Promise<number>; close(): void }` (M4-S1-T01c)
 
 **Goal.** The 17th state connection gets a refusal with the limit, and the 16 others stay open.
 
@@ -501,14 +502,14 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `sampleCount` in `src/testing/measurement.ts`: `sampleCount(full: number): number` (M6-S6-T01)
   - `startMeasuredServe` in `src/testing/serve-process.ts`: `startMeasuredServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
-  - `removalRecordKind` in `src/shared/records/runs.ts`: `const removalRecordKind: RecordKind<RemovalRecordRecord>` (M0-S3-T05)
-  - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord>` (M0-S3-T06)
+  - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord>` (M0-S3-T06b)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
 
 **Goal.** Measurements show that the server answers soon after the start of its process, also with years of records and without a link.
 
 **Steps**
-1. In `records.ts`, remove the refusal of `aged`. With `aged: true`, write 1000 records of `removalRecordKind`, 100000 of `agentMessageKind` for 100 receivers, and 10000 of `taskKind` with the status `done`. Write them with `transact` in groups of 1000.
+1. In `records.ts`, remove the refusal of `aged`. With `aged: true`, write 1000 records of `removalKind`, 100000 of `agentMessageKind` for 100 receivers, and 10000 of `taskKind` with the status `done`. Write them with `transact` in groups of 1000.
 2. In `start.ts`, pass `aged` on, and add `restart()` to `Workload`. It calls `serve.stop()`, starts the server again on the same home with the same environment, sends the call `state`, and gives the time from `spawnedAt` to the end of this answer in milliseconds. The new process replaces `serve`.
 3. In `change-controller-start.test.ts`, start the workload with `aged: true` and call `restart()` `sampleCount(100)` times. Record L-5 with the case `aged`. A result other than `success` fails the test.
 4. In a second test, start the workload with `helloDelayMs: 20000`. Send the call `state` immediately after the start. Then read `received()` of each test supervisor and `shown` of each running workspace.
@@ -636,37 +637,37 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S6-T01
 - Implements: PRF-28, PRF-29, PRF-39, PRF-40
 - Read: docs/specs/quality/performance.md section 4.6
-- Files: create `src/controller/performance/workspace-maximum.ts`; create `src/controller/performance/workspace-maximum.test.ts`; change `src/controller/hosts/host-records.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/calls.ts`
+- Files: create `src/controller/performance/workspace-maximum.ts`; create `src/controller/performance/workspace-maximum.test.ts`; change `src/controller/hosts/host-records.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/create-workspace.ts`
 - Gives:
   - `takePlace` in `src/controller/performance/workspace-maximum.ts`: `takePlace(tx: Transaction, hostId: string, workspaceId: string): Outcome<true, "host_full">`
   - `hasPlace` in `src/controller/performance/workspace-maximum.ts`: `hasPlace(store: Store, hostId: string): Outcome<true, "host_full">`
 - Uses:
   - `LIMITS` in `src/shared/performance-limits.ts`: `const LIMITS: Record<LimitId, { name: string; requirement: string; value: number; remoteValue?: number; unit: string; kind: "operations" | "each" | "minimum" }>` (M6-S6-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
-  - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, parts: readonly string[], value: T): void; delete(kind: RecordKind<unknown>, parts: readonly string[]): void }` (M0-S2-T03)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): void; delete(key: RecordKey): void }` (M0-S2-T03)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: { projectId: string; hostId: string; name?: string; taskPrompt: string }): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
-  - `checkHostChange` in `src/controller/hosts/host-values.ts`: `checkHostChange(host: HostRecord, change: HostChange, others: HostRecord[], workspaceCount: number): Outcome<HostRecord, HostRefusal>` (M1-S2-T07)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { workspaces?: number }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; store: Store; engine: FakeEngine; clock: TestClock; hostId: string; projectId: string; commands(): { argv: string[]; at: number }[]; stop(): Promise<void> }` (M2-S7-T01)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `checkHostChange` in `src/controller/hosts/host-values.ts`: `checkHostChange(host: HostRecord, change: HostChange, others: readonly HostRecord[], workspaceCount: number): Outcome<HostRecord, HostRefusal>` (M1-S2-T07)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
   - `DEFAULT_MAX_WORKSPACES` in `src/controller/hosts/host-records.ts`: `const DEFAULT_MAX_WORKSPACES = 20` (M1-S2-T01)
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
 
 **Goal.** A start above the workspace maximum of its host gets a refusal that gives the maximum, before the first engine command.
 
 **Steps**
-1. In `host-records.ts`, make `DEFAULT_MAX_WORKSPACES` equal to `LIMITS["L-14"].value`, so that the number 20 is at one place. A host record without the field `workspaceMaximum` has this value in each read.
+1. In `host-records.ts`, make `DEFAULT_MAX_WORKSPACES` equal to `LIMITS["L-14"].value`, so that the number 20 is at one place. The maximum of a host is the field `maxWorkspaces` of its record.
 2. In `workspace-maximum.ts`, count the workspaces of the host with the state `creating` or `running`, without `workspaceId`. If the count is the maximum or above it, both functions give `failure("host_full", ...)` with the message `The host "<name>" has its maximum of <n> workspaces. Stop a workspace there, or run: mindhead host set <name> --max-workspaces <number>`.
-3. In `start.ts`, call `takePlace` in the transaction that stores `creating`: in `createWorkspace` for a new workspace, in `startWorkspace` for a stopped one. A failure writes nothing and sends no engine command. Two starts at the same time cannot take one place, because the store runs one transaction after the other.
+3. Call `takePlace` in the transaction that stores `creating`: in `create-workspace.ts` for a new workspace, in `start.ts` in `startWorkspace` for a stopped one. A failure writes nothing and sends no engine command. Two starts at the same time cannot take one place, because the store runs one transaction after the other.
 4. In `calls.ts`, give the reason `host_full` the error code `resource-limit` with the same message.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRF-28: a new host has the workspace maximum 20` | `src/controller/performance/workspace-maximum.test.ts` | The host of `makeLifecycleBench()` has 20. After a write of `workspaceMaximum: 5` and a new open of the store, the read gives 5. |
+| `PRF-28: a new host has the workspace maximum 20` | `src/controller/performance/workspace-maximum.test.ts` | The host of `makeLifecycleBench()` has 20. After a write of `maxWorkspaces: 5` and `restartController()`, the read gives 5. |
 | `PRF-39: the maximum accepts only 1 to 100` | same | `checkHostChange` with `maxWorkspaces` 0 and 101 gives `failure` `maximum_not_valid`. With 1 and 100 it gives `success`. |
 | `PRF-29: the third start on a full host gets a refusal` | same | With the maximum 2 and 3 calls of `createWorkspace` without `await` between them, one gives `failure` `host_full` with `maximum of 2 workspaces` in its message. `commands()` has no command with the third workspace, and the store has 2 workspaces. |
 | `PRF-29: a failed start gives its place back` | same | With the maximum 1, a start ends in the state `error`. The next `createWorkspace` gives `success`. |
@@ -697,26 +698,29 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `hasPlace` in `src/controller/performance/workspace-maximum.ts`: `hasPlace(store: Store, hostId: string): Outcome<true, "host_full">` (M6-S6-T08)
-  - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T04)
-  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T04)
+  - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
+  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
-  - `AgentBench` in `src/testing/agent-bench.ts`: `type AgentBench = { store: Store; ctx: AgentCommandContext; clock: TestClock; runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }>; close(): Promise<void> }` (M5-S1-T01)
+  - `AgentBench` in `src/testing/agent-bench.ts`: `type AgentBench = { controller: Controller; ctx: AgentCommandContext; clock: TestClock; id(name: string): string; close(): Promise<void> } // and the members that later cards give` (M5-S1-T01)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
+  - `TaskHold` in `src/shared/records/tasks.ts`: `type TaskHold = { cause: "start_failed" | "start_limit" | "host_full" | "host_not_known" | "removal" | "host_lost"; text: string; at: number }` (M5-S2-T02)
+  - `onCommit` in `src/controller/store/store.ts`: `onCommit(store: Store, run: () => void): () => void` (M4-S1-T01b)
 
 **Goal.** A task whose host is full waits in the task queue with its cause, uses no attempt of the start limit, and starts when a place comes free.
 
 **Steps**
-1. In `runTaskQueue`, call `hasPlace` for the host of the task before creating an attempt. With `host_full`, write no attempt, store the hold cause `host_full` and the message of `hasPlace` in the task, and go to the next task.
+1. In `runTaskQueue`, call `hasPlace` for the host of the task before creating an attempt. With `host_full`, write no attempt, store a `TaskHold` with the cause `host_full` and the message of `hasPlace` as `text` in the task, and go to the next task.
 2. A hold with the cause `host_full` ends at the next `runTaskQueue` in which `hasPlace` gives `success`.
-3. Call `onSupervisionEvent` for each project of a host when a workspace of that host leaves the states `creating` and `running`, and when `host.update` changes its maximum. The function is in this file.
+3. Use `onCommit` of the store of `ctx`. If a workspace of a host left the states `creating` and `running`, or `maxWorkspaces` of a host changed, call `onSupervisionEvent` for each project that has a task with the hold `host_full` for this host. `ctx.live.onChange` calls it only for the project of the workspace that changed.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRF-30: the third task waits for a place and starts when one comes free` | `src/controller/supervision/host-full.test.ts` | The host has the maximum 2 more than its present workspaces. After 3 commands `spawn "x"` of `lead-shop`, the third task has the status `planned`, the hold cause `host_full`, a message with `maximum of`, and 0 attempts. After one of the two workspaces gets the state `stopped` and `onSupervisionEvent` ran, it has the status `started` and 1 attempt. |
+| `PRF-30: the third task waits for a place and starts when one comes free` | `src/controller/supervision/host-full.test.ts` | The host has the maximum 2 more than its present workspaces. After 3 calls of `runInProcess("lead-shop", ["spawn", "x"])`, the third task has the status `planned`, the hold cause `host_full`, a hold `text` with `maximum of`, and 0 attempts. After one of the two workspaces gets the state `stopped` and `onSupervisionEvent` ran, it has the status `started` and 1 attempt. |
 | `PRF-30: spawn tells that the task waits` | same | The third `spawn` exits with 0 and prints a line that starts with `<name> waits: The host "`. |
 
 **Acceptance**
@@ -745,30 +749,32 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `StartSlots` in `src/controller/performance/start-slots.ts`: `class StartSlots { constructor(limit: number, clock: Clock); enter(hostId: string, workspaceId: string): Promise<() => void>; waiting(workspaceId: string): Found<{ before: number; since: number }> }`
   - `STARTS_AT_ONCE` in `src/controller/performance/start-slots.ts`: `const STARTS_AT_ONCE = 10`
   - `StartWarning` in `src/controller/hosts/start-permission.ts`: `type StartWarning = { warning: "little_free_space" | "little_free_memory"; message: string }`
+  - `startSlotsOf` in `src/controller/performance/start-slots.ts`: `startSlotsOf(store: Store): StartSlots // the one object of the controller that has this store`
+  - `waitStep` in `src/controller/performance/start-slots.ts`: `waitStep(slots: StartSlots, workspaceId: string): Found<Step>`
 - Uses:
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus // state, cause, facts, mark, containers, lastGoodCheck and load?: HostLoad of src/controller/hosts/load.ts` (M1-S2-T11)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
   - `Known` in `src/shared/known.ts`: `type Known<T> = { known: true; value: T; at: number } | { known: false; cause: string }` (M1-S2-T02)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { workspaces?: number }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; store: Store; engine: FakeEngine; clock: TestClock; hostId: string; projectId: string; commands(): { argv: string[]; at: number }[]; stop(): Promise<void> }` (M2-S7-T01)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `Step` in `src/shared/api/types.ts`: `type Step = { id: string; label: string; state: "todo" | "doing" | "done" | "failed"; startedAt?: number; ms?: number }` (M4-S1-T07)
+  - `Step` in `src/shared/api/types.ts`: `type Step = z.infer<typeof stepSchema>` (M4-S1-T06b)
 
 **Goal.** A host does ten starts at the same time, a further start waits and tells it, and a host with little free memory gives a warning before a start.
 
 **Steps**
 1. In `start-slots.ts`, write `STARTS_AT_ONCE = 10` with the comment `PRF-7`. The specification has no number for the starts of one host that run at the same time: this value is an addition to the specification.
 2. `enter` resolves at once if fewer than `limit` starts of this host are in progress. Else it waits, in the sequence of the calls. The function that it returns ends the start and lets the next one begin. `waiting` gives the number of starts of this host that are in progress or wait before this one, and the time of the call.
-3. In `start.ts`, make one `StartSlots` for each controller. `startWorkspace` calls `enter` after the state `creating` is in the store and before the first step, and calls the returned function at its end, also after a failure.
-4. In `state.ts`, put one more `Step` first in `progress` of a workspace that waits: `{ id: "wait", label: "Waits for <before> other starts on this host", state: "doing", startedAt: <since> }`. The other steps have the state `todo`.
+3. In `start-slots.ts`, export `startSlotsOf`: a `WeakMap` with the store as its key has one `StartSlots` for each controller. In `start.ts`, `startWorkspace` calls `enter` after the state `creating` is in the store and before the first step, and calls the returned function at its end, also after a failure.
+4. Export `waitStep`. For a workspace that waits, it gives `{ id: "wait", label: "Waits for <before> other starts on this host", state: "doing", startedAt: <since> }`. In `state.ts`, put this step first in `progress` of the workspace. The other steps have the state `todo`.
 5. In `start-permission.ts`, export `LOW_MEMORY_BYTES = 2147483648 // PRF-38: 2048 MiB`. If `status.load.freeMemoryBytes` is known and below it, `mayStartOn` adds the warning `little_free_memory` with the message `The host "<name>" has <n> MiB of free memory. Mindhead recommends 2048 MiB for a start.` If the value is not known, it adds nothing (HST-43).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRF-8: a start that waits is in the state as a wait` | `src/controller/performance/start-slots.test.ts` | The fake engine hangs at each `create`. After 30 calls of `createWorkspace` with the maximum 100, 20 workspaces have a first step with the identifier `wait`. The label of the last one is `Waits for 29 other starts on this host`. |
+| `PRF-8: a start that waits is in the state as a wait` | `src/controller/performance/start-slots.test.ts` | A bench has one host, 30 stopped workspaces of `addWorkspace`, `maxWorkspaces: 100`, and one step whose `run` waits for the test. After 30 calls of `startWorkspace`, `waitStep` finds a step with the identifier `wait` for 20 workspaces. The label of the last one is `Waits for 29 other starts on this host`. |
 | `PRF-8: a wait ends when a start before it ends` | same | With `new StartSlots(1, clock)`, the second `enter` resolves only after the first returned function ran, and `waiting` then gives `found: false`. |
 | `PRF-38: less than 2048 MiB gives a warning and the start continues` | same | `mayStartOn` with 2000 MiB gives `success` with one warning whose message contains `2000 MiB`. With 2100 MiB it gives `success` with no warning. |
 | `PRF-38: unknown memory gives no warning and no refusal` | same | With `freeMemoryBytes` `{ known: false, cause: "x" }`, `mayStartOn` gives `success` with no warning. |
@@ -799,13 +805,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `startNote` in `src/shared/start-note.ts`: `startNote(progress: readonly Step[] | undefined, now: number): Found<string>`
 - Uses:
-  - `Step` in `src/shared/api/types.ts`: `type Step = { id: string; label: string; state: "todo" | "doing" | "done" | "failed"; startedAt?: number; ms?: number }` (M4-S1-T07)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace // the row Workspace of table 16 of docs/specs/interfaces/server-interface.md` (M4-S1-T07)
-  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
+  - `Step` in `src/shared/api/types.ts`: `type Step = z.infer<typeof stepSchema>` (M4-S1-T06b)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
 
 **Goal.** `mindhead ls` and `mindhead status` show what a slow start does, for how long, and that a start waits.
 
@@ -820,7 +825,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `PRF-6: a slow step shows its name and its time` | `src/shared/start-note.test.ts` | For one step `{ id: "checkout", label: "Checkout", state: "doing", startedAt: 1000 }`, `now` 11000 gives `Checkout, 10 seconds`, and `now` 2000 gives `found: false`. |
 | `PRF-8: a wait shows its words at once` | same | For the step `wait` with the label `Waits for 3 other starts on this host` and `now` equal to `startedAt`, the text is this label. |
-| `PRF-6 PRF-8: the command line shows the step and the wait` | `src/cli/commands/start-progress.test.ts` | The state source of a test server has two workspaces in `creating`: one with the step of the first test that started 10 seconds ago, one with the wait. `runCli(["ls"])` and `runCli(["status"])` each print `Checkout, 1` and `Waits for 3 other starts on this host`. |
+| `PRF-6 PRF-8: the command line shows the step and the wait` | `src/cli/commands/start-progress.test.ts` | The target of `makeCliBench` is a `RecordingTarget` that answers `state` with two workspaces in `creating`: one with the step of the first test that started 10 seconds before the present time, one with the wait. `run(["ls"])` and `run(["status"])` each print `Checkout, 1` and `Waits for 3 other starts on this host`. |
 
 **Acceptance**
 
@@ -845,17 +850,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `startNote` in `src/shared/start-note.ts`: `startNote(progress: readonly Step[] | undefined, now: number): Found<string>` (M6-S6-T09b)
-  - `Step` in `src/shared/api/types.ts`: `type Step = { id: string; label: string; state: "todo" | "doing" | "done" | "failed"; startedAt?: number; ms?: number }` (M4-S1-T07)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace // the row Workspace of table 16 of docs/specs/interfaces/server-interface.md` (M4-S1-T07)
-  - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace; unseenResult?: boolean }): ReactNode` (M4-S2-T09)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { env?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(options?: { hash?: string; clock?: TestClock }): WindowEnvironment` (M4-S2-T03)
+  - `Step` in `src/shared/api/types.ts`: `type Step = z.infer<typeof stepSchema>` (M4-S1-T06b)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace; unseenResult?: boolean }): ReactElement` (M4-S2-T09)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `useWindow` in `src/window/client-state/client-store.ts`: `useWindow(): WindowParts` (M4-S2-T04)
 
 **Goal.** Each page that shows the state of a workspace shows the step of a slow start, its time until now, and the wait.
 
 **Steps**
-1. In `workspace-state.tsx`, show the text of `startNote(workspace.progress, now)` after the sign, in a `<span class="start-note">`. `now` comes from the clock of the window environment.
+1. In `workspace-state.tsx`, show the text of `startNote(workspace.progress, now)` after the sign, in a `<span class="start-note">`. `now` comes from `useWindow().env.clock`.
 2. While the note exists, draw the component again each 1000 ms with `clock.after`, so that the seconds increase without a message of the server. End the timer when the component goes away or the note is absent.
 
 **Tests**
@@ -949,8 +955,8 @@ Expected: `1 pass`, `0 fail`; exit code 0.
   - `removeMeasuredWorkspace` in `src/testing/start-measure.ts`: `removeMeasuredWorkspace(project: StartProject, workspaceId: string): Promise<Outcome<true, "not_removed">>` (M6-S6-T10)
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `sampleCount` in `src/testing/measurement.ts`: `sampleCount(full: number): number` (M6-S6-T01)
-  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)
-  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh` (M3-S13-T01)
+  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
+  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `tests/perf/host-start.test.ts`: `bun test tests/perf/host-start.test.ts` (M6-S6-T10)
   - `listenOnFreePort` in `src/testing/free-port.ts`: `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>` (M0-S1-T09)
@@ -1054,7 +1060,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `openWindowProbe` in `src/testing/window-probe.ts`: `openWindowProbe(serve: ServeProcess, terminal?: { workspaceId: string; terminal: string }): Promise<Outcome<WindowProbe, "refused">>` (M6-S6-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
+  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `isShortRun` in `src/testing/measurement.ts`: `isShortRun(): boolean` (M6-S6-T01)
@@ -1114,11 +1120,12 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `isShortRun` in `src/testing/measurement.ts`: `isShortRun(): boolean` (M6-S6-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `writeServerContact` in `src/controller/data-model/server-contact.ts`: `writeServerContact(path: string, contact: ServerContact): Promise<Outcome<true, "not_writable">>` (M3-S1-T02)
 
 **Goal.** Measurements show that the controller holds its limits with 20 real workspaces on one host. A test shows that a person sets the maximum with a command.
 
 **Steps**
-1. In `host-maximum.test.ts`, use `runCli` on the home of a test server. The commands `host set` and `status` exist since M3-S2.
+1. In `host-maximum.test.ts`, write the address and the token of a test server with `writeServerContact` into the home of the test, and give this home to `runCli`. The commands `host set` and `status` exist since M3-S2.
 2. In `host-capacity.test.ts`, call `openStartProject(home, { MINDHEAD_BLOCK_LOG: <file> }, "./src/testing/block-meter.ts")`. Start `sampleCount(20)` workspaces with `measureStart` and the prompt `$ while sleep 1; do date; done &`.
 3. Call `measureReads` with these workspaces and `sampleCount(1000)`. Record L-3, and L-4 with `blockMs` of `readMeterLog`, both with the case `capacity`.
 4. Record L-14 with the case `local` and the number of workspaces with `shown: "running"` after the calls. In a short run (`isShortRun()`), do not record L-14: 3 workspaces do not show the capacity.
@@ -1213,7 +1220,7 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `runChanges` in `src/testing/reference-workload/load.ts`: `runChanges(workload: Workload, seconds: number): Promise<{ sent: number }>` (M6-S6-T02b)
   - `runTerminalOutput` in `src/testing/reference-workload/load.ts`: `runTerminalOutput(workload: Workload, workspaceId: string, seconds: number): Promise<{ bytes: number }>` (M6-S6-T02b)
   - `findBrowser` in `src/testing/browser.ts`: `findBrowser(env: Record<string, string | undefined>, exists: (path: string) => boolean): Outcome<{ program: string } | { address: string }, "no_browser">` (M4-S2-T02)
-  - `browserDecision` in `src/testing/browser.ts`: `browserDecision(found: Outcome<{ program: string } | { address: string }, "no_browser">, required: boolean): "run" | "skip" | "fail"` (M4-S2-T02)
+  - `browserDecision` in `src/testing/browser.ts`: `browserDecision(found: Outcome<unknown, "no_browser">, required: boolean): "run" | "skip" | "fail"` (M4-S2-T02)
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `sampleCount` in `src/testing/measurement.ts`: `sampleCount(full: number): number` (M6-S6-T01)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)

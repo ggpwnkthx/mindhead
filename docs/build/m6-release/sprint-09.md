@@ -106,14 +106,14 @@ Expected: `4 pass`, `0 fail`; four program files and `SHA256SUMS`; exit code 0.
   - `renderNotice` in `scripts/release/license-notice.ts`: `renderNotice(parts: readonly ExternalPart[], texts: ReadonlyMap<string, string>): string`
   - `licenseStep` in `scripts/release/license-notice.ts`: `const licenseStep: ReleaseStep`
   - `findDownloads` in `scripts/licenses.ts`: `findDownloads(root: string): Promise<string[]>`
+  - `ExternalPart` in `scripts/licenses.ts`: `type ExternalPart = { name: string; version: string; maker: string; license: string; terms: string; examined: string | null; group: "release" | "image_build"; text?: string }`
 - Uses:
   - `readParts` in `scripts/licenses.ts`: `readParts(root: string): Promise<Outcome<ExternalPart[], "unknown_license" | "bad_file">>` (M6-S8-T07)
   - `licenseProblems` in `scripts/licenses.ts`: `licenseProblems(parts: readonly ExternalPart[], options: { release: boolean }): string[]` (M6-S8-T07)
-  - `ExternalPart` in `scripts/licenses.ts`: `type ExternalPart = { name: string; version: string; maker: string; license: string; terms: string; examined: string | null; group: "release" | "image_build" }` (M6-S8-T07)
   - `ReleaseStep` in `scripts/release/build-files.ts`: `type ReleaseStep = { name: string; when: "before_build" | "after_build"; run(options: { root: string; version: string; directory: string }): Promise<Outcome<true, string>> }` (M6-S9-T01)
   - `buildRelease` in `scripts/release/build-files.ts`: `buildRelease(options: { root: string; version: string; steps?: readonly ReleaseStep[] }): Promise<Outcome<string[], "bad_version" | "in_use" | "step_failed">>` (M6-S9-T01)
   - `LICENSE`: `the text of the MIT license` (M6-S8-T07)
-  - `images/pins.json`: `the pinned versions, digests and integrity values of the downloads` (M1-S3-T02)
+  - `images/pins.json`: `pinned download versions, digests and integrity values by processor` (M1-S3-T02)
 
 **Goal.** Each release contains the MIT license and a notice for each external part, and a part without a known license stops the build.
 
@@ -164,10 +164,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ReleaseStep` in `scripts/release/build-files.ts`: `type ReleaseStep = { name: string; when: "before_build" | "after_build"; run(options: { root: string; version: string; directory: string }): Promise<Outcome<true, string>> }` (M6-S9-T01)
   - `buildRelease` in `scripts/release/build-files.ts`: `buildRelease(options: { root: string; version: string; steps?: readonly ReleaseStep[] }): Promise<Outcome<string[], "bad_version" | "in_use" | "step_failed">>` (M6-S9-T01)
   - `MIGRATIONS` in `src/controller/store/migrations.ts`: `const MIGRATIONS: readonly Migration[]` (M0-S2-T08)
-  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01)
+  - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: ProtocolSupport` (M2-S5-T08)
   - `SCHEMA_RELEASES` in `src/controller/installation/releases.ts`: `const SCHEMA_RELEASES: readonly SchemaRelease[]` (M6-S5-T02)
-  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; default: unknown }[]` (M1-S5-T05)
+  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
   - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -381,7 +381,7 @@ Expected: `4 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `GateCheck` in `scripts/release/gate.ts`: `type GateCheck = { name: string; run(context: GateContext): Promise<string[]> }` (M6-S9-T04)
   - `GateContext` in `scripts/release/gate.ts`: `type GateContext = { root: string; version: string; revision: string; now: number; results: readonly SuiteResult[] }` (M6-S9-T04)
   - `GATE_CHECKS` in `scripts/release/gate.ts`: `const GATE_CHECKS: readonly GateCheck[]` (M6-S9-T04)
-  - `evaluateRevision` in `scripts/guide/check-evaluation.ts`: `evaluateRevision(plan: EvaluationPlan, records: TrialRecord[], revision: string): { fractions: { scenario: string; model: string; successes: number; trials: number }[]; problems: string[]; release: boolean }` (M5-S5-T14)
+  - `evaluateRevision` in `scripts/guide/check-evaluation.ts`: `evaluateRevision(plan: EvaluationPlan, records: { file: string; record: TrialRecord }[], revision: string): Evaluation` (M5-S5-T14)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
 **Goal.** The gate refuses a release whose guide revision has no complete and good trials with real models.
@@ -421,6 +421,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/release/harness-checks.ts`; change `scripts/release/gate.ts`; change `scripts/release/level-results.ts`; create `scripts/release/harness-checks.test.ts`
 - Gives:
   - `EXAMINATION_CHECKS` in `scripts/release/harness-checks.ts`: `const EXAMINATION_CHECKS: readonly GateCheck[]`
+  - `LevelResult` in `scripts/release/level-results.ts`: `type LevelResult = { kind: ItemKind; item: string; test: LevelTest; result: "pass" | "fail"; date: string; version: string; revision: string; standIns: string[]; person?: string; service?: string; accountOwner?: "project owner"; harnessVersion?: string }`
 - Uses:
   - `fixtureGaps` in `src/testing/status-fixtures/releases.ts`: `fixtureGaps(tested: { harness: string; version: string }[]): string[]` (M3-S4-T11)
   - `GateCheck` in `scripts/release/gate.ts`: `type GateCheck = { name: string; run(context: GateContext): Promise<string[]> }` (M6-S9-T04)
@@ -429,11 +430,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SUPPORT_ITEMS` in `src/shared/support-levels.ts`: `const SUPPORT_ITEMS: readonly SupportItem[]` (M6-S8-T01)
   - `readResults` in `scripts/release/level-results.ts`: `readResults(root: string, version: string): Promise<Outcome<LevelResult[], "bad_record">>` (M6-S8-T08)
   - `levelResultSchema` in `scripts/release/level-results.ts`: `const levelResultSchema: z.ZodType<LevelResult>` (M6-S8-T08)
-  - `releaseGaps` in `src/testing/status-fixtures/releases.ts`: `releaseGaps(tested: { harness: string; version: string }[]): string[]` (M3-S4-T11)
-  - `checkExaminations` in `scripts/check-accessibility-records.ts`: `checkExaminations(text: string, need: { kind: "release" | "yearly"; version?: string; now: number }): string[]` (M4-S11-T15)
+  - `checkExaminations` in `scripts/check-accessibility-records.ts`: `checkExaminations(text: string, need: ExaminationNeed): string[]` (M4-S11-T15)
   - `checkWcag` in `scripts/check-accessibility-records.ts`: `checkWcag(text: string): string[]` (M4-S11-T15)
   - `docs/release/skill-assessment.md`: `the table with model, harness, version, date, correct harmful, correct harmless, unclear` (M5-S9-T11)
-  - `docs/accessibility/examinations.md`: `the table of the examinations with a screen reader` (M4-S11-T15)
+  - `docs/accessibility/examinations.md`: `screen reader examination log, with one row per task and run` (M4-S11-T15)
 
 **Goal.** The gate needs the status fixtures, the measurement of the assessment and the examinations with a screen reader.
 
@@ -536,7 +536,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `releaseGate` in `scripts/release/gate.ts`: `releaseGate(context: GateContext, checks?: readonly GateCheck[]): Promise<string[]>` (M6-S9-T04)
   - `scripts/workflows.test.ts`: `bun test scripts/workflows.test.ts` (M0-S1-T14)
   - `scripts/scan-sample-data.ts`: `bun scripts/scan-sample-data.ts [directory]` (M6-S3-T11)
-  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)
+  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
 
 **Goal.** The build service runs all suites, builds the files, signs them and publishes the release only after the gate permits it.
 
@@ -585,7 +585,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `requiredSuites` in `scripts/release/gate.ts`: `requiredSuites(): { suite: SuiteResult["suite"]; target: string }[]` (M6-S9-T04)
   - `SuiteResult` in `scripts/release/suite-result.ts`: `type SuiteResult = { suite: "check" | "e2e" | "browser" | "screenreader"; target: string; system: string; version: string; revision: string; osImage: string; date: string; result: "pass" | "fail"; failed: string[] }` (M6-S9-T04)
   - `DEFAULT_OS_IMAGE` in `src/controller/images/pins.ts`: `const DEFAULT_OS_IMAGE: string` (M1-S3-T02)
-  - `PINS` in `src/controller/images/pins.ts`: `const PINS: { osImage: { name: string; digest: string }; packages: Record<"node" | "bun" | "npm", { version: string }> }` (M1-S3-T02)
+  - `PINS` in `src/controller/images/pins.ts`: `const PINS: Pins` (M1-S3-T02)
   - `requirePublicAccess` in `src/testing/public-access.ts`: `requirePublicAccess(host: string, env: Record<string, string | undefined>): void` (M1-S3-T02)
   - `scripts/images/newest-pins.ts`: `bun scripts/images/newest-pins.ts --write` (M1-S3-T02)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
@@ -857,7 +857,7 @@ Expected: `4 pass`, `0 fail`; `5 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 
 - Uses:
   - `ReleaseCheck` in `src/controller/definition/release-check.ts`: `class ReleaseCheck { constructor(deps: { clock: Clock; store: Store; location: Found<string>; mayContact(): boolean }); start(): void; stop(): void; newest(): Found<string> }` (M6-S7-T13b)
   - `mayContact` in `src/controller/definition/automatic-contacts.ts`: `mayContact(id: ContactId, settings: GlobalSettings): boolean` (M6-S7-T13)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
@@ -960,15 +960,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `readCommandCatalog` in `src/testing/command-catalog.ts`: `readCommandCatalog(text: string): CatalogRow[]` (M6-S9-T11)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Outcome<Found<ServerConnection>, "contact-file-not-readable">` (M3-S2-T02)
+  - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Promise<Outcome<Found<ServerConnection>, "contact-file-not-readable">>` (M3-S2-T02)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
-  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }> }` (M3-S1-T09)
+  - `ApiClient` in `src/cli/api-client.ts`: `interface ApiClient { call(method: string, params: object, options?: { operation?: string; timeoutMs?: number }): Promise<Outcome<unknown, ErrorCode> & { error?: ApiError }>; demo?: boolean } // demo: the answer of /api/hello, absent before the first call` (M6-S3-T15b)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)
-  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh` (M3-S13-T01)
+  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
+  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
 
 **Goal.** Each command of tables 1 to 3 ran one time as a real process and showed the effect of its operation.
 
@@ -1016,20 +1016,21 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `COMMAND_RUNS` in `src/testing/command-runs.ts`: `const COMMAND_RUNS: CommandRun[]` (M6-S9-T12)
   - `runCommands` in `src/testing/command-runs.ts`: `runCommands(home: string, runs: readonly CommandRun[]): Promise<string[]>` (M6-S9-T12)
   - `readCommandCatalog` in `src/testing/command-catalog.ts`: `readCommandCatalog(text: string): CatalogRow[]` (M6-S9-T11)
-  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(options?: { mode?: "ok" | "hang" | "done-but-hang" }): Promise<GitHostServer>` (M3-S10-T01)
+  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
-  - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: "ok" | "silent" | "error" | "damaged" | "unauthorized" }): Promise<ProviderServer>` (M5-S6-T01)
+  - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: ProviderMode }): Promise<ProviderServer>` (M5-S6-T01)
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
-  - `publishScriptedHarness` in `src/testing/registry-server.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: { publishedAt?: number; integrity?: string }): Promise<void>` (M3-S6-T02)
-  - `startHttpsFront` in `src/testing/https-front.ts`: `startHttpsFront(target: string): Promise<{ url: string; caFile: string; requests: Request[]; close(): Promise<void> }>` (M5-S8-T06)
+  - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
+  - `startHttpsFront` in `src/testing/https-front.ts`: `startHttpsFront(target: string): Promise<{ url: string; caFile: string; requests: { method: string; path: string; headers: Record<string, string> }[]; breakNext(): void; close(): Promise<void> }>` (M5-S8-T06)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `restartTarget` in `src/testing/e2e-target.ts`: `E2eTarget.restartTarget(options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<void>` (M5-S6-T09b)
 
 **Goal.** Each command of tables 4 to 7 ran one time as a real process and showed the effect of its operation.
 
 **Steps**
 1. Write the runs of table 4 (messages, queue and templates) with one agent that is in a turn with `$ sleep 20`, so that the queue keeps its entries.
-2. Write the runs of table 5 (review, ports and devices). `publish` uses a project of `startGitHostServer()`. `forward` uses a server in the workspace. The device is the path of `makeSerialPair()`. Add the run `orchestrate --issue 1` of table 2 with the same project.
-3. Write the runs of table 6 (usage and logins). `usage --now` uses `startProviderServer()`. `login <provider>` has the variant `--key` with standard input. `login add` uses the address of the provider server.
+2. Write the runs of table 5 (review, ports and devices). `publish` uses a project of `startGitHostServer(root)`, and `addIssue` gives it the issue 1. `forward` uses a server in the workspace. The device is the path of `makeSerialPair()`. Add the run `orchestrate --issue 1` of table 2 with the same project.
+3. Write the runs of table 6 (usage and logins). `usage --now` uses `startProviderServer()`: call `restartTarget` with an entry of `providerInterfaces` for `scripted` with its address first. `login <provider>` has the variant `--key` with standard input. `login add` uses the address of the provider server.
 4. Write the runs of table 7 (skills and harnesses). `skill add` uses a directory. The rows of `skill repo` use a repository behind `startHttpsFront`. `harness update` uses `startRegistryServer()` with a version of `publishScriptedHarness`.
 
 **Tests**
@@ -1068,7 +1069,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `readCommandCatalog` in `src/testing/command-catalog.ts`: `readCommandCatalog(text: string): CatalogRow[]` (M6-S9-T11)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
 
 **Goal.** Each command of tables 9 and 10 ran one time, and no row of the catalog is without a run.
@@ -1112,7 +1113,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `levelResultSchema` in `scripts/release/level-results.ts`: `const levelResultSchema: z.ZodType<LevelResult>` (M6-S8-T08)
-  - `LevelResult` in `scripts/release/level-results.ts`: `type LevelResult = { kind: ItemKind; item: string; test: LevelTest; result: "pass" | "fail"; date: string; version: string; revision: string; standIns: string[]; person?: string; service?: string; accountOwner?: "project owner" }` (M6-S8-T08)
+  - `LevelResult` in `scripts/release/level-results.ts`: `type LevelResult = { kind: ItemKind; item: string; test: LevelTest; result: "pass" | "fail"; date: string; version: string; revision: string; standIns: string[]; person?: string; service?: string; accountOwner?: "project owner"; harnessVersion?: string }` (M6-S9-T04d)
   - `readResults` in `scripts/release/level-results.ts`: `readResults(root: string, version: string): Promise<Outcome<LevelResult[], "bad_record">>` (M6-S8-T08)
 
 **Goal.** A person can do the real-model test and the test of the git host from the documents alone.
@@ -1162,7 +1163,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `GATE_CHECKS` in `scripts/release/gate.ts`: `const GATE_CHECKS: readonly GateCheck[]` (M6-S9-T04)
   - `BROWSER_MAIN_VERSIONS` in `src/shared/browser-level.ts`: `const BROWSER_MAIN_VERSIONS: readonly [number, number]` (M6-S8-T04)
   - `baseImageCheck` in `scripts/release/base-image.ts`: `const baseImageCheck: GateCheck` (M6-S9-T06)
-  - `checkExaminations` in `scripts/check-accessibility-records.ts`: `checkExaminations(text: string, need: { kind: "release" | "yearly"; version?: string; now: number }): string[]` (M4-S11-T15)
+  - `checkExaminations` in `scripts/check-accessibility-records.ts`: `checkExaminations(text: string, need: ExaminationNeed): string[]` (M4-S11-T15)
   - `RELEASE_LOCATION` in `src/controller/definition/release-check.ts`: `const RELEASE_LOCATION: Found<string>` (M6-S7-T13b)
 
 **Goal.** A person can make a release from one document, and no check by a person is forgotten.
@@ -1211,7 +1212,7 @@ Expected: `3 pass`, `0 fail`; exit code 0; exit code 0.
   - `releaseGate` in `scripts/release/gate.ts`: `releaseGate(context: GateContext, checks?: readonly GateCheck[]): Promise<string[]>` (M6-S9-T04)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
+  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
 
 **Goal.** One script shows the installation, the backup, the upgrade and the suites on a new machine, and then gives the person the checklist.

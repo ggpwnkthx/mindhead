@@ -43,7 +43,7 @@ Expected: exit code 0; `0 requirements without a test`; `0 requirements without 
   - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: Secret; clock: TestClock; controller: Controller; call(method: string, params?: object, headers?: Record<string, string>): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01)
+  - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: string; clock: TestClock; controller: Controller; engine: FakeEngine; call(method: string, params?: object, headers?: object): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01c)
 
 **Goal.** A test shows that no method of the server interface waits for a later sprint.
 
@@ -82,26 +82,28 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `src/supervisor/all-methods.test.ts`; create `tests/e2e/link-catalog.test.ts`
 - Gives: none
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession // request(method, params), the handlers of its side, and close()` (M2-S5-T03)
-  - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string): Promise<Outcome<true, "not_owner" | "no_record">> }` (M2-S9-T04)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `LinkSession` in `src/shared/link/session.ts`: `class LinkSession { setPeerFunctions(names: readonly string[]): void; peerSupports(name: LinkFunction): boolean } (and the members of M2-S5-T03 and M2-S5-T08)` (M2-S5-T09)
+  - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string | undefined): Promise<Outcome<true, "not_owner" | "no_record">>; owner(): Promise<Outcome<Found<OwnershipRecord>>> }` (M2-S9-T04)
   - `OwnershipRecord` in `src/shared/ownership.ts`: `type OwnershipRecord = { version: 1; controllerId: string; controllerName: string; revision: number; changedAt: number }` (M2-S9-T01)
   - `supervisorHandlers` in `src/controller/transport/supervisor-requests.ts`: `supervisorHandlers(workspaceId: string, handle: SupervisorRequestHandler): LinkHandlers` (M2-S5-T11)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string; project?: string; network?: "public" | "allowlist" | "open"; allow?: string[] }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M6-S7-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
+  - `runSupervisorProgram` in `src/supervisor/main.ts`: `runSupervisorProgram(argv: string[], env: Record<string, string | undefined>): Promise<number>` (M2-S3-T02)
 
 **Goal.** Tests show that no row of the link catalog waits for a later sprint, and that a different controller can use none of them.
 
 **Steps**
-1. In the unit test, start `startSupervisor` in a temporary run directory and connect one `LinkSession` to its `control.sock`. The ownership record of the test has the identifier of this session.
+1. In the unit test, start `startSupervisor` in a temporary run directory with the same `parts` that `runSupervisorProgram` gives it, and connect one `LinkSession` to its `control.sock`. The ownership record of the test has the identifier of this session.
 2. Send a request with the unknown method `x.unknown` and keep its error text. Replace the name of the method in this text by `<m>`. This is the text for a method without a handler.
 3. Send each method of `LINK_CATALOG` with the sender `controller` and the parameters `{}`. An error answer is permitted. An answer whose text has the form of step 2 is not permitted.
 4. For the rows with the sender `supervisor`, compare the names with the keys of `supervisorHandlers`.
 5. Repeat step 3 on a second session whose controller identifier is different from the one of the record.
-6. In the end-to-end test, start a scripted workspace on the target with a serial pair as its device. Call `devices.put`, open the port of the device in the workspace, and send bytes in the two directions.
+6. In the end-to-end test, start the server with `startServe(target.home)` and a scripted workspace on the target with a serial pair as its device. Call `devices.put`, open the port of the device in the workspace, and send bytes in the two directions.
 
 **Tests**
 
@@ -139,16 +141,17 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { automatic?: boolean; newController?: boolean; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>> // automatic is true if absent`
 - Uses:
   - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }` (M6-S5-T04b)
-  - `decideIdentity` in `src/controller/store/controller-identity.ts`: `decideIdentity(store: Found<string>, file: Outcome<Found<IdentityFile>>, newId: () => string): IdentityDecision` (M2-S9-T02)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
+  - `decideIdentity` in `src/controller/store/controller-identity.ts`: `decideIdentity(store: Found<string>, file: Outcome<Found<IdentityFile>>, newId: () => string, present: { machine: string; stateDirectory: string }): IdentityDecision` (M2-S9-T03)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `machineIdentifier` in `src/controller/installation/machine-id.ts`: `machineIdentifier(deps: { stateDir: string; ids: IdSource; readValue: () => Promise<Outcome<Secret, "no_machine_value">> }): Promise<Outcome<string, "no_machine_value" | "random_not_usable">>` (M2-S9-T02b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { automatic?: boolean; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>> // automatic is true if absent` (M6-S5-T13b)
   - `SERVE_COMMANDS` in `src/cli/commands/serve.ts`: `const SERVE_COMMANDS: CommandSpec[]` (M3-S2-T02)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
 
 **Goal.** The two repairs that the message about a copied controller names exist as commands.
 
@@ -163,7 +166,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `STO-56: the two commands of the message exist` | `src/controller/store/new-controller.test.ts` | Start a controller from a copy of the state directory. The message contains the two commands. Each one is a path of `COMMANDS` with its option. |
-| `STO-56: a new identifier lets the copy start` | same | After `serve --new-controller` on the copy, the store and the identity file have one new identifier that differs from that of the first directory. The next `serve` without the option starts. |
+| `STO-56: a new identifier lets the copy start` | same | After `serve --new-controller` on the copy, the store and the identity file have one new identifier that differs from that of the first directory. Then `startServe` without the option starts. |
 | `STO-56: the first controller stays the same` | same | The identity file of the first directory has the same bytes as before. |
 
 **Acceptance**
@@ -194,13 +197,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
+  - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
 
 **Goal.** A test with a real serial line shows that the removal of a project removes its secrets and its permissions.
 
 **Steps**
 1. Make a serial pair and a git repository. With `runCli` and the home of the target, run `project add <path> --name shop --harness scripted`, `device add <path of the pair>` and `device share <device> --project shop`.
 2. Run `secret set TOKEN --project shop` and `login scripted --key`, each with a random value on standard input. Then run `login share scripted --project shop`.
-3. Run `project rm shop`, and answer `y` on standard input. Then add the project again with the same name and address, and start a workspace in it.
+3. Run `project rm shop` with `runWithAnswer`, the answer `y` and the `MINDHEAD_HOME` of the target. Then add the project again with the same name and address, and start a workspace in it.
 4. Read `devices --json`, `login --json` and the files of the directories `config` and `state` of `resolveDirectories`.
 
 **Tests**
@@ -240,15 +244,16 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string; project?: string; network?: "public" | "allowlist" | "open"; allow?: string[] }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M6-S7-T02)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)
-  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh` (M3-S13-T01)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
+  - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
 
 **Goal.** A test shows that the controller writes only below its directories and to paths that a person gives.
 
 **Steps**
 1. `filesChangedBelow` walks each root and gives each file and socket whose change time (`ctimeMs`) is at or after `since`. It follows no symbolic link. A root that is absent gives nothing.
-2. Start the server of the test with new directories for `HOME`, `TMPDIR` and the working directory, and with `XDG_RUNTIME_DIR` of the machine. The roots are these four directories. Take the time before the start.
+2. Start the server with `startServe(home, { env })` and new directories for `HOME`, `TMPDIR` and the working directory, and with `XDG_RUNTIME_DIR` of the machine. The roots are these four directories. Take the time before the start.
 3. Do the usual operations with `runCli`: a project, a workspace with a commit, `login scripted --key`, `secret set`, `setting keptTextDays 30`, `skill add <directory>`, a host through `scripts/e2e/sshd-start.sh`, `publish` with `approve`, `rm`, `backup <file>` and `report-fault <file>`.
 4. Remove the files of the engine from the list: the paths below `containers`, `crun`, `libpod`, `podman`, `netns` and `systemd` of `XDG_RUNTIME_DIR`, and below `.local/share/containers`, `.config/containers` and `.cache/containers` of `HOME`. Write this list as a constant with a comment for each entry.
 5. For DAT-34, make a pattern for each row of table 9 from `controllerFiles`. A store has two more files with the endings `-wal` and `-shm`.
@@ -285,7 +290,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `type BrowserTarget = { open(options?: { width?: number; height?: number; touch?: boolean; theme?: "dark" | "light"; language?: string; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `listenOnFreePort` in `src/testing/free-port.ts`: `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>` (M0-S1-T09)
 
@@ -312,7 +317,7 @@ MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/demo-client-path.test.ts
 bun run check
 ```
 
-Expected: `0 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] If a test fails, a question in `docs/build/questions.md` has the step and the text of the page. This card changes no product file.
@@ -327,22 +332,23 @@ Expected: `0 pass`, `0 fail`; exit code 0.
 - Files: change `src/window/environment/environment-view.tsx`; change `src/testing/window-pages.ts`; create `src/controller/server-interface/live-conditions.test.ts`; create `tests/browser/environment-devices.test.ts`
 - Gives: none
 - Uses:
-  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: Secret; clock: TestClock; controller: Controller; call(method: string, params?: object, headers?: Record<string, string>): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01)
-  - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; close(): Promise<void> }` (M4-S1-T01)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `DevicesPanel` in `src/window/devices/devices-panel.tsx`: `DevicesPanel(props: { workspaceId?: string }): ReactNode` (M6-S2-T14)
-  - `fullState` in `src/testing/window-pages.ts`: `const fullState: StateObjects` (M4-S11-T01)
-  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): { name: string; address: string }[]` (M4-S11-T01)
+  - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects` (M4-S11-T01)
+  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `checkPage` in `src/testing/check-accessibility.ts`: `checkPage(page: Page): Promise<Outcome<Fault[], "checker_failed">>` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `type BrowserTarget = { open(options?: { width?: number; height?: number; touch?: boolean; theme?: "dark" | "light"; language?: string; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `controllerStateSource` in `src/controller/server-interface/state.ts`: `controllerStateSource(controller: Controller): StateSource` (M4-S1-T01b)
+  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The state has the live condition of each forward and device, and the Environment view of an agent shows its devices.
 
 **Steps**
-1. In the unit test, add the path of a serial pair with the method `device.add`, open the state connection with `openEvents`, and call `remove()` and later `await comeBack()` of the pair. Advance the test clock by 10 seconds after each one.
-2. Add a workspace with a stand-in link as `startTestServer` does, and open a forward with `port.open`. Then end the link. The object `forward` must show the change.
+1. In the unit test, use `startTestController()`, the handlers of `productHandlers(controller)` and `read` of `controllerStateSource(controller)`. Add the path of a serial pair with the method `device.add`, and call `remove()` and later `await comeBack()` of the pair. Advance the test clock by 10 seconds after each one, and read the state again.
+2. Open the link of the workspace of `seed()` with `connect` and a `startTestSupervisor`, and open a forward with `port.open`. Then stop the supervisor. The object `forward` must show the change.
 3. In `window-pages.ts`, add two devices to `fullState`: one that is `free` with a permission for the first agent, and one that is `not connected` with a cause. `windowPages` gives the address `#/agents/<id>/environment` of this agent.
 4. In `environment-view.tsx`, render `DevicesPanel` below the existing sections with the current workspace identifier as `workspaceId`. In the browser test, open this address on a test server whose state source gives `fullState`. Then send the change of the first device to `in use by this workspace`.
 
@@ -363,7 +369,7 @@ MINDHEAD_E2E_REQUIRE_BROWSER=1 bun test tests/browser/environment-devices.test.t
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
+Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The settings and Environment both use the existing devices panel and get the live condition from the state feed.
@@ -377,31 +383,30 @@ Expected: `2 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/definition.md section 4.7 (the text after table 4) and PRD-9, PRD-10, PRD-38
 - Files: create `src/window/navigation/automatic-contacts.tsx`; change `src/window/navigation/settings-page.tsx`; change `src/window/navigation/setting-places.ts`; create `src/window/navigation/automatic-contacts.test.tsx`
 - Gives:
-  - `AutomaticContacts` in `src/window/navigation/automatic-contacts.tsx`: `AutomaticContacts(props: { env: WindowEnvironment }): ReactNode`
+  - `AutomaticContacts` in `src/window/navigation/automatic-contacts.tsx`: `AutomaticContacts(): ReactNode`
 - Uses:
-  - `SETTING_PLACES` in `src/window/navigation/setting-places.ts`: `const SETTING_PLACES: { setting: string; level: "mindhead" | "project" | "agent" | "window"; address: string; method: MethodName | null }[]` (M4-S3-T11)
-  - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: (props: { env: WindowEnvironment }) => ReactNode): void` (M4-S3-T11)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects(kind: StateKind): StateObjects[StateKind]` (M4-S2-T04)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { call(method: string, params: object): Promise<CallResult> }` (M4-S2-T10)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: Partial<StateObjects>): void; answer(method: string, result: Outcome<unknown, ErrorCode>): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { env?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `SETTING_PLACES` in `src/window/navigation/setting-places.ts`: `const SETTING_PLACES: SettingPlace[]` (M4-S3-T11)
+  - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
 
 **Goal.** A person sees in the window each connection that the controller opens by itself, and can switch each one off.
 
 **Steps**
 1. `AutomaticContacts` reads the object `setting` with the name `automaticContactList` (M6-S7-T13). Its value is a list of `{ id, purpose, addresses, interval, on }`.
 2. Show a table with the columns `Purpose`, `Addresses`, `Interval` and `On`. The column `On` is a check box with the purpose as its label. Without the object, show `The list of automatic contacts is not known.`
-3. A change of a check box sends `setting.put` with the name `automaticContacts.<id>` and the value `true` or `false`. For `release_check` the name is `releaseCheck`. A refused change shows the cause, and the check box shows the stored value.
-4. Read the object `setting` with the name `newestVersion`. If it is there, show `Mindhead <version> is available: <address>` as characters above the table. No control starts an upgrade.
-5. Show the component below the fields of the part `mindhead` of the settings page. Add one entry to `SETTING_PLACES` for each of the five names `automaticContacts.<id>`, with the level `mindhead` and the address `#/settings/mindhead`.
+3. A change of a check box sends `setting.put` with `useAction`: the name `automaticContacts` and the full object of the present values with the one change. For `release_check` the name is `releaseCheck` with `true` or `false`. A refused change shows the cause, and the check box shows the stored value.
+4. Read the object `setting` with the name `newestVersion`. Its value is `{ version, address }`. If it is there, show `Mindhead <version> is available: <address>` as characters above the table. No control starts an upgrade.
+5. Show the component below the fields of the part `mindhead` of the settings page. Add one entry to `SETTING_PLACES` for the name `automaticContacts`, with the level `mindhead` and the address `#/settings/mindhead`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRD-9: the window shows each contact with its address and purpose` | `src/window/navigation/automatic-contacts.test.tsx` | Six entries give six rows with their purpose and each address. Without the object, the text of step 2 is there and no row. |
-| `PRD-9: a switch changes only its contact` | same | A click on the check box of `usage` sends one `setting.put` with `automaticContacts.usage` and `false`. A refused answer shows its cause, and the check box is on. |
+| `PRD-9: a switch changes only its contact` | same | A click on the check box of `usage` sends one `setting.put` with the name `automaticContacts` and an object in which only `usage` changed to `false`. A refused answer shows its cause, and the check box is on. |
 | `PRD-9: a newer version is a text only` | same | With `newestVersion`, the page has the version and the address. The number of buttons on the page is the same as without it. |
 
 **Acceptance**
@@ -427,15 +432,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `METHODS` in `src/shared/api/method.ts`: `const METHODS: Map<string, MethodDefinition>` (M3-S1-T03)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
 
 **Goal.** One script shows the deliveries of the sprint.
 
 **Steps**
 1. Step 1 prints the number of methods of `METHODS` and of rows of `LINK_CATALOG`, and runs `bun test src/controller/server-interface/all-handlers.test.ts src/supervisor/all-methods.test.ts`.
-2. Step 2 starts a server on a temporary home with `runCli`, copies its state directory, starts from the copy and prints the message with the two repairs. Then it runs `serve --new-controller` on the copy and prints the new identifier.
+2. Step 2 starts a server on a temporary home with `startServe` and stops it, copies its state directory, starts from the copy and prints the message with the two repairs. Then it runs `serve --new-controller` on the copy and prints the new identifier.
 3. Step 3 adds the path of a serial pair with `device add`, prints `devices`, calls `remove()` of the pair and prints `devices` again.
 4. Step 4 runs `bun test src/window/navigation/automatic-contacts.test.tsx` and prints its last line.
 5. Print `STEP <n> OK: <text>` after each step and `M6-S8b DEMO PASSED` as the last line. Exit with 1 at the first step that fails. Remove the temporary directories at the end.
