@@ -5,7 +5,7 @@ Sprint: M3-S1
 Depends on: M2-S11
 Requirements: CMP 4, 11-14, 16, 37-38, 41-42; API 1-3, 5-12, 14-18, 34-36, 58
 Specifications: docs/specs/controller/components.md, docs/specs/interfaces/server-interface.md
-Tasks: 14
+Tasks: 16
 New dependencies: none
 
 ## Goal
@@ -28,7 +28,7 @@ Expected: exit code 0 for each command. The three traces name a test file of the
 ## Deliveries
 
 - D1: The server listens on `127.0.0.1:4310` by default and refuses each call and WebSocket without the correct token. An absent or empty token gives no access (M3-S1-T01, M3-S1-T02, M3-S1-T03, M3-S1-T05, M3-S1-T07).
-- D2: A call has the form, the errors and the results of API-10 to API-12 and API-14 to API-18, and each valid call goes to the controller (M3-S1-T03, M3-S1-T04, M3-S1-T08, M3-S1-T08b, M3-S1-T09, M3-S1-T10, M3-S1-T10b, M3-S1-T10c).
+- D2: A call has the form, the errors and the results of API-10 to API-12 and API-14 to API-18, and each valid call goes to the controller (M3-S1-T03, M3-S1-T04, M3-S1-T08, M3-S1-T08b, M3-S1-T08c, M3-S1-T08d, M3-S1-T09, M3-S1-T10, M3-S1-T10b, M3-S1-T10c).
 - D3: Tokens and codes come from the random source and have the form and the exchange limit of API-34 to API-36 and API-58 (M3-S1-T02, M3-S1-T03, M3-S1-T06).
 - D4: The server writes the server contact file for the local CLI (M3-S1-T02).
 
@@ -49,10 +49,11 @@ Expected: exit code 0 for each command. The three traces name a test file of the
   - `RunningServer` in `src/server/server.ts`: `type RunningServer = { address: string; port: number; url: string; stop(): Promise<void> }`
   - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>`
 - Uses:
+  - `createSecretRegistry` in `src/controller/diagnostics/redact.ts`: `createSecretRegistry(): SecretRegistry` (M0-S4-T03)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
-  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
-  - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: "controller" | "server" | "supervisor" | "gate"; clock: Clock }): Logger` (M0-S4-T01)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
+  - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: LogEntry["component"]; clock: Clock; registry: SecretRegistry; onLogFailure: (message: string) => void }): Logger` (M0-S4-T03)
 
 **Goal.** The smallest server runs: it listens on the loopback address, answers `GET /health` and stops.
 
@@ -68,7 +69,7 @@ Expected: exit code 0 for each command. The three traces name a test file of the
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-1: health answers only the word mindhead without a token` | `src/server/server.test.ts` | A server with `{ port: 0, clock: new TestClock(0), ids: new SequenceIdSource(), logger }` answers `GET /health` without a header with the status 200 and exactly the 8 characters `mindhead`. The logger is a `createLogger` on a file in a temporary directory. |
+| `API-1: health answers only the word mindhead without a token` | `src/server/server.test.ts` | A server with `{ port: 0, clock: new TestClock(0), ids: new SequenceIdSource(), logger }` answers `GET /health` without a header with the status 200 and exactly the 8 characters `mindhead`. The logger is `createLogger` with a file in a temporary directory, the component `server`, the same clock, `createSecretRegistry()` and an empty `onLogFailure`. |
 | `API-1 CMP-11: the default is port 4310 on the loopback address` | same | The two constants are `4310` and `127.0.0.1`. For a server without `address`, `address` of the result is `127.0.0.1`, and a connection to its port at each IPv4 address of `os.networkInterfaces()` that is not loopback is refused. |
 | `CMP-11: an address that is in use is a failure` | same | A second `startServer` with the port of the first gives `failure` with `address-in-use`, and `GET /health` of the first still gives 200. |
 | `CMP-11 THR-36: an address that is not loopback needs the encrypted route` | same | `0.0.0.0` and `localhost` each give `failure` with `address-not-permitted`. `0.0.0.0` with `encryptedRoute: true` gives `success`. |
@@ -111,11 +112,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get(kind, parts): Found<T>; list(kind): readonly { parts; value; revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T01)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles // the paths serverContact, harnessDefinitions, logFile(name) and the other rows of table 9` (M0-S3-T12)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
   - `RunningServer` in `src/server/server.ts`: `type RunningServer = { address: string; port: number; url: string; stop(): Promise<void> }` (M3-S1-T01)
   - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
 
@@ -124,7 +125,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `server-contact.ts`, export `readServerContact` and `writeServerContact`. The file is JSON with exactly the fields `address` (the URL of the server) and `token`. Write it with `writePrivateFile`, which gives the mode `0600`.
 2. `readServerContact` gives `success(ABSENT)` only for the error `ENOENT`. Each other read error gives `failure("not_readable", ...)`. A text that is not JSON, an absent field, and a token that `parseSecret` refuses give `failure("not_correct", ...)`. No message contains the token.
-3. In `start-controller.ts`, add the fields `clock` and `ids` to `Controller`, with the values of the options of the start. The other fields come from M0 to M2 and stay. A later card adds a field with an entry of its own.
+3. In `start-controller.ts`, make sure that `Controller` has each field of `Gives`. All of them come from M0 to M2; `clock` and `ids` are the options of the start. The field `settings` of M1-S5-T12c is also there and stays. A later card adds a field with an entry of its own.
 4. In `token.ts`, export `loadServerToken`. If the file is absent, make a token from `ids.randomBytes(32)` as `base64url` without `=`, and return `ready`. If the file has a token, return `ready` with it. Each `failure` of the read gives `closed` with its message, and nothing is written.
 5. In `server.ts`, add the option `token`. Without it, the state is `{ kind: "closed", cause: "The server has no token." }`.
 6. In `serve.ts`, export `serveController`. The path is `controllerFiles(controller.directories).serverContact`. Load the token, call `startServer` with the clock, the identifier source and the logger of the controller, and then write the contact file with `url` and the token.
@@ -178,7 +179,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget }`
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget`
 - Uses:
-  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `newRequestId` in `src/controller/diagnostics/request-errors.ts`: `newRequestId(ids: IdSource): string` (M0-S4-T07)
   - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
@@ -238,11 +239,11 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `refusal` in `src/server/answers.ts`: `refusal(code: ErrorCode, cause: string, request: string, details?: Record<string, unknown>): Response`
   - `encodeResult` in `src/server/answers.ts`: `encodeResult(method: MethodDefinition, value: unknown): unknown`
 - Uses:
-  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES: { readonly [code: string]: number } // each code of table 28 with its status` (M0-S4-T06)
+  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES // an as const object with one property per code in table 28 of docs/specs/interfaces/server-interface.md, valued at its HTTP status` (M0-S4-T06)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
-  - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: { known: true; text: string } | { known: false }; next: string; request: string; external?: string }): ErrorBody` (M0-S4-T06)
+  - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: Omit<ErrorBody, "cause"> & { cause: ErrorCause }): ErrorBody` (M0-S4-T06)
   - `newRequestId` in `src/controller/diagnostics/request-errors.ts`: `newRequestId(ids: IdSource): string` (M0-S4-T07)
-  - `reportError` in `src/controller/diagnostics/request-errors.ts`: `reportError(logger: Logger, request: string, body: ErrorBody): ErrorBody` (M0-S4-T07)
+  - `reportError` in `src/controller/diagnostics/request-errors.ts`: `reportError(logger: Logger, body: ErrorBody): ErrorBody` (M0-S4-T07)
   - `unexpectedError` in `src/controller/diagnostics/request-errors.ts`: `unexpectedError(logger: Logger, request: string, what: string, error: unknown): ErrorBody` (M0-S4-T07)
   - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
   - `MethodClass` in `src/shared/api/method.ts`: `type MethodClass = "read" | "record" | "host" | "external" | "delivery"` (M3-S1-T03)
@@ -302,7 +303,7 @@ Expected: `11 pass`, `0 fail`; exit code 0.
   - `checkOrigin` in `src/server/origin.ts`: `checkOrigin(headers: Headers, addresses: AddressList): Outcome<true, "origin-not-permitted">`
   - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget; addresses?: AddressList }`
 - Uses:
-  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
   - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
   - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
@@ -358,7 +359,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
-  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
   - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
   - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
@@ -419,7 +420,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget; addresses?: AddressList; sockets?: SocketRoutes }`
   - `checkProtocols` in `src/server/sockets.ts`: `checkProtocols(header: string | null, token: TokenState): Outcome<true, "token-not-valid">`
 - Uses:
-  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }` (M0-S4-T01)
+  - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
   - `unexpectedError` in `src/controller/diagnostics/request-errors.ts`: `unexpectedError(logger: Logger, request: string, what: string, error: unknown): ErrorBody` (M0-S4-T07)
   - `TokenState` in `src/server/token.ts`: `type TokenState = { kind: "ready"; token: Secret } | { kind: "closed"; cause: string }` (M3-S1-T02)
   - `CallTarget` in `src/shared/api/method.ts`: `interface CallTarget { call(method: string, params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T03)
@@ -472,8 +473,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `withCode` in `src/controller/server-interface/call-target.ts`: `withCode<T>(outcome: Outcome<T>, codes: Record<string, ErrorCode>): Outcome<T, ErrorCode>`
   - `runChange` in `src/controller/server-interface/changes.ts`: `runChange(controller: Controller, method: string, params: unknown, context: CallContext, handler: Handler): Promise<Outcome<unknown, ErrorCode>>`
 - Uses:
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
+  - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>` (M0-S2-T01b)
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
-  - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<{ id: string; method: string; object: string; paramsHash: string; state: "intended" | "success" | "failure" | "not_known"; startedAt: number; endedAt?: number; result?: unknown; reason?: string; message?: string }>` (M0-S2-T11)
+  - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<StoredOperation>` (M0-S2-T11)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `CallContext` in `src/shared/api/method.ts`: `type CallContext = { request: string; client: string; operation?: string }` (M3-S1-T03)
@@ -486,9 +489,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. Export `createCallTarget`. A method of the class `read` calls `run` directly. Each other class goes through `runChange`. A method without a handler gives `failure("function-not-available", "The controller has no function for <method>.")`.
 3. Export `withCode`, which gives a `failure` the code that `codes` has for its reason, and keeps the message. `not_writable`, `locked` and `write_timeout` give `store-not-writable`. A reason that is in no list throws a `Bug`. `success` and `unknown` stay the same.
 4. In `changes.ts`, export `runChange`. Without `context.operation`, give `failure("operation-id-absent", ...)`. The hash is the SHA-256 of the parameters as JSON with sorted keys. `object` is the field `id`, `workspaceId` or `projectId` of the parameters, or an empty text.
-5. Read the record `OPERATION` of the identifier. A different method or hash gives `failure("operation-id-reused", ...)` and runs nothing (API-17). A record with a result, or an operation that runs in this process, goes to `runOperation`, which returns the result or waits.
+5. Read the record `OPERATION` of the identifier. A different method or hash gives `failure("operation-id-reused", ...)` and runs nothing (API-17). A record with a result goes to `runOperation`, which returns the result. An identifier in the set of those that `runChange` runs now also goes there, and `runOperation` waits for its end.
 6. Without a record, call `runOperation` with `() => handler.run(params, context)`. Map a refused write with `withCode`: the handler did not run.
-7. A record `intended` of an operation that does not run in this process is an interrupted change. Call `handler.examine`. Found: write the state `success` with the item and return it. Absent: delete the record and go on as in step 6.
+7. A record `intended` of an operation that does not run in this process is an interrupted change. Call `handler.examine`. Found: write the state `success` with the item with `Store.put` and return it. Absent: delete the record in `Store.transact` and go on as in step 6.
 8. If `examine` is absent, or gives `failure` or `unknown`, write the state `not_known` and return `unknown("interrupted", "The controller stopped during the operation.")`. Do not call `run`.
 
 **Tests**
@@ -527,43 +530,43 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/controller/components.md section 4 "Server access"
 - Files: create `src/controller/components/workspace-access.ts`; create `src/controller/components/workspace-access.test.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/lifecycle/open-lifecycle.ts`; create `src/testing/test-controller.ts`
 - Gives:
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">`
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">`
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink }): Promise<Outcome<Controller, string>>`
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>`
   - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; connect(workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>; stop(): Promise<void> }`
   - `viewsOf` in `src/controller/components/workspace-access.ts`: `viewsOf(controller: Controller): WorkspaceView[]`
   - `OpenLink` in `src/controller/lifecycle/open-lifecycle.ts`: `type OpenLink = (workspaceId: string) => Outcome<ByteProcess>`
 - Uses:
+  - `linkOf` in `src/controller/lifecycle/control.ts`: `linkOf(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `ownerReadingsOf` in `src/controller/lifecycle/workspace-view.ts`: `ownerReadingsOf(deps: LifecycleDeps): OwnerReadings` (M2-S9-T11)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
-  - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number; refuseCommit?: boolean; delayMs?: number; pause?: boolean }` (M0-S2-T04)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>>; sendFrame(frame: Frame): Outcome<true, "link_down">; status(): LinkStatus }` (M2-S5-T07)
-  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
+  - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number; refuseCommit?: boolean; delayMs?: number; pause?: SharedArrayBuffer }` (M0-S2-T05)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>, owners: OwnerReadings): WorkspaceView[]` (M2-S9-T11)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
-  - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)` (M2-S9-T04b)
   - `ByteProcess` in `src/controller/transport/host-command.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(run: (bytes: Uint8Array) => void): void; onEnd(run: (cause: string) => void): void; kill(): void }` (M2-S5-T06b)
   - `TestSupervisor` in `src/testing/test-supervisor.ts`: `type TestSupervisor = { argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; answers(): Promise<unknown[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }` (M2-S5-T04)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
 
 **Goal.** Each handler reaches the link and the shown state of a workspace through the one controller, and a test starts the same controller on stand-ins.
 
 **Steps**
 1. The controller has the fields `hosts`, `projects`, `refresher` and `lifecycle` from M1 and M2. Make no second host service, project service or map of links.
-2. In `workspace-access.ts`, export `linkOf`. It calls `controller.lifecycle.links.get(workspaceId)`. A link that is found gives `success`. Each other result gives `failure("workspace-no-answer", "The workspace has no link.")`.
-3. Export `viewsOf`. It calls `readWorkspaceViews` with `controller.lifecycle`, and with one list for each host from `controller.hosts.status(<host>)`: its `containers`, and its `lastGoodCheck` as `lastAnswerAt`.
-4. In `start-controller.ts`, add the optional option `faults`, which goes to `openStore`, and the optional option `openLink`. In `open-lifecycle.ts`, export `OpenLink` and use the given function as the open function of `WorkspaceLinks`. Without it, the function of M2-S7-T02c stays.
+2. In `workspace-access.ts`, export `linkToWorkspace` for the handlers. It calls `linkOf` of M2-S8-T10. A link that is found gives `success`. Else it gives `failure("workspace-no-answer", "The workspace has no link.")`.
+3. Export `viewsOf`. It calls `readWorkspaceViews` with `controller.lifecycle`, and with a `Map` that has one entry for each host record, with the host identifier as key, and with `ownerReadingsOf(controller.lifecycle)`. An entry has `containers` of `controller.hosts.status(<host>)`, and its `lastGoodCheck` as `lastAnswerAt`, or `null` without one.
+4. In `start-controller.ts`, add the optional option `faults`, which goes to the store when it opens, and the optional option of the type `OpenLink`. In `open-lifecycle.ts`, export `OpenLink` and use the given function as the open function of `WorkspaceLinks`. Without it, the function of M2-S7-T02c stays.
 5. In `test-controller.ts`, export `startTestController`. Without `home`, it makes a temporary directory. The environment is `MINDHEAD_HOME` and the values of `env`. Without `clock` and `ids`, it uses `new TestClock(1700000000000)` and `new SequenceIdSource()`. A start that fails throws an error with the message.
-6. `seed` writes in one transaction a project `demo` and a workspace `red` with the state `stopped` on the host `local`, and returns their two identifiers. `stop()` ends the controller and deletes a temporary home.
-7. `connect` starts the program `argv` of the given test supervisor as the stream of `openLink` for this workspace, and returns the result of `links.connect`. For a workspace without a test supervisor, `openLink` gives a `failure`.
+6. `seed` writes in one transaction a project `demo` and a workspace `red` on the host `local` with the state `stopped`, the mark `started` and `lifecycle` with an empty task prompt, and returns their two identifiers. Each other mandatory field of the two records has a fixed value that its schema accepts. `stop()` ends the controller and deletes a temporary home.
+7. `connect` starts the program `argv` of the given test supervisor as the stream of its `OpenLink` for this workspace, and returns the result of `links.connect`. For a workspace without a test supervisor, this function gives a `failure`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CMP-1: the views use the store of the controller` | `src/controller/components/workspace-access.test.ts` | After `seed()`, `controller.hosts.status("local").state` is `connecting`, and `viewsOf(controller)` has one entry with the name `red`. |
-| `CMP-1: a workspace without a link gives a failure` | same | `linkOf(controller, workspaceId)` gives `failure` with `workspace-no-answer`. After `connect` with a supervisor of `startTestSupervisor`, it gives `success`, and the link answers `ping`. |
+| `CMP-1: a workspace without a link gives a failure` | same | `linkToWorkspace(controller, workspaceId)` gives `failure` with `workspace-no-answer`. After `connect` with a supervisor of `startTestSupervisor`, it gives `success`, and the link answers `ping`. |
 | `CMP-1: a second start on one home finds the records` | same | `seed()`, then `controller.stop()`, then `startTestController({ home })`: the project `demo` and the workspace `red` are in the store with the same identifiers. |
 
 **Acceptance**
@@ -582,6 +585,100 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Out of scope.** The handlers of the methods (M3-S1-T10 and M3-S2). The harness definitions (M3-S3-T01).
 
 **Common mistakes.** A second map of links for the server disagrees with the first one after the first restart of a workspace.
+
+### M3-S1-T08c Give handlers the status of a link
+
+- Size: medium
+- Depends on: M3-S1-T08b
+- Implements: none
+- Secondary: CMP-1
+- Read: docs/specs/controller/components.md section 4 "Server access"
+- Files: change `src/controller/transport/workspace-link.ts`; change `src/controller/components/workspace-access.ts`; change `src/controller/components/workspace-access.test.ts`; change `src/testing/test-controller.ts`
+- Gives:
+  - `WorkspaceLink.workspaceStatus` in `src/controller/transport/workspace-link.ts`: `readonly workspaceStatus: WorkspaceStatus`
+  - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>`
+  - `benchController` in `src/testing/test-controller.ts`: `benchController(bench: LifecycleBench): Promise<{ controller: Controller; stop(): Promise<void> }>`
+- Uses:
+  - `viewsOf` in `src/controller/components/workspace-access.ts`: `viewsOf(controller: Controller): WorkspaceView[]` (M3-S1-T08b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]> } (and the members of M2-S5-T13b)` (M2-S6-T08b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+
+**Goal.** A handler reads the last checked status of a workspace, and a test calls a handler on the parts of the lifecycle bench.
+
+**Steps**
+1. In `workspace-link.ts`, make the one `WorkspaceStatus` of the link readable as `workspaceStatus`. The link already calls its `baseline` and its `apply`. Make no second one.
+2. In `workspace-access.ts`, export `statusOf`. It gives `workspaceStatus` of the link that `openLink` gives, and `ABSENT` without an open link. Data of a link that is not open is old, thus no handler gets it.
+3. In `test-controller.ts`, export `benchController`. It starts a controller with `startTestController` and the clock of the bench. In a copy of it, `store`, `clock`, `ids`, `logger` and `problems` are those of `bench.deps`, and `lifecycle` is `bench.deps`.
+4. In this copy, `hosts.status` gives the status of the host from `bench.deps.hostOf`, and for a host that it refuses a status with the state `offline`. All other members of `hosts` stay. `stop` ends only the started controller; the test ends its bench.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `CMP-1: the status of a link has its terminals` | `src/controller/components/workspace-access.test.ts` | After `connect` with a supervisor whose `hello` has the terminal `shell-1` with the generation 1, `statusOf` is found, and `terminals()` has the key `shell-1`. After the end of the link, `statusOf` is `ABSENT`. |
+| `CMP-1: the bench and its controller have one store` | same | `makeLifecycleBench` with `addWorkspace({ name: "blue" })`: `viewsOf` of the controller of `benchController` has one entry with the name `blue`, and `linkToWorkspace` gives `workspace-no-answer`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/components/workspace-access.test.ts
+bun run check
+```
+
+Expected: `5 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No handler reads the raw answer of `hello`.
+
+**Out of scope.** The agent status with its age (M3-S3-T08b).
+
+### M3-S1-T08d Name the setting of each project field
+
+- Size: small
+- Depends on: M3-S1-T08b
+- Implements: none
+- Secondary: PRJ-9
+- Read: docs/specs/interfaces/server-interface.md table 16 rows `Project`, `Egress` and `Limits`; docs/specs/controller/projects.md table 1
+- Files: create `src/shared/project-fields.ts`; create `src/shared/project-fields.test.ts`
+- Gives:
+  - `PROJECT_FIELDS` in `src/shared/project-fields.ts`: `const PROJECT_FIELDS: Readonly<Record<ProjectSettingKey, string>>`
+  - `projectFields` in `src/shared/project-fields.ts`: `projectFields(settings: Record<string, unknown>): Record<string, unknown>`
+- Uses:
+  - `ProjectSettingKey` in `src/shared/project-settings.ts`: `type ProjectSettingKey = "name" | "mainBranch" | "host" | "harness" | "model" | "nested" | "networkMode" | "allow" | "memoryMb" | "cpus" | "pids" | "image" | "newerImages" | "setup" | "testCommand" | "testMinutes" | "ports" | "publish" | "publicSkills"` (M1-S5-T05)
+  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
+
+**Goal.** One table connects the flat keys of the project settings with the nested fields of the type `Project` of the server interface.
+
+**Steps**
+1. Export `PROJECT_FIELDS`. The value is the path of the field with points. Six keys have the name of their field below `defaults`: `host`, `harness`, `model` and `nested` give `defaults.<key>`, `networkMode` gives `defaults.egress.mode`, and `allow` gives `defaults.egress.allow`.
+2. `memoryMb`, `cpus` and `pids` give `defaults.limits.<key>`. `mainBranch` gives `defaultBranch`. Each other key gives its own name: `name`, `image`, `newerImages`, `setup`, `testCommand`, `testMinutes`, `ports`, `publish` and `publicSkills`.
+3. Export `projectFields`. For each entry of `PROJECT_SETTINGS`, put the stored value, else `defaultValue`, at the path of its key into a new nested object. A value that is `undefined` gives no field. `defaults.egress` and `defaults.limits` are always there.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `PRJ-9: each setting has one field` | `src/shared/project-fields.test.ts` | The keys of `PROJECT_FIELDS` are exactly the keys of `PROJECT_SETTINGS`, and no path is there two times. |
+| `PRJ-9: the fields have the stored values and the defaults` | same | `projectFields({ mainBranch: "dev", pids: 512 })` has `defaultBranch: "dev"`, `defaults.limits` equal to `{ pids: 512 }`, `defaults.host: "local"`, `defaults.egress` equal to `{ mode: "public", allow: [] }`, and no field `setup`. |
+
+**Acceptance**
+
+```sh
+bun test src/shared/project-fields.test.ts
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No other file has a second table of these names.
+
+**Out of scope.** The reverse direction for `project.update` (M3-S2-T07).
 
 ### M3-S1-T09 Add the client of the server for the command line
 
@@ -643,7 +740,7 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 ### M3-S1-T10 Give the state of hosts, projects and workspaces
 
 - Size: medium
-- Depends on: M3-S1-T08b
+- Depends on: M3-S1-T08c, M3-S1-T08d
 - Implements: CMP-16
 - Read: docs/specs/interfaces/server-interface.md table 4, table 16 rows `Host`, `Project`, `Workspace`, and table 17 rows `state`, `agent.seen`
 - Files: create `src/shared/api/state.ts`; create `src/controller/server-interface/state.ts`; create `src/controller/server-interface/state.test.ts`
@@ -658,15 +755,16 @@ Expected: `12 pass`, `0 fail`; exit code 0.
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>`
   - `hostObject` in `src/controller/server-interface/state.ts`: `hostObject(controller: Controller, record: HostRecord): Host`
   - `projectObject` in `src/controller/server-interface/state.ts`: `projectObject(record: ProjectRecord): Project`
-  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(view: WorkspaceView): Workspace`
+  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(controller: Controller, view: WorkspaceView): Workspace`
 - Uses:
+  - `projectFields` in `src/shared/project-fields.ts`: `projectFields(settings: Record<string, unknown>): Record<string, unknown>` (M3-S1-T08d)
+  - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
+  - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>` (M0-S2-T01b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `HOST` in `src/shared/records/hosts.ts`: `const HOST: RecordKind<HostRecord> // key [hostId]` (M0-S3-T02)
-  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord> // key [projectId]` (M0-S3-T02)
-  - `SEEN_MARK` in `src/shared/records/messages.ts`: `const SEEN_MARK: RecordKind<{ turn: number; time: number }> // key [workspaceId]` (M0-S3-T06)
-  - `HostRecord` in `src/controller/hosts/host-records.ts`: `type HostRecord // the fields of the record kind host` (M1-S2-T01)
-  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16, and refreshedAt?, refreshFailure?` (M1-S5-T04)
-  - `WorkspaceView` in `src/controller/lifecycle/workspace-view.ts`: `type WorkspaceView = { record: WorkspaceRecord & { id: string }; shown: ShownState; terminals: TerminalInfo[] }` (M2-S7-T14)
+  - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `seenMarkKind` in `src/shared/records/kept.ts`: `const seenMarkKind: RecordKind<SeenMarkRecord>` (M0-S3-T06c)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
@@ -678,11 +776,11 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 1. In `src/shared/api/state.ts`, export a zod schema and its type for `Host`, `Project`, `Workspace`, `AgentStatus` and `TerminalInfo` with exactly the fields of table 16. A type `Time` is an integer in milliseconds.
 2. Define the method `state` (class `read`) with its result. `SeenMarkObject` is `{ workspaceId: string; turn: number; at: number }`. The keys of `objects` are the names of the record kinds, and each key has its own schema: `host: Host[]`, `project: Project[]`, `workspace: Workspace[]`, `seenMark: SeenMarkObject[]`. A field without data yet is absent, and never an empty value. Later cards add kinds.
 3. Define `agent.seen` with the class `record`.
-4. In `src/controller/server-interface/state.ts`, export `hostObject`, `projectObject` and `workspaceObject`. The host state comes from `controller.hosts.status`. `containersKnown` is `true` only for an `online` host with a container list. A workspace has the stored state in `state` and `shown.state` in `shown`.
-5. Export `stateHandlers`. `state` makes the lists from `HOST`, `PROJECT`, `SEEN_MARK` and `viewsOf`. The store leaves out a bad record, thus it does not stop the answer.
-6. `revision` is the SHA-256 of `objects` as JSON with sorted keys, as 64 hexadecimal digits. It is an addition to the specification until M4-S1 replaces it with a counter.
-7. `agent.seen` writes `SEEN_MARK` with the turn and `clock.now()`. A turn that is not higher than the stored one writes nothing and returns the stored time. An unknown workspace gives `object-not-known`.
-8. Export `productHandlers`, which joins the maps of all groups. It is the one place that joins them. A method name in two maps throws a `Bug`. It has `stateHandlers` now.
+4. In `src/controller/server-interface/state.ts`, export `hostObject` and `projectObject`. The host state comes from `controller.hosts.status`. `containersKnown` is `true` only for an `online` host with a container list. `projectObject` is `projectFields` of the settings, with the identifier, the name, the source and the image digest of the record.
+5. Export `workspaceObject`. It reads the record with `workspaceKind`; `state` is the stored state, and `shown.state` of the view gives `shown`. `terminals` has one entry for each of `terminals()` of `statusOf`, and is empty without an open link. The title is `Agent`, `Setup`, `Shell` or `Command` after the kind (addition to the specification).
+6. Export `stateHandlers`. `state` makes the lists from `hostKind`, `projectKind`, `seenMarkKind` and `viewsOf`. The store leaves out a bad record, thus it does not stop the answer.
+7. `revision` is the SHA-256 of `objects` as JSON with sorted keys, as 64 hexadecimal digits. It is an addition to the specification until M4-S1 replaces it with a counter.
+8. `agent.seen` writes a `seenMarkKind` record with `Store.put`: the workspace, the turn and `clock.now()`. A turn that is not higher than the stored one writes nothing and returns the stored time. An unknown workspace gives `object-not-known`. Also export `productHandlers`: it joins the maps of all groups, now only `stateHandlers`. A method name in two maps throws a `Bug`.
 
 **Tests**
 
@@ -703,6 +801,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `state` contains no file, no diff and no conversation.
+- [ ] Only `productHandlers` joins the maps of the groups.
 - [ ] The lists come from the store. A failed read of a host changes no list to empty.
 
 **Out of scope.** The other rows of table 4, updates and `/ws/events` (M4-S1). The list of finished agents in the window (M4-S4).

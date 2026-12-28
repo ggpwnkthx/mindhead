@@ -41,14 +41,19 @@ Expected: exit code 0 for each command; the trace prints `0 requirements without
 - Implements: DLV-13
 - Secondary: LNK-22
 - Read: docs/specs/agents/delivery.md section 4 "The harness and its terminal"; docs/specs/interfaces/link-messages.md section 4, row `agent.tell`, and requirement LNK-22
-- Files: create `src/shared/delivery.ts`; change `src/shared/link/catalog.ts`; create `src/supervisor/delivery/deliver.ts`; create `src/supervisor/delivery/deliver.test.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/supervisor.ts`
+- Files: create `src/shared/delivery.ts`; change `src/shared/link/catalog.ts`; create `src/supervisor/delivery/deliver.ts`; create `src/supervisor/delivery/deliver.test.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/main.ts`
 - Gives:
   - `TellRequest` in `src/shared/delivery.ts`: `type TellRequest = { deliveryId: string; terminal: string; text: string; automatic: boolean; recordCheck: boolean; retry: boolean; authorization?: string }`
   - `TellAnswer` in `src/shared/delivery.ts`: `type TellAnswer = { status: "submitted" | "refused" | "not-known"; written: "all" | "part" | "none"; reason?: string }`
   - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">> }`
+  - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals): SupervisorPart`
   - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }`
 - Uses:
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(input: TerminalOpen): Promise<Outcome<TerminalDetails>>; read(input: { terminal: string; lines?: number }): Outcome<{ lines: string[]; cut: boolean }>; state(terminal: string): Outcome<{ running: boolean; exitCode?: number }>; close(terminal: string): Promise<Outcome<true>> }` (M2-S5-T12)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `notReady` in `src/shared/link/catalog.ts`: `const notReady: z.ZodType` (M2-S5-T02)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)` (M2-S6-T08)
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)` (M3-S4-T02b)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
   - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean` (M3-S4-T02)
   - `AgentRun` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRun { constructor(options: AgentRunOptions); readonly runId: string; readonly startedAt: number; readonly terminal: string; hook(body: string): void; ended(exit: ProcessEnd): void; status(): AgentStatus; machine(): MachineState; output(): void }` (M3-S4-T02b)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
@@ -56,12 +61,12 @@ Expected: exit code 0 for each command; the trace prints `0 requirements without
 **Goal.** The supervisor puts a text into the input field of an idle harness, submits it, and tells how much it wrote.
 
 **Steps**
-1. In `src/shared/delivery.ts`, export the types and their `zod` schemas `tellRequestSchema` and `tellAnswerSchema`. In `catalog.ts`, add the link request `agent.tell` with these schemas, the sender controller and the limit of 30 seconds.
+1. In `src/shared/delivery.ts`, export the types and their `zod` schemas `tellRequestSchema` and `tellAnswerSchema`. In `catalog.ts`, give the entry `agent.tell` these schemas in place of `notReady`. Its limit of 600 seconds is that of the specification.
 2. In `terminals.ts`, add the method `write(terminal: string, bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>` to `Terminals`. Its promise ends when the pseudo terminal took all bytes.
 3. In `deliver.ts`, export `DeliveryDeps` and `Deliveries`. A test gives its own three functions. If `isReadyForInput(deps.state())` is `false`, `tell` answers `{ status: "refused", written: "none", reason: "not-idle" }`. If `request.terminal` is not `deps.terminalId()`, the reason is `other-terminal`.
 4. Else write the text as one bracketed paste: `ESC [ 200 ~`, the text, `ESC [ 201 ~`. Remove each ESC character from the text first, because an end mark in the text ends the paste. After the promise of this write ended, write 0x0D (`Enter`) with a second call.
 5. Answer `submitted` with `written: "all"` after the second write. If the first write fails, answer `refused` with `none` and the reason `terminal-closed`. If the second one fails, answer `refused` with `part` and this reason (LNK-22).
-6. In `supervisor.ts`, make one `Deliveries` with `machine()` and `terminal` of the newest `AgentRun`, and with `write` for this terminal. Register `agent.tell`.
+6. Export `deliveryPart`. It makes one `Deliveries` with `machine()` and `terminal` of `newest()` of the `AgentRuns`, and with `write` for this terminal. Its `handlers` has `agent.tell`. Without an agent run, `terminalId` gives `undefined`. In `main.ts`, give it to `startSupervisor` in `parts`.
 
 **Tests**
 
@@ -99,9 +104,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `agentTerminalId` in `src/controller/delivery/say.ts`: `agentTerminalId(controller: Controller, workspaceId: string): Found<string>`
   - `messageHandlers` in `src/controller/delivery/say.ts`: `messageHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `statusOf` in `src/controller/components/workspace-access.ts`: `statusOf(controller: Controller, workspaceId: string): Found<WorkspaceStatus>` (M3-S1-T08c)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `Delivery` in `src/shared/api/delivery.ts`: `type Delivery = { status: "sent" | "waits" | "started" | "failed" | "maybe"; queueId?: string; position?: number; cause?: string }` (M3-S2-T04)
@@ -111,8 +119,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `messages.ts`, define `agent.say` with the class `delivery`. Its parameter `force` goes into the field `authorization` of the link request.
-2. In `say.ts`, export `agentTerminalId`: the terminal of the link of the workspace for which `isAgentTerminal` is `true` and `running` is `true`. It gives `ABSENT` without one.
-3. Export `say`. Without an agent terminal, give `failure("state-not-permitted", "The workspace has no running agent.")`. Else make a delivery identifier with 32 hexadecimal digits, and send one `agent.tell` over the link with `request`, with `automatic: false`, `recordCheck: true` and `retry: false`.
+2. In `say.ts`, export `agentTerminalId`: the terminal in `terminals()` of `statusOf` for which `isAgentTerminal` is `true` and `state` is `running`. It gives `ABSENT` without one.
+3. Export `say`. Without an agent terminal, give `failure("state-not-permitted", "The workspace has no running agent.")`. Else make a delivery identifier with 32 hexadecimal digits, and send one `agent.tell` with `request` of the link of `linkToWorkspace` and the limit `TELL_LIMIT_MS = 30000` (addition to the specification), with `automatic: false`, `recordCheck: true` and `retry: false`.
 4. `submitted` gives `{ status: "sent" }`. `refused` gives `{ status: "failed", cause }`, with the cause `The agent is not idle.` for `not-idle`, and `The agent terminal closed.` for `terminal-closed`. `not-known`, and an answer that is lost, give `{ status: "maybe" }`.
 5. Export `messageHandlers` and add it to `productHandlers`. A repeat of the call with the same operation identifier gets the stored answer of `runOperation`, and sends nothing a second time.
 
@@ -120,7 +128,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DLV-1: each delivery has its own identifier` | `src/controller/delivery/say.test.ts` | On a link to `startTestSupervisor`, two calls of `say` with the same text give two `agent.tell` with different `deliveryId`, which each match `^[0-9a-f]{32}$`. |
+| `DLV-1: each delivery has its own identifier` | `src/controller/delivery/say.test.ts` | On `startTestController` with a test supervisor, two calls of `say` with the same text give two `agent.tell` with different `deliveryId`, which each match `^[0-9a-f]{32}$`. |
 | `DLV-1: a lost answer is maybe and sends nothing again` | same | The test supervisor never answers `agent.tell`. After 30000 ms of the `TestClock`, the result is `{ status: "maybe" }`, and `received()` has one `agent.tell`. |
 | `DLV-1: a workspace without an agent gets no request` | same | With only the terminal `shell-1`, `say` gives `failure` with `state-not-permitted`, and `received()` has no `agent.tell`. |
 
@@ -197,13 +205,16 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S5-T01
 - Implements: DLV-3, DLV-4, DLV-5, DLV-7, DLV-9, DLV-44
 - Read: docs/specs/agents/delivery.md section 4 "Delivery identity and retries"
-- Files: create `src/supervisor/delivery/record.ts`; create `src/supervisor/delivery/record.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/delivery/deliver.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: create `src/supervisor/delivery/record.ts`; create `src/supervisor/delivery/record.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/delivery/deliver.test.ts`; change `src/supervisor/main.ts`
 - Gives:
   - `DeliveryEntry` in `src/supervisor/delivery/record.ts`: `type DeliveryEntry = { id: string; stage: "attempt" | "submitted"; at: number }`
   - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord }`
+  - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals, record: DeliveryRecord): SupervisorPart`
   - `Saved` in `src/supervisor/delivery/record.ts`: `type Saved = Promise<Outcome<true, "not-saved">>`
   - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { constructor(path: string, clock: Clock); lost: boolean; load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Saved; submitted(id: string): Saved; restore(id: string): void }`
 - Uses:
+  - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals): SupervisorPart` (M3-S5-T01)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }` (M3-S5-T01)
 
 **Goal.** The supervisor knows after its own restart which deliveries it submitted.
@@ -211,7 +222,7 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `record.ts`, export `DeliveryEntry` and `DeliveryRecord`. The constructor gets the path of the file, which is `/home/agent/.mindhead/deliveries.json` in the product, and the `Clock`. The file is one JSON list of entries.
 2. Each save writes a new file with the mode `0600` in the same directory, calls `fsync`, and renames it. It makes the directory if it is absent. An error gives `not-saved`.
-3. `supervisor.ts` calls `load` before it accepts a link (DLV-5). An absent file is an empty record. A damaged or unreadable file gives `not-readable`: rename it to `deliveries.bad` and start with an empty record that has the mark `lost: true`.
+3. `main.ts` makes the record, calls `load` before `startSupervisor` (DLV-5), and gives the record to `deliveryPart`. An absent file is an empty record. A damaged or unreadable file gives `not-readable`: rename it to `deliveries.bad` and start with an empty record that has the mark `lost: true`.
 4. With `lost: true`, `tell` answers each request that has `retry: true` and an identifier that `get` does not find with `not-known` and `none`.
 5. In `tell`, the sequence is: `get`; an entry `submitted` answers `submitted` and `all` without a write (DLV-7); the check of the state; the paste; `attempt`; 0x0D; `submitted`; the answer.
 6. If `attempt` gives `not-saved` and `recordCheck` is `true`, do not write 0x0D, and answer `refused` with `part` and the reason `record-not-saved` (DLV-9). With `recordCheck: false`, continue with the entry in memory.
@@ -452,7 +463,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S5-T04
 - Implements: DLV-20, DLV-21, DLV-22, DLV-42
 - Read: docs/specs/agents/delivery.md section 4 "Delivery identity and retries", last paragraph
-- Files: create `src/supervisor/delivery/input-field.ts`; create `src/supervisor/delivery/input-field.test.ts`; change `src/supervisor/agent-status/generic.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/delivery/deliver.test.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/supervisor.ts`
+- Files: create `src/supervisor/delivery/input-field.ts`; create `src/supervisor/delivery/input-field.test.ts`; change `src/supervisor/agent-status/generic.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/delivery/deliver.test.ts`; change `src/supervisor/terminals.ts`
 - Gives:
   - `FieldContent` in `src/supervisor/delivery/input-field.ts`: `type FieldContent = { kind: "text"; text: string } | { kind: "not-known"; cause: string }`
   - `previousText` in `src/supervisor/delivery/input-field.ts`: `previousText(field: FieldContent, text: string): "present" | "absent" | "not-known"`
@@ -460,7 +471,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `readGenericField` in `src/supervisor/agent-status/generic.ts`: `readGenericField(field: ScreenField): FieldContent`
   - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord; field(): FieldContent }`
 - Uses:
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(input: TerminalOpen): Promise<Outcome<TerminalDetails>>; read(input: { terminal: string; lines?: number }): Outcome<{ lines: string[]; cut: boolean }>; state(terminal: string): Outcome<{ running: boolean; exitCode?: number }>; close(terminal: string): Promise<Outcome<true>> }` (M2-S5-T12)
+  - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals, record: DeliveryRecord): SupervisorPart` (M3-S5-T02)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
   - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { constructor(path: string, clock: Clock); lost: boolean; load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Saved; submitted(id: string): Saved; restore(id: string): void; prune(keep: ReadonlySet<string>): void }` (M3-S5-T03)
 
@@ -470,7 +482,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 1. In `input-field.ts`, export `FieldContent` and `previousText`. A field with the text `""` is `absent`. The same text is `present`; remove white space at the end of each line, and make each CRLF one line feed, in the two texts before the comparison. Each other field is `not-known`.
 2. In `terminals.ts`, register a handler for OSC 133 in the headless terminal. The sequence `ESC ] 133 ; B BEL` sets a marker at the present position, which moves with its line. Add `inputField(terminal): ScreenField`: the text from the last marker to the cursor, one entry for each screen line with its wrap flag. Without a marker, or if its line left the buffer, give `lost`.
 3. In `generic.ts`, export `ScreenField` and `readGenericField`. It joins each line with the next one if this one is `wrapped`, so that a long line is one line. `lost`, and a text of the form `[Pasted <n> characters]`, give `not-known`.
-4. In `supervisor.ts`, `field` gives `readGenericField(inputField(<terminal>))` for `statusInterface: "generic"`. For each other harness it gives `not-known` until its adapter exists.
+4. In `deliveryPart`, `field` gives `readGenericField(inputField(<terminal>))` for `statusInterface: "generic"`. For each other harness it gives `not-known` until its adapter exists.
 5. In `tell`, for `retry: true` without an entry `submitted`, read `deps.field()` after the check of the state. `present` writes only 0x0D (DLV-20). `absent` writes the paste and 0x0D (DLV-21).
 6. `not-known` without an `authorization` writes nothing and answers `not-known` with `part` (DLV-22). With an `authorization`, write the paste and 0x0D, because the person looked at the terminal.
 
@@ -504,13 +516,17 @@ Expected: `16 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S5-T05
 - Implements: DLV-14
 - Read: docs/specs/agents/delivery.md section 4 "Delivery order and delays"; docs/specs/workspaces/lifecycle.md section 4.6
-- Files: create `src/supervisor/delivery/delays.ts`; create `src/supervisor/delivery/delays.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/others.ts`; change `src/supervisor/others.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: create `src/supervisor/delivery/delays.ts`; create `src/supervisor/delivery/delays.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/others.ts`; change `src/supervisor/others.test.ts`; change `src/supervisor/main.ts`
 - Gives:
   - `DRAFT_LIMIT_MS` in `src/supervisor/delivery/delays.ts`: `const DRAFT_LIMIT_MS = 180000`
   - `TerminalDrafts` in `src/supervisor/delivery/delays.ts`: `class TerminalDrafts { input(terminal: string, bytes: Uint8Array, at: number): void; output(terminal: string, at: number): void; submitted(terminal: string): void; draftOf(terminal: string): { draft: boolean; lastActivityAt?: number } }`
   - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord; field(): FieldContent; drafts: TerminalDrafts; clock: Clock }`
+  - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals, record: DeliveryRecord, drafts: TerminalDrafts, clock: Clock): SupervisorPart`
+  - `othersPart` in `src/supervisor/others.ts`: `othersPart(agentPid: () => number | undefined, drafts: () => string[]): SupervisorPart`
   - `listDrafts` in `src/supervisor/others.ts`: `listDrafts(drafts: TerminalDrafts, terminals: readonly string[]): string[]`
 - Uses:
+  - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals, record: DeliveryRecord): SupervisorPart` (M3-S5-T02)
+  - `othersPart` in `src/supervisor/others.ts`: `othersPart(agentPid: () => number | undefined): SupervisorPart` (M3-S2-T10b)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
   - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }` (M3-S5-T01)
   - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { constructor(path: string, clock: Clock); lost: boolean; load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Saved; submitted(id: string): Saved; restore(id: string): void; prune(keep: ReadonlySet<string>): void }` (M3-S5-T03)
@@ -521,7 +537,7 @@ Expected: `16 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `delays.ts`, export `DRAFT_LIMIT_MS` (DLV-14) and `TerminalDrafts`. `input` gets each input of a client. A printed character and a paste make a draft. 0x0D, 0x03 and `submitted` end it. `output` and `input` set `lastActivityAt`.
-2. In `terminals.ts`, call `input` for each input frame of a client and `output` for each output. The writes of `Deliveries` are not inputs of a client.
+2. In `main.ts`, make one `TerminalDrafts` and give it to `deliveryPart`, `othersPart` and `Terminals` (optional dependency `drafts`). In `terminals.ts`, call `input` for each input frame of a client and `output` for each output. The writes of `Deliveries` are not inputs of a client.
 3. In `tell`, for `automatic: true`: if there is a draft and `lastActivityAt` is less than `DRAFT_LIMIT_MS` ago, answer `refused` with `none` and the reason `draft`. Do this check before the check of `checkInput`.
 4. If `field()` gives a text that is not empty and that is not the text of this request, this is also a draft, because an earlier link can have typed it.
 5. A request with `automatic: false` does not wait for a draft.
@@ -556,29 +572,32 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S5-T06
 - Implements: DLV-15
 - Read: docs/specs/agents/delivery.md section 4 "The harness and its terminal"; docs/specs/workspaces/lifecycle.md section 4.6; docs/specs/interfaces/link-messages.md row `told`
-- Files: change `src/shared/link/catalog.ts`; create `src/supervisor/delivery/task-prompt.ts`; create `src/supervisor/delivery/task-prompt.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/supervisor.ts`
+- Files: change `src/shared/link/catalog.ts`; create `src/supervisor/delivery/task-prompt.ts`; create `src/supervisor/delivery/task-prompt.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/agent-status/agent-run.ts`
 - Gives:
   - `TaskPromptDeps` in `src/supervisor/delivery/task-prompt.ts`: `type TaskPromptDeps = { deliveries: Deliveries; clock: Clock; onTold(terminal: string, deliveryId: string): void }`
   - `TypedPrompt` in `src/supervisor/delivery/task-prompt.ts`: `type TypedPrompt = { deliveryId: string; text: string }`
   - `TaskPrompt` in `src/supervisor/delivery/task-prompt.ts`: `class TaskPrompt { constructor(deps: TaskPromptDeps); expect(terminal: string, typed: TypedPrompt, structured: boolean): void; stateChanged(state: MachineState): void; outputSeen(): void; ended(): void; waiting(): string | undefined }`
   - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord; field(): FieldContent; drafts: TerminalDrafts; clock: Clock; taskPrompt(): string | undefined }`
+  - `AgentOpenParams` in `src/supervisor/agent-status/agent-run.ts`: `type AgentOpenParams = { terminal: string; statusInterface?: string; statusTested?: boolean; typed?: { deliveryId: string; text: string } }`
+  - `AgentRuns.onOutput` in `src/supervisor/agent-status/agent-run.ts`: `onOutput(listener: () => void): () => void`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, LinkMethod> // one entry for each method and event of the link: sender, class, limit in seconds, params schema, answer schema` (M2-S5-T02)
+  - `deliveryPart` in `src/supervisor/delivery/deliver.ts`: `deliveryPart(runs: AgentRuns, terminals: Terminals, record: DeliveryRecord, drafts: TerminalDrafts, clock: Clock): SupervisorPart` (M3-S5-T06)
+  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
+  - `stateEventSchema` in `src/shared/link/state-event.ts`: `const stateEventSchema: z.ZodType<StateEventData>` (M2-S6-T08)
+  - `AgentRuns` in `src/supervisor/agent-status/agent-run.ts`: `class AgentRuns { open(params: AgentOpenParams, view: { screen(): string[]; lastInputAt(): number | undefined }): OpenedRun } (and the members of M3-S3-T05)` (M3-S4-T02b)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean` (M3-S4-T02)
   - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
   - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }` (M3-S5-T01)
-  - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { constructor(path: string, clock: Clock); lost: boolean; load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Saved; submitted(id: string): Saved; restore(id: string): void; prune(keep: ReadonlySet<string>): void }` (M3-S5-T03)
-  - `FieldContent` in `src/supervisor/delivery/input-field.ts`: `type FieldContent = { kind: "text"; text: string } | { kind: "not-known"; cause: string }` (M3-S5-T05)
-  - `TerminalDrafts` in `src/supervisor/delivery/delays.ts`: `class TerminalDrafts { input(terminal: string, bytes: Uint8Array, at: number): void; output(terminal: string, at: number): void; submitted(terminal: string): void; draftOf(terminal: string): { draft: boolean; lastActivityAt?: number } }` (M3-S5-T06)
 
 **Goal.** For a harness that takes its prompt through the terminal, the supervisor types the task prompt first and tells the controller.
 
 **Steps**
-1. In `catalog.ts`, add the optional field `typed: { deliveryId: string; text: string }` to the parameters of `term.open`, and the event `told` with `{ terminal: string; deliveryId: string }`. The field is an addition to the specification.
+1. In `catalog.ts`, add the optional field `typed: { deliveryId: string; text: string }` to the parameters of `term.open`, and give the event `told` the schema `stateEventSchema`. The field is an addition to the specification. In `agent-run.ts`, add `typed` to `AgentOpenParams`, and `onOutput` to `AgentRuns`: it calls the listener after each output of the newest run.
 2. In `task-prompt.ts`, export `TaskPrompt`. It keeps `typed` of the newest agent terminal until its delivery is `submitted`.
-3. `supervisor.ts` calls `stateChanged` after each change of the agent state. When `isReadyForInput` gives `true` for this state, call `tell` one time with the text, `automatic: true`, `recordCheck: false`, `retry: false` and the `deliveryId` of `typed`.
-4. After `submitted`, call `onTold`, and `supervisor.ts` sends the event `told`. After `refused` with `none`, wait for the next change of the state or 3000 ms on the `Clock`, and try again with `retry: true`. After `not-known`, or `refused` with `part`, do not write again: call `onTold` too, because the text is possibly there.
-5. Add `taskPrompt(): string | undefined` to `DeliveryDeps`; `supervisor.ts` gives `waiting()`, which is the `deliveryId` of the text that waits. `tell` answers each request with a different `deliveryId` with `refused`, `none` and the reason `task-prompt` (DLV-15). The end of the agent process removes the text that waits.
+3. `deliveryPart` makes one `TaskPrompt`. With `onChange` of `AgentRuns`, it calls `expect` for a new run that has `typed`, and `stateChanged` after each change; the state `exited` calls `ended`. When `isReadyForInput` gives `true` for this state, call `tell` one time with the text, `automatic: true`, `recordCheck: false`, `retry: false` and the `deliveryId` of `typed`.
+4. After `submitted`, call `onTold`: `deliveryPart` sends the event `told` with `announce` of the `StateEvents` and the items `terminal` and `deliveryId`. After `refused` with `none`, wait for the next change of the state or 3000 ms on the `Clock`, and try again with `retry: true`. After `not-known`, or `refused` with `part`, do not write again: call `onTold` too, because the text is possibly there.
+5. Add `taskPrompt(): string | undefined` to `DeliveryDeps`; `deliveryPart` gives `waiting()`, which is the `deliveryId` of the text that waits. `tell` answers each request with a different `deliveryId` with `refused`, `none` and the reason `task-prompt` (DLV-15). The end of the agent process removes the text that waits.
 6. With `structured: false` (`statusInterface` is absent), the agent is never ready. Then type the text after the first output of the program and 1000 ms without output, with the identifier of the terminal as `authorization`: the person started this harness with this prompt.
 
 **Tests**
@@ -610,15 +629,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: DLV-14, DLV-15
 - Read: docs/specs/workspaces/lifecycle.md section 4.6; docs/specs/interfaces/link-messages.md row `told`
-- Files: change `src/controller/lifecycle/agent-start.ts`; change `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/transport/workspace-status.ts`; change `src/controller/transport/workspace-status.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
+- Files: change `src/controller/lifecycle/agent-start.ts`; change `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/link/event-text.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/calls.test.ts`
 - Gives:
   - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: AgentContext, commands: AgentCommands, argv: string[], options?: { operation?: string; typed?: { text: string; deliveryId: string } }): Promise<Outcome<{ runId: string }>>`
+  - `StatusEvent` in `src/shared/link/event-text.ts`: `type StatusEvent = { name: "agent" | "turn" | "told" | "terminals" | "ports" | "changes"; removed: string[]; set: Record<string, string | number | boolean | OutsideText> }`
 - Uses:
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `isAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `isAgentTerminal(terminal: string): boolean` (M3-S3-T02c)
+  - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `decideAgentStart` in `src/controller/lifecycle/lost-answer.ts`: `decideAgentStart(input: { mark: "none" | "asked" | "started"; storedInstance: string | null; instance: string; agentTerminal: boolean; promptTyped: boolean }): AgentStartDecision` (M2-S7-T13)
-  - `processesThatEnd` in `src/controller/lifecycle/restart.ts`: `processesThatEnd(link: WorkspaceLink): Promise<Outcome<string[]>>` (M2-S8-T02)
-  - `effect.get` in `src/shared/api/effects.ts`: `effect.get({ method: string; params: object }): Effect` (M3-S2-T09)
-  - `workspace.renew` in `src/shared/api/workspaces.ts`: `workspace.renew({ id: string; effect: string }): null` (M3-S2-T10)
+  - `decideAgentStart` in `src/controller/lifecycle/lost-answer.ts`: `decideAgentStart(input: { mark: "none" | "asked" | "started"; storedInstance: string | undefined; instance: string; agentTerminal: boolean; promptTyped: boolean }): AgentStartDecision` (M2-S7-T13)
+  - `processesThatEnd` in `src/controller/lifecycle/restart.ts`: `processesThatEnd(link: WorkspaceLink): Promise<Outcome<string[]>>` (M3-S2-T10)
   - `withSetupNotice` in `src/controller/lifecycle/agent-start.ts`: `withSetupNotice(taskPrompt: string, notice: string | undefined): string` (M3-S3-T03b)
   - `launchAgent` in `src/controller/harnesses/start-agent.ts`: `launchAgent(controller: Controller, workspaceId: string, options: { prompt?: string; resume: boolean; operation: string }): Promise<Outcome<{ terminal: string }, "not_running" | "agent_runs" | "harness-not-available" | "start-refused">>` (M3-S3-T09)
   - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: AgentContext, commands: AgentCommands, argv: string[], options?: { operation?: string }): Promise<Outcome<{ runId: string }>>` (M3-S3-T09)
@@ -629,7 +651,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. Add the option `typed` to `openAgentTerminal`, which sends it in `term.open`. `runAgentStep` gives it for `promptRoute: "terminal"` and the command `first`, with the prompt after `withSetupNotice`. The `deliveryId` is the first 32 hexadecimal digits of the SHA-256 of `task-<workspace identifier>`. A repeat thus has the same identifier.
-2. In `workspace-status.ts`, for the event `told` with an agent terminal of this workspace, store `promptTyped: true` in the workspace record. `decideAgentStart` of M2-S7 already reads it.
+2. In `event-text.ts`, add `told` to the names of `StatusEvent`. In `start-controller.ts`, a listener of `onStateEvent` for `told` reads the item `terminal`. If `isAgentTerminal` is `true` for it, `updateWorkspace` sets `lifecycle.promptTyped` to `true` in the record of the workspace that the listener gets. `decideAgentStart` already reads it.
 3. In `startAgent`, for `promptRoute: "terminal"`, send the `prompt` of its options in the same field, with a new `deliveryId`. The other routes do not change.
 4. In `calls.ts`, add one item `{ kind: "draft", id: <terminal>, name: "a draft in <terminal>", action: "delete" }` for each entry of `drafts` in the answer of `others` to the effect of `workspace.renew`. `processesThatEnd` keeps its result; read `drafts` with `requestRead` of the same method.
 
@@ -638,17 +660,17 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `DLV-15: a typed task prompt goes with the start of the terminal` | `src/controller/lifecycle/agent-start.test.ts` | For `promptRoute: "terminal"` and the prompt `--x`, `term.open` has `typed.text` `--x`, and no entry of `argv` contains it. A repeat of the start has the same `typed.deliveryId`. |
-| `DLV-15: the event told is stored` | `src/controller/transport/workspace-status.test.ts` | After the event `told`, the record has `promptTyped: true`. `decideAgentStart` with this value and the mark `started` gives `resume_then_lost_text`. |
+| `DLV-15: the event told is stored` | `src/controller/lifecycle/agent-start.test.ts` | On `startTestController`, the test supervisor sends the event `told` with the terminal `agent`. The record has `lifecycle.promptTyped: true`. `decideAgentStart` with this value and the mark `started` gives `resume_then_lost_text`. |
 | `DLV-14: the effect of a restart has the draft` | `src/controller/lifecycle/calls.test.ts` | The test supervisor answers `others` with `drafts: ["agent-1"]`. `effect.get` of `workspace.renew` has an item with `kind: "draft"` and `id: "agent-1"`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/lifecycle/agent-start.test.ts src/controller/transport/workspace-status.test.ts src/controller/lifecycle/calls.test.ts
+bun test src/controller/lifecycle/agent-start.test.ts src/controller/lifecycle/calls.test.ts
 bun run check
 ```
 
-Expected: `30 pass`, `0 fail`; exit code 0.
+Expected: `26 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The event `told` of a different workspace changes nothing: the workspace is that of the link.
@@ -707,8 +729,8 @@ Expected: `19 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/data-model.md table 4 rows "Queue entry" and "Queue status"; docs/specs/agents/delivery.md requirements DLV-23, DLV-24 and DLV-49
 - Files: change `src/shared/records/messages.ts`; create `src/controller/delivery/queue.ts`; create `src/controller/delivery/queue.test.ts`
 - Gives:
-  - `QUEUE_ENTRY` in `src/shared/records/messages.ts`: `const QUEUE_ENTRY: RecordKind<{ text: string; source: string; position: number; time: number; sendNow: boolean; sendNowAt?: number; deliveryId?: string; deliveryStatus: "waits" | "maybe"; cause?: string }> // key [workspaceId, entryId]`
-  - `QUEUE_STATUS` in `src/shared/records/messages.ts`: `const QUEUE_STATUS: RecordKind<{ paused: boolean; revision: number; lastSubmitAt?: number; active?: { entryId?: string; group?: string; deliveryId: string } }> // key [workspaceId]`
+  - `QueueEntryRecord` in `src/shared/records/messages.ts`: `type QueueEntryRecord = { workspaceId: string; id: string; text: string; source: RecordActor; position: number; at: number; sendNow: boolean; sendNowAt?: number; deliveryId?: string; deliveryStatus: "waits" | "maybe"; cause?: string }`
+  - `queueStatusKind` in `src/shared/records/messages.ts`: `const queueStatusKind: RecordKind<{ workspaceId: string; paused: boolean; revision: number; lastSubmitAt?: number; active?: { entryId?: string; group?: string; deliveryId: string } }>`
   - `QUEUE_LIMIT` in `src/controller/delivery/queue.ts`: `const QUEUE_LIMIT = 100`
   - `MESSAGE_LIMIT` in `src/controller/delivery/queue.ts`: `const MESSAGE_LIMIT = 100000`
   - `StoredEntry` in `src/controller/delivery/queue.ts`: `type StoredEntry = { id: string; workspaceId: string; text: string; position: number; time: number; sendNow: boolean; sendNowAt?: number; deliveryId: string; deliveryStatus: "waits" | "maybe"; cause?: string }`
@@ -719,14 +741,19 @@ Expected: `19 pass`, `0 fail`; exit code 0.
   - `Q` in `src/controller/delivery/queue.ts`: `type Q<T> = Promise<Outcome<T, QueueRefusal>>`
   - `TakenOut` in `src/controller/delivery/queue.ts`: `type TakenOut = { items: StoredEntry[]; order: string[] }`
 - Uses:
-  - `RecordKind` in `src/shared/records/record-kind.ts`: `type RecordKind<T> = { readonly name: string; readonly schema: z.ZodType<T>; readonly refs?: (value: T) => readonly RecordKey[] }` (M0-S2-T01)
+  - `newLongId` in `src/shared/records/identifiers.ts`: `newLongId(ids: IdSource): string` (M0-S3-T01)
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
+  - `queueEntryKind` in `src/shared/records/messages.ts`: `const queueEntryKind: RecordKind<QueueEntryRecord>` (M0-S3-T06b)
+  - `queueStatusKind` in `src/shared/records/messages.ts`: `const queueStatusKind: RecordKind<{ workspaceId: string; paused: boolean }>` (M0-S3-T06b)
+  - `QueueEntryRecord` in `src/shared/records/messages.ts`: `type QueueEntryRecord = { workspaceId: string; id: string; text: string; source: RecordActor; position: number; at: number; sendNow: boolean; deliveryId?: string; deliveryStatus: string }` (M0-S3-T06b)
+  - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
 
 **Goal.** The messages of a person for an agent are in the store in their sequence, with fixed limits.
 
 **Steps**
-1. In `messages.ts` of the records, add the optional fields of Gives to the two kinds. `revision` is 0 without a record. The fields are an addition to the specification.
-2. In `queue.ts`, export `MessageQueue`, which implements `QueueChanges` and `QueueRemovals`. Each function changes its records in one transaction, increases `revision` by 1, and calls the listeners after the transaction.
-3. `add` puts the entry after all others of the workspace, with a new identifier and a new `deliveryId` with 32 hexadecimal digits. An empty text gives `parameter-not-valid`.
+1. In `messages.ts` of the records, add the new fields of Gives to `QueueEntryRecord` and `queueStatusKind`, with their schemas. They are an addition to the specification. `revision` is 0 without a record. `time` of a `StoredEntry` is `at` of the record, and `source` is `{ kind: "person" }`.
+2. In `queue.ts`, export `MessageQueue`, which implements `QueueChanges` and `QueueRemovals`. Each function changes its records of `queueEntryKind` and `queueStatusKind` in one `Store.transact`, increases `revision` by 1, and calls the listeners after the transaction.
+3. `add` puts the entry after all others of the workspace, with positions from 1, a new identifier of `newLongId` and a new `deliveryId` with 32 hexadecimal digits. An empty text gives `parameter-not-valid`.
 4. With 100 entries, `add` gives `resource-limit` and `The message queue has its limit of 100 messages.` In `add` and `update`, a text above 100000 code points gives `resource-limit` and `The message has more than 100000 characters.` (DLV-49).
 5. `update`, `move`, `remove` and `clear` with a `revision` that is not the present one give `revision-old` and change nothing.
 6. `update` gives the entry a new `deliveryId` (DLV-2), removes `cause` and sets `waits`. An entry that is in `active` of the queue status gives `state-not-permitted`, also in `move`, `remove` and `clear`.
@@ -1062,10 +1089,13 @@ Expected: `2 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `NewsDeps` in `src/controller/delivery/news.ts`: `type NewsDeps = { store: Store; clock: Clock; ids: IdSource }`
   - `News` in `src/controller/delivery/news.ts`: `type News = { text: string; source: string }`
   - `NewsQueue` in `src/controller/delivery/news.ts`: `class NewsQueue { add(workspaceId: string, news: News): Promise<Outcome<string, "store-not-writable">>; nextBatch(workspaceId: string): Promise<Outcome<Found<NewsBatch>>>; sent(batch: NewsBatch): Promise<Outcome<true>>; markMaybe(batch: NewsBatch): Promise<Outcome<true>> } // new NewsQueue(deps)`
-  - `AGENT_MESSAGE` in `src/shared/records/messages.ts`: `const AGENT_MESSAGE: RecordKind<{ text: string; source: string; time: number; group?: string; deliveryId?: string; maybe?: true }> // key [receiverId, messageId]`
+  - `AgentMessageRecord` in `src/shared/records/messages.ts`: `type AgentMessageRecord = { receiverId: string; id: string; text: SourcedText; source: RecordActor; at: number; group?: string; deliveryId?: string; maybe?: true }`
   - `Controller.news` in `src/controller/components/start-controller.ts`: `controller.news: NewsQueue`
 - Uses:
-  - `RecordKind` in `src/shared/records/record-kind.ts`: `type RecordKind<T> = { readonly name: string; readonly schema: z.ZodType<T>; readonly refs?: (value: T) => readonly RecordKey[] }` (M0-S2-T01)
+  - `SourcedText` in `src/shared/records/common.ts`: `const SourcedText: z.ZodType<SourcedText>; type SourcedText = { text: string; source: OutsideSource }` (M0-S3-T08)
+  - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord>` (M0-S3-T06b)
+  - `AgentMessageRecord` in `src/shared/records/messages.ts`: `type AgentMessageRecord = { receiverId: string; id: string; text: SourcedText; source: RecordActor; at: number; group?: string }` (M0-S3-T08)
+  - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
   - `newLongId` in `src/shared/records/identifiers.ts`: `newLongId(ids: IdSource): string` (M0-S3-T01)
   - `OrchestratorNews` in `src/controller/agent-status/notices.ts`: `interface OrchestratorNews { add(workspaceId: string, notice: { text: string; at: number }): void }` (M3-S4-T08c)
   - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { constructor(store: Store, clock: Clock, ids: IdSource); list(workspaceId: string): StoredEntry[]; status(workspaceId: string): { paused: boolean; revision: number }; onChange(listener: (workspaceId: string) => void): void } // and the functions of QueueChanges and QueueRemovals` (M3-S5-T07)
@@ -1075,8 +1105,8 @@ Expected: `2 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 **Goal.** Messages of the controller for an agent go out together in one delivery and compete with the queue by time.
 
 **Steps**
-1. In `messages.ts` of the records, add the optional fields `deliveryId` and `maybe` to `AGENT_MESSAGE`. They are an addition to the specification.
-2. In `news.ts`, export `NewsQueue`, and make one in `start-controller.ts` as the field `news`. `add` stores one message with a new identifier of `newLongId`, the time and no group, and gives the identifier. A refused write gives `store-not-writable`.
+1. In `messages.ts` of the records, add the optional fields `deliveryId` and `maybe` to `AgentMessageRecord` and its schema. They are an addition to the specification.
+2. In `news.ts`, export `NewsQueue`, and make one in `start-controller.ts` as the field `news`. `add` stores one record of `agentMessageKind` with an identifier of `newLongId`, the time and no group, and gives it. The source `mindhead` gives `{ kind: "automatic" }` and the text source `service`; else `{ kind: "agent", name: <source> }` and `agent`. If not stored, it gives `store-not-writable`.
 3. `nextBatch` gives the group of an earlier try, if there is one without `maybe` (DLV-30). Else it puts all messages without a group into a new group in one transaction, with one new `deliveryId` (DLV-29). Without a message, it gives `ABSENT`.
 4. `at` is the time of the oldest message of the group. `text` is `[Mindhead]`, a line feed, and the messages by their time with one empty line between them. The text is the same at each call for the same group.
 5. In `scheduler.ts`, after the entries with `sendNow`, compare `at` of the news with the `time` of the first queue entry. The older one goes first (DLV-28). With the same time, the news go first (DLV-35). A pause of the queue does not hold the news. `active` has the field `group` for a batch.
