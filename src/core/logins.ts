@@ -390,7 +390,9 @@ export class Logins {
         }
       }
     }
-    return { list, many: many.length ? many : undefined, browse: browse.length ? browse : undefined, usual: oneAtATime(h.id) && !own ? list[0]?.id : undefined };
+    // One with models that need no key would take those, and send the work to a service that nobody chose. Not if it finds a login or a key by itself.
+    const strays = !!h.keyless && !accounts.size && ![...services().values()].some((p) => !p.own && !p.told && p.readers?.[h.id] && this.keyOf(w.projectId, p));
+    return { list, many: many.length ? many : undefined, browse: browse.length ? browse : undefined, usual: strays || (oneAtATime(h.id) && !own) ? list[0]?.id : undefined };
   }
 
   /** Of a service with too many to list, all that this harness is offered, by the service's ids, and those of them that the key's list has, as far as that is known. */

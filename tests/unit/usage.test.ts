@@ -749,6 +749,15 @@ test("which provider would serve a harness and model, and what is known about it
   expect(for_("claude")).toBeUndefined();
   // A harness that works with many has no one provider without a model.
   expect(for_("opencode")).toBeUndefined();
+  // Unless one is settled for it: with only a key for a service that OpenCode is told of, that one's.
+  for (const { scope, name } of app.secrets.list()) app.secrets.delete(scope, name);
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  expect(for_("opencode")).toBeUndefined();
+  app.logins.signOut("openai");
+  app.logins.signOut("github");
+  expect([for_("opencode")!.provider, for_("pi")]).toEqual(["routerplus", undefined]);
+  // An agent from before that has none works with whatever it began with.
+  expect(app.usageFor({ harness: "opencode", projectId: "p", branch: "mindhead/old" })).toBeUndefined();
   expect(for_("shell")).toBeUndefined();
   expect(for_("nobody")).toBeUndefined();
 });
