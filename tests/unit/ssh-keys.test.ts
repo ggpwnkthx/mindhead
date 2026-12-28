@@ -124,12 +124,12 @@ test("who has it: a project's agents, until it is taken back or gone", async () 
   // The orchestrator hears of it like its agents.
   app.store.workspaces.put({ ...app.workspaces.config("w1"), role: "orchestrator" });
   expect(await status("w1")).toEqual(held);
-  expect(readFileSync(join(home("w1"), ".ssh/deploy.pub"), "utf8")).toBe(`${app.sshKeys.all()[0]!.publicKey}\n`);
+  expect(readFileSync(join(home("w1"), ".ssh/mindhead/deploy.pub"), "utf8")).toBe(`${app.sshKeys.all()[0]!.publicKey}\n`);
   expect(existsSync(join(home("w2"), ".ssh"))).toBe(false);
 
   await app.sshKeys.share({ name: "deploy", projectId: "p1", on: false });
   expect(await status("w1")).toBeUndefined();
-  for (const file of ["deploy.pub", "config", "known_hosts"]) expect(existsSync(join(home("w1"), ".ssh", file)), file).toBe(false);
+  for (const file of ["mindhead/deploy.pub", "config", "known_hosts"]) expect(existsSync(join(home("w1"), ".ssh", file)), file).toBe(false);
 
   await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
   await app.sshKeys.share({ name: "deploy", projectId: "p2", on: true });
@@ -235,7 +235,7 @@ test("OpenSSH's own programs agree", async () => {
   const { app, socket, home } = desk();
   const made = app.sshKeys.add({ name: "deploy" });
   await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
-  const pub = join(home("w1"), ".ssh/deploy.pub");
+  const pub = join(home("w1"), ".ssh/mindhead/deploy.pub");
   const env = { SSH_AUTH_SOCK: socket("w1") };
   expect((await run(["ssh-keygen", "-l", "-f", pub])).out).toBe(`256 ${made.fingerprint} mindhead:deploy (ED25519)\n`);
   expect((await run(["ssh-add", "-L"], env)).out).toBe(`${made.publicKey}\n`);
@@ -277,7 +277,7 @@ test("the parts in config and known_hosts are ours, the rest is the agent's", as
   expect(read("known_hosts")).toEndWith(own.known_hosts);
   expect(read("known_hosts")).toContain(`\ngit.test ${HOST_KEY}\n[shop.test]:2222 ${HOST_KEY}\n`);
   expect(read("deploy.pub")).toBe("ssh-ed25519 AAAA me@here\n");
-  expect(statSync(join(dir, "docs.pub")).mode & 0o777).toBe(0o600);
+  expect(statSync(join(dir, "mindhead/docs.pub")).mode & 0o777).toBe(0o600);
 
   // What ssh makes of it.
   const asked = async (...to: string[]) => {
@@ -288,21 +288,21 @@ test("the parts in config and known_hosts are ours, the rest is the agent's", as
   };
   const git = await asked("git.test");
   expect([git("user"), git("port"), git("identitiesonly"), git("stricthostkeychecking")]).toEqual([["git"], ["22"], ["yes"], ["true"]]);
-  expect(git("identityfile")).toEqual([join(dir, "mindhead-deploy.pub"), join(dir, "docs.pub")]);
+  expect(git("identityfile")).toEqual([join(dir, "mindhead/deploy.pub"), join(dir, "mindhead/docs.pub")]);
   expect(git("proxycommand")).toEqual(["/opt/mindhead/bin/mindhead ssh-proxy %h %p"]);
   // The agent's own line at the top of its file is for every host still.
   expect(git("compression")).toEqual(["yes"]);
   // Two keys for one host: a name for each, so that a git host gets the one for that repository.
   const docs = await asked("git.test-docs");
-  expect([docs("hostname"), docs("identityfile")]).toEqual([["git.test"], [join(dir, "docs.pub")]]);
+  expect([docs("hostname"), docs("identityfile")]).toEqual([["git.test"], [join(dir, "mindhead/docs.pub")]]);
   const shop = await asked("shop.test");
-  expect([shop("port"), shop("identityfile")]).toEqual([["2222"], [join(dir, "mindhead-deploy.pub")]]);
+  expect([shop("port"), shop("identityfile")]).toEqual([["2222"], [join(dir, "mindhead/deploy.pub")]]);
   const other = await asked("other");
   expect([other("user"), other("identitiesonly"), other("compression")]).toEqual([["me"], ["no"], ["yes"]]);
 
   for (const name of ["deploy", "docs"]) await app.sshKeys.share({ name, projectId: "p1", on: false });
   for (const [file, text] of Object.entries(own)) expect(read(file)).toBe(text);
-  expect(existsSync(join(dir, "docs.pub"))).toBe(false);
+  expect(existsSync(join(dir, "mindhead/docs.pub"))).toBe(false);
   expect(read("deploy.pub")).toBe("ssh-ed25519 AAAA me@here\n");
 });
 
@@ -417,7 +417,7 @@ test.skipIf(!SSHD)("a real ssh logs in with a key that only the controller has, 
     expect((await run(["grep", "-rlE", `PRIVATE|${secret}`, home("w1")])).out).toBe("");
 
     // The files stay as they were, so that it is the signature that is missing and not the configuration.
-    const files = ["config", "known_hosts", "deploy.pub"].map((f) => [join(dir, f), readFileSync(join(dir, f), "utf8")] as const);
+    const files = ["config", "known_hosts", "mindhead/deploy.pub"].map((f) => [join(dir, f), readFileSync(join(dir, f), "utf8")] as const);
     await app.sshKeys.share({ name: "deploy", projectId: "p1", on: false });
     for (const [path, text] of files) writeFileSync(path, text);
     const refused = await ssh();

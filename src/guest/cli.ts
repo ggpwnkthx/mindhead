@@ -244,7 +244,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     case "ssh-keys": {
       const list = await ask<HeldSshKey[]>("ssh-keys");
       if (!list.length) return "You have none. If this needs one, ask the person: they make it with \"mindhead ssh-key new <name>\" on their machine, put its public half where you have to log in, and share it with the project.";
-      const rows = list.map((k) => [`${k.name}${k.for ? `: ${k.for}` : ""}`, ...k.hosts.map((h) => `  ${h}`), ...(k.hosts.length ? [] : ["  for no host in particular"])].join("\n"));
+      const rows = list.map((k) => [`${k.name}${k.for ? `: ${k.for}` : ""}`, ...k.hosts.map((h) => `  ${h}${k.as?.[h] ? `, as: ssh ${k.as[h]}` : ""}`), ...(k.hosts.length ? [] : ["  for no host in particular"])].join("\n"));
       const elsewhere = process.env.HTTPS_PROXY && list.some((k) => !k.hosts.length) ? ["", "To a host that isn't named here, ssh only gets out with: -o ProxyCommand='mindhead ssh-proxy %h %p'"] : [];
       return [...rows, "", "ssh, scp, sftp, rsync and git over SSH use them by themselves. You can't read or copy the private half: it stays on the person's machine, which signs for you.", ...elsewhere].join("\n");
     }
