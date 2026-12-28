@@ -616,7 +616,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. Create `nested-start.test.ts`. Make a workspace with `createWorkspace`, the values `nested: true` and `networkMode: "public"`, and `test-agent.sh` as the agent. Remove all its objects after the test.
 2. Read the environment of the service with `/proc/1/environ` in the engine container.
-3. If a test fails, correct the file of the earlier card that has the fault. Do not make a limit weaker.
+3. If an assert fails because of a product file, do not change the assert. This card does not permit a change of that file: write a question with its path and the output. Do not make a limit weaker.
 
 **Tests**
 

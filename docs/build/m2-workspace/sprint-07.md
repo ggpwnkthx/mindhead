@@ -65,7 +65,7 @@ Expected: exit code 0; `true`; `0 requirements without a test`.
   - `HostRecord` in `src/controller/hosts/host-records.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M1-S2-T01)
   - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
   - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; mark?: Known<string>; containers: Known<ContainerData[]>; lastGoodCheck?: number }` (M1-S2-T09)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; mark?: Known<string>; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
   - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { protocol: number; instance: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S5-T02)
   - `StartKind` in `src/controller/images/select-image.ts`: `type StartKind = "first_start" | "restart_by_person" | "other_start"` (M1-S4-T07)
   - `AuditTarget` in `src/controller/containers/startup-sequence.ts`: `type AuditTarget = { name: string; role: ContainerRole }` (M2-S1-T14)
@@ -343,9 +343,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps`
   - `LifecycleParts` in `src/controller/lifecycle/open-lifecycle.ts`: `type LifecycleParts = { clock: Clock; ids: IdSource; hosts: HostService; projects: ProjectRecords; refresher: Refresher; builder: ImageBuilder; images(): { settings: BuildSettings; programs: MindheadFiles }; accessOf: HostServiceDeps["accessOf"] }`
 - Uses:
+  - `DEFAULT_OS_IMAGE` in `src/controller/images/pins.ts`: `const DEFAULT_OS_IMAGE: string` (M1-S3-T02)
+  - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
-  - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
   - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
   - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: () => { settings: BuildSettings; programs: MindheadFiles }): StartImages` (M2-S7-T01c)
@@ -354,13 +355,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `HostService` in `src/controller/hosts/host-service.ts`: `type HostService = { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | "same_engine">>; change(hostId: string, change: HostChange): Outcome<HostRecord, HostRefusal>; status(hostId: string): HostStatus }` (M1-S2-T08)
   - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
-  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
 
 **Goal.** The controller has the lifecycle, and a workspace of a project reaches `running` on a real engine.
 
 **Steps**
 1. In `open-lifecycle.ts`, export `openLifecycle`. `hostOf` gives the host only in the state `online`, with the access of `accessOf` and one `HostEngine` for each host. The open function of `WorkspaceLinks` runs `exec -i <main container> /opt/mindhead/bin/mindhead connect` through `openStream`.
 2. In `start-controller.ts`, add the field `lifecycle: LifecycleDeps` to `Controller`, made by `openLifecycle` after the host service and the project service. `stop` closes each link and stops no container.
+3. There, `images()` gives `DEFAULT_OS_IMAGE`, the registry of `DEFAULT_GLOBAL_SETTINGS`, no certificates and the processor type of `process.arch` as `settings`. `programs` has one file: `dist/mindhead-container` at `/opt/mindhead/bin/mindhead` with the mode `0o755`. M2-S11-T01 takes the values from the settings file of the person.
 
 **Tests**
 
