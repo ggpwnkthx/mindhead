@@ -1271,7 +1271,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 **Goal.** One command shows the newest value of each limit and tells which limits have no complete record for a release.
 
 **Steps**
-1. In `perf-report.ts`, make `readRecords` read each `*.json` of the directory with `measurementRecordSchema`. A file that does not agree gives `failure("bad_record", <file name and cause>)`. An absent directory gives `not_readable`.
+1. In `perf-report.ts`, make `readRecords` read each `L-*.json` of the directory with `measurementRecordSchema`. A file that does not agree gives `failure("bad_record", <file name and cause>)`. An absent directory gives `not_readable`.
 2. `newestValues` gives one entry for each of the 17 limits in their sequence. It takes the records with the newest `at` of each `case`, and of these the worst one: the largest `value` divided by `limitValue`, or the smallest for `minimum`.
 3. `renderLimitTable` gives a Markdown table with the columns `Limit`, `Permitted value`, `Measured value`, `Date`, `Machine` and `Result`. A limit without a record has `not measured` in the third column and `-` in the last three. `Date` has the form `2026-01-31`.
 4. `releaseGaps` gives one text `<limit> <name>: no complete record of a reference machine for <version>` for each limit without a record that has `complete: true`, this `version`, the verdict `pass` and a `reference` other than `none`.

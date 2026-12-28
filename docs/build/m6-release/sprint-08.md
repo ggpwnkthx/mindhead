@@ -535,6 +535,9 @@ Expected: `2 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/definition.md section 4.9
 - Files: create `LICENSE`; change `package.json`; create `scripts/external-parts.json`; create `scripts/licenses.ts`; create `scripts/licenses.test.ts`
 - Gives:
+  - `LICENSE`: `the text of the MIT license`
+  - `scripts/licenses.ts`: `bun scripts/licenses.ts [--release]`
+  - `scripts/external-parts.json`: `the list of ExternalPart that a person maintains`
   - `ExternalPart` in `scripts/licenses.ts`: `type ExternalPart = { name: string; version: string; maker: string; license: string; terms: string; examined: string | null; group: "release" | "image_build" }`
   - `RELEASE_LICENSES` in `scripts/licenses.ts`: `const RELEASE_LICENSES: readonly string[]`
   - `readParts` in `scripts/licenses.ts`: `readParts(root: string): Promise<Outcome<ExternalPart[], "unknown_license" | "bad_file">>`
