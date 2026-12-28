@@ -65,6 +65,8 @@ This specification does not include:
 | schedule run | The effect of a schedule for one scheduled time, with its result. |
 | missed time | A scheduled time at which the controller did not operate. |
 | not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| structured source | An event interface or a record of a harness. |
+| idle | The agent state between turns when the harness is ready for a message. |
 | setup command | The command of a project that prepares a new workspace before the agent starts. |
 | test command | The command of a project that starts its tests. |
 
@@ -121,10 +123,28 @@ A schedule does one of two things at a scheduled time:
 
 A cron expression gives the times. It has five fields of its own: minute, hour, day of the month, month and day of the week.
 For example, `0 9 * * 1` is each Monday at 09:00.
+A schedule can also have one date and time, for example today at 22:00. It has one schedule run and then switches itself off.
+Before a save, a client shows three times for a cron expression, and one time for a single date.
 The time zone is the one of the machine with the controller.
 
 Two times a year, many time zones change the clock.
 Then a local time can be absent, or it can occur two times.
+
+A schedule from a template contains a copy of the text from its creation.
+A later change of the template does not change work that starts without a person.
+
+Table 2: The limits for schedules and saved commands
+
+| Limit | Value |
+| --- | --- |
+| Shortest time between two scheduled times of a schedule | 10 minutes |
+| Schedules in one project | 50 |
+| Failed schedule runs in sequence before the schedule switches off | 5 |
+| Schedule runs that the controller keeps for each schedule | 20 |
+| Output of `mindhead run` | The last 10000 lines |
+
+The start of work and the text to an agent are two different cases.
+The project completes the first case with its tests, and only then releases the second one.
 
 ### 4.4 A schedule run
 
@@ -144,6 +164,12 @@ After a restart, the controller thus knows which work it already started. The wo
 
 The controller runs on the machine of a person, and that machine sleeps at night.
 Missed times are thus normal. Without a rule, ten missed times of an hourly schedule start ten agents at the same moment.
+After 24 hours or more, the reason for the work is possibly gone, and a new scheduled time frequently comes soon.
+
+A scheduled time can also come when the agent of the last schedule run still works.
+A second agent usually does the same work again, thus the controller does not start it.
+This rule applies only to a schedule that starts work. The last agent is the agent of its newest schedule run with a workspace.
+Only the states `idle` and `exited` show that the agent does not work. The state `unknown` does not show this.
 
 ## 5. Requirements
 
@@ -179,6 +205,7 @@ DLV-13 through DLV-22 of Delivery apply to each text from a template.
 - **TPL-20** The supervisor must not type a saved command into the agent terminal.
 - **TPL-21** Without a terminal, `mindhead run` must end with the exit code of the saved command.
 - **TPL-22** If `mindhead run` omits a part of the output, it must tell the number of omitted lines.
+- **TPL-60** `mindhead run` must print a maximum of the last 10000 lines of the output.
 - **TPL-23** If the link breaks during a saved command, `mindhead run` must tell that the result is not known.
 - **TPL-24** The controller must not run a saved command a second time because its result is not known.
 - **TPL-25** If a saved command has the mark for the start, the supervisor must run it one time at each start.
@@ -187,9 +214,17 @@ DLV-13 through DLV-22 of Delivery apply to each text from a template.
 ### Creation of schedules
 
 - **TPL-27** The controller must refuse a cron expression that is not valid or that never gives a time.
-- **TPL-28** Before a person saves a schedule, the client must show its next three scheduled times with the time zone.
+- **TPL-28** Before a person saves a schedule, the client must show its next scheduled times with the time zone.
 - **TPL-29** The controller must refuse a schedule whose text has a field that is not a known field.
 - **TPL-30** When a person removes a project, the client must show the schedules that the removal deletes.
+- **TPL-45** The controller must calculate each scheduled time in the time zone of its machine.
+- **TPL-46** The controller must accept one date and time in the place of a cron expression.
+- **TPL-47** The controller must refuse a date and time that is in the past.
+- **TPL-48** The controller must refuse a schedule with less than 10 minutes between two scheduled times.
+- **TPL-49** The controller must refuse a schedule above the limit of 50 schedules in one project.
+- **TPL-50** If a schedule comes from a template, the controller must keep a copy of the text in the schedule.
+- **TPL-51** The controller must refuse a schedule that sends a text to an agent without a structured source.
+- **TPL-52** The project must release schedules that send a text only after the tests of schedules that start work pass.
 
 ### Schedule runs
 
@@ -197,16 +232,23 @@ DLV-13 through DLV-22 of Delivery apply to each text from a template.
 - **TPL-32** The controller must do a maximum of one schedule run for each scheduled time.
 - **TPL-33** When the controller operates, it must start each schedule run in less than 60 seconds after its scheduled time.
 - **TPL-34** For all missed times of one schedule, the controller must do a maximum of one schedule run.
+- **TPL-53** If the newest missed time is 24 hours old or older, the controller must give the schedule run the result `skipped`.
 - **TPL-35** After missed times, the window must show the schedule, the number of missed times and the result.
+- **TPL-54** If the last agent of a schedule is not `idle` or `exited`, the controller must give the new schedule run the result `skipped`.
+- **TPL-55** After a skipped schedule run, the window must show the schedule and the rule.
+- **TPL-56** After the scheduled time of a schedule with one date and time, the controller must switch the schedule off.
 - **TPL-36** If the change of the clock makes a local time occur two times, the controller must do one schedule run.
 - **TPL-37** If the change of the clock omits a scheduled time, the controller must do the schedule run after the change.
 - **TPL-38** If a schedule run fails, the window must show the schedule and the cause on the needs list.
+- **TPL-57** After 5 failed schedule runs in sequence, the controller must switch the schedule off.
+- **TPL-58** If the controller switched a schedule off because of failures, the needs list must show the schedule and the cause.
 - **TPL-39** If one schedule run fails, the controller must continue with all other schedules.
 - **TPL-40** For a text to an agent, the controller must add the text to the message queue as an ordinary entry.
 - **TPL-41** If an earlier text of the same schedule still waits, the controller must not add a second one.
 - **TPL-42** If the workspace for a text is not `running`, the controller must give the schedule run the result `failed`.
 - **TPL-43** When a person switches a schedule off, the controller must do no schedule run until the person switches it on.
 - **TPL-44** For each schedule, the client must show the time, the result and the cause of the newest schedule runs.
+- **TPL-59** The controller must keep the 20 newest schedule runs of each schedule.
 
 ## 6. Verification
 
@@ -235,67 +277,37 @@ The procedures use a test clock and a scripted harness.
 | TPL-19 | Select the typed text for a command that makes a file. Make sure that the text is in the shell and that the file is absent. |
 | TPL-20 | Request the typed text with the identifier of the agent terminal. Make sure that the supervisor refuses it. |
 | TPL-21 | Run a saved command that ends with the exit code 7. Make sure that `mindhead run` ends with 7. |
-| TPL-22 | Run a command that prints more lines than the limit of open item 5. Make sure that the notice has the correct number. |
+| TPL-22, TPL-60 | Run a command that prints 10005 lines. Make sure that the output has the last 10000 lines and that the notice has the number 5. |
 | TPL-23 | Break the link during a command that takes 60 seconds. Make sure that the text tells this and that the exit code is not 0. |
 | TPL-24 | Do the procedure for TPL-23 with a command that adds a line to a file. Make sure that the file has one line. |
 | TPL-25 | Mark a command that adds a line to a file. Start the workspace two times. Make sure that the file has two lines. |
 | TPL-26 | Mark a command that ends with the exit code 1. Start a workspace. Make sure that the window shows the three values and that the agent works. |
 | TPL-27 | Try `61 * * * *` and `0 0 30 2 *`. Make sure that the controller refuses the two. |
-| TPL-28 | Enter `0 9 * * 1`. Make sure that the client shows the next three Mondays at 09:00. |
+| TPL-28 | Enter `0 9 * * 1`. Make sure that the client shows the next three Mondays at 09:00. Enter one date and time. Make sure that the client shows this time only. |
 | TPL-29 | Make a schedule with a template that has the field `what`. Make sure that the controller refuses it and names the field. |
 | TPL-30 | Remove a project with two schedules. Make sure that the client shows the two names before the person confirms. |
+| TPL-45 | Set the time zone of the machine to `Europe/Berlin`, and then to `America/New_York`. Make sure that the next scheduled time is 09:00 of the present time zone each time. |
+| TPL-46, TPL-56 | Set a schedule for one time tomorrow. Move the test clock by two days. Make sure that there is one schedule run and that the schedule is off. |
+| TPL-47 | Enter a time of one minute ago. Make sure that the controller refuses it. |
+| TPL-48 | Try `*/5 * * * *` and `*/10 * * * *`. Make sure that the controller refuses only the first one. |
+| TPL-49 | Add 51 schedules to one project. Make sure that the controller refuses the last one with the limit. |
+| TPL-50 | Make a schedule from a template. Change the template, and then delete it. Make sure that the schedule run has the first text. |
+| TPL-51 | Make a schedule for an agent whose harness has no structured source. Make sure that the controller refuses it with the cause. |
+| TPL-52 | Compare the release record with the test results. Make sure that schedules that send a text are absent until the tests pass. |
 | TPL-31 | Stop the controller at the first engine command of a schedule run. Read the store. Make sure that the schedule run is there. |
 | TPL-32 | Stop the controller after the workspace record and before the result. Start it again. Make sure that there is one workspace for the scheduled time. |
 | TPL-33 | Set a schedule for the next minute. Measure the time of the workspace record. Make sure that it is less than 60 seconds later. |
 | TPL-34 | Stop the controller for 10 scheduled times. Start it. Make sure that there is one schedule run and one workspace. |
+| TPL-53 | Stop the controller. Start it 25 hours after the last of three scheduled times. Make sure that no workspace appears and that the result is `skipped`. Repeat with 23 hours. Make sure that one workspace appears. |
 | TPL-35 | Do the procedure for TPL-34. Make sure that the window shows the number 10 and the result. |
+| TPL-54, TPL-55 | Keep the agent of a schedule run in the state `working`, and then in `unknown`, at the next scheduled time. Make sure that no second workspace appears and that the window shows the rule. |
 | TPL-36 | Set the test clock to a night with this change. Make sure that a schedule for 02:30 has one schedule run. |
 | TPL-37 | Set the test clock to a night without 02:30. Make sure that the schedule run occurs at 03:00. |
 | TPL-38 | Remove the login of the harness. Let a scheduled time arrive. Make sure that the needs list has the schedule and the cause. |
+| TPL-57, TPL-58 | Do the procedure for TPL-38 for six scheduled times. Make sure that the schedule is off after the fifth one and that the needs list shows this with the cause. |
 | TPL-39 | Set two schedules for the same time, and make the first one fail. Make sure that the second one starts. |
 | TPL-40 | Set a schedule for an agent in the state `working`. Make sure that the text goes in after the turn and after earlier entries. |
 | TPL-41 | Keep an agent busy for three scheduled times. Make sure that the message queue has one text and that two schedule runs have the result `skipped`. |
 | TPL-42 | Stop the workspace before the scheduled time. Make sure that the workspace stays `stopped` and that the needs list shows the cause. |
 | TPL-43 | Switch a schedule off for three scheduled times. Switch it on. Make sure that no schedule run occurs for these times. |
-| TPL-44 | Let a schedule have more schedule runs than the limit of open item 5. Make sure that the client shows the newest ones up to the limit. |
-
-## 7. Open items
-
-1. **An old missed time.**
-   TPL-34 permits one schedule run after the start of the controller, but does not tell when it is too late.
-   - Option A: always do it.
-   - Option B: do it only if the newest missed time is less than 24 hours old. Otherwise the result is `skipped`.
-   - Option C: never do it, and tell the person.
-   - Recommendation: option B.
-2. **A scheduled time when the agent of the last schedule run still works.**
-   - Option A: start a second workspace.
-   - Option B: give the result `skipped`, and tell the person.
-   - Option C: wait for the end of the first one.
-   - Recommendation: option B. The two agents usually do the same work.
-3. **Schedules that send a text to an agent.**
-   - Option A: a schedule can start work and can send a text.
-   - Option B: a schedule can only start work. A new workspace has a clear start and no old conversation.
-   - Recommendation: option A, but only after the start of work is complete with tests, because of design rule 15.
-4. **Schedules for one time.**
-   A cron expression gives a time that comes again.
-   - Option A: only cron expressions.
-   - Option B: also one date and time, after which the schedule switches itself off.
-   - Recommendation: option B. "Start this at 22:00" is a usual wish of a person.
-5. **The limits for schedules and commands.**
-
-   | Limit | Options | Recommendation |
-   | --- | --- | --- |
-   | Shortest interval of a schedule | 1, 10 or 60 minutes | 10 minutes |
-   | Schedules in one project | 20, 50 or no limit | 50 |
-   | Failed schedule runs in sequence before the schedule switches off | 3, 5 or never | 5, with a notice on the needs list |
-   | Schedule runs that Mindhead keeps for each schedule | 20 or 100 | 20 |
-   | Output of `mindhead run` | 2000 or 10000 lines | 10000 lines |
-
-6. **The time zone of a schedule.**
-   - Option A: the time zone of the machine with the controller.
-   - Option B: the person selects a time zone for each schedule.
-   - Recommendation: option A. The controller operates on the machine of the person.
-7. **A changed template in a schedule.**
-   - Option A: the schedule keeps a copy of the text from its creation.
-   - Option B: the schedule uses the present text of the template at each scheduled time.
-   - Recommendation: option A. A change to a template must not change work that starts without a person.
+| TPL-44, TPL-59 | Let a schedule have 21 schedule runs. Make sure that the client shows the 20 newest ones with the three values. |

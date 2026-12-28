@@ -50,6 +50,9 @@ For requests that get no answer, refer to TRN-40 of Transport.
 | agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
 | queue entry | One message in a message queue, with its position and delivery data. |
 | not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| limit try | One request after a usage limit without a known end time, which shows if the limit continues. |
+| usage limit | A limit of a service that makes the service refuse more requests. |
+| structured source | An event interface or a record of a harness. |
 
 ## 4. Concepts
 
@@ -93,6 +96,18 @@ A person can have a draft in the terminal even when the agent is `idle`.
 A draft stays recent for a set time after the last terminal input from the person.
 A pause for a recent draft gives the person time to submit or clear it.
 After submission, a delay gives the harness time to show a new turn or to return to `idle`.
+
+A usage limit leaves the agent in the state `limited`, and the harness does not go back to `idle` by itself.
+One delivery at the end of the limit, or for a limit try, starts the next turn.
+The checks for a harness prompt also apply to this delivery.
+
+### Agents without a structured source
+
+A harness without a structured source gives no dependable signal for the end of a turn.
+The state of such an agent stays `unknown`, and a text can answer a question of the harness.
+Thus a person looks at the terminal and sends each message.
+Messages in the message queue wait until the person selects Send now for one of them.
+The input authorization of the person then applies to one message only.
 
 The message queue keeps a sequence of messages for each workspace.
 Send now gives one message priority for an immediate try.
@@ -140,9 +155,10 @@ Line feed is `U+000A` and tab is `U+0009`.
 
 ### Terminal input
 
-- **DLV-13** For automatic delivery, the supervisor must wait for the agent to be idle.
+- **DLV-13** For automatic delivery, the supervisor must wait for the agent to be idle, except under DLV-45.
 - **DLV-14** If there is a draft and terminal activity occurred less than 3 minutes ago, the supervisor must delay automatic delivery.
 - **DLV-15** If the task prompt still waits for terminal input, the supervisor must delay other message deliveries.
+- **DLV-45** After a usage limit or for a limit try, the supervisor must accept one automatic delivery in the state `limited`.
 - **DLV-16** At a harness prompt or in the agent state `unknown`, the supervisor must not write text or `Enter` without an input authorization.
 - **DLV-17** The controller must apply an input authorization only to the terminal that the authorization identifies.
 - **DLV-18** Without an input authorization, the supervisor must examine the prompt status and agent state again before it writes the text.
@@ -151,6 +167,9 @@ Line feed is `U+000A` and tab is `U+0009`.
 - **DLV-21** On a retry, if the prompt check passes and previous text is absent, the supervisor must write the text again.
 - **DLV-22** If the presence of previous text is not known, the supervisor must not write text or `Enter` without an input authorization.
 - **DLV-42** The supervisor must use only evidence from the current terminal input field to confirm that the previous text is present.
+- **DLV-46** If a harness has no structured source, the controller must send a message only when a person sends it.
+- **DLV-47** If a harness has no structured source, the supervisor must use each input authorization for one message only.
+- **DLV-48** The controller must refuse an input authorization from an agent, an orchestrator or an automatic operation.
 
 ### Message queue
 
@@ -163,7 +182,7 @@ Line feed is `U+000A` and tab is `U+0009`.
 - **DLV-29** For the first try, the controller must send all Mindhead news that waits for the workspace in one delivery.
 - **DLV-30** On a retry of Mindhead news, the controller must keep the original group of messages.
 - **DLV-31** If the agent is still in the turn for a confirmed delivery, the controller must not do automatic delivery.
-- **DLV-32** After a turn starts, the controller must wait for at least 3 seconds of idle status before automatic delivery.
+- **DLV-32** After a turn starts, the controller must wait for 3 seconds of idle status before automatic delivery, except under DLV-45.
 - **DLV-33** After the supervisor confirms automatic delivery of a message queue entry, the controller must remove that entry.
 - **DLV-34** If the agent stays idle, the controller must wait at least 120 seconds after submission before the next automatic delivery.
 - **DLV-35** If two eligible entries have the same time, the controller must give Mindhead news priority over the queue entry.
@@ -198,10 +217,13 @@ Line feed is `U+000A` and tab is `U+0009`.
 | --- | --- |
 | DLV-13, DLV-14 | Request automatic delivery to a `working` agent. Expect no terminal input. Type a draft without `Enter`. Set the agent to `idle`. Expect no automatic input for 3 minutes after the last terminal activity. Expect delivery after the 3 minutes if no other condition prevents it. |
 | DLV-15 | Hold the task prompt before terminal submission. Request delivery of another message. Expect the other message to wait. |
+| DLV-45 | Stop an agent with a usage limit. Add two messages to the message queue. Expect no terminal input during the limit. End the limit. Expect one delivery in the state `limited`. Expect the second message after the next turn. Repeat with an open harness prompt. Expect no text. |
 | DLV-16, DLV-17 | Show a harness prompt. Send a message without input authorization. Expect no text. Repeat with the agent state `unknown`. Authorize input to that terminal. Replace the terminal with one that also shows a harness prompt. Repeat the delivery with the original authorization. Expect no text in the replacement terminal. |
 | DLV-18 | Request delivery without input authorization. Open a harness prompt after the first prompt check and before the supervisor writes the text. Expect no text. Repeat with the agent state `unknown`. |
 | DLV-19 | Request delivery without input authorization. Open a harness prompt after the supervisor writes the text and before it writes `Enter`. Expect no `Enter`. Repeat with the agent state `unknown`. |
 | DLV-20, DLV-21, DLV-22, DLV-42 | Open a harness prompt after the text to stop delivery before `Enter`. Remove the harness prompt. Retry without input authorization with the previous text still in the input field. Expect only `Enter`. Repeat with an empty input field and a copy of the previous text in old output. Expect a new paste before `Enter`. Repeat with an input field that cannot show if the previous text is present. Expect no text or `Enter`. |
+| DLV-46, DLV-47 | Start a harness without a structured source. Add two messages to the message queue. Expect no terminal input. Select Send now with an input authorization for the first message. Expect only this message in the terminal. Expect the second message to wait for its own input authorization. |
+| DLV-48 | Open a harness prompt. Send an input authorization from the agent, from its orchestrator and from the agent that started the workspace. Expect a refusal each time and no terminal input. |
 
 ### Message queue
 

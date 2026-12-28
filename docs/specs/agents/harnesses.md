@@ -118,7 +118,7 @@ Table 1: The elements of a harness definition
 | Continuation | The arguments that continue the last conversation. | No |
 | Model option | The option that gives the model, and if a conversation can continue with a different model. | No |
 | Status interface | The event interface and the record that Agent status uses. | No |
-| Credentials | The accounts and the keys that the harness can use, and the location of each one. | No |
+| Credentials | The accounts and the keys that the harness can use, and the location of each one. If an account needs the refresh token in the workspace. | No |
 | Sign-in | The procedure with which a person signs in to the harness. | No |
 | Destinations | The hosts on the network that the harness needs. | No |
 | Environment and files | Variables for the process, and the first settings files in the home volume. | No |
@@ -152,6 +152,10 @@ A person can write custom definitions in the file `~/.config/mindhead/harnesses.
 The file contains a list. An item with a new identifier adds a harness.
 An item with the identifier of a built-in definition replaces only the elements that it contains.
 
+A built-in definition has complete status fixtures if one of its versions has a fixture for each condition of Agent status.
+An orchestrator can use only a definition with a structured source and complete status fixtures.
+A person can use the other definitions for direct work, and then sends each message.
+
 A person writes this file with an editor, and an error in it is normal.
 The error can be an incorrect comma, an unknown element or a word in the place of a list.
 Without separate validation, one error has an effect on agents that use a different harness.
@@ -168,9 +172,17 @@ Mindhead depends on all of these, thus a new version is a risk for each agent.
 A version goes through these steps:
 
 1. **Discovery.** The controller asks the package registry for the newest version of the package.
-2. **Tests.** The harness tests run with exactly this version in a temporary container.
-3. **Approval.** If all harness tests pass, the version is an approved version and becomes the current version.
-4. **Use.** New agents get the current version. Other agents get it at their next start or through a move.
+2. **Wait.** The controller waits until 72 hours after the publication of the version.
+3. **Tests.** The harness tests run with exactly this version in a temporary container.
+4. **Approval.** If all harness tests pass, the version is an approved version and becomes the current version.
+5. **Use.** New agents get the current version. Other agents get it at their next start or through a move.
+
+The harness tests find a version that does not operate, but not a version with hidden damage.
+Other people usually find such damage in the first days, and the wait uses this time.
+A person can give an exception for one exact version, for example because it repairs a fault. A pin is also such an exception.
+
+The controller of the person does the tests on the local host, or on the first online host if the local host has no engine.
+The project gives no list of approved versions, thus the tests need no service of the project.
 
 Table 2: The harness tests
 
@@ -183,19 +195,23 @@ Table 2: The harness tests
 | Continuation from the current version | The new version continues a conversation that the current version made. |
 | Model option | The request to the provider names the selected model. |
 | Skills | The harness finds a skill in the directory of the definition. |
-| Status | The status signals of the version give the states of its status fixtures. |
+| Status | The status signals of the version give the states of table 3 of Agent status. A definition without a structured source omits this test. |
 
 The harness tests do not need a real provider.
 A small server in the test container answers the requests of the harness with text that is always the same.
 This server is a stand-in for the provider. It can also send errors and refusals.
+If the release has status fixtures for the version, the status test uses them.
+If not, it makes the same conditions with the stand-in and compares the states.
 
 An install command does not tell which version it installs.
 Mindhead then uses the version that the program itself gives after the installation.
+There is no publication time for it, thus the wait applies only to packages.
 
 ### 4.4 The version that an agent uses
 
 A person can pin a version with an exact number in the install source, for example `@openai/codex@0.180.0`.
 Mindhead then does not change the version until the person changes the number.
+A pin does not replace the harness tests. A pinned version that fails them starts no agent.
 
 If a version fails its tests, the current version stays.
 If a host cannot install a version, that host continues with the last version that it can install.
@@ -206,6 +222,7 @@ The version of a harness can thus be different on two hosts for a time.
 A move ends the harness, starts it in the new version and continues the conversation.
 It has a benefit only if nobody notices it.
 A move at an incorrect time ends a server, a command in the background or the draft of a person.
+Moves are automatic by default. A person can switch this off, and then requests a move for one agent or for all agents.
 
 Table 3: The conditions for a move
 
@@ -258,6 +275,8 @@ A price in the catalog is for a key. Usage tells why it does not apply to a plan
 - **HRN-5** If a task prompt starts with a hyphen, the controller must give it as text and not as an option.
 - **HRN-6** The controller must start each harness without the update function of the harness.
 - **HRN-7** If a harness definition has no structured source, each client must show this fact before a person selects the harness.
+- **HRN-64** The controller must refuse a harness without a structured source for an orchestrator and for a task of an orchestrator.
+- **HRN-65** The controller must refuse a built-in definition without complete status fixtures for an orchestrator and its tasks.
 
 ### Validation of custom definitions
 
@@ -274,10 +293,17 @@ STO-24 of Store gives what a client shows for a workspace with an unknown harnes
 ### Discovery and tests of versions
 
 - **HRN-15** At each start and on `mindhead harness update`, the controller must ask the package registry for the newest version of each harness.
+- **HRN-51** The controller must repeat the question to the package registry every 24 hours.
 - **HRN-16** The controller must refuse an answer of the package registry that is not an exact version number.
 - **HRN-17** If the package registry does not answer in 10 seconds, the controller must continue with the versions that it knows.
 - **HRN-18** Each client must show the time of the last package registry answer, and the cause of a later failure.
 - **HRN-19** The controller must use a harness version for an agent only after all harness tests of table 2 pass for it.
+- **HRN-52** The controller must do the harness tests itself on a host of the person.
+- **HRN-53** If a release has no status fixtures for a version, the status test must make the conditions with the stand-in.
+- **HRN-55** The controller must not use a package version in the first 72 hours after its publication.
+- **HRN-56** If the publication time is not known, the controller must wait 72 hours after it first finds the version.
+- **HRN-57** The controller must omit this wait for a pinned version and for a version with an exception of a person.
+- **HRN-58** The controller must refuse such an exception from an agent or an orchestrator.
 - **HRN-20** If a harness definition changes, the controller must do the harness tests before the next agent run.
 - **HRN-21** The harness tests must not use a credential or a repository of the person.
 - **HRN-22** If a harness test fails, the controller must keep the current version.
@@ -294,10 +320,13 @@ TST-48 of Tests gives the check of the integrity value during an image build.
 - **HRN-28** The controller must keep the current version and the version before it on each host that uses the harness.
 - **HRN-29** The controller must record the exact harness version of each agent run.
 - **HRN-30** If a definition has a pinned version, the controller must use only that version for new agent runs.
+- **HRN-54** If the pinned version fails a harness test, the controller must refuse each new agent run with the cause.
 - **HRN-31** For a pinned version, each client must show the pin and the newest version that the controller knows.
 
 ### The move of idle agents
 
+- **HRN-59** The controller must do moves automatically until a person switches automatic moves off.
+- **HRN-60** After a person switches automatic moves off, the controller must move an agent only after a request of a person.
 - **HRN-32** The controller must move an agent only if each condition of table 3 is true.
 - **HRN-33** If the controller cannot learn one condition of table 3, it must not move the agent.
 - **HRN-34** Immediately before it stops the harness for a move, the controller must examine the conditions of table 3 again.
@@ -310,6 +339,9 @@ TST-48 of Tests gives the check of the integrity value during an image build.
 - **HRN-39** Each client must show the source and the age of the facts about a model.
 - **HRN-40** A request to the public catalog must not contain a credential, personal data or project data.
 - **HRN-41** If the public catalog gives no readable answer, the controller must keep the last facts with their age.
+- **HRN-61** If the public catalog does not answer in 20 seconds, the controller must stop the request.
+- **HRN-62** The controller must refuse an answer of the public catalog that is larger than 20 MiB.
+- **HRN-63** The controller must cut each description from the public catalog to 300 characters.
 - **HRN-42** If a fact about a model is not known, each client must show that it is not known.
 - **HRN-43** The controller must give text of the public catalog to an orchestrator only as a quote of the catalog.
 - **HRN-44** If a note belongs to an earlier version of a model, each client must name that version with the note.
@@ -339,6 +371,8 @@ A test package registry is a server that gives the packages and the version numb
 | HRN-5 | Start an agent with the task prompt `--help me with the tests`. Make sure that the harness gets this text as its task. |
 | HRN-6 | Offer a newer version to a harness in a test container. Make sure that the version of its program does not change. |
 | HRN-7 | Add a custom definition without a status interface. Open the selection of a harness. Make sure that the fact is there. |
+| HRN-64 | Select a harness without a structured source for the orchestrator, and then in `mindhead spawn`. Make sure that the controller refuses the two with the cause. Start the same harness as a person. Make sure that it starts. |
+| HRN-65 | Remove one status fixture from a built-in definition, without a statement about it. Plan a task with this harness. Make sure that the controller refuses it. |
 | HRN-8 | Write one good and one bad custom definition. Start an agent with a built-in definition and one with the good definition. Make sure that the two agents work. |
 | HRN-9 | Write a definition with an unknown element, and one with a number as its program. Make sure that the controller refuses the two. |
 | HRN-10 | Use an empty identifier, one with a slash and one with 32 characters. Make sure that the controller refuses the three. |
@@ -347,10 +381,17 @@ A test package registry is a server that gives the packages and the version numb
 | HRN-13 | Delete a custom definition that a stopped workspace, a schedule and a task use. Start the controller. Make sure that the three records stay and that each start gives the name of the harness. |
 | HRN-14 | Make a definition bad during a turn of its agent. Make sure that the turn continues to its end. |
 | HRN-15 | Put a new version in a test package registry. Start the controller. Repeat with the command. Make sure that the package registry gets one request for each harness each time. |
+| HRN-51 | Move the test clock by 72 hours. Make sure that the package registry gets three more requests for each harness. |
 | HRN-16 | Let the package registry answer `latest; rm -rf /`. Make sure that no build starts and that the client shows the cause. |
 | HRN-17 | Disconnect the network. Start an agent. Make sure that it gets the current version. |
 | HRN-18 | Do the procedure for HRN-17. Make sure that `mindhead harness` shows the time and the cause. |
 | HRN-19 | Put a new version in the test package registry and stop the harness tests before their end. Start an agent. Make sure that it gets the earlier version. |
+| HRN-52 | Disconnect all servers of the project. Put a new version in the test package registry. Make sure that the harness tests run on the local host and that the version comes into use. |
+| HRN-53 | Remove the status fixtures of a version. Make sure that the status test runs with the stand-in. Change one event of the harness. Make sure that the test fails. |
+| HRN-55 | Publish a version 71 hours before the present time. Make sure that a new agent gets the earlier version. Move the test clock by 2 hours. Make sure that the tests run. |
+| HRN-56 | Remove the publication time from the answer of the package registry. Make sure that the version comes into use only after 72 hours. |
+| HRN-57 | Publish two new versions. Give an exception for one, and pin the other in a second definition. Make sure that the harness tests of the two run immediately. |
+| HRN-58 | Send an exception from an agent and from an orchestrator. Make sure that the wait continues. |
 | HRN-20 | Change the arguments of a definition so that the harness shows a question at its start. Start an agent. Make sure that a harness test fails and that the client shows the cause. |
 | HRN-21 | Examine the test container during the harness tests. Make sure that it contains no login, no key and no project file. |
 | HRN-22 | Make each test of table 2 fail in sequence. Make sure that the current version stays each time. |
@@ -362,7 +403,9 @@ A test package registry is a server that gives the packages and the version numb
 | HRN-28 | Approve three versions in sequence. Make sure that each host has the last two versions. |
 | HRN-29 | Start an agent, approve a new version and start the agent again. Make sure that the record has the two versions. |
 | HRN-30 | Pin a version. Put a newer one in the test package registry. Start an agent. Make sure that it gets the pinned version. |
+| HRN-54 | Pin a version that fails the start test. Start an agent. Make sure that the start fails with the test and the cause. |
 | HRN-31 | Do the procedure for HRN-30. Make sure that `mindhead harness` shows the two versions. |
+| HRN-59, HRN-60 | Make all conditions of table 3 true. Make sure that a move occurs. Switch automatic moves off and approve a new version. Make sure that no move occurs. Request one. Make sure that it occurs. |
 | HRN-32 | Make each condition of table 3 false, one at a time. Approve a new version. Make sure that no move occurs. Make all conditions true. Make sure that the move occurs. |
 | HRN-33 | Stop the answer of the supervisor to the question about other processes. Make sure that no move occurs. |
 | HRN-34 | Send a message between the first check and the stop. Make sure that no move occurs and that the agent gets the message. |
@@ -372,6 +415,9 @@ A test package registry is a server that gives the packages and the version numb
 | HRN-39 | Open the selection of a model with facts from each source of table 4. Make sure that the person can read the source and the age. |
 | HRN-40 | Record the request with a test server. Make sure that it has only the address and the usual headers of HTTP. |
 | HRN-41 | Let the server give an error, incomplete JSON and no answer. Make sure that the facts and their time stay the same. |
+| HRN-61 | Let the server give no answer. Make sure that the request ends after 20 seconds. |
+| HRN-62 | Let the server give an answer of 21 MiB. Make sure that the facts stay the same and that the client shows the cause. |
+| HRN-63 | Put a description of 400 characters in the catalog. Make sure that the clients and the orchestrator get 300 characters. |
 | HRN-42 | Remove the price of a model from the catalog. Make sure that no client shows a price of zero. |
 | HRN-43 | Put an instruction in the description of a model. Make sure that the orchestrator gets it as a quote with the name of the catalog. |
 | HRN-44 | Add a newer version of a model with a note to the catalog. Make sure that the note names the earlier version. |
@@ -381,50 +427,3 @@ A test package registry is a server that gives the packages and the version numb
 | HRN-48 | Request a change during a turn. Make sure that the harness continues until the person answers. |
 | HRN-49 | Change from one provider to another. Make sure that the text is there before the change. |
 | HRN-50 | Request a model that the stand-in refuses. Make sure that the agent has the earlier model and that the person sees the cause. |
-
-## 7. Open items
-
-1. **The place of the harness tests.**
-   - Option A: the project does the tests and publishes a list of approved versions. Mindhead reads this list.
-     Each new version then waits for the project, and Mindhead needs a protected source for the list.
-   - Option B: the controller of the person does the tests, with status fixtures from the Mindhead release.
-     This uses time and space on a host, but needs no service of the project.
-   - Option C: option A, and option B for custom definitions.
-   - Recommendation: option B. The harness tests need no real provider, and the result applies to the actual host.
-2. **A version whose status fixtures are absent.**
-   A release of Mindhead cannot contain status fixtures of a version that comes later.
-   - Option A: the status test starts the new version with the stand-in and makes the conditions of the fixtures again.
-     It compares the states, and not the bytes of the saved signals.
-   - Option B: a new version waits until a Mindhead release has its status fixtures.
-   - Recommendation: option A for approval, and status fixtures of the approved versions in each release.
-     Requirement AST-28 of Agent status then applies to a version without either of them.
-3. **A pinned version that fails the harness tests.**
-   HRN-19 gives no exception for a pinned version.
-   - Option A: the controller refuses it.
-   - Option B: the controller uses it after a person confirms the failed tests, and shows a permanent mark.
-   - Recommendation: option B. A pin is frequently the repair for a fault in a newer version.
-4. **More checks for new versions.**
-   - Option A: only at each start of the controller and on command.
-   - Option B: also every 24 hours.
-   - Recommendation: option B, because a controller can operate for weeks.
-5. **The start of a move.**
-   - Option A: a move occurs automatically under the conditions of table 3.
-   - Option B: a move occurs only after a person requests it for one agent or for all agents.
-   - Option C: a setting of the person, with option A at first.
-   - Recommendation: option C.
-6. **The limits for the public catalog.**
-   - Option A: 20 seconds and 20 MiB for the answer, and 300 characters for each description.
-   - Option B: no limit for the size.
-   - Recommendation: option A.
-7. **The number of built-in definitions.**
-   Design rule 15 asks for depth before breadth. Each definition needs its own status fixtures.
-   - Option A: keep all definitions of section 4.2.
-   - Option B: keep the definitions with a structured source and complete status fixtures.
-     Offer the others only for direct work of a person.
-   - Recommendation: option B.
-8. **The integrity value of a package.**
-   TST-48 of Tests uses the integrity value of the package registry.
-   The harness tests find a version that does not operate. They do not find a version with hidden damage.
-   - Option A: use a new version immediately after its tests pass.
-   - Option B: wait 3 days after the publication of a version, so that others can find the damage first.
-   - Recommendation: option B, with an exception that a person can give for one version.

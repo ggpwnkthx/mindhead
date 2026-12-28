@@ -27,7 +27,7 @@ This specification does not include:
 - the credentials and their renewal. Refer to LGN-29 to LGN-41 of Logins.
 - the state `limited` of an agent and its source. Refer to AST-1 to AST-3 of Agent status.
 - the prices in the model catalog. Refer to HRN-39 to HRN-42 of Harnesses.
-- the start limit and the limit of parallel tasks. Refer to SUP-10 and SUP-15 to SUP-18 of Supervision.
+- the start limit and the limit of parallel tasks. Refer to SUP-10, SUP-15 to SUP-18, SUP-44 and SUP-45 of Supervision.
 - the use of processor, memory and disk on a host. Refer to HST-41 to HST-44 of Hosts.
 
 ## 3. Terms
@@ -74,6 +74,7 @@ This specification does not include:
 | preference | The selection of a person that tells orchestrators to use a provider more or less. |
 | documented interface | An interface that the provider describes for other programs in its public documents. |
 | not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| limit try | One request after a usage limit without a known end time, which shows if the limit continues. |
 | access token | A value that gives access to an account. |
 | project setting | One value of a project that a person can change. |
 
@@ -113,6 +114,9 @@ The words on a screen thus do not show that the provider sent a refusal.
 Other providers have no such description for their plans. Their own harness gets the figures from an address that it knows.
 A different program can ask at the same address with the account of the person.
 But the provider can change or remove this address at any time, and nobody tells Mindhead.
+The terms of a provider can also prohibit such a question. The account of the person then has the risk.
+Thus the person selects for each provider if Mindhead asks there. Without this selection, sources 1, 3 and 4 continue.
+The plans of Anthropic, OpenAI, GitHub and Kimi have such addresses.
 
 **Figures from a harness.** A harness can get the usage with each answer and give it to a command.
 This costs nothing, and it operates with credentials that cannot ask for the usage.
@@ -146,6 +150,11 @@ There are three cases:
 
 A request is the only certain test. A held task thus starts again in a careful sequence: first one task, and then the others.
 If all start at the same time and the limit continues, each one uses an attempt for nothing.
+An agent that the limit interrupted goes first, because its continuation costs no attempt.
+
+If the end time is not known, the controller uses limit tries.
+The first one comes after 15 minutes, and the next ones after 30, 60 and 60 minutes.
+The time of a limit try is a plan of Mindhead and not a statement of the provider.
 
 ### 4.5 Preferences
 
@@ -172,6 +181,11 @@ There are three different amounts, and they look the same:
 
 Only the first amount is money of the person. The other two do not apply to a plan.
 A person with a plan who sees an estimate can think that the agent spent this money.
+An estimate also needs the number of tokens, which some harnesses do not give.
+Thus Mindhead shows the first two amounts and no estimate.
+
+Mindhead has no maximum amount for a project, because a maximum needs a dependable amount.
+The limits of the provider apply. A person can set a cost limit for a key at the provider.
 
 ## 5. Requirements
 
@@ -193,6 +207,8 @@ A person with a plan who sees an estimate can think that the agent spent this mo
 - **USG-11** The controller must ask for the usage from its own machine and not from a workspace.
 - **USG-12** The controller must not renew or change a credential because of a usage question.
 - **USG-13** The controller must ask each provider in use at intervals of 5 minutes.
+- **USG-42** The controller must ask an interface that is not documented only after a person switches this on for that provider.
+- **USG-43** Before a person switches this on, the client must tell that the provider does not document the interface.
 - **USG-14** If a provider does not answer in 10 seconds, the controller must stop the question and keep the last figures.
 - **USG-15** After each question without an answer, the controller must double the interval for that provider, up to 60 minutes.
 - **USG-16** If a provider refuses the credential for a usage question, the controller must wait 60 minutes before the next question.
@@ -214,17 +230,22 @@ A person with a plan who sees an estimate can think that the agent spent this mo
 - **USG-26** If a harness continues by itself after a refusal, the controller must not set the provider status `limited`.
 - **USG-27** If a usage limit stops an agent without an orchestrator, the needs list must show it with the end time.
 - **USG-28** If a usage limit stops an orchestrator, the window must show it with the tasks that wait for it.
-- **USG-29** During a usage limit, the controller must not send text to the terminal of an agent because of the limit.
+- **USG-29** During a usage limit, the controller must send an agent text because of the limit only for a limit try.
 
-SUP-29 and SUP-30 of Supervision give the messages to an orchestrator. SUP-31 gives the continuation of the work.
+SUP-29 and SUP-30 of Supervision give the messages to an orchestrator. SUP-31 gives the continuation of the work, and SUP-48 gives the place of the agent.
 
 ### Tasks that wait
 
-- **USG-30** If the provider of a task is `limited` until a known time, the controller must hold the task until that time.
+- **USG-30** If the provider of a task is `limited`, the controller must hold the task, except for a limit try.
 - **USG-31** The controller must not count an attempt for a held task.
 - **USG-32** The board and the window must show the provider and the end time for each held task.
 - **USG-33** The controller must start an independent task with a different provider although a held task waits.
-- **USG-34** When a limit ends, the controller must start one held task of that provider before the others.
+- **USG-34** When a limit ends, the controller must continue or start one task of that provider before the others.
+- **USG-44** After this task gets an answer, the controller must continue and start the other tasks of that provider.
+- **USG-45** If no end time is known, the controller must do the first limit try 15 minutes after the refusal.
+- **USG-46** After each refused limit try, the controller must double the time before the next one, up to 60 minutes.
+- **USG-47** For a limit try, the controller must use an interrupted agent before it starts a held task.
+- **USG-48** Each client must show the time of the next limit try, and must not call it an end time.
 - **USG-35** If the provider of a new task is `limited` or `near`, the controller must tell the orchestrator the usage figure.
 
 ### Preferences
@@ -236,8 +257,9 @@ SUP-29 and SUP-30 of Supervision give the messages to an orchestrator. SUP-31 gi
 
 ### Amounts of money
 
-- **USG-40** Each client must show if an amount comes from the provider, from the model catalog or from an estimate.
+- **USG-40** Each client must show if an amount comes from the provider or from the model catalog.
 - **USG-41** If an agent uses a plan, the client must not show a catalog price as a cost of that agent.
+- **USG-49** The controller must not show an estimated cost of an agent or a task.
 
 ## 6. Verification
 
@@ -258,6 +280,8 @@ The procedures use a test clock, a stand-in for the model and a test server for 
 | USG-11 | Record the requests. Make sure that no gate of a workspace has a connection for them. |
 | USG-12 | Let the test server refuse an expired access token. Make sure that the stored login stays the same. |
 | USG-13 | Start an agent and move the test clock by 30 minutes. Make sure that its provider gets a question each 5 minutes and that other providers get none. |
+| USG-42 | Start an agent with a plan whose interface is not documented. Move the test clock by 30 minutes. Make sure that its provider gets no question. Switch the questions on. Make sure that questions arrive. |
+| USG-43 | Switch the questions on in the window and in the CLI. Make sure that the text is there before the change. |
 | USG-14 | Let the test server give no answer. Make sure that the figures stay and that the clients show the cause. |
 | USG-15 | Let the test server give errors. Make sure that the intervals are 10, 20, 40, 60 and 60 minutes. |
 | USG-16 | Let the test server answer with the status code 401. Make sure that the next question comes after 60 minutes, or after a new sign-in. |
@@ -267,54 +291,26 @@ The procedures use a test clock, a stand-in for the model and a test server for 
 | USG-20 | Send an end time in 30 days for a limit period of 5 hours. Make sure that the controller does not use it. |
 | USG-21 | Start an agent, then sign in to a second account. Send a figure from the first agent run. Make sure that the figures of the second account do not change. |
 | USG-22 | Let the stand-in refuse a request with an end time. Make sure that the provider has the status `limited` with this end time. |
-| USG-23 | Let the stand-in refuse a request without a time. Make sure that no client and no message gives a time. |
+| USG-23 | Let the stand-in refuse a request without a time. Make sure that no client and no message gives an end time. |
 | USG-24 | Set a limit with an end time in 2 hours. Let a turn of an agent on the same account succeed. Make sure that the status is not `limited`. |
 | USG-25 | Set an end time in 10 minutes. Move the test clock by 11 minutes. Make sure that the status is not `limited`. |
 | USG-26 | Let the stand-in refuse one request, and accept the same request after 5 seconds. Make sure that the status does not change. |
 | USG-27 | Set a limit for an independent agent. Make sure that the needs list has the agent, the provider and the end time. |
 | USG-28 | Set a limit for the provider of an orchestrator with two open tasks. Make sure that the needs list shows the orchestrator and the number 2. |
-| USG-29 | Set a limit for an agent. Make sure that its terminal gets no input before the end of the limit. |
-| USG-30 | Set a limit with an end time. Plan a task for this provider with a free place. Make sure that the task stays in the task queue. |
+| USG-29 | Set a limit with an end time for an agent. Make sure that its terminal gets no input before the end of the limit. |
+| USG-30 | Set a limit with an end time. Plan a task for this provider with a free place. Make sure that the task stays in the task queue. Repeat without an end time. |
 | USG-31 | Do the procedure for USG-30. Make sure that the number of attempts stays the same. |
 | USG-32 | Do the procedure for USG-30. Make sure that the board and the window show the two values. |
 | USG-33 | Do the procedure for USG-30. Plan a task for a provider with the status `ok`. Make sure that it starts. |
-| USG-34 | Hold three tasks. End the limit. Make sure that only one task starts, and that the others start after it gets an answer. |
+| USG-34, USG-44 | Interrupt one agent and hold two tasks. End the limit. Make sure that only one of them continues, and that the others follow after it gets an answer. |
+| USG-45, USG-46 | Let the stand-in refuse each request without a time. Move the test clock. Make sure that limit tries come 15, 30, 60 and 60 minutes after each other. |
+| USG-47 | Do the procedure for USG-45 with one interrupted agent and one held task. Make sure that the agent gets the limit try and that the number of attempts stays the same. |
+| USG-48 | Do the procedure for USG-45. Make sure that the board and the window show the time as the next try. |
 | USG-35 | Plan a task for a provider with a usage of 85 percent. Make sure that the answer to `mindhead spawn` gives the figure, its source and its age. |
 | USG-36 | Send `mindhead usage bias openai more`. Start the controller again. Make sure that the orchestrators of two projects get the preference. |
 | USG-37 | Set two preferences and send the command. Make sure that `mindhead usage` shows no preference. |
 | USG-38 | Select a provider for an agent, and set its preference to `less`. Make sure that the agent starts with the selected provider. |
 | USG-39 | Send the change from a workspace. Make sure that the preference stays the same. |
-| USG-40 | Show an amount of each type. Make sure that the person can read its type. |
+| USG-40 | Show a balance and a catalog price. Make sure that the person can read the source of each one. |
 | USG-41 | Start one agent with a plan and one with a key for the same model. Make sure that only the second one has a price for tokens. |
-
-## 7. Open items
-
-1. **Interfaces that are not documented.**
-   The figures for the plans of Anthropic, OpenAI, GitHub and Kimi come from such interfaces.
-   - Option A: ask them, with the mark of USG-3. A setting for each provider can switch this off.
-   - Option B: ask them only after a person switches this on.
-   - Option C: do not ask them.
-   - Recommendation: option A, if the terms of each provider permit it. Option B for each provider whose terms do not tell.
-2. **A usage limit without an end time.**
-   USG-30 applies only to a known time.
-   - Option A: the controller starts one task after 15 minutes, and doubles the time after each refusal, up to 60 minutes.
-   - Option B: the orchestrator decides for each task.
-   - Option C: the tasks wait for a person.
-   - Recommendation: option A. The clients must show the time of the next try as a try, and not as an end time.
-3. **The place of an agent that a usage limit stopped.**
-   - Option A: the agent keeps its place below the limit of parallel tasks.
-   - Option B: the controller releases the place, and tasks of other providers can start.
-   - Recommendation: option A. The container still uses memory, and the agent continues without a new start.
-4. **The limits for `near` and for the questions.**
-   Section 4 and USG-13 through USG-17 use 80 percent, 5 minutes, 60 minutes, 10 seconds and 30 seconds.
-   - Option A: keep these values.
-   - Option B: a setting of the person for the value of `near`.
-   - Recommendation: option A.
-5. **The estimated cost of an agent or a task.**
-   - Option A: Mindhead shows only the figures of a provider and the prices of the model catalog.
-   - Option B: Mindhead also shows an estimate for each task from the number of tokens in the record of the harness.
-   - Recommendation: option A for the first version. Option B is of use only if the record of each harness has the tokens.
-6. **A maximum amount for a project.**
-   - Option A: no maximum. The limits of the provider apply.
-   - Option B: the person sets a maximum amount for a project, and the controller stops new tasks at that amount.
-   - Recommendation: option A until item 5 has a decision, because a maximum needs a dependable amount.
+| USG-49 | Let a harness write the number of its tokens into its record. Make sure that no client shows an amount for the agent or its task from this number. |

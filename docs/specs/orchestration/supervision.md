@@ -63,12 +63,18 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | publication request | The request of an agent to publish one commit to one branch. |
 | test command | The command of a project that starts its tests. |
 | not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| limit try | One request after a usage limit without a known end time, which shows if the limit continues. |
+| loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
+| test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. |
+| test run | One execution of a test command in a workspace, with its result. |
 
 ## 4. Concepts
 
 ### Goals and workspaces
 
 The person gives the orchestrator a goal.
+A project has one orchestrator, and this orchestrator can have more than one active goal.
+CMP-34 of Components and CLI-14 of Command line use the same rule.
 The orchestrator divides the work into tasks and examines the results on its own branch.
 The controller keeps the goal and its task links apart from the conversation.
 This record lets a new conversation start with the same plan.
@@ -95,12 +101,20 @@ In a cycle, each task waits for another task in the cycle, so none can start.
 A place limits simultaneous work.
 The start limit controls the total number of attempts across the project, even for one task.
 A failed start costs one attempt.
-Renewal by the person gives the project a new allocation of attempts.
+The limit is 30 attempts. Renewal by the person gives the project 30 new attempts.
+The count includes each attempt: the first one, a retry and a failed start.
+A start that continues after an interruption is the same attempt, because it started only one time.
 
 A start can stop between the decision to start and the first turn.
 The attempt record lets the controller find the workspace or put the task back in the task queue.
 A retry replaces the workspace.
 A removal record lets the controller finish the removal after a restart without two workspaces for the same task.
+
+There is one exception. If the snapshot of the old workspace fails, a removal can delete work.
+The old workspace then stays until a person repairs the cause or gives a loss confirmation.
+The task does not wait for this person, and the replacement starts in a new workspace.
+The controller stops the containers of the old workspace, and its volumes keep the work.
+An incomplete snapshot is not a failed snapshot. The retry then waits for the loss confirmation of SNP-19 of Snapshot.
 
 ### The board and Mindhead news
 
@@ -125,11 +139,17 @@ The state `unreachable` indicates that the controller cannot confirm the state o
 The agent can still use a place.
 The engine can confirm that the main container stopped or is absent.
 The controller can then release the place.
+A host that never answers gives no such fact. A person can confirm that this host is lost, and the agent then has no place.
 
 A model service processes requests from the harness.
 At a usage limit, the service refuses more requests and can give a time for access to start again.
 This time can change.
 Continuation uses the local work, which includes commits and edits outside commits.
+The harness usually still operates in the workspace, thus the task continues there with one message.
+Such a message is not a new start and costs no attempt.
+The goal of the person already permits the work, thus the continuation needs no second approval.
+If the end time is not known, limit tries find the end of the limit. Refer to USG-45 to USG-47 of Usage.
+The agent keeps its place during the limit, because its containers still use memory.
 A failed orchestrator turn can delay Mindhead news until the orchestrator can receive input again.
 
 ### Acceptance
@@ -147,6 +167,15 @@ A merge message alone gives no such proof, and a later task commit can invalidat
 The candidate identifies the exact commit after the merge.
 The project test command checks that revision.
 A result for an earlier commit gives no verdict on the candidate.
+The result must come from a test run on exactly this commit, without other changes in the files.
+If the candidate has no result, the controller starts the test command itself and sends the result later.
+This also applies if `mindhead accept` made the merge, because the merge makes a new candidate.
+The orchestrator then sends the command again.
+
+A candidate without a passed result can contain a defect that no agent saw.
+A person can still have a good reason to accept it, for example a test that needs a device.
+The test exception records this decision for one candidate. A later candidate needs its own result.
+Only a merge has a candidate. AGC-29 of Agent command gives the acceptance without a merge.
 The final task record distinguishes acceptance from a local merge that succeeds.
 
 ## 5. Requirements
@@ -168,9 +197,16 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 
 - **SUP-11** The controller must record each attempt in the store before the start of workspace creation.
 - **SUP-12** After a restart, the controller must recover each incomplete start through its workspace or the task queue.
+- **SUP-43** The controller must count a start that continues after an interruption as the same attempt.
 - **SUP-13** The controller must record each workspace removal for a retry before removal starts.
-- **SUP-14** After a restart, the controller must continue incomplete removals for retries before it starts a replacement.
+- **SUP-14** After a restart, the controller must continue incomplete removals for retries before it starts a replacement, except under SUP-40.
+- **SUP-40** If the snapshot of a task workspace fails, the controller must start the replacement in a new workspace.
+- **SUP-57** If the snapshot of a task workspace fails, the controller must keep the old workspace.
+- **SUP-41** If the snapshot of a task workspace fails, the controller must tell the person and the orchestrator the cause.
+- **SUP-42** Before a replacement under SUP-40 starts, the controller must request a stop of the old workspace.
 - **SUP-15** The controller must count each attempt against the start limit until the person renews the limit.
+- **SUP-44** The controller must use a start limit of 30 attempts for each authorization by the person.
+- **SUP-45** The controller must refuse a renewal of the start limit from an agent or an orchestrator.
 - **SUP-16** At the start limit, the controller must prevent further starts until the person renews the limit.
 - **SUP-17** At the start limit, the controller must tell the person the count and the procedure for renewal.
 - **SUP-18** At the start limit, the controller must continue to send Mindhead news to the orchestrator.
@@ -184,12 +220,17 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 - **SUP-23** Each time the workspace of a task becomes `unreachable`, the controller must tell the orchestrator the task name.
 - **SUP-24** If the workspace of a task is `unreachable`, the window must show the task on the needs list.
 - **SUP-25** When the controller changes `running` to `stopped` under LFC-31 of Lifecycle, the controller must release the place of the agent.
+- **SUP-46** If the state of a main container is not known, the controller must keep the place of its agent.
+- **SUP-47** If a person confirms that a host is lost, the controller must release the places of its agents.
+- **SUP-48** If a usage limit stops an agent, the controller must keep the place of the agent.
 - **SUP-26** If an answer or message waits for delivery, the controller must not send a notice about an absent report.
 - **SUP-27** If an agent waits for its background command, the controller must not send a notice about an unexplained stop.
 - **SUP-28** For each unexplained stop without a report, the controller must send one notice to the orchestrator.
 - **SUP-29** If a usage limit interrupts work, the controller must tell the orchestrator the end time or "not known".
 - **SUP-30** When the end time changes or the limit ends, the controller must send the new status to the orchestrator.
-- **SUP-31** After a usage limit interrupts work, the controller must let the orchestrator continue the task with all local changes.
+- **SUP-31** When a usage limit ends, the controller must continue each interrupted task in the same workspace without an approval.
+- **SUP-49** When a task continues after a usage limit, the controller must keep all local changes.
+- **SUP-58** When a usage limit ends, the controller must continue an interrupted turn of the orchestrator with one message.
 - **SUP-32** If the turn of the orchestrator fails, the controller must tell the person how to continue it.
 - **SUP-33** After orchestrator recovery, the controller must send all news that waits for delivery without a new status request.
 
@@ -199,7 +240,14 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 - **SUP-35** During an active task turn, the controller must refuse acceptance.
 - **SUP-36** If a task has an open question or publication request, the controller must refuse acceptance.
 - **SUP-37** If the project test command gives a result for the candidate, the controller must show that result before acceptance.
-- **SUP-38** If the project test command gives no result for the candidate, the controller must report this fact before acceptance.
+- **SUP-38** If the project has no test command, the controller must report the absence of a test result before acceptance.
+- **SUP-50** If the project has a test command, the controller must refuse acceptance of a candidate without a passed result.
+- **SUP-55** If the candidate has no result, the controller must start the test command in the workspace of the orchestrator.
+- **SUP-56** When this test run ends, the controller must send its result to the orchestrator as Mindhead news.
+- **SUP-51** If a person records a test exception for a candidate, the controller must accept this candidate without a passed result.
+- **SUP-52** The controller must refuse a test exception from an agent, an orchestrator or an automatic operation.
+- **SUP-53** The controller must keep each test exception with its candidate, its reason and its time in the task history.
+- **SUP-54** If the controller cannot learn if a test command exists, it must refuse acceptance without a test exception.
 - **SUP-39** The agent command must report acceptance only after the controller records the task as `done`.
 
 ## 6. Verification
@@ -220,7 +268,11 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 | SUP-12 | Interrupt a start before workspace creation. Repeat after creation. Restart the controller in each case. It recovers the workspace or queues the task without duplicate agents. |
 | SUP-13 | Pause a retry at the first removal operation. The store already identifies the workspace for removal. |
 | SUP-14 | Interrupt a workspace removal for a retry. Restart the controller. Removal finishes before the replacement starts. |
+| SUP-40, SUP-41, SUP-42, SUP-57 | Fill the volume of a task workspace so that its snapshot fails. Request a retry. The replacement starts in a new workspace. The old workspace stays with all its files, and its containers do not run. The person and the orchestrator each get one message with the cause. |
+| SUP-43 | Do the procedure for SUP-12. The number of attempts stays the same after each restart. |
 | SUP-15 | Cause repeated start failures for one task. Restart the controller. The count equals the number of attempts. |
+| SUP-44 | Do 30 attempts, with first starts, retries and failed starts. The controller refuses attempt 31. Renew the limit. The controller permits 30 more attempts. |
+| SUP-45 | Request a renewal from the orchestrator and from a task agent at the start limit. The controller refuses the two requests, and the task waits. |
 | SUP-16 | Exhaust the start limit with a task in the task queue and a free place. The task waits. Renew the limit. The task starts. |
 | SUP-17 | Reach the start limit with the board out of view. The person receives the correct count and instructions for renewal. |
 | SUP-18 | Send a question at the start limit. The orchestrator receives it before renewal. |
@@ -231,26 +283,26 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 | SUP-23 | Disconnect the same host twice with a recovery between failures. The orchestrator receives two notices with the correct task name. |
 | SUP-24 | Disconnect a host with an open task. The needs list shows the task until recovery. |
 | SUP-25 | Stop the main container with all places in use. Confirm the stop through the engine. The next eligible task starts in the free place. |
+| SUP-46 | Disconnect the host of a task for 24 hours with all places in use. No other task starts in its place. |
+| SUP-47 | Do the procedure for SUP-46. Confirm that the host is lost. The next eligible task starts. |
+| SUP-48 | Stop an agent with a usage limit with all places in use. No other task starts in its place. |
 | SUP-26 | Delay delivery of an answer after a turn. Repeat with a message. Neither delay causes a notice about an absent report. |
 | SUP-27 | Run a background command with intervals of silence and output. The orchestrator receives no notice of an unexplained stop during the command. |
 | SUP-28 | End a turn without a report or a reason to wait. Restart the controller. The orchestrator receives one notice in total. |
 | SUP-29 | Cause a service refusal with an end time. Repeat without a time. The notices give the correct time and the words "not known". |
 | SUP-30 | Supply an end time after a refusal. Change the time. Remove the limit. The orchestrator receives each update in sequence. |
-| SUP-31 | Interrupt a task with a usage limit after a commit and a local edit. Continue the task when access returns. Both changes remain intact. |
+| SUP-31, SUP-49 | Interrupt a task with a usage limit after a commit and a local edit. End the limit. The task continues in the same workspace without an action of a person. Both changes remain, and the number of attempts stays the same. |
+| SUP-58 | Interrupt a turn of the orchestrator with a usage limit when no news waits. End the limit. The orchestrator gets one message and continues without an action of a person. |
 | SUP-32 | Cause an orchestrator turn to fail. Follow the instructions in the notice to the person. The orchestrator can continue. |
 | SUP-33 | Send two reports during a failed orchestrator turn. Restore the orchestrator. Both reports arrive without a status request. |
 | SUP-34 | Request merge acceptance with a task commit outside the history of the orchestrator branch. The controller refuses. Repeat with a merged task head and with equal heads. With all other checks complete, the controller accepts both cases. |
 | SUP-35 | Request acceptance during an active task command. The controller refuses. |
 | SUP-36 | Request acceptance with an open question. Repeat with an open publication request. The controller refuses both requests. |
 | SUP-37 | Run the project test command on the candidate. Request acceptance. The controller shows the actual result before acceptance. Repeat for success and failure. |
-| SUP-38 | Change the candidate after a successful test. Request acceptance without another test. The controller identifies the lack of a result before acceptance. |
+| SUP-38 | Remove the test command from a project that has no tests in its repository. Request acceptance. The controller tells that there is no test result, and then records `done`. |
+| SUP-50 | Request acceptance without a test run. Repeat after a failed test run, after a passed test run for an earlier candidate, and after a passed test run with an uncommitted file. The controller refuses each request and gives the next step. |
+| SUP-55, SUP-56 | Request acceptance of a candidate without a test run. The test command starts one time in the workspace of the orchestrator. The orchestrator gets the result as Mindhead news. Repeat the request after a passed result. The controller records `done`. |
+| SUP-51, SUP-53 | Record a test exception with a reason. Request acceptance. The controller accepts the candidate, and the task history has the candidate, the reason and the time. Change the candidate. The controller refuses the new candidate. |
+| SUP-52 | Send a test exception from the orchestrator and from a task agent. The controller refuses the two requests. |
+| SUP-54 | Make the read of the test command fail. Request acceptance. The controller refuses it and gives the cause. |
 | SUP-39 | Advance the task head during a merge. The agent command reports no acceptance. Merge the new head. Repeat the request. A success response follows the record of `done`. |
-
-## 7. Open items
-
-- Keep 30 attempts per authorization or set a different limit? We recommend 30 until attempt counts give better data.
-- Keep the place when the loss of a host is not certain, or release it after a delay? We recommend that the task keep its place to prevent excess parallel work.
-- Continue automatically after a usage limit, or wait for approval? We recommend automatic continuation under the original authorization.
-- Block acceptance after absent or failed tests, or permit an exception? We recommend a block with exceptions that the person records.
-- Keep one orchestrator per project or give independent goals separate orchestrators with separate branches and conversations?
-  We recommend separation to prevent interference between goals.
