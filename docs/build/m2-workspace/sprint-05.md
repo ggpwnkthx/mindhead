@@ -391,7 +391,7 @@ bun test tests/e2e/containers.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail` on the target `podman@local`; `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail` on the target `podman@local`; `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `grep -rn "sleep.*infinity" src` prints nothing.
@@ -1130,7 +1130,7 @@ bun test tests/e2e/audit.test.ts tests/e2e/startup-sequence.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; `3 pass`, `0 fail` on the target `podman@local`; `0`; `0 fail`; exit code 0.
+Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; `3 pass`, `0 fail` on the target `podman@local`; `0`; `10 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No code keeps a kernel report for a second audit.
