@@ -977,9 +977,9 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-61: project add names public and offers allowlist` | `src/cli/commands/project-network.test.ts` | Each test of this card uses `serveBench`; `runCli` gets its `home`, and `runWithAnswer` gets it as `MINDHEAD_HOME`. `runWithAnswer` for `project add <path> --harness <identifier>` with `y`, where the identifier is that of `BUILT_IN_HARNESSES[0]`. The output has `Network mode: public.`, `registry.npmjs.org`, `pypi.org` and each name of `domains` of this definition. The project has the mode `allowlist` with these names. |
+| `CLI-61: project add names public and offers allowlist` | `src/cli/commands/project-network.test.ts` | Each test of this card uses `serveBench`; `runCli` gets its `home`, and `runWithAnswer` gets it as `MINDHEAD_HOME`. `runWithAnswer` for `project add <path> --harness <identifier>` with the answers `y` (the directory) and `y` (the mode), where the identifier is that of `BUILT_IN_HARNESSES[0]`. The output has `Network mode: public.`, `registry.npmjs.org`, `pypi.org` and each name of `domains` of this definition. The project has the mode `allowlist` with these names. |
 | `CLI-61: names that cannot be read give an error and no short list` | same | `project add <path> --harness none`. The exit code is 1, the output has `The names for the network mode are not known:`, and there is no project. |
-| `CLI-62: open needs the explicit option` | same | `project add` with the answers `n`, an empty line and `open`, and without a terminal, gives the mode `public` each time. `--network open` gives `open`. |
+| `CLI-62: open needs the explicit option` | same | `project add <path>` with `y` for the directory and then `n`, an empty line or `open` for the mode, and without a terminal, gives the mode `public` each time. `--network open` gives `open`. |
 
 **Acceptance**
 
