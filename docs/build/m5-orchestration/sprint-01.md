@@ -944,7 +944,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `liveWorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `liveWorkspaceOperations(controller: Controller): WorkspaceOperations`
   - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; live: LiveStates; news: AgentNews; workspaces: WorkspaceOperations }`
   - `findChild` in `src/controller/agent-command/children.ts`: `findChild(ctx: AgentCommandContext, caller: AgentCaller, name: string): Outcome<{ id: string; record: WorkspaceRecord }, "not_your_agent">`
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench`
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench`
 - Uses:
   - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
@@ -1017,7 +1017,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
   - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
-  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
+  - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: { name: string; id: string; input: unknown }[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `decisionEntries` in `src/controller/navigation/decision-entries.ts`: `decisionEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T02)

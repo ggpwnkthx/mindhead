@@ -575,7 +575,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 1. In `repositories.ts`, export `REPOSITORY_LIMITS = { bytes: 524288000, ms: 600000, skills: 1000 } // SKL-53`, `RepositoryDeps` and the four functions of Gives. Each repository has the directory `<dataDirectory>/skill-repositories/<random>`.
 2. In `fetchCommit`, use the `limits`. A timer of the `Clock` adds the sizes of the files below `directory` each second. Above `bytes` it aborts and gives `too_large`. At `ms` it aborts and gives `too_slow`.
 3. `listPublicSkills` gives `too_many_skills` for more than `limits.skills` skills before a read of contents. Pass the number as a third parameter with the default 1000.
-4. `addRepository` and `updateRepository` fetch into a new directory and read the complete list. Only then they write `skillRepositoryKind` with the commit and the directory in one transaction, and delete the old directory. Add the field `directory: string` to this kind.
+4. `addRepository` and `updateRepository` fetch into a new directory and read the complete list. Only then they write `skillRepositoryKind` with the commit and the directory in one transaction, and delete the old directory. Add the field `directory: string` to this kind (addition to the specification).
 5. Each failure deletes the new directory and keeps the old commit and its skills (SKL-15). The message has the cause, and for a limit the limit.
 6. `updateRepository` compares the names and the content revisions of the two lists: `added`, `changed` and `gone` have names in the sequence of the letters.
 7. `readPinned` reads only the stored commit and sends no request (SKL-13). It first calls `git cat-file -e <commit>`; an absent object gives `not_readable`.
@@ -768,6 +768,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>`
   - `decideSkill` in `src/controller/skills/approvals.ts`: `decideSkill(ctx: AgentCommandContext, input: { projectId: string; revision: string; approve: boolean | null; reason?: string; actor: ActionCaller }): Promise<Outcome<SkillDecision | null, "not_a_person" | "no_request" | "needs_assessment">>`
   - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ revision: string; files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [revision]`
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; harness: string; model: string; at: number; result?: string; cause?: string; notText?: string[]; findings: string[]; progress?: string }`
 - Uses:
   - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord>` (M0-S3-T07b)
   - `skillDecisionKind` in `src/shared/records/skills.ts`: `const skillDecisionKind: RecordKind<SkillDecisionRecord>` (M0-S3-T07b)
@@ -782,7 +783,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** A public skill needs the approval of a person for its content revision in each project, and an assessment before it.
 
 **Steps**
-1. In `assessment-record.ts`, export `putAssessmentRecord`. It writes `assessmentKind` with the harness `scripted` and the model `test`. It stands for the assessment that M5-S9 builds.
+1. In the records file `skills.ts`, add the optional fields `cause` and `notText` to `AssessmentRecord` (addition to the specification). In `assessment-record.ts`, export `putAssessmentRecord`. It writes `assessmentKind` with the harness `scripted`, the model `test`, the given fields, and `findings` `[]` and `at` 0 without them. It stands for the assessment that M5-S9 builds.
 2. In the records file `skills.ts`, add `type SkillRequestRecord = { projectId: string; repository: string; commit: string; path: string; at: number }` and the optional list `requests` to `keptSkillKind`: the open requests for an approval (addition to the specification).
 3. In `approvals.ts`, export the pure function `canApprove`. It gives `success` for `nothing found` and `found`, and for `unclear` only if its cause is `not_text` (table 4). An absent record gives `not_assessed`, and each other one `no_model_read` (SKL-56).
 4. Export `skillPermission`. It first reads the setting `publicSkills` of the project: `off` gives `setting_off`, also with an approval (SKL-55). A refusal gives `refused` with the reason of the person as its message. An approval gives `success`. Else it gives `needs_assessment` or `needs_approval` by `canApprove`.
