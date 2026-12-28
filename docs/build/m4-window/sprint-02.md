@@ -152,7 +152,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 4. Export `describeBrowser`. For `skip`, it prints `SKIP browser tests: no Chromium browser found. Set MINDHEAD_E2E_BROWSER.` one time and registers the tests with `describe.skip`. For `fail`, it registers one test that fails with `No Chromium browser found. Set MINDHEAD_E2E_BROWSER.`
 5. In `browser-target.ts`, export `BrowserOptions`, `BrowserTarget` and `makeBrowserTarget(found)`. The first `open` of a process runs `bun scripts/build-window.ts` with `runProgram`. `open` starts `startTestServer({ clock: "system", parts })` and one headless page of `puppeteer-core` with a new profile and the size, 1280 by 800 by default.
 6. `open` gets a code with the method `login.code` and goes to `<address>/#code=<code>`; with `signedIn: false`, it goes to `<address>/<path>`. After the sign-in, it sets the part after `#` to `path`. `close` ends the page, the browser and the server, and removes the profile.
-7. `pixelHash` gives the SHA-256 of a PNG of the visible area. Start the program with `--no-sandbox` only if `process.getuid()` is 0.
+7. Set the viewport touch flag from `touch`. Before navigation, emulate `prefers-color-scheme` for `theme` and set the browser locale from `language`. Keep each setting local to the new page.
+8. `pixelHash` gives the SHA-256 of a PNG of the visible area. Start the program with `--no-sandbox` only if `process.getuid()` is 0.
 
 **Tests**
 
@@ -162,7 +163,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `TST-20: without a browser the tests skip` | same | `browserDecision(failure, false)` is `skip`. `bun test tests/browser/window.test.ts` in a child process with only the directory of `bun` in `PATH` exits with 0 and prints `SKIP browser tests`. |
 | `TST-21: without a browser and with the variable the tests fail` | same | The same child with `MINDHEAD_E2E_REQUIRE_BROWSER=1` exits with 1 and prints `No Chromium browser found`. |
 | `TST-38: no unit test reads a layout` | same | No file `src/window/**/*.test.tsx` contains `getBoundingClientRect`, `offsetHeight`, `offsetWidth`, `scrollHeight`, `getComputedStyle` or `contentWindow`. The function that searches for them finds each word in a text of the test. |
-| `TST-38 TST-43: the window draws in a real browser` | `tests/browser/window.test.ts` | `open({ signedIn: false })` shows the heading `Mindhead` with a height above 0, and `navigator.userAgent` contains `Chrome`. |
+| `TST-38 TST-43: the window draws in a real browser` | `tests/browser/window.test.ts` | `open({ signedIn: false, touch: true, theme: "dark", language: "de" })` shows a visible `Mindhead` heading and a Chrome user agent. The page reports touch points, a dark color preference and a German locale. |
 
 **Acceptance**
 
@@ -259,9 +260,10 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `StateConnection` in `src/window/client-state/state-connection.ts`: `class StateConnection { constructor(env: WindowEnvironment, store: ClientStore); start(): void; stop(): void }`
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }`
   - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }`
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }`
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }`
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult`
 - Uses:
+  - `StateObjectChange` in `src/shared/api/state.ts`: `type StateObjectChange = { action: "add" | "replace"; kind: StateKind; id: string; object: { id: string } } | { action: "delete"; kind: StateKind; id: string }` (M4-S1-T01c)
   - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
   - `StateCopy` in `src/shared/api/state-copy.ts`: `class StateCopy { revision: string | null; objects: StateObjects; follow(): ClientMessage; accept(message: ServerMessage): Accepted }` (M4-S1-T02)
@@ -315,7 +317,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `retryInterval` in `src/window/client-state/retry.ts`: `retryInterval(failures: number): number`
 - Uses:
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
@@ -371,7 +373,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(): ReactElement | null`
 - Uses:
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
@@ -532,14 +534,14 @@ Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Gives:
   - `workspaceSigns` in `src/window/client-state/workspace-state.tsx`: `workspaceSigns(workspace: Workspace, unseenResult: boolean): { sign: Sign; cause?: string }[]`
   - `WorkspaceState` in `src/window/client-state/workspace-state.tsx`: `WorkspaceState(props: { workspace: Workspace; unseenResult?: boolean }): ReactElement`
-  - `HostState` in `src/window/client-state/workspace-state.tsx`: `HostState(props: { host: Host }): ReactElement`
+  - `HostStateView` in `src/window/client-state/workspace-state.tsx`: `HostStateView(props: { host: Host }): ReactElement`
   - `FirstPage` in `src/window/client-state/first-page.tsx`: `FirstPage(): ReactElement`
 - Uses:
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `Host` in `src/shared/api/types.ts`: `type Host = z.infer<typeof hostSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `Host` in `src/shared/api/state.ts`: `type Host // the fields of table 16` (M3-S1-T10)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
   - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactElement` (M4-S2-T08)
@@ -556,8 +558,8 @@ Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 3. For a `shown` state other than `running`, give only the sign of this state. Thus an `unreachable` workspace shows no agent state.
 4. For `running` with an agent state, give the agent sign with `message` as its cause. Show the source and the age as text adjacent to it, for example `event, 12 s`. For `running` without `agent`, give the sign of `running`.
 5. For `running` with `route: "fail"`, add `OTHER_SIGNS["network-fault"]` with its cause as a second sign. For `route: "not known"`, add `OTHER_SIGNS["not-known"]` with the cause `network`.
-6. Export `HostState`: the sign of the host state with its cause, and for an `online` host with `containersKnown: false` also `OTHER_SIGNS["containers-not-known"]`.
-7. In `first-page.tsx`, export `FirstPage`: a list of the hosts with `HostState`, and below each host its workspaces with name, project name and `WorkspaceState`. `app.tsx` shows it after the first full state. M4-S3 makes this list a part of its Overview.
+6. Export `HostStateView`: the sign of the host state with its cause, and for an `online` host with `containersKnown: false` also `OTHER_SIGNS["containers-not-known"]`.
+7. In `first-page.tsx`, export `FirstPage`: a list of the hosts with `HostStateView`, and below each host its workspaces with name, project name and `WorkspaceState`. `app.tsx` shows it after the first full state. M4-S3 makes this list a part of its Overview.
 
 **Tests**
 
@@ -604,7 +606,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `methodEntry` in `src/shared/api/method.ts`: `methodEntry(name: string): Found<MethodDefinition>` (M4-S1-T07)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `useWindow` in `src/window/client-state/client-store.ts`: `useWindow(): WindowParts` (M4-S2-T04)
@@ -656,7 +658,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
+  - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
@@ -699,8 +701,10 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Files: create `src/testing/reference-state.ts`; change `src/server/state-feed.ts`; create `src/server/state-traffic.test.ts`; create `tests/browser/display-time.test.ts`
 - Gives:
   - `referenceObjects` in `src/testing/reference-state.ts`: `referenceObjects(): StateObjects`
-  - `referenceChanges` in `src/testing/reference-state.ts`: `referenceChanges(second: number): StateChange[]`
+  - `referenceChanges` in `src/testing/reference-state.ts`: `referenceChanges(second: number): StateObjectChange[]`
+  - `TRAFFIC_LIMIT_BYTES` in `src/testing/reference-state.ts`: `const TRAFFIC_LIMIT_BYTES = 102400`
 - Uses:
+  - `StateObjectChange` in `src/shared/api/state.ts`: `type StateObjectChange = { action: "add" | "replace"; kind: StateKind; id: string; object: { id: string } } | { action: "delete"; kind: StateKind; id: string }` (M4-S1-T01c)
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; closed: Promise<number>; close(): void }` (M4-S1-T01c)

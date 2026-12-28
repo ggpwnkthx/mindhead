@@ -64,7 +64,7 @@ Expected: `bun run check` exits with 0; each `grep` prints a count above 0.
   - `keptTextKind` in `src/shared/records/messages.ts`: `const keptTextKind: RecordKind<KeptText>` (M0-S3-T06)
   - `reviewNoteKind` in `src/shared/records/messages.ts`: `const reviewNoteKind: RecordKind<ReviewNote>` (M0-S3-T06)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage>>` (M4-S6-T01)
+  - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage, ErrorCode>>` (M4-S6-T01)
   - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { add(workspaceId: string, input: { text: string; by: string }): Promise<Outcome<QueueEntry, ErrorCode>>; list(workspaceId: string): QueueEntry[]; delete(workspaceId: string, id: string, revision: number): Promise<Outcome<true, ErrorCode>> }` (M3-S5-T07)
   - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
 
@@ -113,14 +113,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }`
   - `parseQuery` in `src/shared/search-query.ts`: `parseQuery(text: string): Outcome<SearchQuery, "empty" | "too_long">`
-  - `Place` in `src/shared/search-query.ts`: `type Place = { start: number; end: number }`
-  - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): Place[] | undefined`
-  - `makePassage` in `src/shared/search-query.ts`: `makePassage(text: string, places: Place[], limit: number): { text: string; hit?: boolean }[]`
+  - `SearchMatch` in `src/shared/search-query.ts`: `type SearchMatch = { start: number; end: number }`
+  - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): SearchMatch[] | undefined`
+  - `makePassage` in `src/shared/search-query.ts`: `makePassage(text: string, places: SearchMatch[], limit: number): { text: string; hit?: boolean }[]`
   - `SourceHit` in `src/controller/search/search.ts`: `type SourceHit = Hit & { from: "kept" | "words" | "record" | "terminal"; eventId?: string }`
   - `searchKeptText` in `src/controller/search/search.ts`: `searchKeptText(controller: Controller, query: SearchQuery, workspaceIds: string[]): Promise<SourceHit[]>`
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
-  - `Hit` in `src/shared/api/types.ts`: `type Hit = z.infer<typeof hitSchema>` (M4-S1-T07)
+  - `Hit` in `src/shared/api/agent-view.ts`: `type Hit = { workspaceId: string; by: string; source?: string; kind: string; at?: number; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }` (M3-S10-T14)
   - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
@@ -137,7 +137,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. A word matches also inside a longer word. Between two words of a phrase, each sequence of white space matches, also a line break and the characters U+2500 to U+257F, which a terminal draws at the end of a line.
 4. Export `makePassage`. It starts 60 characters before the first place and has at most `limit` characters: 400 for `passage` and 160 for `snippet` of a `Hit`.
 5. In `search.ts`, export `searchKeptText`. It examines each given workspace in each stored state, also a removed one that still has text. After each 1 MiB, wait for `setImmediate`, so that other requests continue.
-6. In `src/controller/search/calls.ts`, export `searchHandlers` with the handler `search`. It calls `keepSources` for each workspace that is not removed, then `searchKeptText`. For `empty` and `too_long` it gives `parameter-not-valid`. For now, `gaps` is empty and `more` is 0. `productHandlers` adds its entries after all others.
+6. In `src/controller/search/calls.ts`, export `searchHandlers` with the handler `search`. It calls `keepSources` for each workspace that is not removed, then `searchKeptText`. For `empty` and `too_long` it gives `parameter-not-valid`. For now, `gaps` is empty and `more` is 0. In `state.ts`, join this map and omit the thin `search` entry of M3-S10-T14b from the agent-view handler map.
 
 **Tests**
 
@@ -172,20 +172,20 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/window/search.md sections 4.1 "What the search examines" and 4.3 "Limits"; docs/specs/interfaces/link-messages.md section "Files and activity" row `search`
 - Files: create `src/shared/link/search-link.ts`; create `src/supervisor/search/search-records.ts`; change `src/shared/link/catalog.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/search/search-records.test.ts`
 - Gives:
-  - `RecordHit` in `src/shared/link/search-link.ts`: `type RecordHit = { id: string; at?: number; by: string; kind: string; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }`
-  - `RecordAnswer` in `src/shared/link/search-link.ts`: `type RecordAnswer = { hits: RecordHit[]; part: boolean; more: number; readable: boolean }`
+  - `SearchRecordHit` in `src/shared/link/search-link.ts`: `type SearchRecordHit = { id: string; at?: number; by: string; kind: string; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }`
+  - `RecordAnswer` in `src/shared/link/search-link.ts`: `type RecordAnswer = { hits: SearchRecordHit[]; part: boolean; more: number; readable: boolean }`
   - `RecordSearchDeps` in `src/supervisor/search/search-records.ts`: `type RecordSearchDeps = { reader: ChatRecordReader | undefined; directory: string; pattern: string; terminals: () => Promise<{ terminal: string; lines: string[] }[]> }`
   - `searchRecords` in `src/supervisor/search/search-records.ts`: `searchRecords(deps: RecordSearchDeps, query: SearchQuery, limit: number): Promise<Outcome<RecordAnswer, "not_readable">>`
 - Uses:
-  - `ChatRecordReader` in `src/supervisor/chat/record-reader.ts`: `interface ChatRecordReader { id: string; read(line: Record<string, unknown>, offset: number): RecordItem[] }` (M4-S6-T04)
+  - `ChatRecordReader` in `src/supervisor/chat/record-reader.ts`: `interface ChatRecordReader { id: string; directory: string; pattern: string; read(line: Record<string, unknown>): RecordItem[] }` (M4-S6-T04)
   - `RECORD_READERS` in `src/supervisor/chat/record-reader.ts`: `const RECORD_READERS: Map<string, ChatRecordReader>` (M4-S6-T04)
-  - `openRecordFiles` in `src/supervisor/chat/record-files.ts`: `openRecordFiles(directory: string, pattern: string): Promise<Outcome<RecordFile[], "no_permission" | "absent">>` (M4-S6-T03)
-  - `linesBackward` in `src/supervisor/chat/record-lines.ts`: `linesBackward(file: RecordFile, from: number, budget: ReadBudget): AsyncGenerator<{ offset: number; text: string }, "budget" | undefined>` (M4-S6-T03)
+  - `openRecordFiles` in `src/supervisor/chat/record-files.ts`: `openRecordFiles(directory: string, pattern: string): Promise<Outcome<{ files: RecordFile[]; skipped: number }, "no_permission" | "absent" | "not_a_directory">>` (M4-S6-T03)
+  - `linesBackward` in `src/supervisor/chat/record-lines.ts`: `linesBackward(file: RecordFile, from: number, budget: ReadBudget): AsyncGenerator<{ offset: number; text: string }, "start" | "budget">` (M4-S6-T03)
   - `parseLine` in `src/supervisor/chat/record-lines.ts`: `parseLine(text: string): Outcome<Record<string, unknown>, "not_an_object">` (M4-S6-T03)
-  - `ReadBudget` in `src/supervisor/chat/record-lines.ts`: `class ReadBudget { constructor(limit: number); take(bytes: number): boolean; used(): number }` (M4-S6-T03)
+  - `ReadBudget` in `src/supervisor/chat/record-lines.ts`: `class ReadBudget { constructor(limit?: number); used: number; take(bytes: number): boolean }` (M4-S6-T03)
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }` (M4-S10-T02)
-  - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): Place[] | undefined` (M4-S10-T02)
-  - `makePassage` in `src/shared/search-query.ts`: `makePassage(text: string, places: Place[], limit: number): { text: string; hit?: boolean }[]` (M4-S10-T02)
+  - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): SearchMatch[] | undefined` (M4-S10-T02)
+  - `makePassage` in `src/shared/search-query.ts`: `makePassage(text: string, places: SearchMatch[], limit: number): { text: string; hit?: boolean }[]` (M4-S10-T02)
   - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Promise<Outcome<unknown>>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Promise<Outcome<unknown>>; state(params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T12)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
@@ -198,7 +198,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. Set `RECORD_LIMIT_BYTES = 16 * 1024 * 1024` and `ALL_RECORDS_LIMIT_BYTES = 48 * 1024 * 1024`, each with `// SRC-15`. If something is left out, `part` is `true`. After `limit` hits, count the others in `more`.
 4. Use the terminal lines only if `reader` is `undefined` or `openRecordFiles` gives `absent`. `readable` is then `false`. If a record is there and its read fails, return `not_readable`, and do not use the terminal.
 5. `id` of a hit is the identifier of the event. A hit of a terminal has no `at`, and has `find` with the terminal, the line from the start of the history and the found text. No text outside of the passage goes on the link.
-6. In `startSupervisor`, set the handler of `search`. It replaces the search of `mindhead search` of M3-S10. The reader is that of `RECORD_READERS` for the harness of the workspace, and `terminals` uses `Terminals.read` with 2000 lines.
+6. In `startSupervisor`, set the handler of `search`. It replaces the thin search handler of M3-S10-T14. The reader is that of `RECORD_READERS` for the harness of the workspace, and `terminals` uses `Terminals.read` with 2000 lines.
 
 **Tests**
 
@@ -239,7 +239,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `searchSupervisors` in `src/controller/search/search.ts`: `searchSupervisors(ask: AskSearch, query: SearchQuery, workspaceIds: string[]): Promise<SupervisorResult[]>`
 - Uses:
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
-  - `RecordAnswer` in `src/shared/link/search-link.ts`: `type RecordAnswer = { hits: RecordHit[]; part: boolean; more: number; readable: boolean }` (M4-S10-T03)
+  - `RecordAnswer` in `src/shared/link/search-link.ts`: `type RecordAnswer = { hits: SearchRecordHit[]; part: boolean; more: number; readable: boolean }` (M4-S10-T03)
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }` (M4-S10-T02)
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>` (M4-S10-T02)
   - `SourceHit` in `src/controller/search/search.ts`: `type SourceHit = Hit & { from: "kept" | "words" | "record" | "terminal"; eventId?: string }` (M4-S10-T02)
@@ -292,7 +292,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `runSearch` in `src/controller/search/search.ts`: `runSearch(deps: SearchDeps, input: SearchInput): Promise<Outcome<SearchResult, "empty" | "too_long" | "no_project" | "no_workspace">>`
 - Uses:
   - `SourceHit` in `src/controller/search/search.ts`: `type SourceHit = Hit & { from: "kept" | "words" | "record" | "terminal"; eventId?: string }` (M4-S10-T02)
-  - `Hit` in `src/shared/api/types.ts`: `type Hit = z.infer<typeof hitSchema>` (M4-S1-T07)
+  - `Hit` in `src/shared/api/agent-view.ts`: `type Hit = { workspaceId: string; by: string; source?: string; kind: string; at?: number; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }` (M3-S10-T14)
   - `AskSearch` in `src/controller/search/search.ts`: `type AskSearch = (workspaceId: string, query: SearchQuery, limit: number) => Promise<Outcome<unknown, string>>` (M4-S10-T03b)
   - `searchKeptText` in `src/controller/search/search.ts`: `searchKeptText(controller: Controller, query: SearchQuery, workspaceIds: string[]): Promise<SourceHit[]>` (M4-S10-T02)
   - `searchSupervisors` in `src/controller/search/search.ts`: `searchSupervisors(ask: AskSearch, query: SearchQuery, workspaceIds: string[]): Promise<SupervisorResult[]>` (M4-S10-T03b)
@@ -351,12 +351,12 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `WordsDeps` in `src/supervisor/search/own-words.ts`: `type WordsDeps = { reader: ChatRecordReader | undefined; directory: string; pattern: string }`
   - `readOwnWords` in `src/supervisor/search/own-words.ts`: `readOwnWords(deps: WordsDeps, cursor: string | undefined): Promise<Outcome<OwnWordsAnswer, "not_readable" | "no_record">>`
 - Uses:
-  - `ChatRecordReader` in `src/supervisor/chat/record-reader.ts`: `interface ChatRecordReader { id: string; read(line: Record<string, unknown>, offset: number): RecordItem[] }` (M4-S6-T04)
+  - `ChatRecordReader` in `src/supervisor/chat/record-reader.ts`: `interface ChatRecordReader { id: string; directory: string; pattern: string; read(line: Record<string, unknown>): RecordItem[] }` (M4-S6-T04)
   - `RECORD_READERS` in `src/supervisor/chat/record-reader.ts`: `const RECORD_READERS: Map<string, ChatRecordReader>` (M4-S6-T04)
-  - `openRecordFiles` in `src/supervisor/chat/record-files.ts`: `openRecordFiles(directory: string, pattern: string): Promise<Outcome<RecordFile[], "no_permission" | "absent">>` (M4-S6-T03)
-  - `linesForward` in `src/supervisor/chat/record-lines.ts`: `linesForward(file: RecordFile, from: number, budget: ReadBudget): AsyncGenerator<{ offset: number; text: string }, "budget" | undefined>` (M4-S6-T03)
+  - `openRecordFiles` in `src/supervisor/chat/record-files.ts`: `openRecordFiles(directory: string, pattern: string): Promise<Outcome<{ files: RecordFile[]; skipped: number }, "no_permission" | "absent" | "not_a_directory">>` (M4-S6-T03)
+  - `linesForward` in `src/supervisor/chat/record-lines.ts`: `linesForward(file: RecordFile, from: number, budget: ReadBudget): AsyncGenerator<{ offset: number; text: string }, "end" | "budget">` (M4-S6-T03)
   - `parseLine` in `src/supervisor/chat/record-lines.ts`: `parseLine(text: string): Outcome<Record<string, unknown>, "not_an_object">` (M4-S6-T03)
-  - `ReadBudget` in `src/supervisor/chat/record-lines.ts`: `class ReadBudget { constructor(limit: number); take(bytes: number): boolean; used(): number }` (M4-S6-T03)
+  - `ReadBudget` in `src/supervisor/chat/record-lines.ts`: `class ReadBudget { constructor(limit?: number); used: number; take(bytes: number): boolean }` (M4-S6-T03)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
 
@@ -421,7 +421,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. Write the words and the new cursor in one `transact`. The record of `ownWordsKind` gets the field `id`. The entry with the turn -1 has the cursor and `current`. A failed or late answer changes neither the words nor the cursor.
 3. `turnStarted` and a failed read set `current` to `false`. A complete read after the last `turnEnded` sets it to `true`. A workspace without a readable record is never `current`.
 4. Set `WORDS_OF_WORKSPACE_LIMIT_BYTES = 16 * 1024 * 1024 // SRC-49` and `WORDS_IN_TOTAL_LIMIT_BYTES = 1024 * 1024 * 1024 // SRC-50`. After a write, delete the oldest words of this workspace, then the oldest words of removed workspaces, then the oldest of all. Call `markOlderAbsent` for each workspace that lost words.
-5. `ownWordsOf` gives the one object of a controller, made at the first call with `askWorkspace` for the method `search.words`. `startController` connects it: the event `turn` calls `turnEnded`, and a new link calls `turnEnded` for a workspace that is not `current`.
+5. `ownWordsOf` gives the one object of a controller, made at the first call with `askWorkspace` for the method `search.words`. In `start-controller.ts`, connect it: the event `turn` calls `turnEnded`, and a new link calls `turnEnded` for a workspace that is not `current`.
 6. In `productHandlers`, wrap the `run` of the entries `workspace.stop` and `workspace.remove`: first call `flush`, with a limit of 10 seconds, then the present `run`. A failure and the limit do not stop the call.
 7. `searchKeptText` also examines the stored own words, with `from: "words"` and the `eventId`.
 
@@ -476,7 +476,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `end-of-text.ts`, export `endKeptText`. It deletes the entries of `keptTextKind` and `ownWordsKind` of each workspace whose removal record is at least `days` times 86400000 ms old. It returns the workspace identifiers.
-2. `startController` calls it at the start and then each hour with the setting `keptTextDays`. The handler `setting.put` for `keptTextDays` calls it after its success. The default is 90 days (SRC-12). A failure is in the log with the workspace identifier, and the next hour tries again.
+2. In `start-controller.ts`, call it at the start and then each hour with the setting `keptTextDays`. The handler `setting.put` for `keptTextDays` calls it after its success. The default is 90 days (SRC-12). A failure is in the log with the workspace identifier, and the next hour tries again.
 3. `removeWorkspaceRecords` calls `keepSources` before its transaction and keeps the entries of the two kinds. With `keptTextDays` 0, it deletes them in the transaction that makes the removal record.
 4. `setting.put` with `keptTextDays` accepts an integer from 0 to 3650, and gives `parameter-not-valid` for each other value. If the schema of `GlobalSettings` permits more, correct the schema in `src/shared/global-settings.ts`.
 5. Export `forgetWorkspaceText`, and add the handler `search.forget` to `searchHandlers`. `not_removed` gives `state-not-permitted`, and `no_text` gives `object-not-known`.
@@ -514,13 +514,13 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `KeptTextSetting` in `src/window/search/kept-text-setting.tsx`: `KeptTextSetting(props: { days: number }): ReactNode`
   - `DeleteKeptText` in `src/window/search/kept-text-setting.tsx`: `DeleteKeptText(props: { workspaceId: string; name: string }): ReactNode`
 - Uses:
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
-  - `AbsentItem` in `src/window/navigation/absent-item.tsx`: `AbsentItem(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactNode` (M4-S3-T05)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
+  - `AbsentItemView` in `src/window/navigation/absent-item.tsx`: `AbsentItemView(props: { kind: "workspace" | "project" | "task" | "entry"; id: string }): ReactElement | null` (M4-S3-T05)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** A person sees what a smaller time deletes before it occurs, and can delete the text of one removed workspace.
 
@@ -528,7 +528,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 1. In `kept-text-setting.tsx`, export `KeptTextSetting`: a number field "Days to keep the text of a removed agent" from 0 to 3650, the sentence "A smaller number deletes older text immediately." and "Save".
 2. If the new number is smaller than `days`, "Save" opens a `Dialog` "Delete older text?" with the sentence "Mindhead deletes the text of agents that were removed more than <n> days ago." and the buttons "Delete" and "Cancel". Only "Delete" sends `setting.put`. A larger number sends it at once.
 3. Export `DeleteKeptText`: the button "Delete its text", which opens a `Dialog` "Delete the text of <name>?" and sends `search.forget` after "Delete".
-4. Use `KeptTextSetting` in `SettingsPage` in the place of the general field for `keptTextDays`. Use `DeleteKeptText` in `AbsentItem` for the condition `removed` of a workspace.
+4. Use `KeptTextSetting` in `SettingsPage` in the place of the general field for `keptTextDays`. Use `DeleteKeptText` in `AbsentItemView` for the condition `removed` of a workspace.
 5. The two components show each result with `ActionResult`. After a failure or a result that is not known, the field keeps the typed number.
 
 **Tests**
@@ -620,18 +620,18 @@ Expected: `9 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `SearchAnswer` in `src/window/search/search-results.tsx`: `type SearchAnswer = ResultOf<"search">`
   - `SearchResults` in `src/window/search/search-results.tsx`: `SearchResults(props: { answer: SearchAnswer; selected?: number; onOpen: (index: number) => void }): ReactNode`
 - Uses:
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactNode` (M4-S2-T08)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactElement` (M4-S2-T08)
   - `workspaceSign` in `src/window/client-state/signs.ts`: `workspaceSign(shown: string): Sign` (M4-S2-T08)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `GapCause` in `src/shared/search-gaps.ts`: `type GapCause = "stopped" | "removed" | "no-contact" | "no-answer" | "error" | "part" | "old-text-deleted"` (M4-S10-T07)
   - `parseAddress` in `src/window/navigation/addresses.ts`: `parseAddress(hash: string): Address` (M4-S3-T01)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
   - `PAGES` in `src/window/navigation/addresses.ts`: `const PAGES: readonly string[]` (M4-S3-T01)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `Address` in `src/window/navigation/addresses.ts`: `type Address = { page: string; id?: string; view?: string; item?: Record<string, string> }` (M4-S3-T01)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `Address` in `src/window/navigation/addresses.ts`: `type Address = { page: "overview" | "usage" | "projects" } | { page: "inbox"; entry?: string } | { page: "agents"; filter: Item } | { page: "project" | "agent"; id: string; view: string; item: Item } | { page: "settings"; part: string } | { page: "new"; item: Item } | { page: "unknown" }` (M4-S3-T01)
 
 **Goal.** The person types words, selects where to search, and gets hits, gaps and failures that cannot be mistaken for each other.
 
@@ -678,26 +678,26 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Files: create `src/window/search/hit-place.ts`; create `src/window/search/hit-steps.tsx`; change `src/window/search/search-page.tsx`; change `src/window/client-state/terminal-view.tsx`; change `src/window/navigation/agent-page.tsx`; create `src/window/search/hit-place.test.ts`; create `tests/browser/search.test.ts`
 - Gives:
   - `HitPlace` in `src/window/search/hit-place.ts`: `type HitPlace = { kind: "address"; address: string } | { kind: "passage"; cause: string; address?: string }`
-  - `placeOf` in `src/window/search/hit-place.ts`: `placeOf(hit: Hit, workspace: "present" | "removed" | "not_known"): HitPlace`
+  - `hitPlaceOf` in `src/window/search/hit-place.ts`: `hitPlaceOf(hit: Hit, workspace: "present" | "removed" | "not_known"): HitPlace`
   - `SearchMemory` in `src/window/search/hit-steps.tsx`: `class SearchMemory { keep(item: Record<string, string>, answer: SearchAnswer): void; take(item: Record<string, string>): SearchAnswer | undefined; selected(): { hits: Hit[]; index: number } | undefined; select(index: number): void }`
   - `HitSteps` in `src/window/search/hit-steps.tsx`: `HitSteps(props: { memory: SearchMemory }): ReactNode`
 - Uses:
-  - `Hit` in `src/shared/api/types.ts`: `type Hit = z.infer<typeof hitSchema>` (M4-S1-T07)
+  - `Hit` in `src/shared/api/agent-view.ts`: `type Hit = { workspaceId: string; by: string; source?: string; kind: string; at?: number; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }` (M3-S10-T14)
   - `SearchPage` in `src/window/search/search-page.tsx`: `SearchPage(): ReactNode` (M4-S10-T08)
   - `SearchAnswer` in `src/window/search/search-results.tsx`: `type SearchAnswer = ResultOf<"search">` (M4-S10-T08)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string }): ReactNode` (M4-S5-T03)
-  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { address: Address }): ReactNode` (M4-S3-T03)
+  - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { id: string; view: string; item: Record<string, string> }): ReactElement` (M4-S3-T03)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `findHit` in `src/window/chat/find-hit.ts`: `findHit(hit: Hit, conversation: Conversation): Promise<Outcome<{ entry: string }, "not_found">>` (M4-S6-T14)
+  - `findHit` in `src/window/chat/find-hit.ts`: `findHit(conversation: Conversation, hit: { at: number; words: string }, readOlder: (before: string) => Promise<CallResult<EventPage>>, stopped: () => boolean): Promise<HitResult>` (M4-S6-T14)
 
 **Goal.** The person goes from a hit to its message or line and back, and sees the passage and a cause if there is no place.
 
 **Steps**
-1. In `hit-place.ts`, export the pure function `placeOf`. A hit with `at` and the kind `message`, `task-prompt`, `last-text` or `agent` gives the view `chat` with the items `at` and `find`. A hit with `find` gives the view `terminal` with the items `terminal`, `line` and `find`.
+1. In `hit-place.ts`, export the pure function `hitPlaceOf`. A hit with `at` and the kind `message`, `task-prompt`, `last-text` or `agent` gives the view `chat` with the items `at` and `find`. A hit with `find` gives the view `terminal` with the items `terminal`, `line` and `find`.
 2. A removed workspace gives "This agent was removed. Its conversation is absent." A note gives "This note is not sent. It is in the view Changes." with the address of this view. A hit without `at` and `find` gives "The time of this text is not known." A workspace that is not known gives "Mindhead does not know this agent."
 3. The view `chat` already reads `at` and `find` and tells why it cannot show a hit (`findHit`, M4-S6-T14). Above it, `HitSteps` shows the passage of the selected hit from `SearchMemory`, and not from the address.
 4. `TerminalView` reads the items `line` and `find`. It scrolls to the line and marks it, if the line still contains the text. Else it shows "The terminal no longer has this line." and `HitSteps` shows the passage.
@@ -726,7 +726,7 @@ Expected: `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The page address has no passage in it.
-- [ ] `placeOf` handles each hit kind and gives no address for a workspace that is not known.
+- [ ] `hitPlaceOf` handles each hit kind and gives no address for a workspace that is not known.
 
 ### M4-S10-T10 Find pages and start commands
 
@@ -745,17 +745,17 @@ Expected: `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
   - `QuickSearch` in `src/window/search/quick-search.tsx`: `QuickSearch(props: { onClose: () => void }): ReactNode`
 - Uses:
   - `PAGES` in `src/window/navigation/addresses.ts`: `const PAGES: readonly string[]` (M4-S3-T01)
-  - `SETTING_PLACES` in `src/window/navigation/setting-places.ts`: `const SETTING_PLACES: { setting: string; level: "mindhead" | "project" | "agent" | "window"; address: string; method: MethodName | null }[]` (M4-S3-T11)
-  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { address: Address }): ReactNode` (M4-S3-T03)
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `useArchive` in `src/window/navigation/archive-question.tsx`: `useArchive(): { archive(workspaceId: string): void; dialog: ReactNode }` (M4-S4-T08)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(props: { text?: string }): ReactNode` (M4-S2-T06)
+  - `SETTING_PLACES` in `src/window/navigation/setting-places.ts`: `const SETTING_PLACES: SettingPlace[]` (M4-S3-T11)
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { id: string; view: string; item: Record<string, string> }): ReactElement` (M4-S3-T03)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `useArchive` in `src/window/navigation/archive-question.tsx`: `useArchive(): { archive(workspaceId: string): Promise<ActionState | null>; dialog: ReactNode }` (M4-S4-T08)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(): ReactElement | null` (M4-S2-T06)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `Address` in `src/window/navigation/addresses.ts`: `type Address = { page: string; id?: string; view?: string; item?: Record<string, string> }` (M4-S3-T01)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `Address` in `src/window/navigation/addresses.ts`: `type Address = { page: "overview" | "usage" | "projects" } | { page: "inbox"; entry?: string } | { page: "agents"; filter: Item } | { page: "project" | "agent"; id: string; view: string; item: Item } | { page: "settings"; part: string } | { page: "new"; item: Item } | { page: "unknown" }` (M4-S3-T01)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** The person finds each page, agent, project, setting and command by its name with the keyboard.
 
@@ -801,21 +801,21 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `TimelineStep` in `src/window/search/timeline-steps.ts`: `type TimelineStep = { id: string; at: number; kind: StepKind; title: string; result?: "runs" | "succeeded" | "failed" | "not known"; event?: ActivityEvent; bad?: string }`
   - `toSteps` in `src/window/search/timeline-steps.ts`: `toSteps(events: readonly unknown[]): TimelineStep[]`
   - `ConversationData` in `src/window/chat/use-conversation.ts`: `type ConversationData = { conversation: Conversation; version: number; why?: string; older: ActionState; loadOlder(): Promise<Outcome<true>> }`
-  - `useConversation` in `src/window/chat/use-conversation.ts`: `useConversation(workspace: Workspace): ConversationData`
+  - `useConversationData` in `src/window/chat/use-conversation.ts`: `useConversationData(workspace: Workspace): ConversationData`
   - `TimelineView` in `src/window/search/timeline-view.tsx`: `TimelineView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode`
 - Uses:
   - `ActivityEvent` in `src/shared/activity.ts`: `type ActivityEvent = z.infer<typeof activityEventSchema>` (M4-S6-T01)
   - `activityEventSchema` in `src/shared/activity.ts`: `const activityEventSchema: z.ZodType<ActivityEvent>` (M4-S6-T01)
-  - `Conversation` in `src/window/chat/conversation.ts`: `class Conversation { events: readonly ActivityEvent[]; cursor: string | null; coverage: "full" | "messages"; noOlder: boolean; applyNewest(page: EventPage): "joined" | "replaced"; applyChanges(page: EventPage): void; applyOlder(page: EventPage): void; olderThan(): string | null }` (M4-S6-T06)
   - `LookTimer` in `src/window/chat/look-timer.ts`: `class LookTimer { constructor(env: WindowEnvironment, look: () => Promise<void>); update(facts: { agentState: string | undefined; openEntries: string[]; queue: string[] }): void; stop(): void }` (M4-S6-T07)
-  - `catchUp` in `src/window/chat/catch-up.ts`: `catchUp(conversation: Conversation, list: (params: unknown) => Promise<Outcome<EventPage>>, now: number, lastLook: number | null): Promise<Outcome<true>>` (M4-S6-T08)
-  - `RowList` in `src/window/chat/row-list.tsx`: `RowList(props: { rows: Row[]; renderRow: (row: Row) => ReactNode; onNearTop: () => void; scroller: RefObject<HTMLElement> }): ReactNode` (M4-S6-T12)
-  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: { workspace: Workspace; item: Record<string, string> }) => ReactNode): void` (M4-S3-T03)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "none" } | { kind: "busy" } | { kind: "done" } | { kind: "failure"; cause: string } | { kind: "unknown" }` (M4-S2-T10)
+  - `catchUp` in `src/window/chat/catch-up.ts`: `catchUp(conversation: Conversation, list: (params: { cursor?: string; before?: string }) => Promise<CallResult<EventPage>>, now: number, lastLook: number | null): Promise<CallResult<true>>` (M4-S6-T08)
+  - `RowList` in `src/window/chat/row-list.tsx`: `RowList(props: { rows: readonly Row[]; renderRow(row: Row): ReactNode; onNearTop(): void; noOlder: boolean; top: ReactNode; place: Place; onPlace(place: Place): void }): ReactElement` (M4-S6-T13)
+  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: AgentViewProps) => ReactNode): void` (M4-S3-T03)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
+  - `useConversation` in `src/window/chat/conversation.ts`: `useConversation(workspaceId: string): Conversation` (M4-S6-T06)
 
 **Goal.** The Timeline view shows each activity event at its time with a kind of table 3.
 
@@ -824,8 +824,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. `turn-start` and `turn-end` are not steps. `ok: true` gives `succeeded`, `ok: false` gives `failed`, and a tool call without `ok` gives `runs` (M4-S10-T12 corrects it for a turn that ended).
 3. Check each event alone with `activityEventSchema`. An event that does not match gives the kind `bad` with the title "Mindhead cannot read this step", its `id` and its `at` if they are correct, else the time of the event before it.
 4. Sort by `at`, then by `id`. An event with the `id` of a known step replaces it.
-5. In `use-conversation.ts`, export `useConversation`. Move the `Conversation`, the `LookTimer`, `catchUp` and the request for older events of `ChatView` into it. It keeps one object for each workspace, so that the chat and the timeline have the same events. The looks stop when no view uses it.
-6. In `timeline-view.tsx`, export `TimelineView`, call `registerView("timeline", TimelineView)` and import the file in `src/window/main.tsx`. Draw the steps with `RowList`. Each step shows its time, its kind as a word with a shape, its title and its result. A press unfolds the input, the output and the difference with `VisibleText`.
+5. In `use-conversation.ts`, export `useConversationData`. Use the existing conversation hook with the workspace identifier. Move `LookTimer`, `catchUp` and older-page requests out of `ChatView` so that both views use the same conversation. The looks stop when no view uses it.
+6. In `timeline-view.tsx`, export `TimelineView`, call `registerView("timeline", TimelineView)` and import the file in `src/window/main.tsx`. Draw steps with `RowList`, passing the conversation’s older-page state and keeping the timeline’s own scroll anchor.
+7. Each step shows its time, kind as a word with a shape, title and result. A press unfolds the input, output and difference with `VisibleText`.
 
 **Tests**
 
@@ -866,10 +867,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `TimelineStep` in `src/window/search/timeline-steps.ts`: `type TimelineStep = { id: string; at: number; kind: StepKind; title: string; result?: "runs" | "succeeded" | "failed" | "not known"; event?: ActivityEvent; bad?: string }` (M4-S10-T11)
   - `StepKind` in `src/window/search/timeline-steps.ts`: `type StepKind = "message" | "command" | "edit" | "read" | "test" | "mindhead" | "other" | "gap" | "bad"` (M4-S10-T11)
   - `TimelineView` in `src/window/search/timeline-view.tsx`: `TimelineView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S10-T11)
-  - `useConversation` in `src/window/chat/use-conversation.ts`: `useConversation(workspace: Workspace): ConversationData` (M4-S10-T11)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `useConversationData` in `src/window/chat/use-conversation.ts`: `useConversationData(workspace: Workspace): ConversationData` (M4-S10-T11)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** Each turn shows its cause and an honest summary, and a step without a result never looks like a success.
 
@@ -878,8 +879,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. Steps between a `turn-end` and the next cause, for example a restore, go into a group with `outside: true`, which shows no summary.
 3. The duration is `ms` of `turn-end`, else the difference of the times. An open turn shows "Runs since <time>".
 4. In an ended group, a tool call without `ok` gets the result `not known` with the text "No result is known". Do this also if `working` is `false`: `TimelineView` gives `true` only for a `running` workspace with the agent state `working`, `waiting` or `starting`.
-5. `failed` counts the steps with the result `failed`, and `notKnown` those with `not known`. Show the second number in the summary if it is above 0.
-6. With the coverage `messages`, give no `counts`, `failed` and `notKnown`. The view shows above the groups "Only messages are here, because <why>." with `why` of the `ConversationData`. A summary then has the start and the duration only.
+5. `failed` counts the steps with the result `failed`, and the count of unknown results those with `not known`. Show the second number in the summary if it is above 0.
+6. With the coverage `messages`, give no `counts`, `failed` and the count of unknown results. The view shows above the groups "Only messages are here, because <why>." with `why` of the `ConversationData`. A summary then has the start and the duration only.
 7. A closed group shows its cause, its start, its duration, the number of steps of each kind above 0 and "<n> failed". The newest group is open, the others are closed.
 
 **Tests**
@@ -911,17 +912,17 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: SRC-42
 - Secondary: SRC-43
 - Read: docs/specs/window/search.md section 4.9 "Steps without a full record"
-- Files: create `src/controller/search/kept-events.ts`; change `src/shared/activity.ts`; change `src/controller/chat/activity-list.ts`; change `src/controller/git-flow/publish.ts`; create `src/controller/search/kept-events.test.ts`; change `src/controller/chat/activity-list.test.ts`
+- Files: change `src/controller/search/kept-events.ts`; change `src/shared/activity.ts`; change `src/controller/chat/activity-list.ts`; change `src/controller/git-flow/publish.ts`; create `src/controller/search/kept-events.test.ts`; change `src/controller/chat/activity-list.test.ts`
 - Gives:
-  - `KeptEvent` in `src/controller/search/kept-events.ts`: `type KeptEvent = { key: string; kind: ActivityEvent["kind"]; at: number; approximate?: boolean; data: Record<string, unknown> }`
-  - `keepEvent` in `src/controller/search/kept-events.ts`: `keepEvent(store: Store, workspaceId: string, event: KeptEvent): Promise<Outcome<true, string>>`
+  - `KeptEvent` in `src/controller/search/kept-events.ts`: `type KeptEvent = { key?: string; kind: string; at: number; approximate?: boolean; data: object }`
+  - `keepEvent` in `src/controller/search/kept-events.ts`: `keepEvent(store: Store, workspaceId: string, event: KeptEvent): Promise<Outcome<null, "no_workspace">>`
   - `keptEvents` in `src/controller/search/kept-events.ts`: `keptEvents(store: Store, workspaceId: string): ActivityEvent[]`
 - Uses:
   - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
   - `activityEventKind` in `src/shared/records/messages.ts`: `const activityEventKind: RecordKind<ActivityEventRecord>` (M0-S3-T06)
   - `activityEventSchema` in `src/shared/activity.ts`: `const activityEventSchema: z.ZodType<ActivityEvent>` (M4-S6-T01)
   - `ActivityEvent` in `src/shared/activity.ts`: `type ActivityEvent = z.infer<typeof activityEventSchema>` (M4-S6-T01)
-  - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage>>` (M4-S6-T01)
+  - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage, ErrorCode>>` (M4-S6-T01)
   - `publishAsPerson` in `src/controller/git-flow/publish.ts`: `publishAsPerson(workspaceId: string, commit: string, options: { branch?: string; title?: string; body?: string }): Promise<Outcome<PublishResult, string>>` (M3-S9-T02)
   - `verifyPush` in `src/controller/git-flow/verify-operation.ts`: `verifyPush(project: ProjectRecord, commit: string, branch: string): Promise<Outcome<"done" | "not_done">>` (M3-S9-T07)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
@@ -930,9 +931,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `src/shared/activity.ts`, add the kind `gap` with the fields `from` and `to` to `activityEventSchema` (addition to the specification).
-2. In `kept-events.ts`, export `keepEvent`. It adds the event to `activityEventKind` with the next number. A second call with the same `key` changes nothing. `data` has the fields of table 1 of Chat for this kind, and `approximate` if it is `true`.
+2. Extend `keepEvent` in `kept-events.ts`. It adds the event to `activityEventKind` with the next number. A second call with the same supplied `key` changes nothing. An event without a key is appended. `data` has the fields of table 1 of Chat for this kind, and `approximate` if it is `true`.
 3. Set `KEPT_EVENTS_LIMIT = 5000` for each workspace. In the same `transact`, delete the oldest ones above it, and keep one entry of the kind `gap` with the times `from` and `to` of the deleted ones. A further deletion makes `to` later.
-4. Export `keptEvents`. It gives the entries as `ActivityEvent`, with the `id` form `<13 digits of at>-c-event<number>`. A `gap` has `to` as its `at`. `listActivity` joins them with its other events, and omits a second event with the same kind and the same source identifier.
+4. Export `keptEvents`. It gives the entries as `ActivityEvent`, with the existing ID form `<13 digits of at>-c-<record number>`. A `gap` has `to` as its `at`. `listActivity` joins them with its other events, and omits a second event with the same kind and the same source identifier.
 5. In `publish.ts`, call `keepEvent` with the kind `publish` and the key `publish-<operation identifier>` after a stored success. If `verifyPush` found the success after the controller start, set `approximate: true` and the present time.
 
 **Tests**
@@ -942,6 +943,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `SRC-42: deleted events leave a gap between the steps` | `src/controller/search/kept-events.test.ts` | 5010 events give the 5000 newest and one `gap` with the times of the events 1 and 10. After 5 more, `to` is the time of the event 15. A new open of the store gives the same. |
 | `SRC-42: the gap is in the event page` | `src/controller/chat/activity-list.test.ts` | `listActivity` with a stored `gap` gives one event of the kind `gap` before the oldest kept one. |
 | `SRC-43: a publication that the controller finds at its start is approximate` | `src/controller/search/kept-events.test.ts` | An open operation whose push is at the origin gives one event `publish` with `approximate: true`. A push that ends normally gives an event without this field. |
+| `SRC-42: an event key deduplicates only keyed writes` | `src/controller/search/kept-events.test.ts` | Append the same keyed event twice and the same unkeyed event twice. The workspace has 3 events, each with its original record-based identifier. |
 
 **Acceptance**
 
@@ -950,7 +952,7 @@ bun test src/controller/search/kept-events.test.ts src/controller/chat/activity-
 bun run check
 ```
 
-Expected: `6 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `keepEvent` is the only function that this card uses to write `activityEventKind`.
@@ -1017,13 +1019,13 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `toSteps` in `src/window/search/timeline-steps.ts`: `toSteps(events: readonly unknown[], testRuns: ReadonlySet<string>): TimelineStep[]`
   - `TimelineStep` in `src/window/search/timeline-steps.ts`: `type TimelineStep = { id: string; at: number; kind: StepKind; title: string; approximate?: boolean; result?: "runs" | "succeeded" | "failed" | "not known"; event?: ActivityEvent; bad?: string }`
 - Uses:
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
   - `TimelineView` in `src/window/search/timeline-view.tsx`: `TimelineView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S10-T11)
   - `groupTurns` in `src/window/search/timeline-turns.ts`: `groupTurns(steps: TimelineStep[], marks: TurnMark[], coverage: "full" | "messages", working: boolean): TimelineGroup[]` (M4-S10-T12)
   - `ActivityEvent` in `src/shared/activity.ts`: `type ActivityEvent = z.infer<typeof activityEventSchema>` (M4-S6-T01)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** The person sees where steps are absent, which times are not exact, and which commands were tests as a fact.
 
@@ -1069,12 +1071,12 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `StepKind` in `src/window/search/timeline-steps.ts`: `type StepKind = "message" | "command" | "edit" | "read" | "test" | "mindhead" | "other" | "gap" | "bad"` (M4-S10-T11)
   - `TimelineView` in `src/window/search/timeline-view.tsx`: `TimelineView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S10-T11)
   - `TimelineGroup` in `src/window/search/timeline-turns.ts`: `type TimelineGroup = { id: string; cause?: TimelineStep; start?: number; durationMs?: number; ended: boolean; steps: TimelineStep[]; counts?: Partial<Record<StepKind, number>>; failed?: number; notKnown?: number; outside: boolean }` (M4-S10-T12)
-  - `useConversation` in `src/window/chat/use-conversation.ts`: `useConversation(workspace: Workspace): ConversationData` (M4-S10-T11)
+  - `useConversationData` in `src/window/chat/use-conversation.ts`: `useConversationData(workspace: Workspace): ConversationData` (M4-S10-T11)
   - `parseQuery` in `src/shared/search-query.ts`: `parseQuery(text: string): Outcome<SearchQuery, "empty" | "too_long">` (M4-S10-T02)
-  - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): Place[] | undefined` (M4-S10-T02)
+  - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): SearchMatch[] | undefined` (M4-S10-T02)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** The person sees only the steps of a kind, with some words, of one file or with a failure, and knows what the filter did not examine.
 
@@ -1120,7 +1122,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
 

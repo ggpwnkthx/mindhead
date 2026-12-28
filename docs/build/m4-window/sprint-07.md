@@ -57,7 +57,7 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
 - Uses:
   - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `GitOutput` in `src/supervisor/snapshot/safe-git.ts`: `type GitOutput = { exitCode: number; stdout: Uint8Array; stderr: string }` (M3-S10-T09)
-  - `ChangedFile` in `src/shared/api/types.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M4-S1-T07)
+  - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
@@ -70,7 +70,7 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
 3. Give each `ChangedFile` its `path`, `oldPath` for a rename, `status`, `additions`, `deletions` and `binary`. `hash` is the SHA-256 in hexadecimal of the old mode, the new mode and the present bytes of the file. For a deleted file, use its old object identifier in place of the bytes.
 4. `version` is the SHA-256 of `base` and all pairs of path and hash. Sort the files by path. `cut` is `false` in this card.
 5. Give each git command a limit of 50 seconds. A command with an exit code that this card does not name gives `failure("git_failed", <stderr>)`. A command that reaches the limit gives `unknown("timeout", ...)`. Never give an empty list for the two.
-6. In `LINK_CATALOG`, replace the `notReady` schemas of `repo.diff` by the parameters `{ base: string; mainBranch: string; path?: string }` and the answer `ChangeList` with the optional fields `text: string`, `size: number` and `total: number`.
+6. In `LINK_CATALOG`, replace the thin schemas of `repo.diff` by the parameters `{ base: string; mainBranch: string; path?: string }` and the answer `ChangeList` with the optional fields `text: string`, `size: number` and `total: number`.
 7. In `startSupervisor`, set the handler `repo.diff` in the `LinkHandlers` of the link. It calls `findBase("/workspace", base, mainBranch)` and then `listChanges("/workspace", <found base>)`. It replaces the handler of M3-S10-T14 and keeps the old text in the field `text`.
 
 **Tests**
@@ -132,7 +132,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `src/controller/review/calls.ts`, export `askWorkspace`. Take the link with `linkOf`. A failure of it is the failure `workspace-no-answer`. Send the request with `requestRead(link, method, params, 2)`. A `failure` becomes `failure(refused, <message>)`. An `unknown` stays `unknown` with its cause.
 2. Export `reviewHandlers` with the handler `repo.diff`. It reads `baseCommit` and `projectId` from the record `workspaceKind`, and the setting `defaultBranch` of the project from `projectKind`. It calls `askWorkspace` with `repo.diff`, `{ base, mainBranch, path }` and the code `git-failed`.
 3. A workspace that is not in the store gives `failure("object-not-known", "The workspace is not known.")`.
-4. In `productHandlers` of `state.ts`, add the entries of `reviewHandlers(controller)` after all others, so that the entry `repo.diff` replaces the one of M3-S10-T14. The definition of the method in `METHODS` exists since M4-S1.
+4. In `productHandlers` of `state.ts`, join `reviewHandlers(controller)`. Omit the thin `repo.diff` entry from the earlier agent-view handler map when joining it. Preserve the duplicate-name check for the other entries.
 5. In the end-to-end test, use `forEachTarget("review", ...)` and start one workspace with `startScriptedWorkspace`. Its prompt commits `a.txt`, stages `b.txt`, changes the tracked file `c.txt`, makes `d.txt`, adds the pattern "e.log" to the ignore file in the first commit and makes `e.log`. Wait for marker 1, then call `repo.diff` through `createApiClient`.
 
 **Tests**
@@ -223,15 +223,15 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Gives:
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode`
 - Uses:
-  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: { workspace: Workspace; item: Record<string, string> }) => ReactNode): void` (M4-S3-T03)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
+  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: AgentViewProps) => ReactNode): void` (M4-S3-T03)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `ChangedFile` in `src/shared/api/types.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M4-S1-T07)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `ChangeList` in `src/supervisor/review/changes.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
 
 **Goal.** The view Changes of an agent shows the base and the list of all changed files, and a failed read as a failure.
@@ -277,23 +277,23 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: REV-12
 - Secondary: REV-9, REV-11
 - Read: docs/specs/window/review.md section 4.2 "The base and the diff"
-- Files: create `src/window/review/visible-text.tsx`; create `src/window/review/file-diff.tsx`; change `src/window/review/changes-view.tsx`; change `src/window/review/review.css`; create `src/window/review/file-diff.test.tsx`
+- Files: create `src/window/review/file-diff.tsx`; change `src/window/review/changes-view.tsx`; change `src/window/review/review.css`; create `src/window/review/file-diff.test.tsx`
 - Gives:
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode`
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; file: ChangedFile; text: string; size: number; cut: boolean }): ReactNode`
 - Uses:
   - `parseFileDiff` in `src/shared/diff.ts`: `parseFileDiff(text: string): DiffHunk[]` (M4-S7-T02)
   - `DiffHunk` in `src/shared/diff.ts`: `type DiffHunk = { header: string; oldStart: number; newStart: number; lines: DiffLine[] }` (M4-S7-T02)
   - `visibleParts` in `src/shared/visible-text.ts`: `visibleParts(text: string): ({ text: string } | { mark: string })[]` (M4-S6-T10)
-  - `ChangedFile` in `src/shared/api/types.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M4-S1-T07)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
 
 **Goal.** The open file shows its changed lines with the real characters of the file, and the person sees each cut.
 
 **Steps**
-1. In `visible-text.tsx`, export `VisibleText`. It draws each part of `visibleParts(text)`: a text as text, and a mark as `<span class="mark">[<mark>]</span>`, for example `[U+202E]`.
+1. Reuse `VisibleText` from chat for control-character marks such as `[U+202E]`.
 2. In `file-diff.tsx`, export `FileDiff`. It draws the hunks of `parseFileDiff(text)` as a `<table>`. Each row has the old line number, the new line number, the sign `+`, `-` or a space, and the text of the line through `VisibleText`.
 3. Give each added row the hidden word "added" and each deleted row the hidden word "deleted" in a `<span class="only-screen-reader">`. Define this class in `review.css`: 1 pixel wide and high, `position: absolute`, `overflow: hidden`.
 4. If `parseFileDiff` gives no hunk, show one sentence: for `renamed` "Renamed from <oldPath>", for `mode` "Permission changed", for `link` "Link changed", for `nested` "Nested repository changed", for `binary: true` "Picture or program file changed", and for each other file "Empty file added".
@@ -339,7 +339,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
   - `ChangeList` in `src/supervisor/review/changes.ts`: `type ChangeList = { base: string; version: string; files: ChangedFile[]; cut: boolean; total: number }` (M4-S7-T02)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
@@ -389,15 +389,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `setViewed` in `src/window/review/viewed-marks.ts`: `setViewed(env: WindowEnvironment, workspaceId: string, path: string, hash: string | undefined): void`
 - Uses:
   - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }` (M4-S7-T05)
-  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(props: { text?: string }): ReactNode` (M4-S2-T06)
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
-  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
+  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(): ReactElement | null` (M4-S2-T06)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
   - `watchChanges` in `src/supervisor/review/change-event.ts`: `watchChanges(deps: { repo: string; clock: Clock; list: () => Promise<Outcome<ChangeList, "git_failed">>; publish: (summary: ChangeSummary) => void }): () => void` (M4-S7-T05)
 
 **Goal.** The person sees when the shown diff is old, and a viewed mark applies only to the changes that the person saw.
@@ -457,7 +457,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `DiffHunk` in `src/shared/diff.ts`: `type DiffHunk = { header: string; oldStart: number; newStart: number; lines: DiffLine[] }` (M4-S7-T02)
   - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeoutMs?: number }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `CheckpointResult` in `src/supervisor/snapshot/checkpoint.ts`: `type CheckpointResult = { checkpoint: Checkpoint; omitted: OmittedItem[] }` (M3-S10-T09)
-  - `Checkpoint` in `src/shared/api/types.ts`: `type Checkpoint = { n: number; why: "before" | "after" | "hand" | "undo"; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M4-S1-T07)
+  - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
 
 **Goal.** The supervisor writes the old lines of the base into the working tree, and only after it has an undo point that contains the file.
 
@@ -465,7 +465,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 1. In `sha256.ts`, export `sha256Hex` in plain TypeScript, without `crypto.subtle`. The window uses it also, and a browser has `crypto.subtle` only for some addresses.
 2. In `src/shared/diff.ts`, export `hashHunk`: `sha256Hex` of all lines, each with its sign `+`, `-` or space, joined with a newline, without the header.
 3. In `undo.ts`, export `undoHunk`. Read the present diff with `readFileDiff(repo, hunk.base, path)`. Take the hunk with the same `hash`. If two hunks have it, take the one with the same `header`. If no hunk agrees, give `failure("changed", "The file does not have this change now.")`.
-4. Call `deps.makeUndoPoint()`. If the result is not `success`, or if an item of `omitted` has the path or a parent directory of it, give `failure("undo_point_failed", <cause>)` and write nothing.
+4. Call the undo-point callback supplied in the dependencies. If the result is not `success`, or if an item of `omitted` has the path or a parent directory of it, give `failure("undo_point_failed", <cause>)` and write nothing.
 5. Read the diff again and look for the hunk again. If it is absent now, give `failure("changed", ...)`.
 6. Write the hunk as a patch to the standard input of `git apply --reverse --whitespace=nowarn -` with `runSafeGit`. With `again: true`, leave out `--reverse`. A command that fails gives `git_failed`. A success gives the checkpoint of step 4.
 
@@ -516,14 +516,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `Checkpoint` in `src/shared/api/types.ts`: `type Checkpoint = { n: number; why: "before" | "after" | "hand" | "undo"; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M4-S1-T07)
+  - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
 
 **Goal.** The supervisor puts one file back to the base after an undo point, and it answers the two link requests for an undo.
 
 **Steps**
 1. In `undo.ts`, export `undoFile`. Take the entry of the path from `listChanges`. If it is absent or its `hash` is not `version`, give `failure("changed", ...)`. Then make and check the undo point as in `undoHunk`, and compare the hash again.
 2. Write the bytes and the mode of the base with `git cat-file blob <base>:<path>` into a new file in the same directory, and rename it over the path. For the status `added`, delete the file. For the status `renamed`, write the file at `oldPath` and delete the new path.
-3. In `LINK_CATALOG`, replace the `notReady` schemas. `repo.restore` has `{ op: string; path: string; hunk: { base: string; header: string; hash: string }; undo?: boolean }`. `repo.discard` has `{ op: string; path: string; version: string; base: string; mainBranch: string }`. The answer of the two is `{ undo: Checkpoint }`.
+3. In `LINK_CATALOG`, replace the placeholder schemas. `repo.restore` has `{ op: string; path: string; hunk: { base: string; header: string; hash: string }; undo?: boolean }`. `repo.discard` has `{ op: string; path: string; version: string; base: string; mainBranch: string }`. The answer of the two is `{ undo: Checkpoint }`.
 4. In `startSupervisor`, set the two handlers in the `LinkHandlers`. They use the repository `/workspace` and `() => makeUndoPoint("undo_change")`. `undo: true` of `repo.restore` is `again: true` of `undoHunk`: it puts the change back.
 5. A failure goes back with an error text that starts with its reason and a colon, for example `changed: The file does not have this change now.`
 6. Run one undo at a time: a second request waits for the end of the first one.
@@ -615,14 +615,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `UndoControls` in `src/window/review/undo-controls.tsx`: `UndoControls(props: { workspace: Workspace; file: ChangedFile; hunk?: DiffHunk; base: string; onChanged: () => void }): ReactNode`
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode`
 - Uses:
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `hashHunk` in `src/shared/diff.ts`: `hashHunk(hunk: DiffHunk): string` (M4-S7-T06)
   - `DiffHunk` in `src/shared/diff.ts`: `type DiffHunk = { header: string; oldStart: number; newStart: number; lines: DiffLine[] }` (M4-S7-T02)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; file: ChangedFile; text: string; size: number; cut: boolean }): ReactNode` (M4-S7-T04)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
@@ -677,7 +677,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
   - `reviewNoteKind` in `src/shared/records/messages.ts`: `const reviewNoteKind: RecordKind<ReviewNote>` (M0-S3-T06)
-  - `Note` in `src/shared/api/types.ts`: `type Note = { id: string; workspaceId: string; path: string; line: number; side: string; version: string; code: string; body: string; at: number; sentAt?: number; status: string }` (M4-S1-T07)
+  - `Note` in `src/shared/api/types.ts`: `type Note = z.infer<typeof noteSchema>` (M4-S1-T07)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, string>>` (M0-S3-T09)
@@ -727,18 +727,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `NoteEditor` in `src/window/review/note-editor.tsx`: `NoteEditor(props: { workspace: Workspace; file: ChangedFile; side: "old" | "new"; line: number; code: string; onClose: () => void }): ReactNode`
   - `NoteView` in `src/window/review/note-editor.tsx`: `NoteView(props: { note: Note; place: NotePlace }): ReactNode`
 - Uses:
-  - `Note` in `src/shared/api/types.ts`: `type Note = { id: string; workspaceId: string; path: string; line: number; side: string; version: string; code: string; body: string; at: number; sentAt?: number; status: string }` (M4-S1-T07)
+  - `Note` in `src/shared/api/types.ts`: `type Note = z.infer<typeof noteSchema>` (M4-S1-T07)
   - `DiffHunk` in `src/shared/diff.ts`: `type DiffHunk = { header: string; oldStart: number; newStart: number; lines: DiffLine[] }` (M4-S7-T02)
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
-  - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend: (text: string) => Promise<Outcome<unknown, string>> }): ReactNode` (M4-S3-T07)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `ChangedFile` in `src/shared/api/types.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M4-S1-T07)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
 
 **Goal.** The person writes a note on a line of either side and sees it at its line, or sees that the line changed.
 
@@ -784,7 +784,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `NoteMessage` in `src/controller/review/note-message.ts`: `type NoteMessage = { text: string; included: string[]; left: number }`
   - `buildNoteMessage` in `src/controller/review/note-message.ts`: `buildNoteMessage(notes: Note[], extra: string): NoteMessage`
 - Uses:
-  - `Note` in `src/shared/api/types.ts`: `type Note = { id: string; workspaceId: string; path: string; line: number; side: string; version: string; code: string; body: string; at: number; sentAt?: number; status: string }` (M4-S1-T07)
+  - `Note` in `src/shared/api/types.ts`: `type Note = z.infer<typeof noteSchema>` (M4-S1-T07)
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
   - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S4-T09)
 
@@ -942,14 +942,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `SendNotes` in `src/window/review/send-notes.tsx`: `SendNotes(props: { workspace: Workspace }): ReactNode`
   - `noteStatusText` in `src/window/review/send-notes.tsx`: `noteStatusText(status: string): string`
 - Uses:
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `NoteView` in `src/window/review/note-editor.tsx`: `NoteView(props: { note: Note; place: NotePlace }): ReactNode` (M4-S7-T09)
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
@@ -1002,7 +1002,7 @@ Expected: `2 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 **Goal.** The calls `file.list` and `file.read` give the entries of a directory and the contents of a file, and each cause of a failure is exact.
 
 **Steps**
-1. Add the handlers `file.list` and `file.read` to `reviewHandlers`. They send `fs.list` and `fs.read` with `{ path }` through `askWorkspace` and the code `file-not-readable`. The handler `file.write` exists since M4-S5-T09.
+1. Add the handlers `file.list` and `file.read` to `reviewHandlers`. They send `fs.list` and `fs.read` with `{ path }` through `askWorkspace` and the code `file-not-readable`. The thin handler of `file.write` stays active until M4-S7-T14b.
 2. `file.list` maps `items` to `entries` with `name`, `type` (the value `kind`) and `size`, and keeps `cut`.
 3. `file.read` maps `contents` to `data`, adds `size` (the number of bytes after the base64 form) and keeps `version`.
 4. In `file-errors.ts`, export `fileErrorDetails`. It reads the reason at the start of the error text of the supervisor. For a file above `READ_LIMIT_BYTES`, the text has the size in bytes: give `too_large` with `size`. A text that it cannot read gives `not_readable`.
@@ -1040,13 +1040,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode`
   - `FileTree` in `src/window/review/file-tree.tsx`: `FileTree(props: { workspace: Workspace; onOpen: (path: string) => void }): ReactNode`
 - Uses:
-  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: { workspace: Workspace; item: Record<string, string> }) => ReactNode): void` (M4-S3-T03)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
+  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: AgentViewProps) => ReactNode): void` (M4-S3-T03)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `fileErrorDetails` in `src/controller/review/file-errors.ts`: `fileErrorDetails(message: string): { reason: "absent" | "not_readable" | "outside" | "too_large"; size?: number }` (M4-S7-T12)
 
 **Goal.** The view Files shows one directory at a time, and a directory that cannot be read as a failure.
@@ -1088,28 +1088,28 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/window/review.md section 4.1 "The files of a workspace"; docs/specs/window/client-state.md section 4 "Open files, file draft and conflict"
 - Files: create `src/window/review/open-file.tsx`; create `src/window/review/open-files.ts`; change `package.json`; change `bun.lock`; change `src/window/review/files-view.tsx`; change `src/window/review/files-view.test.tsx`
 - Gives:
-  - `OpenFile` in `src/window/review/open-file.tsx`: `OpenFile(props: { workspace: Workspace; path: string; line?: number }): ReactNode`
+  - `OpenFileView` in `src/window/review/open-file.tsx`: `OpenFileView(props: { workspace: Workspace; path: string; line?: number }): ReactNode`
   - `contentKind` in `src/window/review/open-files.ts`: `contentKind(bytes: Uint8Array): "image" | "text" | "other"`
   - `readOpenFiles` in `src/window/review/open-files.ts`: `readOpenFiles(env: WindowEnvironment, workspaceId: string): { paths: string[]; selected?: string }`
   - `writeOpenFiles` in `src/window/review/open-files.ts`: `writeOpenFiles(env: WindowEnvironment, workspaceId: string, files: { paths: string[]; selected?: string }): void`
 - Uses:
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
-  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactNode` (M4-S3-T06)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
+  - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
-  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A file opens as text, as an image or with a sentence that says why it does not open.
 
 **Steps**
-1. Run `bun add --exact codemirror @codemirror/state @codemirror/view`. `FilesView` draws one tab for each open path and one `OpenFile` for the selected one. The item `file` of the address is the selected path, and the item `line` its line.
+1. Run `bun add --exact codemirror @codemirror/state @codemirror/view`. `FilesView` draws one tab for each open path and one `OpenFileView` for the selected one. The item `file` of the address is the selected path, and the item `line` its line.
 2. In `open-files.ts`, export `readOpenFiles` and `writeOpenFiles`. They use the preference `open-files-<workspace id>` with at most 50 paths. A new page draws the same tabs and reads each file again.
-3. `OpenFile` calls `useRead("file.read", { id, path })`. `ReadView` shows a failure with the message of the server, for example "The file has 20971521 bytes. The limit is 20971520 bytes.", and no editor.
+3. `OpenFileView` calls `useRead("file.read", { id, path })`. `ReadView` shows a failure with the message of the server, for example "The file has 20971521 bytes. The limit is 20971520 bytes.", and no editor.
 4. Export `contentKind`. The signatures of PNG, JPEG, GIF and WebP give `image`. A NUL byte in the first 8192 bytes, or bytes that are not UTF-8, give `other`. All else is `text`.
 5. Show `image` as an `<img>` with a `blob:` address and the path as `alt`, and `other` as "This file has no text. It has <size> bytes." Put `text` into a CodeMirror editor that is read-only, with the `aria-label` `Editor for <path>`.
 6. Go to the line of `line`. If the file has fewer lines, go to its end and show "This file has <count> lines. Line <n> does not exist."
@@ -1150,14 +1150,14 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Uses:
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }` (M4-S7-T05)
   - `watchChanges` in `src/supervisor/review/change-event.ts`: `watchChanges(deps: { repo: string; clock: Clock; list: () => Promise<Outcome<ChangeList, "git_failed">>; publish: (summary: ChangeSummary) => void }): () => void` (M4-S7-T05)
-  - `OpenFile` in `src/window/review/open-file.tsx`: `OpenFile(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
+  - `OpenFileView` in `src/window/review/open-file.tsx`: `OpenFileView(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
-  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(props: { text?: string }): ReactNode` (M4-S2-T06)
+  - `StaleMark` in `src/window/client-state/stale-mark.tsx`: `StaleMark(): ReactElement | null` (M4-S2-T06)
   - `useConnection` in `src/window/client-state/client-store.ts`: `useConnection(): ConnectionStatus` (M4-S2-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<N extends MethodName>(name: N, params: ParamsOf<N>): { state: ReadState<ResultOf<N>>; again(): void }` (M4-S3-T06)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
 
 **Goal.** An open file shows the present contents in 2 seconds, and a stale mark for as long as it cannot.
 
@@ -1166,7 +1166,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. Set `VISIBLE_CHECK_MS = 1500` and `HIDDEN_CHECK_MS = 9000`, each with the comment `// CLS-29`. `FileWatch` also reads each open file when this time passed since its last read, because an ignored file has no notice.
 3. Only one read of a path runs at a time. A notice during a read causes one more read after it.
 4. `FilesView` makes one `FileWatch` for its workspace. It calls `notice` with `workspace.changes`, `setHidden` with `document.hidden` at the event `visibilitychange`, and `recovered` when the status of `useConnection` becomes `current` after a loss. `recovered` reads each open file.
-5. `OpenFile` draws `StaleMark` with the text "This file can be old." from a notice or a connection loss until a read gives a value. A failed read keeps the mark and the old contents and shows the cause.
+5. `OpenFileView` draws `StaleMark` with the text "This file can be old." from a notice or a connection loss until a read gives a value. A failed read keeps the mark and the old contents and shows the cause.
 6. After a new value, show the new contents and keep the scroll position. Give an image a new `blob:` address and release the old one. For the message "The file is absent.", show "The file is absent now." and keep the old contents with the stale mark.
 
 **Tests**
@@ -1246,7 +1246,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: CLS-35, REV-2
 - Secondary: CLS-33, CLS-34
 - Read: docs/specs/window/client-state.md section 4 "Open files, file draft and conflict"
-- Files: change `src/window/review/file-tree.tsx`; change `src/window/review/open-file.tsx`; change `src/window/review/files-view.tsx`; change `src/controller/review/calls.ts`; change `tests/e2e/review.test.ts`; change `src/window/review/files-view.test.tsx`
+- Files: change `src/window/review/file-tree.tsx`; change `src/window/review/open-file.tsx`; change `src/window/review/files-view.tsx`; change `src/controller/review/calls.ts`; change `src/controller/server-interface/state.ts`; change `tests/e2e/review.test.ts`; change `src/window/review/files-view.test.tsx`
 - Gives:
   - `FileTree` in `src/window/review/file-tree.tsx`: `FileTree(props: { workspace: Workspace; onOpen: (path: string) => void; edited: ReadonlySet<string> }): ReactNode`
 - Uses:
@@ -1254,24 +1254,24 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `FileDraft` in `src/window/review/file-draft.ts`: `type FileDraft = { state: "clean" | "edited" | "conflict" | "saving"; base: string; saveVersion: string; text: string; other?: { version: string; text: string } | "deleted" }` (M4-S7-T14)
   - `DraftEvent` in `src/window/review/file-draft.ts`: `type DraftEvent = { kind: "edit"; text: string } | { kind: "read"; version: string; text: string } | { kind: "deleted" | "keep-draft" | "take-file" | "save" | "save-failed" } | { kind: "saved"; version: string }` (M4-S7-T14)
   - `ABSENT_VERSION` in `src/window/review/file-draft.ts`: `const ABSENT_VERSION = "absent"` (M4-S7-T14)
-  - `OpenFile` in `src/window/review/open-file.tsx`: `OpenFile(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
+  - `OpenFileView` in `src/window/review/open-file.tsx`: `OpenFileView(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
   - `Drafts` in `src/window/navigation/drafts.ts`: `class Drafts { constructor(env: WindowEnvironment); read(key: string): string; write(key: string, text: string): void; remove(key: string): void; unsaved(): boolean }` (M4-S3-T07)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `changeWorkspace` in `src/controller/review/calls.ts`: `changeWorkspace(controller: Controller, workspaceId: string, method: string, params: object, op: string, codes: Record<string, ErrorCode>): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T06c)
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** The person and the agent can change the same file, and no change is lost without a selection of the person.
 
 **Steps**
-1. `OpenFile` keeps a `FileDraft` and calls `nextDraft` for each event. Each change in the editor gives `edit`, and each read gives `read` or `deleted`.
+1. `OpenFileView` keeps a `FileDraft` and calls `nextDraft` for each event. Each change in the editor gives `edit`, and each read gives `read` or `deleted`.
 2. Keep the text of an edited file in `Drafts` with the key `file:<workspace id>:<path>`, as JSON of `base` and `text`. Remove it for `clean`. A new page takes it from there.
 3. The button "Save" calls `file.write` through `ServerCalls` with `version: saveVersion`, or without `version` for `ABSENT_VERSION`. The code `file-conflict` and a result that is not known read the file again and give the event `read`. Then the same text is `clean`, and a different text is a conflict.
 4. In a conflict, show "The agent changed this file." or "The agent deleted this file." in the tab, with the buttons "Keep my text" (`keep-draft`) and "Use the file" (`take-file`).
 5. In the tree, show the word "edited" at each path of `edited`, and at each closed directory that contains one. `FilesView` gives the set of the paths that are not `clean`.
-6. In `reviewHandlers`, add the handler `file.write` in the place of the one of M4-S5-T09. It sends `fs.write` with `{ path, contents: data, saveVersion: version ?? "absent" }` through `changeWorkspace`, and `version_changed` gives the code `file-conflict`. The supervisor compares the version immediately before the write (LNK-28).
+6. In `reviewHandlers`, add `file.write`; in `state.ts`, omit the thin entry when joining the file handler map of M4-S5-T09b. It sends `fs.write` with `{ path, contents: data, saveVersion: version ?? "absent" }` through `changeWorkspace`, and `version_changed` gives the code `file-conflict`. The supervisor compares the version immediately before the write (LNK-28).
 
 **Tests**
 
@@ -1306,7 +1306,7 @@ Expected: `11 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)

@@ -61,10 +61,10 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
   - `KNOWN_FAULTS` in `src/testing/known-faults.ts`: `const KNOWN_FAULTS: readonly { page: string; rule: string; selector: string }[]`
 - Uses:
   - `PAGES` in `src/window/navigation/addresses.ts`: `const PAGES: readonly string[]` (M4-S3-T01)
-  - `AGENT_VIEWS` in `src/window/navigation/agent-views.ts`: `const AGENT_VIEWS: { view: string; name: string; needsRunning: boolean; orchestratorOnly: boolean }[]` (M4-S3-T03)
-  - `StateObjects` in `src/shared/api/state.ts`: `type StateObjects = { [K in StateKind]: StateObjectOf<K>[] }` (M4-S1-T01)
+  - `AGENT_VIEWS` in `src/window/navigation/agent-views.ts`: `const AGENT_VIEWS: readonly { view: string; name: string; needsRunning: boolean; orchestratorOnly: boolean }[]` (M4-S3-T03)
+  - `StateObjects` in `src/shared/api/state.ts`: `type StateObjects = Record<StateKind, { id: string }[]>` (M4-S1-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
 
 **Goal.** One browser test opens each page and each view in the dark and the light theme, and finds each fault that a program can find.
@@ -109,14 +109,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `PageHeading` in `src/window/accessibility/page-heading.tsx`: `PageHeading(props: { title: string }): ReactNode`
   - `focusHeading` in `src/window/accessibility/page-heading.tsx`: `focusHeading(document: Document): void`
 - Uses:
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
   - `useAddress` in `src/window/navigation/addresses.ts`: `useAddress(env: WindowEnvironment): Address` (M4-S3-T01)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `KNOWN_FAULTS` in `src/testing/known-faults.ts`: `const KNOWN_FAULTS: readonly { page: string; rule: string; selector: string }[]` (M4-S11-T01)
 
 **Goal.** Each page has a title, one main heading and named regions, and the focus starts at the heading.
@@ -160,18 +160,18 @@ Expected: `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S11-T02
 - Implements: ACC-15, ACC-16
 - Read: docs/specs/quality/accessibility.md section 4.3 "The focus"
-- Files: create `src/window/navigation/dialog.tsx`; change `src/window/navigation/archive-question.tsx`; change `src/window/review/restore-dialog.tsx`; change `src/window/navigation/commands.tsx`; change `src/window/search/quick-search.tsx`; change `tests/browser/accessibility-focus.test.ts`; create `src/window/navigation/dialog.test.tsx`
+- Files: change `src/window/navigation/dialog.tsx`; change `src/window/navigation/archive-question.tsx`; change `src/window/review/restore-dialog.tsx`; change `src/window/navigation/commands.tsx`; change `src/window/search/quick-search.tsx`; change `tests/browser/accessibility-focus.test.ts`; create `src/window/navigation/dialog.test.tsx`
 - Gives: none
 - Uses:
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
   - `focusHeading` in `src/window/accessibility/page-heading.tsx`: `focusHeading(document: Document): void` (M4-S11-T02)
   - `QuickSearch` in `src/window/search/quick-search.tsx`: `QuickSearch(props: { onClose: () => void }): ReactNode` (M4-S10-T10)
   - `RestoreDialog` in `src/window/review/restore-dialog.tsx`: `RestoreDialog(props: { workspace: Workspace; n: number; onClose: () => void }): ReactNode` (M4-S8-T02)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A dialog gets the focus, keeps it, and gives it back.
 
@@ -216,15 +216,15 @@ Expected: `1 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `nearestFocus` in `src/window/accessibility/keep-focus.ts`: `nearestFocus(path: FocusPath, document: Document): HTMLElement`
   - `useKeepFocus` in `src/window/accessibility/keep-focus.ts`: `useKeepFocus(env: WindowEnvironment): void`
 - Uses:
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
   - `focusHeading` in `src/window/accessibility/page-heading.tsx`: `focusHeading(document: Document): void` (M4-S11-T02)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
   - `useAddress` in `src/window/navigation/addresses.ts`: `useAddress(env: WindowEnvironment): Address` (M4-S3-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** An update of the state never moves the focus, except from an element that goes away, and then to the nearest one that stays.
 
@@ -271,14 +271,14 @@ Expected: `1 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
   - `ArrowOptions` in `src/window/accessibility/arrow-keys.ts`: `type ArrowOptions = { ids: string[]; expanded?: ReadonlySet<string>; parentOf?: (id: string) => string | undefined; onOpen?: (id: string) => void; onExpand?: (id: string, expanded: boolean) => void }`
   - `useArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options: ArrowOptions): ArrowKeys`
 - Uses:
-  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(): ReactNode` (M4-S3-T02)
-  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { address: Address }): ReactNode` (M4-S3-T03)
+  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(props: { filter: Record<string, string>; onSort?: () => void }): ReactElement` (M4-S3-T02)
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { id: string; view: string; item: Record<string, string> }): ReactElement` (M4-S3-T03)
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A table, a tree and a set of tabs each have one Tab stop, and the arrow keys move between their items.
 
@@ -324,18 +324,18 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `CheckpointList` in `src/window/review/checkpoint-list.tsx`: `CheckpointList(props: { workspace: Workspace }): ReactNode` (M4-S8-T01)
   - `TestsView` in `src/window/review/tests-view.tsx`: `TestsView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S8-T10b)
   - `SearchResults` in `src/window/search/search-results.tsx`: `SearchResults(props: { answer: SearchAnswer; selected?: number; onOpen: (index: number) => void }): ReactNode` (M4-S10-T08)
-  - `OpenFile` in `src/window/review/open-file.tsx`: `OpenFile(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
+  - `OpenFileView` in `src/window/review/open-file.tsx`: `OpenFileView(props: { workspace: Workspace; path: string; line?: number }): ReactNode` (M4-S7-T12c)
   - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
 
 **Goal.** No part of the window holds the keyboard, and the lists of the review and of the search have one Tab stop each.
 
 **Steps**
 1. Use `useArrowKeys` with the kind `list` for the checkpoints, the test cases and the hits. Remove other handlers of arrow keys there.
-2. The editor of `OpenFile`: Tab moves the focus. The button "Tab makes a tab character" with `aria-pressed` changes this. Escape and then Tab always leaves the editor.
+2. The editor of `OpenFileView`: Tab moves the focus. The button "Tab makes a tab character" with `aria-pressed` changes this. Escape and then Tab always leaves the editor.
 3. The accessible description of the editor is "Press Escape and then Tab to leave the editor."
 4. `PreviewView` has the button "Leave the preview" directly after the frame. It gives the focus to the first tab of the agent page. The shortcuts that the page sends (PRV-17) stay as they are.
 
@@ -372,16 +372,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `handleKey` in `src/window/accessibility/shortcuts.ts`: `handleKey(event: KeyboardEvent, context: ShortcutContext, off: readonly string[]): boolean`
   - `ShortcutList` in `src/window/accessibility/shortcut-list.tsx`: `ShortcutList(): ReactNode`
 - Uses:
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
-  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
-  - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string }): ReactNode` (M4-S5-T03)
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
+  - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
   - `QuickSearch` in `src/window/search/quick-search.tsx`: `QuickSearch(props: { onClose: () => void }): ReactNode` (M4-S10-T10)
-  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** One table has all shortcuts, the person sees and switches them off, and no shortcut takes a key from typed text.
 
@@ -430,11 +430,11 @@ Expected: `1 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `handleKey` in `src/window/accessibility/shortcuts.ts`: `handleKey(event: KeyboardEvent, context: ShortcutContext, off: readonly string[]): boolean` (M4-S11-T06)
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
   - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A key without Ctrl or ⌘ has an effect only in the part that shows it.
 
@@ -476,14 +476,14 @@ Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `MovePlace` in `src/window/accessibility/move-menu.tsx`: `type MovePlace = { id: string; name: string; refused?: string }`
   - `MoveMenu` in `src/window/accessibility/move-menu.tsx`: `MoveMenu(props: { name: string; places: MovePlace[]; onMove: (id: string) => void }): ReactNode`
 - Uses:
-  - `moveCard` in `src/window/navigation/board-moves.ts`: `moveCard(card: Card, from: Column, to: Column, facts: BoardFacts): { kind: "do"; method: MethodName; params: object; words: string } | { kind: "refuse"; cause: string }` (M4-S3-T09)
+  - `moveCard` in `src/window/navigation/board-moves.ts`: `moveCard(card: BoardCard, to: Column): { kind: "do"; method: string; params: object; words: string } | { kind: "refuse"; cause: string }` (M4-S3-T09)
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
   - `FilesView` in `src/window/review/files-view.tsx`: `FilesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T12b)
   - `useArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options: ArrowOptions): ArrowKeys` (M4-S11-T05)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person who cannot drag can move, select and add the same things.
 
@@ -525,13 +525,13 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Gives:
   - `PartWidth` in `src/window/accessibility/part-width.tsx`: `PartWidth(props: { value: number; min: number; max: number; onChange: (value: number) => void }): ReactNode`
 - Uses:
-  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { address: Address }): ReactNode` (M4-S3-T03)
+  - `AgentPage` in `src/window/navigation/agent-page.tsx`: `AgentPage(props: { id: string; view: string; item: Record<string, string> }): ReactElement` (M4-S3-T03)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
-  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
 
 **Goal.** No control needs a pointer above it to be visible, and the width of adjacent parts changes without a drag.
 
@@ -574,9 +574,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(): ReactNode` (M4-S3-T02)
-  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(props: { filter: Record<string, string>; onSort?: () => void }): ReactElement` (M4-S3-T02)
+  - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
 
 **Goal.** A person who hears only the names knows what each control does and to which object it applies.
 
@@ -620,12 +620,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `Field` in `src/window/accessibility/field.tsx`: `Field(props: { label: string; help?: string; error?: string; children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode }): ReactNode`
   - `fieldError` in `src/window/accessibility/field.tsx`: `fieldError(state: ActionState, field: string): string | undefined`
 - Uses:
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "none" } | { kind: "busy" } | { kind: "done" } | { kind: "failure"; cause: string } | { kind: "unknown" }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** A person hears which field is wrong and why, and is in this field.
 
@@ -664,18 +664,18 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `DataText` in `src/window/accessibility/data-text.tsx`: `DataText(props: { title: string; columns: string[]; rows: string[][] }): ReactNode`
 - Uses:
-  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactNode` (M4-S2-T08)
+  - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactElement` (M4-S2-T08)
   - `Sign` in `src/window/client-state/signs.ts`: `type Sign = { word: string; shape: Shape; color: "blue" | "green" | "amber" | "red" | "gray" }` (M4-S2-T08)
-  - `agentSign` in `src/window/client-state/signs.ts`: `agentSign(agent: AgentStatus | undefined, unseenResult: boolean): Sign` (M4-S2-T08)
+  - `agentSign` in `src/window/client-state/signs.ts`: `agentSign(agent: { state: string; waitsFor?: "person" | "agent" }, unseenResult: boolean): Sign` (M4-S2-T08)
   - `workspaceSign` in `src/window/client-state/signs.ts`: `workspaceSign(shown: string): Sign` (M4-S2-T08)
   - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
-  - `TaskGraphView` in `src/window/navigation/task-graph-view.tsx`: `TaskGraphView(props: { tasks: Task[] }): ReactNode` (M4-S3-T10)
-  - `TaskList` in `src/window/navigation/task-graph-view.tsx`: `TaskList(props: { tasks: Task[] }): ReactNode` (M4-S3-T10)
+  - `TaskGraphView` in `src/window/navigation/task-graph-view.tsx`: `TaskGraphView(props: { projectId: string }): ReactElement` (M4-S3-T10)
+  - `TaskList` in `src/window/navigation/task-graph-view.tsx`: `TaskList(props: { projectId: string }): ReactElement` (M4-S3-T10)
   - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** Each status, line of a diff and picture of data gives the same information without color and without sight.
 
@@ -721,13 +721,13 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `connectAnnouncements` in `src/window/accessibility/announce-state.ts`: `connectAnnouncements(store: ClientStore, announcements: Announcements, openConversation: () => string | undefined): () => void`
 - Uses:
   - `announce` in `src/window/accessibility/announcer.tsx`: `announce(text: string, kind: "polite" | "assertive"): void` (M4-S5-T08)
-  - `Announcer` in `src/window/accessibility/announcer.tsx`: `Announcer(): ReactNode` (M4-S5-T08)
-  - `ClientStore` in `src/window/client-state/client-store.ts`: `class ClientStore { state: { objects: StateObjects; revision: string | null; connection: ConnectionStatus }; subscribe(run: () => void): () => void; apply(message: ServerMessage): Accepted }` (M4-S2-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
-  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
-  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
+  - `Announcer` in `src/window/accessibility/announcer.tsx`: `Announcer(): ReactElement` (M4-S5-T08)
+  - `ClientStore` in `src/window/client-state/client-store.ts`: `class ClientStore { constructor(clock: Clock); state: { objects: StateObjects; revision: string | null; connection: ConnectionStatus }; subscribe(run: () => void): () => void; apply(message: ServerMessage): Accepted; setConnection(status: ConnectionStatus["status"], cause?: string): void }` (M4-S2-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
 
@@ -778,7 +778,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `COLOR_PAIRS` in `src/window/accessibility/contrast.ts`: `const COLOR_PAIRS: readonly ColorPair[]`
 - Uses:
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** Text, signs and the focus are visible in the dark theme, the light theme and the colors of the system.
 
@@ -824,7 +824,7 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** Text, signs, selection and focus are visible on each page, also with the colors of the system.
 
@@ -868,15 +868,15 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
   - `setTextSize` in `src/window/accessibility/text-size.ts`: `setTextSize(env: WindowEnvironment, percent: number): Outcome<number, "not_valid">`
   - `startTextSize` in `src/window/accessibility/text-size.ts`: `startTextSize(env: WindowEnvironment): void`
 - Uses:
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
-  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
-  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(): ReactNode` (M4-S3-T11)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
   - `testEnvironment` in `src/testing/page.tsx`: `testEnvironment(overrides?: Partial<WindowEnvironment>): WindowEnvironment` (M4-S2-T03)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** A person makes all texts larger with the browser or with a setting.
 
@@ -922,7 +922,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** Large text and a narrow screen need no sideways scroll of the page, and hide nothing.
 
@@ -964,12 +964,12 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
   - `DataColumn` in `src/window/accessibility/data-table.tsx`: `type DataColumn<T> = { name: string; important: boolean; cell: (item: T) => ReactNode; sort?: { direction: "ascending" | "descending" | "none"; onSort: () => void } }`
   - `DataTable` in `src/window/accessibility/data-table.tsx`: `DataTable<T>(props: { caption: string; columns: DataColumn<T>[]; items: { id: string; name: string; item: T }[] }): ReactNode`
 - Uses:
-  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(): ReactNode` (M4-S3-T02)
+  - `AgentsPage` in `src/window/navigation/agents-page.tsx`: `AgentsPage(props: { filter: Record<string, string>; onSort?: () => void }): ReactElement` (M4-S3-T02)
   - `useArrowKeys` in `src/window/accessibility/arrow-keys.ts`: `useArrowKeys(kind: "table" | "tree" | "tabs" | "list", options: ArrowOptions): ArrowKeys` (M4-S11-T05)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** Each value of a row has its column name on a card, and no value is absent.
 
@@ -1011,7 +1011,7 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** The window is calm for a person who asks for it, and a finger can hit each control.
 
@@ -1058,7 +1058,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `KNOWN_FAULTS` in `src/testing/known-faults.ts`: `const KNOWN_FAULTS: readonly { page: string; rule: string; selector: string }[]` (M4-S11-T01)
   - `checkPage` in `src/testing/check-accessibility.ts`: `checkPage(page: Page): Promise<Outcome<Fault[], "checker_failed">>` (M4-S11-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `SHORTCUTS` in `src/window/accessibility/shortcuts.ts`: `const SHORTCUTS: readonly Shortcut[]` (M4-S11-T06)
 
 **Goal.** A browser test does each task of table 2, and each function of the window, without a pointer.
@@ -1108,6 +1108,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 
   - `checkWcag` in `scripts/check-accessibility-records.ts`: `checkWcag(text: string): string[]`
   - `ExaminationNeed` in `scripts/check-accessibility-records.ts`: `type ExaminationNeed = { kind: "release" | "yearly"; version?: string; now: number }`
   - `checkExaminations` in `scripts/check-accessibility-records.ts`: `checkExaminations(text: string, need: ExaminationNeed): string[]`
+  - `docs/accessibility/examinations.md`: `screen reader examination log, with one row per task and run`
 - Uses: none
 
 **Goal.** The result of each criterion and of each examination has one place and one form that a program reads.

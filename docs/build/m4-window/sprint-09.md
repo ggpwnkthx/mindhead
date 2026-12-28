@@ -155,12 +155,12 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `insertScript` in `src/controller/preview/insert-script.ts`: `insertScript(html: ReadableStream<Uint8Array>, element: string): ReadableStream<Uint8Array>` (M4-S9-T01)
   - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { target: CallTarget; token: () => Found<Secret>; clock: Clock }): Promise<Response>` (M3-S1-T03)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
 
 **Goal.** The script and the frame work on a page with a strict policy, and the policy permits nothing more than before.
 
 **Steps**
-1. In `window-addresses.ts`, export `WindowAddresses`. `handleCall` calls `add` with the `Origin` of a request only after it accepted the server token. Keep the 8 newest. Add the option `windowAddresses` to `ProxyOptions`.
+1. In `window-addresses.ts`, export `WindowAddresses`. `handleCall` calls `add` with the `Origin` of a request only after it accepted the server token. Keep the 8 newest. Add the window-address callback to `ProxyOptions` for each new document.
 2. In `page-policy.ts`, export `adaptPolicy` as a pure function. `script` is the full address of the script. All directives that the next steps do not name keep their text.
 3. Script: take `script-src-elem`, else `script-src`, else a new `script-src` with the values of `default-src`. If its values have a nonce, a hash or `'strict-dynamic'`, add `'nonce-<nonce>'`, else add the script address. Without one of the three directives, change nothing. A lone `'none'` goes away when a value comes.
 4. Images: add `data:` to `img-src`, or to a new `img-src` with the values of `default-src`. Parents: if `frame-ancestors` is there, add the window addresses and remove `'none'`.
@@ -275,7 +275,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. In the proxy, answer only if the header `Host` is exactly `<name>:<local port>`. Compare the name with `Secret.equals`. Each other request, also a WebSocket and the path of the script, gets the status 403 with an empty body, before `target` sees anything.
 4. When `onClosed` of the forward is called, close the proxy and set the state `closed`. The next `open` uses the stored name and the stored local port. If the port is in use, start the proxy without `localPort` and store the new port.
 5. `close` closes the proxy and the forward and keeps the record. `list` gives each preview of the store. `origins` gives the origins of the open previews of one workspace.
-6. The script of a preview is `const config = <JSON>;` and then `deps.script`. The JSON is `{ windowAddresses, previewOrigins }`, made at each request, with each `<` as `\u003c`.
+6. The script of a preview is `const config = <JSON>;` and then `deps.script`. The JSON has the fields "windowAddresses" and "previewOrigins", made at each request, with each `<` as `\u003c`.
 
 **Tests**
 
@@ -316,10 +316,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `WindowAddresses` in `src/server/window-addresses.ts`: `class WindowAddresses { add(origin: string): void; list(): readonly string[] }` (M4-S9-T03)
   - `openLocalForward` in `src/controller/preview/local-forward.ts`: `openLocalForward(controller: Controller, workspaceId: string, port: number): Promise<Outcome<LocalForward, "workspace-no-answer" | "port_in_use">>` (M4-S9-T04)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
-  - `readWindowFile` in `src/server/window-files.ts`: `readWindowFile(name: string): Promise<Found<{ body: Blob; type: string }>>` (M4-S2-T01)
+  - `readWindowFile` in `src/server/window-files.ts`: `readWindowFile(name: string): Promise<Found<{ body: Blob; type: string }>>` (M4-S2-T01b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { port: number }): Promise<Outcome<RunningServer, string>>` (M3-S1-T07)
@@ -416,18 +416,18 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>`
   - `PreviewPage` in `src/testing/preview-page.ts`: `type PreviewPage = { page: Page; frame: Frame; calls: { method: string; params: unknown }[]; seen: Request[]; close(): Promise<void> }`
 - Uses:
-  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: { workspace: Workspace; item: Record<string, string> }) => ReactNode): void` (M4-S3-T03)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `registerView` in `src/window/navigation/agent-views.ts`: `registerView(view: string, component: (props: AgentViewProps) => ReactNode): void` (M4-S3-T03)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `startPreviewProxy` in `src/controller/preview/preview-proxy.ts`: `startPreviewProxy(options: ProxyOptions): Promise<Outcome<PreviewProxy, "port_in_use">>` (M4-S9-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `PreviewState` in `src/controller/preview/previews.ts`: `type PreviewState = { id: string; workspaceId: string; port: number; state: "open" | "closed"; origin: string }` (M4-S9-T04b)
-  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S2-T03)
+  - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
 
 **Goal.** The person opens a port of the workspace in a frame of the window, also in a browser that does not know names below `localhost`.
 
@@ -474,6 +474,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `WindowMessage` in `src/shared/preview-messages.ts`: `type WindowMessage = { mindhead: 1; type: "request"; id: string; method: "pick" | "capture"; data: unknown } | { mindhead: 1; type: "cancel"; id: string }`
   - `BridgeOptions` in `src/window/preview/bridge.ts`: `type BridgeOptions = { frame: HTMLIFrameElement; origin: string; clock: Clock; ids: IdSource; onMessage: (message: PageMessage) => void; onSilent: (silent: boolean) => void }`
   - `Bridge` in `src/window/preview/bridge.ts`: `class Bridge { constructor(options: BridgeOptions); request(method: "pick" | "capture", data: unknown): { id: string; answer: Promise<Outcome<unknown, "page_gone" | "page_refused" | "cancelled">> }; cancel(id: string): void; close(): void }`
+  - `src/shared/preview-messages.ts`: `pageMessageSchema and the PageMessage and WindowMessage types`
 - Uses:
   - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
@@ -484,7 +485,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `preview-messages.ts`, export `pageMessageSchema`, `PageMessage` and `WindowMessage`. All messages have `mindhead: 1` and a `type`. Those of the page are `hello` (address, title), `bye`, `address` (address), `errors`, `shortcut`, `pick-at` and `answer` (request identifier, and `ok` with data or a cause).
-2. The script reads the constant `config` that `Previews` puts before it. It sends each message with `window.parent.postMessage(message, address)` for each window address in `config`, and never with `"*"`. It accepts a message only from `window.parent` with an origin of `windowAddresses`.
+2. The script reads the constant `config` that `Previews` puts before it. It sends each message with `window.parent.postMessage(message, address)` for each window address in `config`, and never with `"*"`. It accepts a message only from `window.parent` with an origin in the "windowAddresses" field of the configuration.
 3. The script sends `hello` at the start and after `pageshow`, `bye` at `pagehide`, and `address` after `popstate`, `hashchange`, `pushState` and `replaceState`.
 4. In `bridge.ts`, export `Bridge`. It accepts an event only if `event.source === frame.contentWindow`, `event.origin === origin` and the data matches `pageMessageSchema`. `request` sends a `WindowMessage` to `origin` and gives its identifier and the promise of its answer.
 5. `bye`, a new `hello`, a new `load` of the frame and `close()` end each open request with `page_gone`. `cancel` sends `cancel` and ends the request at once with `cancelled`. A later answer has no effect.
@@ -530,7 +531,7 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `PageMessage` in `src/shared/preview-messages.ts`: `type PageMessage = z.infer<typeof pageMessageSchema>` (M4-S9-T06)
   - `Bridge` in `src/window/preview/bridge.ts`: `class Bridge { constructor(options: BridgeOptions); request(method: "pick" | "capture", data: unknown): { id: string; answer: Promise<Outcome<unknown, "page_gone" | "page_refused" | "cancelled">> }; cancel(id: string): void; close(): void }` (M4-S9-T06)
   - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
 
 **Goal.** A message of the page is only a claim: it is short, it is text, and it starts nothing except a shortcut that the person pressed.
@@ -579,9 +580,9 @@ Expected: `2 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `PageMessage` in `src/shared/preview-messages.ts`: `type PageMessage = z.infer<typeof pageMessageSchema>` (M4-S9-T06)
   - `checkPageMessage` in `src/window/preview/page-claims.ts`: `checkPageMessage(data: unknown): Outcome<PageMessage, "not_valid">` (M4-S9-T07)
   - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
-  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>` (M4-S1-T07)
+  - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
 
 **Goal.** The window lists what went wrong in the page from its first line on, and names the place of each error.
 
@@ -632,10 +633,10 @@ Expected: `1 pass`, `0 fail`; `9 pass`, `0 fail`; exit code 0.
 - Uses:
   - `ErrorList` in `src/window/preview/page-script/errors.ts`: `class ErrorList { more: number; add(error: PageError): void; takeNew(): PageError[] }` (M4-S9-T08)
   - `PageErrors` in `src/window/preview/page-errors.tsx`: `PageErrors(props: { workspace: Workspace; errors: PageError[]; more: number; hiddenFrames: string[] }): ReactNode` (M4-S9-T08)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
 
 **Goal.** An error in bundled code names the file and the line that somebody wrote, with a link only if the workspace has this file.
 
@@ -685,11 +686,11 @@ Expected: `2 pass`, `0 fail`; `11 pass`, `0 fail`; exit code 0.
   - `quoteBlock` in `src/shared/quote.ts`: `quoteBlock(text: OutsideText): string` (M4-S7-T10)
   - `PageError` in `src/shared/preview-messages.ts`: `type PageError = { kind: string; message: string; stack: string; origin: string; count: number; places: { file: string; line: number; original: boolean }[] }` (M4-S9-T09)
   - `PageErrors` in `src/window/preview/page-errors.tsx`: `PageErrors(props: { workspace: Workspace; errors: PageError[]; more: number; hiddenFrames: string[] }): ReactNode` (M4-S9-T08)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `useConnection` in `src/window/client-state/client-store.ts`: `useConnection(): ConnectionStatus` (M4-S2-T04)
-  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<K extends StateKind>(kind: K): StateObjects[K]` (M4-S2-T04)
-  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(env: WindowEnvironment, name: string, schema: z.ZodType<T>, start: T): T` (M4-S3-T11)
-  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(env: WindowEnvironment, name: string, value: unknown): void` (M4-S3-T11)
+  - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
+  - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
+  - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** An error goes to the agent as quoted data, and by itself only if the person wants this and the agent is free.
@@ -790,10 +791,10 @@ Expected: `14 pass`, `0 fail`; exit code 0.
   - `PreviewView` in `src/window/preview/preview-view.tsx`: `PreviewView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S9-T05b)
   - `announce` in `src/window/accessibility/announcer.tsx`: `announce(text: string, kind: "polite" | "assertive"): void` (M4-S5-T08)
   - `quoteBlock` in `src/shared/quote.ts`: `quoteBlock(text: OutsideText): string` (M4-S7-T10)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction<N extends MethodName>(name: N): { run(params: ParamsOf<N>): Promise<CallResult<ResultOf<N>>>; state: ActionState }` (M4-S2-T10)
-  - `VisibleText` in `src/window/review/visible-text.tsx`: `VisibleText(props: { text: string }): ReactNode` (M4-S7-T04)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
-  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactNode, options?: { environment?: WindowEnvironment }): RenderResult` (M4-S2-T03)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The person starts, hears and ends a pick in the window, and sends the element with a note to the agent.
 
@@ -837,9 +838,9 @@ Expected: `2 pass`, `0 fail`; `15 pass`, `0 fail`; exit code 0.
 - Gives:
   - `Box` in `src/window/preview/screenshot/shapes.ts`: `type Box = { left: number; top: number; width: number; height: number }`
   - `Shape` in `src/window/preview/screenshot/shapes.ts`: `type Shape = { id: string; kind: "arrow" | "rectangle" | "ellipse" | "line" | "text" | "marker" | "blackout"; box: Box; color: string; points?: [number, number][]; text?: string; number?: number; note?: string }`
-  - `Step` in `src/window/preview/screenshot/shapes.ts`: `type Step = { kind: "add" | "change"; shape: Shape } | { kind: "delete"; id: string } | { kind: "crop"; box?: Box }`
+  - `ScreenshotStep` in `src/window/preview/screenshot/shapes.ts`: `type ScreenshotStep = { kind: "add" | "change"; shape: Shape } | { kind: "delete"; id: string } | { kind: "crop"; box?: Box }`
   - `Drawing` in `src/window/preview/screenshot/shapes.ts`: `type Drawing = { shapes: Shape[]; crop?: Box; past: Drawing[]; future: Drawing[] }`
-  - `applyStep` in `src/window/preview/screenshot/shapes.ts`: `applyStep(drawing: Drawing, step: Step): Outcome<Drawing, "shape_limit" | "marker_limit" | "not_valid">`
+  - `applyStep` in `src/window/preview/screenshot/shapes.ts`: `applyStep(drawing: Drawing, step: ScreenshotStep): Outcome<Drawing, "shape_limit" | "marker_limit" | "not_valid">`
   - `undo` in `src/window/preview/screenshot/shapes.ts`: `undo(drawing: Drawing): Drawing`
   - `redo` in `src/window/preview/screenshot/shapes.ts`: `redo(drawing: Drawing): Drawing`
   - `ScreenshotEditor` in `src/window/preview/screenshot/editor.tsx`: `ScreenshotEditor(props: { picture: ImageBitmap; onClose: () => void }): ReactNode`
@@ -993,9 +994,9 @@ Expected: `18 pass`, `0 fail`; exit code 0.
   - `renderPicture` in `src/window/preview/screenshot/render.ts`: `renderPicture(picture: ImageBitmap, drawing: Drawing): Promise<Outcome<{ blob: Blob; width: number; height: number }, "too_large" | "no_canvas">>` (M4-S9-T13)
   - `ScreenshotEditor` in `src/window/preview/screenshot/editor.tsx`: `ScreenshotEditor(props: { png: Uint8Array; onClose: () => void }): ReactNode` (M4-S9-T13)
   - `quoteBlock` in `src/shared/quote.ts`: `quoteBlock(text: OutsideText): string` (M4-S7-T10)
-  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<N extends MethodName>(name: N, params: ParamsOf<N>, operationId?: string): Promise<CallResult<ResultOf<N>>> }` (M4-S2-T10)
+  - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: unknown): void; sendChange(changes: unknown): void; answer(method: string, result: unknown): void; holdAnswers(): void; releaseAnswers(): void; closeSockets(): void }` (M4-S2-T04)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
@@ -1048,7 +1049,7 @@ Expected: `4 pass`, `0 fail`; `19 pass`, `0 fail`; `2 pass`, `0 fail`; exit code
 - Gives: none
 - Uses:
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
-  - `BrowserTarget` in `src/testing/browser-target.ts`: `class BrowserTarget { open(options?: { width?: number; height?: number; touch?: boolean; path?: string; parts?: Partial<ServerParts> }): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; screenshotHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
 
