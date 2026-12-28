@@ -73,6 +73,7 @@ export const addresses: Record<string, string> = {
   openai: "https://chatgpt.com/backend-api/wham/usage",
   github: "https://api.github.com/copilot_internal/user",
   openrouter: "https://openrouter.ai/api/v1/credits",
+  routerplus: "https://api.routerplus.com/v1/usage",
   deepseek: "https://api.deepseek.com/user/balance",
   moonshot: "https://api.moonshot.ai/v1/users/me/balance",
   minimax: "https://api.minimax.io/backend/account/token_plan/remains_percent",
@@ -207,6 +208,17 @@ function openrouter(data: any): Reading {
   return { windows, ...spent(windows) };
 }
 
+/** RouterPlus's prepaid ledger. The Pass allowance and renewal are separate from this ledger. */
+function routerplus(data: any): Reading {
+  const { balance_usd: balance, credited_usd: credited, spent_usd: used } = data ?? {};
+  // A key scoped to a workspace or principal cannot see the organization's ledger.
+  if (balance === null && credited === null && used === null) return { windows: [] };
+  if (![balance, credited, used].every(Number.isFinite)) throw new Error("returned an unexpected credit ledger");
+  if (balance === 0 && credited === 0 && used === 0) return { windows: [] };
+  // An empty balance doesn't tell us whether the Pass can still pay for requests.
+  return { windows: [win("Credits", { left: balance, used, unit: "USD" })] };
+}
+
 function deepseek(data: any): Reading {
   const windows = ((data?.balance_infos ?? []) as any[]).flatMap((b) => (num(b.total_balance) !== undefined ? [win(`Balance (${b.currency})`, { left: b.total_balance, unit: b.currency })] : []));
   return { windows, ...(data?.is_available === false ? { limited: true } : {}) };
@@ -285,6 +297,7 @@ const ASKS: Record<string, { with: "account" | "key" | "either"; ask(l: Login, u
   },
   github: { with: "either", ask: (l, url) => read(url, { Authorization: `Bearer ${l.token ?? l.key}`, "X-GitHub-Api-Version": "2025-04-01" }, github) },
   openrouter: { with: "key", ask: (l, url) => keyed(l, url, openrouter) },
+  routerplus: { with: "key", ask: (l, url) => keyed(l, url, routerplus) },
   deepseek: { with: "key", ask: (l, url) => keyed(l, url, deepseek) },
   moonshot: { with: "key", ask: (l, url) => keyed(l, url, moonshot) },
   minimax: { with: "key", ask: (l, url) => keyed(l, url, minimax) },
@@ -303,7 +316,7 @@ const ASKS: Record<string, { with: "account" | "key" | "either"; ask(l: Login, u
 // ── What Mindhead sees ───────────────────────────────────────────────────
 
 /** What an agent says when a service turns it away. */
-const TURNED_AWAY = /usage limit reached|hit (?:your|a) (?:usage|rate) limit|rate.?limit\W{0,3}(?:exceeded|reached|error|rejected)|too many requests|\b429\b|quota (?:exceeded|exhausted|reached)|insufficient_quota|exceeded_current_quota|out of (?:credits|usage)|insufficient (?:credits?|funds|balance)|billing problem|payment required|resource_exhausted|exhausted your capacity/i;
+const TURNED_AWAY = /usage limit reached|hit (?:your|a) (?:usage|rate) limit|rate.?limit\W{0,3}(?:exceeded|reached|error|rejected)|too many requests|\b429\b|quota (?:exceeded|exhausted|reached)|insufficient_quota|exceeded_current_quota|out of (?:credits|usage)|insufficient (?:credits?|funds|balance)|billing problem|payment required|resource_exhausted|exhausted your capacity|(?:org|key) monthly cap exceeded|key spend limit reached|\bspend_cap_reached\b/i;
 
 /** How long a unit of a wait is, in milliseconds. */
 function unitMs(unit: string): number {
@@ -331,6 +344,8 @@ function atClock(hour: number, minute: number, zone: string, now: number): numbe
 
 /** Until when, as a message says it: a timestamp, a wait, or a time of day. */
 function untilIn(text: string, now = Date.now()): number | undefined {
+  const iso = /\b(?:resets?\s+(?:at\s+)?|reset_at["']?\s*[:=]\s*["']?|x-tm-cap-reset:\s*)(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\b/i.exec(text)?.[1];
+  if (iso) return when(iso);
   const stamp = /(?:resets?_at|reset_at)\W{0,4}(\d{10,13})/i.exec(text)?.[1];
   if (stamp) return when(Number(stamp));
   const wait = /(?:try again|retry|reset(?:s)?|back|available)[^.]{0,20}?\b(?:in|after)\s+((?:\d+(?:\.\d+)?\s*(?:milliseconds?|ms|seconds?|secs?|minutes?|mins?|hours?|hrs?|days?)\b[\s,and]*)+)/i.exec(text)?.[1];

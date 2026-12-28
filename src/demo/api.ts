@@ -621,12 +621,18 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
           ...u,
           at: now,
           source: "service",
-          windows: u.windows.map((w) => ({
-            ...w,
-            ...(w.usedPercent !== undefined && w.usedPercent < 100 ? { usedPercent: Math.min(100, w.usedPercent + 1) } : {}),
-            ...(w.used !== undefined && w.limit !== undefined ? { used: Math.min(w.limit, w.used + 1) } : {}),
-            ...(w.left !== undefined ? { left: Math.max(0, Math.round((w.left - 0.25) * 100) / 100) } : {}),
-          })),
+          windows: u.windows.map((w) => {
+            if (w.left !== undefined && w.limit === undefined) {
+              const debited = Math.min(0.25, w.left);
+              const left = Math.round((w.left - debited) * 100) / 100;
+              return { ...w, left, ...(w.used === undefined ? {} : { used: Math.round((w.used + debited) * 100) / 100 }) };
+            }
+            return {
+              ...w,
+              ...(w.usedPercent !== undefined && w.usedPercent < 100 ? { usedPercent: Math.min(100, w.usedPercent + 1) } : {}),
+              ...(w.used !== undefined && w.limit !== undefined ? { used: Math.min(w.limit, w.used + 1) } : {}),
+            };
+          }),
         } : u);
       });
       return { usage: s.usage, asked, skipped };
