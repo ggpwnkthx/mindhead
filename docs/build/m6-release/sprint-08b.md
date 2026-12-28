@@ -136,7 +136,9 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/store/controller-identity.ts`; change `src/controller/components/start-controller.ts`; change `src/cli/commands/serve.ts`; create `src/controller/store/new-controller.test.ts`
 - Gives:
   - `renewIdentity` in `src/controller/store/controller-identity.ts`: `renewIdentity(store: Store, directories: MindheadDirectories, deps: { ids: IdSource; machine: string }): Promise<Outcome<{ controllerId: string }, "not_written">>`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { automatic?: boolean; newController?: boolean; onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>> // automatic is true if absent`
 - Uses:
+  - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }` (M6-S5-T04b)
   - `decideIdentity` in `src/controller/store/controller-identity.ts`: `decideIdentity(store: Found<string>, file: Outcome<Found<IdentityFile>>, newId: () => string): IdentityDecision` (M2-S9-T02)
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
@@ -153,7 +155,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Steps**
 1. `renewIdentity` makes a new identifier of 32 hexadecimal digits. It writes it to the store first, and then to the controller identity file with the machine and the present state directory.
 2. Give the option `newController?: boolean` to `startController`. It calls `renewIdentity` before `decideIdentity`. Without the option, the start stays as it is.
-3. Add the option `--new-controller` to `serve`. It passes `newController: true` and prints `This controller has the new identifier <id>. Each workspace of the earlier controller needs a takeover.` If the option is there already, only compare it with this card.
+3. Add the option `--new-controller` to `serve`. It passes `newController: true` and prints `This controller has the new identifier <id>. Each workspace of the earlier controller needs a takeover.`
 4. Give the message for a copied controller (STO-56) these two next steps: `mindhead backup <file> --move` on the first machine, and `mindhead serve --new-controller` on this machine.
 
 **Tests**
@@ -322,14 +324,14 @@ Expected: `0 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: API-42, NAV-36
 - Read: docs/specs/interfaces/server-interface.md table 4 (row Forward, preview and device); docs/specs/window/navigation.md table 4 (row Environment)
-- Files: change `src/testing/window-pages.ts`; create `src/controller/server-interface/live-conditions.test.ts`; create `tests/browser/environment-devices.test.ts`
+- Files: change `src/window/environment/environment-view.tsx`; change `src/testing/window-pages.ts`; create `src/controller/server-interface/live-conditions.test.ts`; create `tests/browser/environment-devices.test.ts`
 - Gives: none
 - Uses:
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: Secret; clock: TestClock; controller: Controller; call(method: string, params?: object, headers?: Record<string, string>): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01)
   - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; close(): Promise<void> }` (M4-S1-T01)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
-  - `DevicesPanel` in `src/window/devices/devices-panel.tsx`: `DevicesPanel(props: { workspace: { id: string; name: string; projectId: string }; devices: Device[]; list: { known: boolean; cause?: string } }): ReactNode` (M6-S2-T14)
+  - `DevicesPanel` in `src/window/devices/devices-panel.tsx`: `DevicesPanel(props: { workspaceId?: string }): ReactNode` (M6-S2-T14)
   - `fullState` in `src/testing/window-pages.ts`: `const fullState: StateObjects` (M4-S11-T01)
   - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): { name: string; address: string }[]` (M4-S11-T01)
   - `checkPage` in `src/testing/check-accessibility.ts`: `checkPage(page: Page): Promise<Outcome<Fault[], "checker_failed">>` (M4-S11-T01)
@@ -339,10 +341,10 @@ Expected: `0 pass`, `0 fail`; exit code 0.
 **Goal.** The state has the live condition of each forward and device, and the Environment view of an agent shows its devices.
 
 **Steps**
-1. In the unit test, add the path of a serial pair with the method `device.add`, open the state connection with `openEvents`, and call `remove()` and later `comeBack()` of the pair. Advance the test clock by 10 seconds after each one.
+1. In the unit test, add the path of a serial pair with the method `device.add`, open the state connection with `openEvents`, and call `remove()` and later `await comeBack()` of the pair. Advance the test clock by 10 seconds after each one.
 2. Add a workspace with a stand-in link as `startTestServer` does, and open a forward with `port.open`. Then end the link. The object `forward` must show the change.
 3. In `window-pages.ts`, add two devices to `fullState`: one that is `free` with a permission for the first agent, and one that is `not connected` with a cause. `windowPages` gives the address `#/agents/<id>/environment` of this agent.
-4. In the browser test, open this address on a test server whose state source gives `fullState`. Then send the change of the first device to `in use by this workspace`.
+4. In `environment-view.tsx`, render `DevicesPanel` below the existing sections with the current workspace identifier as `workspaceId`. In the browser test, open this address on a test server whose state source gives `fullState`. Then send the change of the first device to `in use by this workspace`.
 
 **Tests**
 
@@ -364,7 +366,7 @@ bun run check
 Expected: `2 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] If a test fails, a question in `docs/build/questions.md` has the object and its value. This card changes no file of `src/controller/` or `src/window/` other than the new test.
+- [ ] The settings and Environment both use the existing devices panel and get the live condition from the state feed.
 
 ### M6-S8b-T08 Show the automatic contacts in the window
 

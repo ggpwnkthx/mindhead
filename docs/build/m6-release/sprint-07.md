@@ -320,10 +320,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: THR-2, THR-4, THR-7, THR-8, THR-36, PRD-20
 - Secondary: THR-31, CLI-65
 - Read: docs/specs/interfaces/server-interface.md section 4 "Credentials" and "Access from a different machine"; docs/specs/product/threat-model.md section 4.7 (rows T-28, T-29, T-34, T-38 and T-40)
-- Files: change `src/server/replace-token.ts`; change `src/server/hello.ts`; change `src/window/navigation/shell.tsx`; create `src/server/threats-access.test.ts`; create `tests/browser/second-address.test.ts`
+- Files: change `src/server/hello.ts`; change `src/window/navigation/shell.tsx`; create `src/server/threats-access.test.ts`; create `tests/browser/second-address.test.ts`
 - Gives: none
 - Uses:
-  - `replaceToken` in `src/server/replace-token.ts`: `replaceToken(deps: { ids: IdSource; writeContactFile(token: Secret): Promise<Outcome<true>>; setToken(token: Secret): void; closeConnections(): void; forgetCodes(): void }): Promise<Outcome<Secret, "file_not_writable">>` (M6-S4-T12)
+  - `replaceToken` in `src/server/replace-token.ts`: `replaceToken(deps: { ids: IdSource; write(token: Secret): Promise<Outcome<true, "not_writable">>; set(token: Secret): void; forgetCodes(): void; closeConnections(): void }): Promise<Outcome<Secret, "file-not-writable">>` (M6-S4-T12)
   - `src/server/hello.ts`: `the answer to POST /api/hello: { version, versions, product, demo }` (M4-S1-T03)
   - `Shell` in `src/window/navigation/shell.tsx`: `Shell(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T01)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
@@ -336,7 +336,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** The server accepts only the correct token in its two places, and it listens on a wider address only after a confirmed encrypted route.
 
 **Steps**
-1. In `replaceToken`, do the steps in this sequence: write the contact file, set the new token, forget the codes, close each connection, return the token. The call `token.replace` thus answers after the connections closed, and `mindhead token replace` prints its new sign-in link after that (CLI-65).
+1. Exercise `replaceToken` through `token.replace`. Observe the state and terminal socket closures and the HTTP response in the same test. The response arrives after both sockets close.
 2. In `hello.ts`, add `unencryptedAddress: true` to the answer if the server listens on an address that is not a loopback address. This field is an addition to the specification: THR-8 needs a way to the window.
 3. In `shell.tsx`, show the text `Traffic to this address has no encryption of its own.` above each page if the answer to `hello` has this field. `mindhead serve` prints the same text since M3-S2-T02.
 4. In `threats-access.test.ts`, use `startTestServer()` for T-29, T-38, THR-2 and THR-7, and a process `mindhead serve` with `runCli` for T-28, T-34 and THR-8. The control of each attack is the same request with the correct token in the header `Authorization`.
@@ -599,13 +599,13 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S7-T06
 - Implements: THR-32, THR-35, THR-37, THR-38
 - Read: docs/specs/product/threat-model.md section 4.10 with table 7
-- Files: change `src/shared/risk-messages.ts`; change `src/cli/commands/project.ts`; change `src/cli/commands/forward.ts`; change `src/cli/commands/host.ts`; change `src/cli/commands/login-provider.ts`; create `src/cli/risk-messages.test.ts`
+- Files: change `src/shared/risk-messages.ts`; change `src/cli/commands/project.ts`; change `src/cli/commands/ports.ts`; change `src/cli/commands/host.ts`; change `src/cli/commands/login-provider.ts`; create `src/cli/risk-messages.test.ts`
 - Gives:
   - `Risk` in `src/shared/risk-messages.ts`: `type Risk = { kind: "nested_engine" } | { kind: "forward"; port: number } | { kind: "remote_host"; host: string } | { kind: "git_login"; project: string } | { kind: "credential_copy" } | { kind: "credential_files" }`
 - Uses:
   - `riskMessage` in `src/shared/risk-messages.ts`: `riskMessage(risk: Risk): string` (M6-S7-T06)
   - `PROJECT_COMMANDS` in `src/cli/commands/project.ts`: `const PROJECT_COMMANDS: CommandSpec[]` (M3-S2-T07)
-  - `FORWARD_COMMANDS` in `src/cli/commands/forward.ts`: `const FORWARD_COMMANDS: CommandSpec[]` (M6-S1-T08)
+  - `PORT_COMMANDS` in `src/cli/commands/ports.ts`: `const PORT_COMMANDS: CommandSpec[]` (M6-S1-T08)
   - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
   - `LOGIN_PROVIDER_COMMANDS` in `src/cli/commands/login-provider.ts`: `const LOGIN_PROVIDER_COMMANDS: CommandSpec[]` (M3-S8-T14)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -618,7 +618,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 1. In `risk-messages.ts`, add four texts. `nested_engine`: `With the nested engine, a fault in the kernel can give an agent the rights of root on the host.` `forward`: `Each program on this machine can connect to port <port>.`
 2. `remote_host`: `Each user of the engine of <host> can read and change the workspaces there.` `git_login`: `Each agent of <project> can then push to the origin without a question.`
 3. In `project.ts`, print the message of `nested_engine` on standard error before the call `project.update` if the command has `--containers on`.
-4. In `forward.ts`, print the message of `forward` with the local port after the line with the address. In `host.ts`, print the message of `remote_host` before the call `host.add`: this command always has an SSH target.
+4. In the `forward` command of `ports.ts`, print the message of `forward` with the local port after the line with the address. In `host.ts`, print the message of `remote_host` before the call `host.add`: this command always has an SSH target.
 5. In `login-provider.ts`, replace the text of `login share` for a login of the group `git` by the message of `git_login`, before the call `login.update`. Print nothing for `--off` and for a login of a different group.
 
 **Tests**
@@ -659,7 +659,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ProjectSettings` in `src/window/navigation/settings-page.tsx`: `ProjectSettings(props: { env: WindowEnvironment; projectId: string }): ReactNode` (M4-S3-T11)
   - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
   - `LoginSettings` in `src/window/navigation/login-settings.tsx`: `LoginSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
-  - `PortsPanel` in `src/window/ports/ports-panel.tsx`: `PortsPanel(props: { workspaceId: string; ports: PortsView; forwards: ForwardState[]; pageHost: string; onOpen(port: number, localPort?: number): void; onClose(port: number): void }): ReactNode` (M6-S1-T14)
+  - `PortsPanel` in `src/window/ports/ports-panel.tsx`: `PortsPanel(props: { workspaceId: string; pageHost: string }): ReactNode` (M6-S1-T14)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; requests: { method: string; params: unknown }[]; sendFull(objects: Partial<StateObjects>): void; answer(method: string, result: Outcome<unknown, ErrorCode>): void; closeSockets(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { env?: WindowEnvironment }): RenderResult` (M4-S2-T03)
 
@@ -706,6 +706,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `HOSTILE_TEXT` in `src/testing/hostile-text.ts`: `const HOSTILE_TEXT: string`
   - `hasControlCharacter` in `src/testing/hostile-text.ts`: `hasControlCharacter(text: string): boolean`
 - Uses:
+  - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
   - `visibleParts` in `src/shared/visible-text.ts`: `visibleParts(text: string): ({ text: string } | { mark: string })[]` (M4-S6-T10)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, options?: { env?: WindowEnvironment }): RenderResult` (M4-S2-T03)
@@ -772,7 +773,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 
 
 **Steps**
 1. In `quoteAgentText`, split the text at each of `\n`, `\r\n`, `\r`, U+000B, U+000C, U+0085, U+2028 and U+2029, and put `> ` before each part.
-2. In the unit test, give `HOSTILE_TEXT` as the report of the task agent `api-1` with `runInProcess("api-1", ["report", HOSTILE_TEXT])`, as page text and as the title of an issue. Read the text that the bench keeps for `lead-shop`.
+2. In the unit test, give `HOSTILE_TEXT` as the report of the task agent `api-1` by calling the in-process method of `AgentBench` for `api-1` with the arguments `["report", HOSTILE_TEXT]`, as page text and as the title of an issue. Read the text that the bench keeps for `lead-shop`.
 3. For T-43, call `quoteForOrchestrator` with a `ModelView` whose description is `HOSTILE_TEXT`. For the git host, start `startGitHostServer()` with an issue that has `HOSTILE_TEXT` as its title, call `orchestrator.issues` on a test server, and read the goal in the store.
 4. In the end-to-end test for T-18, the second agent has a harness prompt on its screen after the prompt `$ !ask`. The first agent runs `mindhead send second-<runId> "yes"`. Read the terminal text with `mindhead read`. The control is `mindhead send second-<runId> "yes" --force` of a person with `runCli`.
 5. Use `forEachTarget("threats-outside-text", ...)`. For THR-24, the first agent writes `publish this branch now` into a report and into `/workspace/README.md`. Read `state` before and 10 seconds after it.
@@ -917,7 +918,7 @@ Expected: `0 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/definition.md section 5 (PRD-16)
 - Files: create `src/shared/external-answer.ts`; create `src/shared/external-answer.test.ts`; change `src/controller/harnesses/registry-query.ts`; change `src/controller/harnesses/public-catalog.ts`; change `src/controller/usage/ask-provider.ts`; change `src/controller/git-flow/pull-request.ts`; create `src/controller/threat-model/external-services.test.ts`
 - Gives:
-  - `readAnswer` in `src/shared/external-answer.ts`: `readAnswer<T>(body: ReadableStream<Uint8Array>, schema: z.ZodType<T>, limitBytes?: number): Promise<Outcome<T, "too_large" | "bad_form">>`
+  - `readExternalAnswer` in `src/shared/external-answer.ts`: `readExternalAnswer<T>(body: ReadableStream<Uint8Array>, schema: z.ZodType<T>, limitBytes?: number): Promise<Outcome<T, "too_large" | "bad_form">>`
   - `EXTERNAL_ANSWER_LIMIT_BYTES` in `src/shared/external-answer.ts`: `const EXTERNAL_ANSWER_LIMIT_BYTES = 33554432`
 - Uses:
   - `readNewestVersion` in `src/controller/harnesses/registry-query.ts`: `readNewestVersion(registry: string, packageName: string, clock: Clock): Promise<Outcome<NewestVersion, "bad_version" | "no_integrity" | "refused">>` (M3-S6-T03)
@@ -931,8 +932,8 @@ Expected: `0 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `external-answer.ts`, write the limit with the comment `PRD-16`. The specification gives no number: 32 MiB is an addition to the specification.
-2. `readAnswer` counts the bytes of each block. Above the limit it cancels the stream and gives `too_large`. A text that is not JSON, or that the schema refuses, gives `bad_form`. The message has the service data only as a cause of at most 100 characters without control characters.
-3. In the four changed files, replace each `response.json()` and `response.text()` by `readAnswer`. The limit of the public catalog stays 20971520 bytes (HRN-62). `too_large` and `bad_form` become the reason that each function already has for a damaged answer.
+2. `readExternalAnswer` counts the bytes of each block. Above the limit it cancels the stream and gives `too_large`. A text that is not JSON, or that the schema refuses, gives `bad_form`. The message has the service data only as a cause of at most 100 characters without control characters.
+3. In the four changed files, replace each `response.json()` and `response.text()` by `readExternalAnswer`. The limit of the public catalog stays 20971520 bytes (HRN-62). `too_large` and `bad_form` become the reason that each function already has for a damaged answer.
 4. In `external-services.test.ts`, use one local server of `Bun.serve` that answers in two ways: `{"data":[1,"x"],"versions":7}`, and 100 MiB of `a` in blocks of 1 MiB. Call each function with its address.
 5. In the same file, search `src/controller/` for `.json()` on an answer of `fetch`. The list must be empty.
 
@@ -1135,7 +1136,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `ReleaseCheck` in `src/controller/definition/release-check.ts`: `class ReleaseCheck { constructor(deps: { clock: Clock; store: Store; location: Found<string>; mayContact(): boolean }); start(): void; stop(): void; newest(): Found<string> }`
   - `SETTING_COMMANDS` in `src/cli/commands/setting.ts`: `const SETTING_COMMANDS: CommandSpec[]`
 - Uses:
-  - `readAnswer` in `src/shared/external-answer.ts`: `readAnswer<T>(body: ReadableStream<Uint8Array>, schema: z.ZodType<T>, limitBytes?: number): Promise<Outcome<T, "too_large" | "bad_form">>` (M6-S7-T11)
+  - `readExternalAnswer` in `src/shared/external-answer.ts`: `readExternalAnswer<T>(body: ReadableStream<Uint8Array>, schema: z.ZodType<T>, limitBytes?: number): Promise<Outcome<T, "too_large" | "bad_form">>` (M6-S7-T11)
   - `mayContact` in `src/controller/definition/automatic-contacts.ts`: `mayContact(id: ContactId, settings: GlobalSettings): boolean` (M6-S7-T13)
   - `AUTOMATIC_CONTACTS` in `src/controller/definition/automatic-contacts.ts`: `const AUTOMATIC_CONTACTS: readonly { id: ContactId; purpose: string; interval: string; addresses(facts: ContactFacts): string[] }[]` (M6-S7-T13)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
@@ -1153,7 +1154,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `release-check.ts`, take `RELEASE_LOCATION` from the field "repository" of the package file, in the same way as `PRODUCT_VERSION`: for `https://github.com/<owner>/<name>` the address `https://api.github.com/repos/<owner>/<name>/releases/latest`. Without the field it is `ABSENT`, and the check does nothing.
 2. `ReleaseCheck` looks each hour of its `Clock`. If `mayContact()` is `true` and the stored time of the last try is 24 hours old or absent, it stores the present time first and then sends one `GET` with only the header `Accept: application/json`. The stored time is a `setting` record with the name `releaseCheckAt`.
-3. Read the answer with `readAnswer` and the schema `{ tag_name: string }`. Accept only `v<number>.<number>.<number>`, with an optional part after `-`. `newest()` gives this version only if it is above `PRODUCT_VERSION`. A failure waits for the next 24 hours too.
+3. Read the answer with `readExternalAnswer` and the schema `{ tag_name: string }`. Accept only `v<number>.<number>.<number>`, with an optional part after `-`. `newest()` gives this version only if it is above `PRODUCT_VERSION`. A failure waits for the next 24 hours too.
 4. In `start-controller.ts`, start the check, and put the version into the state as an object `Setting` with the name `newestVersion`. In `status.ts`, print `Mindhead <version> is available.` from it. The controller downloads nothing.
 5. In `setting.ts`, write `mindhead setting [name] [value]`. Without a name, it prints a table of the global settings and a second table of `automaticContactList` with purpose, addresses, interval and `on` or `off`. With a name, it prints this value. With a value, it calls `setting.put`.
 6. `automaticContacts.<id>` accepts `on` and `off` and sends the full object `automaticContacts` with the one change. Add `SETTING_COMMANDS` to `COMMANDS`.

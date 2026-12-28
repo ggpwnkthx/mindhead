@@ -107,7 +107,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/testing/serve-process.ts`; create `tests/perf/change-response.test.ts`; change `package.json` (scripts `test:perf` and `test:perf:change`)
 - Gives:
   - `ServeProcess` in `src/testing/serve-process.ts`: `type ServeProcess = { pid: number; spawnedAt: number; address: string; token: Secret; client: ApiClient; stop(): Promise<void> }`
-  - `startServe` in `src/testing/serve-process.ts`: `startServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>`
+  - `startMeasuredServe` in `src/testing/serve-process.ts`: `startMeasuredServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>`
   - `tests/perf/change-response.test.ts`: `bun test tests/perf/change-response.test.ts`
 - Uses:
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
@@ -123,7 +123,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** A test starts the real `mindhead serve` in a process of its own, and the first performance test records its response time.
 
 **Steps**
-1. In `serve-process.ts`, make `startServe` run `bun [--preload <preload>] src/cli/main.ts serve --port 0` with `Bun.spawn`, with `MINDHEAD_HOME=<home>` and `env` added to the present environment. `spawnedAt` is `performance.now()` immediately before the spawn.
+1. In `serve-process.ts`, make `startMeasuredServe` run `bun [--preload <preload>] src/cli/main.ts serve --port 0` with `Bun.spawn`, with `MINDHEAD_HOME=<home>` and `env` added to the present environment. `spawnedAt` is `performance.now()` immediately before the spawn.
 2. Read the contact file with `readConnection(resolveDirectories({ MINDHEAD_HOME: home }, home, "/tmp", process.getuid()))` every 10 ms until it has an address and `GET <address>/health` answers with the status 200.
 3. If the process ends first, give `failure("start_failed", <its standard error>)`. After 30 seconds, end the process and give `unknown("timeout", ...)`. The wait measures real time: write this as a comment (conventions section 6.2).
 4. `client` is `createApiClient(connection, systemIdSource, systemClock)`. `stop` sends `SIGTERM`, waits for the end, and sends `SIGKILL` after 5 seconds.
@@ -149,7 +149,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 - [ ] No process of the test runs after it, also when an assertion fails.
 - [ ] `bun run test` does not start the files of `tests/perf/`.
 
-**Common mistakes.** Do not call `startServe` two times for one home at the same time: the store permits one process.
+**Common mistakes.** Do not call `startMeasuredServe` two times for one home at the same time: the store permits one process.
 
 ### M6-S6-T01c Prepare the stand-ins and the records of the workload
 
@@ -223,7 +223,7 @@ Expected: `8 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `REFERENCE_WORKLOAD` in `src/testing/reference-workload/values.ts`: `const REFERENCE_WORKLOAD: { workspaces: 60; running: 40; tasks: 240; projects: 10; hosts: 4; runningOnEachHost: 10; remoteDelayMs: 50; changesEachSecond: 25; changeSeconds: 60; outputBytesEachSecond: 1048576; outputSeconds: 10; aged: { removals: 1000; messages: 100000; tasks: 10000 } }` (M6-S6-T01c)
   - `writeWorkloadRecords` in `src/testing/reference-workload/records.ts`: `writeWorkloadRecords(home: string, options: { hosts: number; aged: boolean }): Promise<Outcome<{ workspaceIds: string[]; hostIds: string[]; projectId: string }, string>>` (M6-S6-T01c)
-  - `startServe` in `src/testing/serve-process.ts`: `startServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
+  - `startMeasuredServe` in `src/testing/serve-process.ts`: `startMeasuredServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
   - `ServeProcess` in `src/testing/serve-process.ts`: `type ServeProcess = { pid: number; spawnedAt: number; address: string; token: Secret; client: ApiClient; stop(): Promise<void> }` (M6-S6-T01b)
   - `FakeRule` in `src/testing/fake-engine/fake-engine.ts`: `type FakeRule = { match: readonly string[]; times?: number; answer: FakeAnswer }` (M1-S1-T05)
   - `FakeAnswer` in `src/testing/fake-engine/fake-engine.ts`: `type FakeAnswer = { stdout?: string; stderr?: string; exitCode?: number; hang?: true; cutStdoutAt?: number; run?: string[] }` (M6-S6-T01c)
@@ -242,7 +242,7 @@ Expected: `8 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 3. Start one test supervisor for each running workspace: `startTestSupervisor(defaultScript({ instance: "ref-<n>" }))`, with the answer `{ ok: { entries: [], cut: false } }` for the method `fs.list` in `answers`. With `helloDelayMs`, its first answer to `hello` is `{ afterMs: helloDelayMs, ok: <the answer of defaultScript> }`.
 4. Make one fake engine for each host. Its rules answer `version`, `info`, `ps` and `container inspect` with the containers of its workspaces (the main container has the name `mindhead-<workspace id>`, the label `mindhead.managed=1`), `exec` with `/mindhead/owner/owner.json` with the `OwnershipRecord` of the store, and `exec -i <main container>` with `run: <argv of the test supervisor>`.
 5. The `PATH` of the server has first a directory with a program `podman` that starts the fake engine of the host number in `HOSTNO` (1 without the variable), then the directory of the fake ssh. Its rule for `w@host-<n>.test` is `{ run: true, env: { HOSTNO: "<n>" }, delayMs: 50 }`. For `silentHost: <n>` it is `{ hang: true }`.
-6. Start the server with `startServe({ home, env })`. Call `state` every 100 ms until 40 workspaces (30 with `silentHost`) have `shown: "running"`. With `helloDelayMs`, do not wait. After 60 seconds, stop all and give `unknown("timeout", <the first call of a fake engine that has no rule>)`.
+6. Start the server with `startMeasuredServe({ home, env })`. Call `state` every 100 ms until 40 workspaces (30 with `silentHost`) have `shown: "running"`. With `helloDelayMs`, do not wait. After 60 seconds, stop all and give `unknown("timeout", <the first call of a fake engine that has no rule>)`.
 7. `stop` ends the server, each test supervisor and each stand-in, and removes the temporary home. `hosts` above 4 is for PRF-27: the hosts above 4 have no workspace, each remote host other than the last one gives no answer (`{ hang: true }`), and the wait of step 6 is for the 10 workspaces of host 1.
 
 **Tests**
@@ -350,7 +350,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `sampleCount` in `src/testing/measurement.ts`: `sampleCount(full: number): number` (M6-S6-T01)
   - `isShortRun` in `src/testing/measurement.ts`: `isShortRun(): boolean` (M6-S6-T01)
-  - `startServe` in `src/testing/serve-process.ts`: `startServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
+  - `startMeasuredServe` in `src/testing/serve-process.ts`: `startMeasuredServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
   - `ServeProcess` in `src/testing/serve-process.ts`: `type ServeProcess = { pid: number; spawnedAt: number; address: string; token: Secret; client: ApiClient; stop(): Promise<void> }` (M6-S6-T01b)
   - `StoreRequest` in `src/controller/store/messages.ts`: `type StoreRequest = { type: "open"; path: string } | { type: "commit"; id: number; writes: { kind: string; key: string; value: string | null; revision: number }[] } | { type: "close" }` (M0-S2-T01)
   - `StoreReply` in `src/controller/store/messages.ts`: `type StoreReply = { type: "opened" } | { type: "committed"; id: number } | { type: "refused"; id: number; reason: string; message: string } | { type: "closed" }` (M0-S2-T01)
@@ -500,7 +500,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `openWindowProbe` in `src/testing/window-probe.ts`: `openWindowProbe(serve: ServeProcess, terminal?: { workspaceId: string; terminal: string }): Promise<Outcome<WindowProbe, "refused">>` (M6-S6-T02b)
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `sampleCount` in `src/testing/measurement.ts`: `sampleCount(full: number): number` (M6-S6-T01)
-  - `startServe` in `src/testing/serve-process.ts`: `startServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
+  - `startMeasuredServe` in `src/testing/serve-process.ts`: `startMeasuredServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
   - `removalRecordKind` in `src/shared/records/runs.ts`: `const removalRecordKind: RecordKind<RemovalRecordRecord>` (M0-S3-T05)
   - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord>` (M0-S3-T06)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
@@ -708,7 +708,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** A task whose host is full waits in the task queue with its cause, uses no attempt of the start limit, and starts when a place comes free.
 
 **Steps**
-1. In `runTaskQueue`, call `hasPlace` for the host of the task before `beginAttempt`. With `host_full`, write no attempt, store the hold cause `host_full` and the message of `hasPlace` in the task, and go to the next task.
+1. In `runTaskQueue`, call `hasPlace` for the host of the task before creating an attempt. With `host_full`, write no attempt, store the hold cause `host_full` and the message of `hasPlace` in the task, and go to the next task.
 2. A hold with the cause `host_full` ends at the next `runTaskQueue` in which `hasPlace` gives `success`.
 3. Call `onSupervisionEvent` for each project of a host when a workspace of that host leaves the states `creating` and `running`, and when `host.update` changes its maximum. The function is in this file.
 
@@ -888,10 +888,10 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `StartProject` in `src/testing/start-measure.ts`: `type StartProject = { serve: ServeProcess; projectId: string; stop(): Promise<void> }`
   - `openStartProject` in `src/testing/start-measure.ts`: `openStartProject(home: string, env?: Record<string, string>, preload?: string): Promise<Outcome<StartProject, "start_failed">>`
   - `measureStart` in `src/testing/start-measure.ts`: `measureStart(project: StartProject, hostId: string, name: string, prompt?: string): Promise<Outcome<{ ms: number; workspaceId: string }, "start_failed">>`
-  - `removeWorkspace` in `src/testing/start-measure.ts`: `removeWorkspace(project: StartProject, workspaceId: string): Promise<Outcome<true, "not_removed">>`
+  - `removeMeasuredWorkspace` in `src/testing/start-measure.ts`: `removeMeasuredWorkspace(project: StartProject, workspaceId: string): Promise<Outcome<true, "not_removed">>`
   - `tests/perf/host-start.test.ts`: `bun test tests/perf/host-start.test.ts`
 - Uses:
-  - `startServe` in `src/testing/serve-process.ts`: `startServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
+  - `startMeasuredServe` in `src/testing/serve-process.ts`: `startMeasuredServe(options: { home: string; env?: Record<string, string>; preload?: string }): Promise<Outcome<ServeProcess, "start_failed">>` (M6-S6-T01b)
   - `ServeProcess` in `src/testing/serve-process.ts`: `type ServeProcess = { pid: number; spawnedAt: number; address: string; token: Secret; client: ApiClient; stop(): Promise<void> }` (M6-S6-T01b)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -907,7 +907,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `start-measure.ts`, make `openStartProject` start the server, make a repository of 1000 files of 9216 bytes with `makeGitRepository`, and call `project.add` with its path, then `project.update` with the harness `scripted`, the nested engine off and the network mode `public`.
 2. `measureStart` calls `workspace.create` with the project, the host, the name and the prompt (`$ true` without a value). It then calls `state` every 20 ms until the workspace has `shown: "running"` and the agent state `idle`. `ms` is the time from the send of `workspace.create` to this answer. The state `error`, or 120 seconds without the end, gives `failure` with the cause of the workspace.
-3. `removeWorkspace` calls `effect.get` for `workspace.remove`, then `workspace.remove` with the `effect` and `loss: true`, and waits until the object is absent from `state`.
+3. `removeMeasuredWorkspace` calls `effect.get` for `workspace.remove`, then `workspace.remove` with the `effect` and `loss: true`, and waits until the object is absent from `state`.
 4. In `host-start.test.ts`, use `forEachTarget("start time", ...)`. Do one start that is not measured first, so that the images exist. Then do `sampleCount(100)` starts one after the other, and remove each workspace before the next start.
 5. Record L-1 with the case `local`.
 
@@ -946,7 +946,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `openStartProject` in `src/testing/start-measure.ts`: `openStartProject(home: string, env?: Record<string, string>, preload?: string): Promise<Outcome<StartProject, "start_failed">>` (M6-S6-T10)
   - `measureStart` in `src/testing/start-measure.ts`: `measureStart(project: StartProject, hostId: string, name: string, prompt?: string): Promise<Outcome<{ ms: number; workspaceId: string }, "start_failed">>` (M6-S6-T10)
-  - `removeWorkspace` in `src/testing/start-measure.ts`: `removeWorkspace(project: StartProject, workspaceId: string): Promise<Outcome<true, "not_removed">>` (M6-S6-T10)
+  - `removeMeasuredWorkspace` in `src/testing/start-measure.ts`: `removeMeasuredWorkspace(project: StartProject, workspaceId: string): Promise<Outcome<true, "not_removed">>` (M6-S6-T10)
   - `recordMeasurement` in `src/testing/measurement.ts`: `recordMeasurement(input: { limit: LimitId; case: string; values: number[]; remote?: boolean; complete: boolean }): Promise<MeasurementRecord>` (M6-S6-T01)
   - `sampleCount` in `src/testing/measurement.ts`: `sampleCount(full: number): number` (M6-S6-T01)
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh` (M3-S13-T01)

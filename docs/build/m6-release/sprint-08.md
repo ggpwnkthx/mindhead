@@ -40,7 +40,7 @@ Expected: exit code 0; `true`; `0 requirements without a test`; the browser test
 - Size: medium
 - Depends on: none
 - Implements: PRD-27, PRD-29
-- Read: docs/specs/product/definition.md section 4.8 with tables 5 and 6
+- Read: docs/specs/product/definition.md section 4.8 with tables 5 and 6; docs/specs/agents/harnesses.md section 4.2
 - Files: create `src/shared/support-levels.ts`; create `src/shared/support-levels.test.ts`; change `src/cli/commands/harness.ts`; create `src/cli/commands/harness-level.test.ts`
 - Gives:
   - `SupportLevel` in `src/shared/support-levels.ts`: `type SupportLevel = "supported" | "experimental"`
@@ -64,7 +64,7 @@ Expected: exit code 0; `true`; `0 requirements without a test`; the browser test
 1. Write `SUPPORT_ITEMS`. An item has `firstCase: true` and the level `supported` only if it is in the column "Item in the first complete case" of table 5. Each other item is `experimental`.
 2. Platforms: `linux-x64` (first case, `minimum` `24.04`), `linux-x64-other` and `linux-arm64` for the kinds `controller_platform` and `host_platform`; also `darwin-arm64` and `darwin-x64` for `controller_platform`.
 3. Engines: `podman-rootless` (`4.9`) and `docker-rootful` (`27.1`) of the first case; `podman-rootful` (`4.9`), `docker-rootless` (`27.1`) and `podman-macos` (`4.9`). Browsers: `chromium-desktop` of the first case; `firefox`, `safari` and `phone`. Git hosts: `git` and `github` of the first case; `gitlab` and `gitea`.
-4. Harnesses: `claude` of the first case; `codex`, `opencode`, `gemini`, `pi`, `copilot`, `qwen`, `crush` and `shell`, with the names of section 4.2 of `docs/specs/agents/harnesses.md`.
+4. Embed Harnesses as text in the binary. Parse the bullet list after "Mindhead comes with definitions for these harnesses:" in section 4.2. The display name is the bullet text without its final period. Use the lowercased first word as the identifier, or the lowercased second word for a bullet starting with "a ". Only `claude` has `firstCase: true`.
 5. Set `levelTests` from table 6: `controller_platform` has `unit-suite` and `e2e-suite`; `host_platform` and `engine` have `e2e-suite` and `deep-examination`; `browser` has `browser-tests`; `harness` has `real-model-podman` and `real-model-docker`; `git_host` has `git-host-tests`.
 6. `supportLevel` gives `experimental` for an item that is not in the table. `levelMark` gives the empty text for `supported`. `misplacedLevels` gives `<kind> <id>` for each `supported` item with `firstCase: false`, if an item with `firstCase: true` is `experimental`.
 7. In `harness.ts`, add the column `LEVEL` as the last column of the table of `mindhead harness`, with the result of `supportLevel`, and the field `level` of each harness in the JSON output.
@@ -73,10 +73,10 @@ Expected: exit code 0; `true`; `0 requirements without a test`; the browser test
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRD-27: each item that the product names has exactly one level` | `src/shared/support-levels.test.ts` | Each identifier of `BUILT_IN_HARNESSES` is one time in `SUPPORT_ITEMS`. No pair of `kind` and `id` occurs two times. The table has 30 items. |
+| `PRD-27: each item that the product names has exactly one level` | `src/shared/support-levels.test.ts` | Each identifier of `BUILT_IN_HARNESSES` is present in `SUPPORT_ITEMS`. No pair of `kind` and `id` occurs two times. The nine harness rows match the names and identifiers derived from section 4.2, including id `claude` with the level `supported`. |
 | `PRD-27: an unknown item is experimental` | same | `supportLevel("harness", "my-own")` gives `experimental`. |
 | `PRD-29: no other item is supported before the first complete case` | same | A copy of the table with `github` as `experimental` and `gitlab` as `supported` gives `git_host gitlab`. The real table gives an empty list. |
-| `PRD-27: the CLI shows the level of each harness` | `src/cli/commands/harness-level.test.ts` | In the JSON output of `mindhead harness`, `claude` has `supported` and `shell` has `experimental`. The text output has the word `experimental` in the row of `shell` and not in the row of `claude`. |
+| `PRD-27: the CLI shows the level of each harness` | `src/cli/commands/harness-level.test.ts` | On a test server with a test definition named `scripted`, in the JSON output of `mindhead harness`, `claude` has `supported` and `scripted` has `experimental`. The text output has the word `experimental` in the row of `scripted` and not in the row of `claude`. |
 
 **Acceptance**
 
@@ -101,16 +101,17 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S8-T01
 - Implements: PRD-26
 - Read: docs/specs/product/definition.md section 4.8 with table 5
-- Files: change `src/shared/support-levels.ts`; change `src/controller/hosts/examination.ts`; change `src/controller/hosts/docker-facts.ts`; change `src/controller/diagnostics/host-checks.ts`; change `scripts/platforms.ts`; create `src/controller/hosts/minimum-version.test.ts`
+- Files: change `src/shared/support-levels.ts`; change `src/controller/hosts/examination.ts`; change `src/controller/diagnostics/host-checks.ts`; change `scripts/platforms.ts`; create `src/controller/hosts/minimum-version.test.ts`
 - Gives:
   - `minimumVersion` in `src/shared/support-levels.ts`: `minimumVersion(kind: ItemKind, id: string): string`
+  - `MINIMUM_ENGINE_VERSIONS` in `src/controller/hosts/examination.ts`: `const MINIMUM_ENGINE_VERSIONS: { podman: string; docker: string }`
 - Uses:
   - `SUPPORT_ITEMS` in `src/shared/support-levels.ts`: `const SUPPORT_ITEMS: readonly SupportItem[]` (M6-S8-T01)
   - `supportLevel` in `src/shared/support-levels.ts`: `supportLevel(kind: ItemKind, id: string): SupportLevel` (M6-S8-T01)
   - `MINIMUM_ENGINE_VERSIONS` in `src/controller/hosts/examination.ts`: `const MINIMUM_ENGINE_VERSIONS: { podman: string; docker: string }` (M1-S2-T05)
   - `MINIMUM_DOCKER_VERSION` in `src/controller/hosts/docker-facts.ts`: `const MINIMUM_DOCKER_VERSION: string` (M3-S14-T01)
   - `hostChecks` in `src/controller/diagnostics/host-checks.ts`: `hostChecks(reads: HostReads): Check[]` (M6-S4-T01)
-  - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: { name: string; target: string; level: "supported" | "experimental" }[]` (M6-S5-T01)
+  - `PLATFORMS` in `scripts/platforms.ts`: `const PLATFORMS: readonly { name: "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64"; level: "supported" | "experimental" }[]` (M6-S5-T01)
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
   - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus // state, cause, facts, mark, containers, lastGoodCheck and load?: HostLoad of src/controller/hosts/load.ts` (M1-S2-T11)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
@@ -119,7 +120,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `support-levels.ts`, export `minimumVersion`. It gives the field `minimum` of the item. An item without this field, and an unknown item, throw a `Bug`.
-2. In `examination.ts`, set `MINIMUM_ENGINE_VERSIONS` to `minimumVersion("engine", "podman-rootless")` and `minimumVersion("engine", "docker-rootful")`. In `docker-facts.ts`, set `MINIMUM_DOCKER_VERSION` to the second one.
+2. In `examination.ts`, set `MINIMUM_ENGINE_VERSIONS` to `minimumVersion("engine", "podman-rootless")` and `minimumVersion("engine", "docker-rootful")`.
 3. In `host-checks.ts`, use `MINIMUM_ENGINE_VERSIONS` for the check `engine`, and `supportLevel` for the check `support-level`. Remove the numbers and the lists of this file.
 4. In `scripts/platforms.ts`, set `level` of each entry to `supportLevel("controller_platform", <name of the entry>)`.
 5. In the test, call `mayStartOn` with an `online` status of a host whose other facts permit a start, and change only the engine and its version.
@@ -177,9 +178,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRD-30: the controls for a harness mark an experimental one` | `src/window/navigation/support-level.test.tsx` | With the harnesses `claude` and `codex` in the state, the fields "Harness" of the new agent and of the project settings each have one option that contains `experimental`, and it is the option of `codex`. |
+| `PRD-30: the controls for a harness mark an experimental one` | `src/window/navigation/support-level.test.tsx` | With the harnesses `claude` and `scripted` in the state, the fields "Harness" of the new agent and of the project settings each have one option that contains `experimental`, and it is the option of `scripted`. |
 | `PRD-30: the form of a host marks experimental engine modes` | same | The options Podman and Docker have no mark, and the sentence of step 3 is there. |
-| `PRD-30: the logins mark an experimental harness` | same | The harness `codex` of a login has the word, and `claude` does not have it. |
+| `PRD-30: the logins mark an experimental harness` | same | The harness `scripted` of a login has the word, and `claude` does not have it. |
 
 **Acceptance**
 
@@ -268,7 +269,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRD-30: a command with an experimental harness prints the note` | `src/cli/selection-note.test.ts` | `project add`, `project set` and `new` with `--harness codex` print `Codex is experimental.` on standard error. With `--harness claude` they print no line with `experimental`. |
+| `PRD-30: a command with an experimental harness prints the note` | `src/cli/selection-note.test.ts` | `project add`, `project set` and `new` with `--harness scripted` print `Scripted is experimental.` on standard error. With `--harness claude` they print no line with `experimental`. |
 | `PRD-30: host add prints the mode of the engine` | same | An answer with Podman and `rootless: false` gives a line with `is experimental.`. With `rootless: true` there is none. |
 | `PRD-46: a command prints the notice before its question` | same | `host add w@h.test`, `login claude --key` and `login git.test` print their text of `costNotice`, and the recorded call comes after it. |
 
@@ -469,8 +470,8 @@ Expected: `1 pass`, `0 fail`; `0 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRD-31: the default harness of a new project is supported` | `src/controller/definition/harness-permission.test.ts` | The entry of `PROJECT_SETTINGS` with the option `--harness` has the default `claude`, and its `supportLevel` is `supported`. |
-| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, the agent command `spawn --harness codex` of the orchestrator ends with 1, has the message of step 2, and makes no task record. With `harnesses: ["claude", "codex"]`, the task gets its workspace. |
-| `PRD-32: a removed permission holds a task that waits` | same | A planned task with `codex` whose permission the person removes makes no call of `start` and has the cause `experimental_not_permitted`. |
+| `PRD-32: an orchestrator cannot select an experimental harness by itself` | same | With `harnesses: ["claude"]`, the agent command `spawn --harness scripted` of the orchestrator ends with 1, has the message of step 2, and makes no task record. With `harnesses: ["claude", "scripted"]`, the task gets its workspace. |
+| `PRD-32: a removed permission holds a task that waits` | same | A planned task with `scripted` whose permission the person removes makes no call of `start` and has the cause `experimental_not_permitted`. |
 
 **Acceptance**
 
@@ -687,7 +688,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `TST-33 TST-49: each result has a system, an engine and a date` | same | Two records of `e2e-suite` give two rows with `Ubuntu 24.04` or `Podman`, and with their dates. |
 | `TST-65 PRF-4: the real-model test and the limits have their newest result` | same | Of two records of `claude`, the row has the newer date. The part `Measured limits` has 17 rows. |
 | `TST-34: a result with a stand-in shows it` | same | A record with `standIns: ["scripted-harness"]` gives a row with `(with scripted-harness)`. |
-| `TST-35: the page lists what the project did not try` | same | `Codex` and `Firefox` are in the last part. |
+| `TST-35: the page lists what the project did not try` | same | Take the first experimental harness in `SUPPORT_ITEMS` and omit its record. That item’s display name and `Firefox` appear in the last part. |
 | `TST-49: the page in the build tree agrees with the records` | same | `bun scripts/status-page.ts --check` exits with 0. After one more character in a copy of the file, it exits with 1. |
 
 **Acceptance**
@@ -761,7 +762,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/product/definition.md section 4.4 with table 2 (UC-1 to UC-4, UC-11)
 - Files: create `src/testing/use-case-run.ts`; create `tests/e2e/use-cases-cli-work.test.ts`
 - Gives:
-  - `runCommand` in `src/testing/use-case-run.ts`: `runCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>`
+  - `runUseCaseCommand` in `src/testing/use-case-run.ts`: `runUseCaseCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>`
   - `waitForAgent` in `src/testing/use-case-run.ts`: `waitForAgent(home: string, name: string, until: (workspace: Workspace) => boolean): Promise<Outcome<Workspace, "not_seen">>`
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>`
 - Uses:
@@ -775,7 +776,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** A person can start Mindhead, add a project, sign in and start agents with commands only.
 
 **Steps**
-1. In `use-case-run.ts`, `runCommand` calls `runCli` with `--json` at the end of `args` and the home, and parses standard output. An empty output gives `null`.
+1. In `use-case-run.ts`, `runUseCaseCommand` calls `runCli` with `--json` at the end of `args` and the home, and parses standard output. An empty output gives `null`.
 2. `waitForAgent` runs `ls --json` until `until` is true for the workspace with this name, with a limit of 60 seconds. It waits for the end of each command and does not sleep.
 3. `testProject` makes a bare clone of `makeGitRepository({ "a.txt": "a\n" })` in `target.home`, and runs `project add <path> --name <name> --harness scripted`.
 4. UC-1: with an empty home, run `doctor local`. It starts the server. UC-2: call `testProject`. UC-11: run `login scripted --key` with the value `k-1` on standard input, then `login`.
@@ -813,7 +814,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
-  - `runCommand` in `src/testing/use-case-run.ts`: `runCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
+  - `runUseCaseCommand` in `src/testing/use-case-run.ts`: `runUseCaseCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
   - `waitForAgent` in `src/testing/use-case-run.ts`: `waitForAgent(home: string, name: string, until: (workspace: Workspace) => boolean): Promise<Outcome<Workspace, "not_seen">>` (M6-S8-T11)
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -858,7 +859,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
-  - `runCommand` in `src/testing/use-case-run.ts`: `runCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
+  - `runUseCaseCommand` in `src/testing/use-case-run.ts`: `runUseCaseCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
   - `waitForAgent` in `src/testing/use-case-run.ts`: `waitForAgent(home: string, name: string, until: (workspace: Workspace) => boolean): Promise<Outcome<Workspace, "not_seen">>` (M6-S8-T11)
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -906,7 +907,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
-  - `runCommand` in `src/testing/use-case-run.ts`: `runCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
+  - `runUseCaseCommand` in `src/testing/use-case-run.ts`: `runUseCaseCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
   - `waitForAgent` in `src/testing/use-case-run.ts`: `waitForAgent(home: string, name: string, until: (workspace: Workspace) => boolean): Promise<Outcome<Workspace, "not_seen">>` (M6-S8-T11)
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -952,13 +953,13 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
-  - `runCommand` in `src/testing/use-case-run.ts`: `runCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
+  - `runUseCaseCommand` in `src/testing/use-case-run.ts`: `runUseCaseCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
   - `waitForAgent` in `src/testing/use-case-run.ts`: `waitForAgent(home: string, name: string, until: (workspace: Workspace) => boolean): Promise<Outcome<Workspace, "not_seen">>` (M6-S8-T11)
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
-  - `SerialPair` in `src/testing/serial-pair.ts`: `type SerialPair = { path: string; send(b: Uint8Array): void; received(): Uint8Array; remove(): void; comeBack(): void; end(): void }` (M6-S2-T01)
+  - `SerialPair` in `src/testing/serial-pair.ts`: `type SerialPair = { path: string; send(bytes: Uint8Array): void; received(): Uint8Array; remove(): void; comeBack(): Promise<void>; end(): void }` (M6-S2-T01)
   - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: "ok" | "silent" | "error" | "damaged" | "unauthorized" }): Promise<ProviderServer>` (M5-S6-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
 
@@ -1106,7 +1107,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `USE_CASES` in `src/testing/use-cases.ts`: `const USE_CASES: readonly UseCase[]` (M6-S8-T10)
-  - `runCommand` in `src/testing/use-case-run.ts`: `runCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
+  - `runUseCaseCommand` in `src/testing/use-case-run.ts`: `runUseCaseCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
   - `waitForAgent` in `src/testing/use-case-run.ts`: `waitForAgent(home: string, name: string, until: (workspace: Workspace) => boolean): Promise<Outcome<Workspace, "not_seen">>` (M6-S8-T11)
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -1117,7 +1118,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 **Goal.** An agent and an orchestrator do all their work with the agent command.
 
 **Steps**
-1. Give each line below to the agent with `say <workspace> '$ <line>'`. The test answers as the person with `runCommand`.
+1. Give each line below to the agent with `say <workspace> '$ <line>'`. The test answers as the person with `runUseCaseCommand`.
 2. AC-1 to AC-3: `mindhead ask "Which color?"`, with the answer `blue`; `mindhead report done`; `git commit --allow-empty -m c && mindhead publish --title t`, which the test approves.
 3. AC-4 and AC-5: `mindhead spawn --name child '$ true'`; and in a project with `--containers on`, `docker image ls && echo nested-ok`.
 4. OC-1 to OC-4: start the orchestrator with a goal. It runs `mindhead guide | head -1`, `mindhead spawn --name a '<commit and report>'`, `mindhead spawn --name b --after a --harness scripted '<commit and report>'`, `mindhead inbox`, `mindhead status`, `mindhead accept a` and `mindhead accept b`.
@@ -1154,7 +1155,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `tests/e2e/two-controllers.test.ts`
 - Gives: none
 - Uses:
-  - `runCommand` in `src/testing/use-case-run.ts`: `runCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
+  - `runUseCaseCommand` in `src/testing/use-case-run.ts`: `runUseCaseCommand(home: string, args: string[], stdin?: string): Promise<{ exitCode: number; json: unknown; stderr: string }>` (M6-S8-T11)
   - `waitForAgent` in `src/testing/use-case-run.ts`: `waitForAgent(home: string, name: string, until: (workspace: Workspace) => boolean): Promise<Outcome<Workspace, "not_seen">>` (M6-S8-T11)
   - `testProject` in `src/testing/use-case-run.ts`: `testProject(target: E2eTarget, name: string): Promise<{ origin: string; name: string }>` (M6-S8-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
