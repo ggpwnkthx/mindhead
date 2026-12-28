@@ -18,7 +18,7 @@ export function ProjectSettings({ projectId }: { projectId: string }) {
   const route = useRoute();
   const page = useRef<HTMLDivElement>(null);
   useSpot(route.page === "project" ? route.rest[0] : undefined, page, projectId);
-  return p && <div className="level-view project-settings" ref={page}><Page><Rows key={p.id} project={p} /></Page></div>;
+  return p && <div className="project-settings" ref={page}><Page><Rows key={p.id} project={p} /></Page></div>;
 }
 
 function Rows({ project: p }: { project: ProjectConfig }) {
