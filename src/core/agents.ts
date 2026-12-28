@@ -12,6 +12,7 @@
  * results are told to it.
  */
 
+import { vmStatus } from "../shared/vms.ts";
 import { crewOf, type Crew, type InboxItem, type ProjectConfig, type ProviderUsage, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { doing, since } from "../shared/adopted.ts";
 import { attemptLines, reasonLines } from "../shared/attempts.ts";
@@ -79,6 +80,7 @@ export class AgentApi {
 
   async handle(callerId: string, command: string, p: any): Promise<unknown> {
     const caller = this.app.workspaces.config(callerId);
+    if (command === "status" && caller.vms && caller.vms !== "off") await this.app.workspaces.checkVm(caller).catch(() => {});
     if (caller.role === "orchestrator") {
       const own = await this.lead(caller, command, p);
       if (own !== undefined) return own;
@@ -136,6 +138,7 @@ export class AgentApi {
       }
       case "publish": return this.publish(caller, p);
       case "devices": return this.app.devices.of(caller.id);
+      case "ssh-keys": return this.app.sshKeys.of(caller);
       case "sync": return this.app.workspaces.sync(caller.id);
       case "skill.find":
       case "skill.show":
@@ -255,12 +258,15 @@ export class AgentApi {
     return {
       you: "the orchestrator",
       ...rest,
+      ...this.keyless(caller, crew),
       agents: {
         atTheSameTime: crew.atOnce,
         startsBeforeAPause: crew.startLimit || "no limit",
         notesOnModelsFrom: this.app.about.at ? new Date(this.app.about.at).toISOString().slice(0, 10) : `Mindhead ${VERSION}`,
         harnesses: crew.harnesses.map((id) => this.harnessStatus(crew, project, id)),
-        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length, startingThere: h.starting, startsFailedLastHour: h.startsFailed })),
+        hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length, startingThere: h.starting, startsFailedLastHour: h.startsFailed,
+          ...(project.defaults.vms === "kvm" || caller.vms === "kvm" ? { virtualMachines: vmStatus({ vms: "kvm", kvm: h.facts?.kvm ?? { ok: false, reason: "host hasn't probed KVM" } }) } : {}),
+        })),
         publicSkills: {
           setting: crew.publicSkills,
           means: { off: "you can't give any", ask: "the person approves each before an agent gets it; its task waits, and others go on", allow: "you can give any skill of these repositories" }[crew.publicSkills],
@@ -270,6 +276,14 @@ export class AgentApi {
         ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${crew.startLimit || "many"} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
     };
+  }
+
+  /** Where nobody gets the project's SSH keys, if that isn't the same on all of its hosts. */
+  private keyless(caller: WorkspaceConfig, crew: Crew): { noSshKeysOn?: string[] } {
+    if (!this.app.sshKeys.all().some((k) => k.projects.includes(caller.projectId))) return {};
+    const hosts = this.app.store.hosts.all().filter((h) => h.id === caller.hostId || crew.hosts.includes(h.id));
+    const off = hosts.filter((h) => h.logins === false);
+    return off.length && off.length < hosts.length ? { noSshKeysOn: off.map((h) => h.name) } : {};
   }
 
   /** Who looks public skills over, and who else could. */
@@ -326,6 +340,7 @@ export class AgentApi {
   private status(caller: WorkspaceConfig) {
     const project = this.app.project(caller.projectId);
     const parent = caller.parentId ? this.app.store.workspaces.get(caller.parentId) : undefined;
+    const sshKeys = this.app.sshKeys.of(caller);
     return {
       workspace: caller.name,
       project: project.name,
@@ -334,10 +349,12 @@ export class AgentApi {
       harness: caller.harness,
       ...(caller.model ? { model: caller.model } : {}),
       startedBy: parent?.role ? "the project's orchestrator" : caller.parentId ? (parent?.name ?? "an agent whose workspace is gone") : "a person",
+      virtualMachines: vmStatus(this.app.workspaces.get(caller.id)),
       containers: caller.nested ? "docker, podman and docker compose work" : "not available here",
       network: caller.egress.mode === "open" ? "open" : caller.egress.mode === "public" ? "public internet only, through the proxy in the environment" : { onlyThroughProxyTo: caller.egress.allow, plus: "what the harness and the common package registries need" },
       publish: { ask: "somebody has to approve it", allow: "allowed", deny: "not allowed" }[project.publish],
       limits: caller.limits,
+      ...(sshKeys.length ? { sshKeys } : {}),
     };
   }
 
@@ -367,6 +384,7 @@ export class AgentApi {
       base,
       prompt: `${prompt}\n\n(Another agent gave you this task. Commit your work, then run: mindhead report "<what you did and how you checked it>". If you need a decision, run: mindhead ask "<question>".)`,
       nested: caller.nested,
+      vms: caller.vms ?? "off",
       egress: caller.egress,
       limits: caller.limits,
       image: caller.image,

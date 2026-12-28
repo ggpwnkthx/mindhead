@@ -85,6 +85,67 @@ nested container don't work. The workspace's own limits hold for all of it.
 
 How this is safe is in [SECURITY.md](SECURITY.md).
 
+## Virtual machines
+
+Enable QEMU for a new agent with `mindhead new "Test the cloud image" --vms on`,
+or choose **Emulated** under **Virtual machines** in the window. The same setting
+is in project defaults. Use `--vms off` for **Off**, the default, or `--vms kvm`
+for **With KVM**. With KVM, Mindhead exposes the host kernel's virtualization
+interface to the QEMU container. Leave KVM off for untrusted workloads. When the
+host can't grant KVM, Mindhead uses emulation and reports why in the start log,
+the agent's Environment tab and `mindhead status`. See [Security](SECURITY.md#virtual-machines).
+
+Changing the project default applies to newly created agents. A running
+orchestrator keeps the setting it started with and passes it to the agents it
+starts. Start a new orchestrator to pick up the changed default.
+
+Mindhead creates `/workspace/.vms` and adds it to the repository's local Git
+exclude file. Keep VM disks, seeds and guest keys there. Anything outside it
+that isn't ignored is saved with the work.
+
+### Boot a cloud image and connect from the agent
+
+This example uses a Debian x86-64 generic cloud image with cloud-init and SSH.
+Put the image at `/workspace/.vms/debian-genericcloud-amd64.qcow2`. Run the
+following in the agent's shell:
+
+```sh
+cd /workspace/.vms
+ssh-keygen -q -t ed25519 -N '' -f guest-key
+cat >user-data <<EOF
+#cloud-config
+ssh_authorized_keys:
+  - $(cat guest-key.pub)
+EOF
+cat >meta-data <<'EOF'
+instance-id: vm-test
+local-hostname: vm-test
+EOF
+genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-data
+qemu-img create -f qcow2 -F qcow2 -b debian-genericcloud-amd64.qcow2 guest.qcow2
+qemu-system-x86_64 -machine q35 -accel tcg -m 1024 \
+  -drive file=guest.qcow2,if=virtio,format=qcow2 -cdrom seed.iso \
+  -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2222-:22 \
+  -nographic
+```
+
+When the agent's status says KVM is available and the guest matches the host
+architecture, use `-accel kvm` in place of `-accel tcg`. Emulation can make
+booting, package installations and CPU-heavy tests many times slower. Give the
+first boot time to finish and keep emulated tests short.
+
+From a second shell in the same workspace, connect through the forwarded port:
+
+```sh
+cd /workspace/.vms
+ssh -i guest-key -p 2222 debian@127.0.0.1
+```
+
+Run `sudo poweroff` inside the guest to stop the VM. If the guest is stuck, press
+`Ctrl-a` then `x` in the QEMU terminal to exit. To reach the internet from a
+guest on a gated network, configure its clients with the workspace's HTTP and
+HTTPS proxy URLs.
+
 ## Network
 
 | `--network` | An agent can reach |

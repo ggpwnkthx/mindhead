@@ -3,6 +3,7 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { AgentMessage, HostConfig, InboxItem, PendingAssessment, ProjectConfig, PromptTemplate, QueuedMessage, RemovedWorkspace, ReviewNote, Said, SavedCommand, Schedule, SkillAssessment, SkillDecision, SkillRepo, Task, WorkspaceConfig } from "../shared/types.ts";
+import type { SshKeyUse } from "../shared/ssh-keys.ts";
 import type { TestCommand, TestRun } from "../shared/tests.ts";
 import type { Device } from "./devices.ts";
 import type { Remembered } from "./forwards.ts";
@@ -46,6 +47,8 @@ interface Kinds {
   command: SavedCommand;
   /** By provider: what its service last said, and what Mindhead saw. */
   usage: StoredUsage;
+  /** By key: its last uses, the newest first; see ssh-keys.ts. */
+  sshKeyUses: { id: string; uses: SshKeyUse[] };
 }
 
 export class Collection<T extends { id: string }> {
@@ -113,6 +116,7 @@ export class Store {
   readonly templates: Collection<Kinds["template"]>;
   readonly commands: Collection<Kinds["command"]>;
   readonly usage: Collection<Kinds["usage"]>;
+  readonly sshKeyUses: Collection<Kinds["sshKeyUses"]>;
 
   constructor(file = paths.database()) {
     this.db = new Database(file, { create: true });
@@ -145,6 +149,7 @@ export class Store {
     this.templates = new Collection(this.db, "template");
     this.commands = new Collection(this.db, "command");
     this.usage = new Collection(this.db, "usage");
+    this.sshKeyUses = new Collection(this.db, "sshKeyUses");
   }
 
   close(): void {

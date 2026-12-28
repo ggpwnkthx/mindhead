@@ -14,6 +14,7 @@ import { cameFrom } from "../shared/origin.ts";
 import { NO_PROBLEMS } from "../shared/problems.ts";
 import { Peer } from "../shared/protocol.ts";
 import type { SkillHit } from "../shared/skills.ts";
+import type { HeldSshKey } from "../shared/ssh-keys.ts";
 import type { ModelHits } from "../shared/types.ts";
 import { dataFrom } from "../shared/quote.ts";
 import { sentLine } from "../shared/sent.ts";
@@ -44,6 +45,7 @@ const HELP = `mindhead, inside a workspace
   mindhead report "<summary>"              say that you're done, and what came out of it
   mindhead publish [--title t] [--body b]  ask for your branch to be pushed and a pull request opened
   mindhead devices                         boards and other serial devices you were given
+  mindhead ssh-keys                        SSH keys you can use, and the hosts they are for
   mindhead sync                            fetch what is new at the origin
   mindhead guide                           all of this explained
 `;
@@ -104,6 +106,7 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
   mindhead publish [<name>] [--title t] [--body b] [--branch b]
   mindhead report "<summary>"              tell the person that something is finished
   mindhead devices                         boards and other serial devices you were given
+  mindhead ssh-keys                        SSH keys you can use, and the hosts they are for
   mindhead sync                            fetch what is new at the origin
   mindhead status                          harnesses and models you have and what each is good for, how much of
                                           each service is used up, hosts, limits
@@ -237,6 +240,13 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       if (!list.length) return "You have none. If this needs a board that the person has, ask them to give it to you: it is under Hardware in Mindhead, once it's plugged in.";
       const port = list[0]!.url;
       return [...list.map((d) => `${d.name}\n  ${d.url}\n  ${d.state}`), "", "Tools that use pyserial take this for a port, resets included:", `  esptool --port ${port} flash-id`, `  idf.py -p ${port} flash`, `  python3 -m serial.tools.miniterm ${port} 115200`].join("\n");
+    }
+    case "ssh-keys": {
+      const list = await ask<HeldSshKey[]>("ssh-keys");
+      if (!list.length) return "You have none. If this needs one, ask the person: they make it with \"mindhead ssh-key new <name>\" on their machine, put its public half where you have to log in, and share it with the project.";
+      const rows = list.map((k) => [`${k.name}${k.for ? `: ${k.for}` : ""}`, ...k.hosts.map((h) => `  ${h}${k.as?.[h] ? `, as: ssh ${k.as[h]}` : ""}`), ...(k.hosts.length ? [] : ["  for no host in particular"])].join("\n"));
+      const elsewhere = process.env.HTTPS_PROXY && list.some((k) => !k.hosts.length) ? ["", "To a host that isn't named here, ssh only gets out with: -o ProxyCommand='mindhead ssh-proxy %h %p'"] : [];
+      return [...rows, "", "ssh, scp, sftp, rsync and git over SSH use them by themselves. You can't read or copy the private half: it stays on the person's machine, which signs for you.", ...elsewhere].join("\n");
     }
     case "spawn": {
       const after = names(values.after);

@@ -143,7 +143,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
       onDone?.();
       return go(`/w/${r.value.id}`);
     }
-    const common = { projectId: project.id, hostId, base, nested: start.nested.value, egress: { mode: start.mode.value, allow: start.allow.value }, skills: way === "agent" && canGive && skills.length ? skills : undefined };
+    const common = { projectId: project.id, hostId, base, nested: start.nested.value, vms: start.vms.value, egress: { mode: start.mode.value, allow: start.allow.value }, skills: way === "agent" && canGive && skills.length ? skills : undefined };
     const made: string[] = [];
     for (const harness of harnesses) {
       // Several at the same task are told apart by who is at it.
@@ -218,7 +218,7 @@ export function StartBox({ project: wanted, host: wantedHost, onDone, autoFocus 
             <CrewRows project={project} />
           </> : <>
             <p className="start-level">For this agent only. The rest comes from <a href={`#${projectSettingsPath(project.id)}`}>the settings of {project.name}</a>.</p>
-            <AgentRows project={project} at="agent" start={start} last={last} rows={way === "several" ? ["model", "host", "network", "containers"] : undefined} onChange={(patch) => setOwn((now) => chosen(app, project, now, patch))} />
+            <AgentRows project={project} at="agent" start={start} last={last} rows={way === "several" ? ["model", "host", "network", "containers", "vms"] : undefined} onChange={(patch) => setOwn((now) => chosen(app, project, now, patch))} />
             <Row label="Start from" note={base ? <>Only this agent. <button type="button" className="link" onClick={() => setBase(undefined)}>Use the main branch</button></> : "The main branch"}>
               <Menu align="end" search="Find a branch" onOpen={() => rpc("project.branches", { id: project.id }).then(setBranches, () => {})} trigger={(p) => <Pick icon={GitBranch} aria-label={`Start from: ${base ?? project.defaultBranch}`} {...p}>{base ?? project.defaultBranch}</Pick>} items={branches.map((b) => ({ label: b, checked: b === (base ?? project.defaultBranch), run: () => setBase(b === project.defaultBranch ? undefined : b) }))} empty="No such branch" />
             </Row>

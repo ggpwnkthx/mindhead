@@ -6,7 +6,7 @@
  * repository can make git execute stays in the container.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync, readFileSync, statSync, utimesSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync, copyFileSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import type { ChangedFile, RepoStatus, RepoSummary } from "../shared/types.ts";
 
@@ -84,6 +84,11 @@ export async function init(p: { branch: string; base: string; origin?: string; n
   await git(["fetch", "-q", "--no-auto-gc", mirror, "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"], { cwd });
   await git(["update-ref", BASE_REF, p.base], { cwd });
   await git(["reset", "-q", "--hard", p.base], { cwd });
+  mkdirSync(`${cwd}/.git/info`, { recursive: true });
+  appendFileSync(`${cwd}/.git/info/exclude`, "\n/.vms/\n");
+  try { mkdirSync(`${cwd}/.vms`); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
   rmSync(`${cwd}/${UNFINISHED}`);
 }
 
@@ -249,13 +254,13 @@ export async function commit(p: { message: string }): Promise<{ head: string }> 
  * Everything as a commit, without touching the branch, the index or the
  * files. It is what keeps a removed workspace's work.
  */
-export async function snapshot(): Promise<{ head: string; commit: string; dirty: boolean }> {
-  const head = (await git(["rev-parse", "HEAD"])).trim();
-  const tree = await withEverything(async (env) => (await git(["write-tree"], { env })).trim(), ["-A"]);
-  const dirty = tree !== (await git(["rev-parse", "HEAD^{tree}"])).trim();
+export async function snapshot(cwd = WORKSPACE): Promise<{ head: string; commit: string; dirty: boolean }> {
+  const head = (await git(["rev-parse", "HEAD"], { cwd })).trim();
+  const tree = await withEverything(async (env) => (await git(["write-tree"], { env, cwd })).trim(), ["-A"], cwd);
+  const dirty = tree !== (await git(["rev-parse", "HEAD^{tree}"], { cwd })).trim();
   const env = { GIT_AUTHOR_NAME: "Mindhead", GIT_AUTHOR_EMAIL: "mindhead@localhost", GIT_COMMITTER_NAME: "Mindhead", GIT_COMMITTER_EMAIL: "mindhead@localhost" };
-  const made = dirty ? (await git(["commit-tree", tree, "-p", head, "-m", "Uncommitted work, saved by Mindhead"], { env })).trim() : head;
-  await git(["update-ref", "refs/mindhead/snapshot", made]);
+  const made = dirty ? (await git(["commit-tree", tree, "-p", head, "-m", "Uncommitted work, saved by Mindhead"], { env, cwd })).trim() : head;
+  await git(["update-ref", "refs/mindhead/snapshot", made], { cwd });
   return { head, commit: made, dirty };
 }
 

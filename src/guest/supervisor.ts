@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, 
 import { connect as netConnect, createServer, type Server, type Socket } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { FROM_THERE, Kind, Peer, PROTOCOL_VERSION, type Frame } from "../shared/protocol.ts";
+import { deviceScan } from "../shared/devices.ts";
 import { Share, Tunnel } from "../shared/tunnel.ts";
 import type { TerminalInfo } from "../shared/types.ts";
 import { engineUp } from "./engine.ts";
@@ -29,6 +30,7 @@ import { Deliveries } from "./deliveries.ts";
 import { Limits } from "./limits.ts";
 import { Logins } from "./logins.ts";
 import { Skills } from "./skills.ts";
+import { SSH_SOCKET, SshAgent } from "./ssh-agent.ts";
 import { ActivityReader } from "./activity.ts";
 import { AgentVitals } from "./vitals.ts";
 import { inTerminal, inTranscripts } from "./search.ts";
@@ -123,6 +125,8 @@ export class Supervisor {
 
   private readonly logins = new Logins(HOME);
 
+  private readonly ssh = new SshAgent(HOME, { proxied: !!process.env.HTTPS_PROXY });
+
   private readonly skills: Skills;
 
   /** The repository as restoring a hunk needs it: the diff the window shows, and git to apply a patch. */
@@ -194,6 +198,7 @@ export class Supervisor {
         this.connections.delete(connection);
       });
     }).listen(SOCKET);
+    this.ssh.listen();
 
     setInterval(() => this.checkPorts(), 2500);
     setInterval(() => this.endTurnIfQuiet(), 1000);
@@ -265,6 +270,7 @@ export class Supervisor {
           kernel: kernelFacts(),
           confirms: true,
           devices: true,
+          sshKeys: true,
           limits: this.limits.now(),
           toldTask: this.deliveries.task,
         };
@@ -341,6 +347,7 @@ export class Supervisor {
       case "fs.list": return listFolder(String(p.path));
       case "fs.read": return readBlob(String(p.path));
       case "fs.write": return writeBlob(String(p.path), String(p.data));
+      case "ssh.put": return this.ssh.put(String(p.by), p.keys, (what) => from.peer.call("ssh.sign", what, 20_000));
       case "devices.put": return this.listenFor(new Set((p.ports as unknown[]).map(Number)));
       case "tcp.open": return this.connect(from, Number(p.channel), Number(p.port), p.confirms === true);
 
@@ -655,14 +662,20 @@ function baseEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== "MINDHEAD_SPEC") env[key] = value;
   }
-  return { ...env, HOME, USER: "agent", SHELL: "/bin/bash", LANG: "C.UTF-8", TMPDIR: `${HOME}/.tmp`, MINDHEAD: "1" };
+  return { ...env, HOME, USER: "agent", SHELL: "/bin/bash", LANG: "C.UTF-8", TMPDIR: `${HOME}/.tmp`, SSH_AUTH_SOCK: SSH_SOCKET, MINDHEAD: "1" };
 }
 
 /** What the kernel says this container may do. Part of the audit. */
 function kernelFacts(): Record<string, string> {
+  let devices = "";
+  try {
+    const scan = Bun.spawnSync(["/bin/sh", "-c", deviceScan], { timeout: 15_000 });
+    if (scan.success) devices = scan.stdout.toString();
+  } catch { /* The controller retries through the engine. */ }
   const status = readFileSync("/proc/self/status", "utf8");
   const field = (name: string) => new RegExp(`^${name}:\\s*(.+)$`, "m").exec(status)?.[1]?.trim() ?? "";
   return {
+    devices,
     uid: field("Uid").split(/\s+/)[0] ?? "",
     capEff: field("CapEff"),
     capBnd: field("CapBnd"),

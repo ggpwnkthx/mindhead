@@ -37,8 +37,8 @@ or login it was given, and, with an open network, send things out.
 Every container: user 59000 and never root, all capabilities dropped, a
 read-only image, a pid limit, no host namespace, and only named volumes. The type
 that describes containers ([spec.ts](../src/engine/spec.ts)) has no field for a
-bind mount, `--privileged` or an extra capability, so nothing in Mindhead can ask
-for one.
+bind mount, `--privileged` or an extra capability. Only the VM role can request
+KVM, its nonzero group and the workspace's SELinux level.
 
 Why 59000: on rootful Docker without user namespace remapping, a container's user
 ids are the host's. If a process got out, 1000 would probably be you.
@@ -77,11 +77,64 @@ namespaces, as any user of an ordinary Linux desktop can, and bugs there have
 been a way to root. Without `--containers` it can't. Where that matters, run the
 host as a VM of its own, keep its kernel current, and use rootless Podman.
 
+### Virtual machines
+
+A person can enable QEMU for a project or a new workspace with `--vms on`
+(emulation) or `--vms kvm`. The default is `off`. Agents they start get the same setting, never more;
+each falls back to emulation by itself where its host has no KVM. Treat the VM container as controlled by the agent, including
+when it boots an untrusted disk.
+
+| What the VM container gets | Why |
+| --- | --- |
+| User 59000, no capabilities, no-new-privileges, a read-only image and the workspace's seccomp filter | QEMU can emulate a CPU with those ordinary rights |
+| The code volume at `/workspace` and private temporary storage | The agent can prepare disks and seeds and use Unix sockets there |
+| The workspace's network namespace and proxy settings | Port forwards and monitors on loopback work from the agent |
+| Its own copy of the workspace's memory, CPU and process limits | All its machines draw on that allowance together |
+| Only with KVM granted, `/dev/kvm` and if needed its numeric group | Hardware acceleration for the host architecture |
+
+The commands in the agent's image pass their arguments, working directory and
+standard streams to a service over a Linux abstract Unix socket. Its name exists
+only in this workspace's network namespace. There is no TCP listener for the
+service. The agent container's configuration adds no device or extra
+capability. Programs in the VM container can pass an open `/dev/kvm` descriptor
+over Unix sockets to programs in the agent container or its nested engine
+because they share the network namespace. Granting KVM gives the workspace as a
+whole access. The VM service's command list is a convenience. The agent can
+run arbitrary programs in the VM container through QEMU options such as
+`-incoming exec:…`.
+
+QEMU user networking uses the same routes as the agent. With `public` and
+`allowlist` the network is internal and the gate remains the only way out.
+Configure the guest's HTTP and HTTPS clients with the proxy URLs from the
+agent's environment, for example in cloud-init. A guest doesn't inherit those
+variables automatically. Keep disks under `/workspace/.vms`, which Mindhead creates
+and Git ignores through the repository's local exclude file. Anything outside
+it that isn't ignored is saved with the work. There is no disk quota or image
+cache shared between agents.
+
+KVM exposes the host kernel's virtualization interface, including the calls
+that create virtual CPUs and manage guest memory. Leave it off for untrusted
+workloads or when that extra kernel attack surface isn't acceptable. Emulation
+is much slower. On a rootless host, membership in the host's `kvm` group alone
+doesn't grant KVM. The host group doesn't map to a usable supplemental group
+for the VM container's user, so Mindhead requires a device open to all users
+in rootless mode. Mindhead checks device permissions and tries to create a VM
+as the container user.
+If the device or nested virtualization is unavailable, it runs without the
+device and reports the reason in the start log and `mindhead status`.
+
 ### The check
 
 Before an agent starts, Mindhead reads back from the engine what the containers
 really are, and from inside what the kernel enforces on them (`CapEff`, `CapBnd`,
-`NoNewPrivs`, `Seccomp`). If anything is off, the workspace is stopped. The
+`NoNewPrivs`, `Seccomp`). In each container it checks device nodes under
+`/dev` and mounted elsewhere against the role's allowed paths and device
+numbers. Rootless Podman can leave a bound device out of its report.
+If the scan is still unavailable after a retry, the check fails on rootless
+Podman and otherwise relies on the engine’s report and records why.
+Mindhead also checks extra groups, device requests and device rules. A VM
+that fails isolation with KVM is recreated without the device and checked
+again. If any check still fails, the workspace is stopped. The
 result is under Isolation, and `mindhead audit <workspace>` does it again.
 
 ## Git and credentials
@@ -100,6 +153,8 @@ result is under Isolation, and `mindhead audit <workspace>` does it again.
   `logins.json`, readable by you only and not encrypted. Keys and tokens go over
   the link into the environment of the harness's process, and are in no
   container configuration, image, label or command line.
+- SSH keys that you make in Mindhead for agents are in `ssh-keys.json` next to them, kept
+  the same way. Those never go into a workspace, not even when you share one (below).
 
 **The agent can read the key or login it works with.** Nothing here hides it.
 Use keys with a spending limit, and `allowlist` for work on untrusted input. It gets the
@@ -126,6 +181,45 @@ workspaces that need them, over the link. Nothing a workspace does to its copy
 comes back, so an agent can't put its own account in the place of yours. If
 somebody signs in by hand inside a workspace, it stays there until a person shares
 it. That is a decision: the agent could have put that login there.
+
+**An SSH key for agents stays on your machine: an agent can use it, but not read it.**
+Mindhead makes the key (`mindhead ssh-key new`), and nobody has it until you share it with a
+project. Then every agent of the project has it, its orchestrator too. In the workspace there
+is only the public half and a socket that speaks the ssh-agent protocol. What is to be signed
+goes over the link to your machine, which signs it and sends the signature back. Your own SSH
+keys have no part in this, and can't be imported.
+
+- *What an agent can do with it while you share it:* anything that the user it logs in as may do
+  on every host that accepts the key, whether you named that host or not. That holds for whatever
+  the agent reads, too: a web page or an issue that talks it into something has the key as well.
+  It can have other data signed as well as logins, such as files.
+- *Taking it back* (`mindhead ssh-key share <key> --project <p> --off`, or `rm`) ends that at
+  once. Your machine looks at every signature whether the workspace still has the key, so it
+  doesn't matter what the workspace makes of the news. A connection that is open by then needs
+  no more signatures: it lasts until it ends or you stop the agent. With `allowlist` or `public`
+  it is also cut if the workspace's gate is made again, which happens when the key's hosts
+  changed what the gate lets through. What the agent did or left behind on the host stays: a key
+  of its own in `authorized_keys`, for one.
+- *The record:* `mindhead ssh-key log` has the last 100 uses of each key, with the workspace and
+  the time. It can't tell the host or what was done there, and it goes when you delete the key.
+- *The host's own key:* `mindhead ssh-key host` asks the host for it and shows its fingerprint.
+  Compare that with what the service says, since the first answer could be somebody else's. Agents
+  then connect to nothing that has another key, unless one turns that check off for itself.
+- *The network:* with `allowlist`, each host you named for a key that a workspace has is open on
+  that key's port, and on no other. When you take the key back, it closes only if no other rule
+  of the workspace's allowlist matches it: your own, or one for a login, a harness or another key.
+  And it closes once the gate was made again. That can fail, or have to wait until the
+  workspace can be reached; Mindhead then says so, and tries again when the link is back or
+  the workspace starts. Until then the host may stay reachable, but nothing is signed. With
+  `public`, 22 and the ports from 1024 are open anyway, and a named host's port is opened if it is
+  another one.
+  Private addresses stay closed in both: a machine in your own network can only be reached with
+  an open network.
+- *A host that logins are kept off* gets no SSH keys either: root there could use the socket.
+
+So keep small what the key opens. At a git host, make it a deploy key for one repository,
+read-only if that is enough. On a server, give it a user of its own with few rights. In
+`authorized_keys`, put `restrict` in front of it, and `command="..."` if it is for one thing only.
 
 **Skills go one way, too.** A shared skill is a person's instructions and files for
 every agent that gets it. The library is on the controller; skills are sent from there

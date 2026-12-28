@@ -2,7 +2,11 @@
 
 import type { SignalKind, Vitals } from "./signals.ts";
 import type { PersonalSkill, SkillRefresh } from "./skills.ts";
+import type { SshKeyInfo } from "./ssh-keys.ts";
 import type { TestRunSummary } from "./tests.ts";
+
+export type VmMode = "off" | "emulated" | "kvm";
+export type KvmAccess = { ok: true; gid?: number } | { ok: false; reason: string };
 
 export type EngineName = "podman" | "docker";
 
@@ -35,6 +39,7 @@ export interface HostFacts {
   seccomp: boolean;
   apparmor: boolean;
   selinux: boolean;
+  kvm?: KvmAccess;
   /** Can nested engines work here? With the reason when they can't. */
   nesting: { ok: boolean; reason?: string };
   /** Where the engine keeps volumes, on the host. Left out when that is inside of a virtual machine. */
@@ -92,7 +97,7 @@ export interface ProjectConfig {
   setup?: string;
   /** The command the test panel runs in the workspace. */
   testCommand?: string;
-  defaults: { host: string; harness: string; /** For that harness. */ model?: string; nested: boolean; egress: EgressPolicy; limits: Limits };
+  defaults: { host: string; harness: string; /** For that harness. */ model?: string; nested: boolean; vms?: VmMode; egress: EgressPolicy; limits: Limits };
   /** Ports that open on this machine by themselves once something listens on them. */
   ports?: number[];
   /** May an agent publish its branch by itself? */
@@ -655,6 +660,10 @@ export interface WorkspaceConfig {
   role?: "orchestrator";
   issue?: { number: number; title: string; url: string };
   nested: boolean;
+  /** Missing on older workspaces means off. */
+  vms?: VmMode;
+  /** Actual grant at last start when KVM was requested. */
+  kvm?: KvmAccess;
   egress: EgressPolicy;
   limits: Limits;
   image: string;
@@ -703,6 +712,7 @@ export interface ListeningPort {
 }
 
 export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
+  vmDown?: boolean;
   /** The copies a person picked, without their files. */
   givenSkills?: Pick<PersonalSkill, "id" | "pick" | "rev" | "source">[];
   skillsMissing?: Record<string, string>;
@@ -738,13 +748,15 @@ export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
   /** The last isolation audit. */
   audit?: AuditReport;
   pr?: { number: number; url: string; state: string };
+  /** Its project has SSH keys, but something is in the way of using them here: what, as in "it was started by an older Mindhead". */
+  sshKeysWhy?: string;
 }
 
 /** Something the network gate turned away. */
 export interface Blocked { at: string; host: string; port: number; why: string }
 
 export interface ContainerUsage {
-  role: "workspace" | "engine" | "egress";
+  role: "workspace" | "engine" | "vm" | "egress";
   /** Percent of one CPU. */
   cpu: number;
   memoryBytes: number;
@@ -792,7 +804,7 @@ export interface AuditCheck {
 export interface AuditReport {
   at: number;
   ok: boolean;
-  containers: { name: string; role: "workspace" | "engine" | "egress"; checks: AuditCheck[] }[];
+  containers: { name: string; role: ContainerUsage["role"]; checks: AuditCheck[] }[];
 }
 
 // ── Git ──────────────────────────────────────────────────────────────────
@@ -1246,6 +1258,8 @@ export interface AppState {
   rooms: RoomInfo[];
   /** Names only; values never leave the controller except into a workspace. */
   secrets: { name: string; scope: string }[];
+  /** Never the private halves. */
+  sshKeys: SshKeyInfo[];
   forwards: { workspaceId: string; port: number; localPort: number }[];
   /** Forwarded ports that are open a second time, with our script in the pages. See core/preview.ts. */
   previews: { workspaceId: string; port: number; url: string; origin: string }[];

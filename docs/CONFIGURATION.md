@@ -4,9 +4,16 @@
 
 Projects are set up in the window, in the Settings tab of the project's page, or with
 `mindhead project set`: what new agents start with (harness, model, host, network,
-containers), setup command, test command, main branch, image, ports, limits, and whether
+containers, virtual machines), setup command, test command, main branch, image, ports, limits, and whether
 agents may publish without asking. What is picked for one agent goes first, then the
 project's setting.
+
+`mindhead project set shop --containers on` gives new agents their own container
+engine. `mindhead project set shop --vms on` enables emulated QEMU. Use
+`--vms kvm` to allow hardware acceleration with emulation as a fallback, or
+`--vms off` to turn virtual machines off (the default). The window has the same
+choices under **Containers** and **Virtual machines**. See
+[Virtual machines](WORKSPACES.md#virtual-machines) for what agents can run.
 
 **The test command** is what "Run tests" runs in a workspace, with `bash`, at the top of
 the repository. Left empty, Mindhead guesses one from what the repository has
@@ -54,6 +61,13 @@ With `defaultSkillRepos` set to `false`, Mindhead neither adds nor fetches the
 [three public skill repositories that come with it](SKILLS.md#the-three-that-come-with-mindhead).
 Those it has added already stay until you remove them. Which ones an installation was given is kept
 in its database, not here.
+
+## `~/.config/mindhead/ssh-keys.json`
+
+The [SSH keys for agents](LOGINS.md#ssh-keys-for-agents): each one's two halves, what it is
+for, its hosts and the projects that have it. Only you can read it (mode 600). The private
+halves are in it unencrypted, so treat it like a private key file, backups included.
+Mindhead writes it; change keys in the window or with `mindhead ssh-key`, not here.
 
 ## `~/.config/mindhead/harnesses.json`
 

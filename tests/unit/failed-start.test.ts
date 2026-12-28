@@ -257,3 +257,145 @@ test("in the workspace: nobody listens, a wrong answer, and a right one", async 
   expect(nobody).toMatchObject({ up: false, open: false });
   expect(nobody.error).toBeTruthy();
 });
+
+test("status forecasts acceleration per host for either KVM setting", async () => {
+  const local = host();
+  const status = async () => (await app.agents.handle(config.id, "status", {}) as any).agents.hosts[0];
+  const lead = app.store.workspaces.put({ ...config, role: "orchestrator" });
+  expect((await status()).virtualMachines).toBeUndefined();
+  app.store.workspaces.put({ ...lead, vms: "kvm" });
+  expect((await status()).virtualMachines).toContain("hasn't probed");
+  app.hosts.all = () => [{ ...local, facts: { ...local.facts!, kvm: { ok: true } } }];
+  expect((await status()).virtualMachines).toContain("accelerated");
+  app.store.workspaces.put(lead);
+  app.store.projects.put({ ...project, defaults: { ...project.defaults, vms: "kvm" } });
+  app.hosts.all = () => [{ ...local, facts: { ...local.facts!, kvm: { ok: false, reason: "not visible" } } }];
+  expect((await status()).virtualMachines).toContain("not visible");
+});
+
+test("VM startup only retries device refusal, check-kvm exit 3 or failed isolation", async () => {
+  const created: any[] = [];
+  const granted = { ok: true, gid: 108 };
+  const engine = {
+    facts: { kvm: granted, rootless: true }, name: "podman",
+    inspect: async () => ({ ...RUNNING, Id: "main" }),
+    create: async (spec: any) => { created.push(spec); },
+    start: async () => {}, remove: async () => {},
+    exec: async (args: string[], opts: any) => {
+      if (args.includes("check-kvm")) {
+        expect(opts.timeoutMs).toBeGreaterThan(30000);
+        return { code: exit, stderr: "device denied\nextra details" };
+      }
+      return { code: 0, stderr: "", stdout: "21b6 1:3 /dev/null" };
+    },
+  };
+  const start = () => ws().startVm(engine, { ...config, vms: "kvm" }, "image", {}, undefined, new AbortController().signal);
+  let exit = 3;
+  expect(await start()).toEqual({ ok: false, reason: "device denied" });
+  expect(created.map(s => s.kvm)).toEqual([true, false]);
+  expect(JSON.parse(created[0].labels["mindhead.kvm"])).toEqual(granted);
+  expect(JSON.parse(created[1].labels["mindhead.kvm"])).toEqual({ ok: false, reason: "device denied" });
+  created.length = 0;
+  exit = 1;
+  await expect(start()).rejects.toThrow("device denied");
+  expect(created).toHaveLength(1);
+  exit = 0;
+  expect((await start()).reason).toContain("isolation");
+  engine.create = async s => { if (s.kvm) throw new Error("podman create --pull failed (exit 125): Error: stat /dev/kvm"); };
+  expect(await start()).toEqual({ ok: false, reason: "the container engine refused /dev/kvm" });
+  engine.create = async () => { throw new Error("no space"); };
+  await expect(start()).rejects.toThrow("no space");
+});
+
+test("adoption uses the VM label, and a stopped VM is down in both views", async () => {
+  const workspace = { ...config, vms: "kvm", kvm: { ok: false, reason: "previous start" } };
+  const labels = ws().mainSpec(workspace, project, {}, "image", {}, "repo", undefined, "ip").labels;
+  expect(JSON.parse(labels["mindhead.config"]).workspace.kvm).toBeUndefined();
+  const grant = { ok: true, gid: 108 } as const;
+  app.store.workspaces.delete(config.id);
+  own.list = () => [
+    { name: "mindhead-w11111", running: false, labels: { ...labels, "mindhead.workspace": config.id } },
+    { name: "mindhead-w11111-vm", running: false, labels: { "mindhead.role": "vm", "mindhead.workspace": config.id, "mindhead.kvm": JSON.stringify(grant) } },
+  ];
+  await app.workspaces.reconcile("local", app.hosts.engine("local"));
+  expect(app.workspaces.config(config.id).kvm).toEqual(grant);
+  delete ws().audit;
+  live().state = "running";
+  own.inspect = () => ({
+    ...RUNNING, Config: { User: "59000:59000" },
+    HostConfig: { Privileged: false, ReadonlyRootfs: true, CapDrop: ["ALL"], SecurityOpt: ["no-new-privileges", "seccomp={}"], GroupAdd: ["108"],
+      Devices: [{ PathOnHost: "/dev/kvm", PathInContainer: "/dev/kvm" }], NetworkMode: "container:mindhead-w11111" },
+    Mounts: [{ Type: "volume", Name: "mindhead-w11111-code", Destination: "/workspace" }],
+  });
+  own.exec = () => ({ code: 0, stdout: "21b6 1:3 /dev/null\n21b0 a:e8 /dev/kvm\n" });
+  expect((await app.workspaces.audit(config.id, ["vm"])).ok).toBe(true);
+  own.inspect = () => ({ State: { Running: false } });
+  expect(await app.agents.handle(config.id, "status", {})).toMatchObject({ virtualMachines: expect.stringContaining("down") });
+  const report = await app.workspaces.audit(config.id, ["vm"]);
+  expect(report.containers[0]!.checks).toContainEqual(expect.objectContaining({ id: "running", ok: false }));
+  expect(app.workspaces.get(config.id).vmDown).toBe(true);
+  expect(await app.agents.handle(config.id, "status", {})).toMatchObject({ virtualMachines: expect.stringContaining("down") });
+});
+
+test("a VM service error names the step and container without falling back", async () => {
+  app.store.workspaces.put({ ...config, vms: "kvm" });
+  own.hasImage = () => true;
+  own.exec = () => ({ code: 2, stderr: "service took too long" });
+  const error = await fails();
+  expect(failedStep()).toBe("containers");
+  expect(error).toContain("VM container didn't start");
+  expect(error).toContain("mindhead-w11111-vm");
+  expect(error).toContain("service took too long");
+});
+
+test("an absent or unrecognised workspace label means no VM label option even on SELinux", async () => {
+  delete ws().audit;
+  for (const ProcessLabel of [undefined, "", "u:r:t:s0", "u:r:t:s0:c1,disable"]) {
+    let options: string[] = [];
+    let created = false;
+    const engine = {
+      facts: { selinux: true },
+      inspect: async () => ({ ...RUNNING, ProcessLabel, HostConfig: { SecurityOpt: options } }),
+      create: async (spec: any) => { created = true; expect(spec.level).toBeUndefined(); },
+      start: async () => {},
+      exec: async () => ({ code: 0, stderr: "", stdout: "21b6 1:3 /dev/null" }),
+    };
+    app.hosts.engine = () => engine as any;
+    await ws().startVm(engine, { ...config, vms: "emulated" }, "image", {}, undefined, new AbortController().signal);
+    expect(created).toBe(true);
+    const label = async () => (await app.workspaces.audit(config.id, ["workspace", "vm"])).containers[1]!.checks.find(c => c.id === "label")!;
+    expect((await label()).ok).toBe(true);
+    options = ["label=level:s0:c1,c2"];
+    expect((await label()).ok).toBe(false);
+  }
+});
+
+test("an older supervisor or an empty scan triggers exec and one retry, preserving any unexpected nodes", async () => {
+  delete ws().audit;
+  const clean = { code: 0, stdout: "21b6 1:3 /dev/null\n" };
+  for (const [name, rootless] of [["docker", false], ["podman", false], ["podman", true]] as const) {
+    const required = name === "podman" && rootless;
+    for (const devices of [undefined, ""]) {
+      live().link = { hello: { kernel: { devices } }, close() {} };
+      const check = async (attempt: (n: number) => unknown) => {
+        let tries = 0;
+        app.hosts.engine = () => ({ name, facts: { rootless }, inspect: async () => RUNNING, exec: async () => attempt(++tries) }) as any;
+        const report = await app.workspaces.audit(config.id, ["workspace"]);
+        expect(tries).toBe(2);
+        return report.containers[0]!.checks.find(c => c.id === "devices")!;
+      };
+      expect((await check(n => n === 1 ? { code: 1, stdout: "" } : clean)).ok).toBe(true);
+      for (const [reason, attempt] of [
+        ["timed out", () => { throw new Error("exec timed out"); }],
+        ["could not run", () => { throw new Error("unreachable"); }],
+        ["no scan output", () => ({ code: 0, stdout: "" })],
+        ["code 127", () => ({ code: 127, stdout: "find not found", stderr: "" })],
+      ] as const) {
+        const result = await check(attempt);
+        expect(result.ok).toBe(!required);
+        expect(result.found).toContain(reason);
+      }
+      expect((await check(n => n === 1 ? { code: 1, stdout: "21b6 1:3 /tmp/hidden" } : clean)).ok).toBe(false);
+    }
+  }
+});

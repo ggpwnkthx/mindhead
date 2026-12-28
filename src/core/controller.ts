@@ -34,6 +34,7 @@ import { Queue } from "./queue.ts";
 import { services } from "./providers.ts";
 import { ConversationSearch } from "./search.ts";
 import { Schedules } from "./schedules.ts";
+import { SshKeys } from "./ssh-keys.ts";
 import { Secrets, Store } from "./store.ts";
 import { Usage } from "./usage.ts";
 import { Versions } from "./versions.ts";
@@ -49,6 +50,7 @@ export interface Announcement {
 export class Controller {
   readonly store = new Store();
   readonly secrets = new Secrets();
+  readonly sshKeys = new SshKeys(this);
   readonly about = new About(this);
   readonly versions = new Versions(this);
   readonly logins = new Logins(this);
@@ -160,6 +162,7 @@ export class Controller {
       forges: Object.fromEntries(this.forges),
       rooms: this.logins.roomInfo(),
       secrets: this.secrets.list(),
+      sshKeys: this.sshKeys.all(),
       forwards: this.forwards.all(),
       previews: this.previews.all(),
       devices: this.devices.all(),
@@ -280,6 +283,7 @@ export class Controller {
         host: p.host ?? LOCAL,
         harness: harness(p.harness ?? "claude").id,
         nested: false,
+        vms: "off",
         egress: { mode: "open", allow: [] },
         limits: { pids: 4096 },
       },
@@ -319,6 +323,7 @@ export class Controller {
     this.store.schedules.deleteWhere((s) => s.projectId === id);
     this.store.tasks.deleteWhere((t) => t.projectId === id);
     this.logins.forgetProject(id);
+    this.sshKeys.forgetProject(id);
     this.skillRepos.forgetProject(id);
     this.skills.forgetProject(id);
     this.assessments.forgetProject(id);

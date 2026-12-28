@@ -7,7 +7,8 @@
  * the proxy settings doesn't get around it, it gets nowhere.
  *
  * "public"    any host, but only public addresses: not the host's network,
- *             not other containers, not a cloud's metadata service.
+ *             not other containers, not a cloud's metadata service. The usual
+ *             ports, and what is listed with a port of its own.
  * "allowlist" the listed names, and still only public addresses.
  *
  * TLS is passed through as it is, never opened.
@@ -25,7 +26,7 @@ export const NOT_LISTED = "not on the list";
 
 export function allowed(policy: EgressPolicy, host: string, port: number): boolean {
   const name = host.toLowerCase().replace(/\.$/, "");
-  if (policy.mode === "public") return port === 80 || port === 443 || port === 22 || port >= 1024;
+  if (policy.mode === "public" && (port === 80 || port === 443 || port === 22 || port >= 1024)) return true;
   return policy.allow.some((rule) => {
     const [, pattern, own] = /^(.*?)(?::(\d+))?$/.exec(rule.trim().toLowerCase())!;
     if (!pattern || (own ? Number(own) !== port : port !== 80 && port !== 443)) return false;

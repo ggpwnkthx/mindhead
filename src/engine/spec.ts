@@ -4,7 +4,8 @@
  * The type is the first line of defence: there is no field for
  * --privileged, for a bind mount, for a host namespace or for an extra
  * capability, so no code path (and no bug in one) can ask for them. What a
- * container is allowed beyond the baseline follows from its role alone.
+ * container may request follows from its role. Only a VM can request
+ * KVM, its group and the workspace's SELinux level.
  */
 
 import type { EngineName, HostFacts, Limits } from "../shared/types.ts";
@@ -22,7 +23,7 @@ export const NESTED_API = "tcp://127.0.0.1:2375";
 export const NESTED_API_PORT = 2375;
 
 /** A room is where somebody signs in: locked down like a workspace, with nothing on disk. */
-export type Role = "workspace" | "engine" | "egress" | "helper" | "room";
+export type Role = "workspace" | "vm" | "engine" | "egress" | "helper" | "room";
 
 export type Mount =
   | { type: "volume"; name: string; at: string; readOnly?: boolean }
@@ -31,9 +32,8 @@ export type Mount =
 
 export type Network = { join: "network"; name: string; ip?: string } | { join: "container"; name: string };
 
-export interface ContainerSpec {
+interface CommonSpec {
   name: string;
-  role: Role;
   image: string;
   command: string[];
   labels: Record<string, string>;
@@ -43,6 +43,21 @@ export interface ContainerSpec {
   network: Network;
   limits: Limits;
   hostname?: string;
+}
+
+export type ContainerSpec = CommonSpec & (
+  | { role: "vm"; kvm?: boolean; kvmGid?: number; level?: string }
+  | { role: Exclude<Role, "vm">; kvm?: never; kvmGid?: never; level?: never }
+);
+
+export const validGid = (gid: number) => Number.isInteger(gid) && gid >= 1 && gid < 0xffffffff;
+const LEVEL = /^s0:c[0-9]+(?:,c[0-9]+)*$/;
+
+export function containerLevel(inspect: any): string | undefined {
+  const label = inspect?.ProcessLabel || inspect?.MountLabel;
+  if (typeof label !== "string") return;
+  const level = label.split(":").slice(3).join(":");
+  return LEVEL.test(level) ? level : undefined;
 }
 
 export interface Rendered {
@@ -116,7 +131,7 @@ export interface Profiles {
   workspace: string;
 }
 
-export function render(spec: ContainerSpec, engine: EngineName, facts: Pick<HostFacts, "apparmor">, profiles: Profiles): Rendered {
+export function render(spec: ContainerSpec, engine: EngineName, facts: Pick<HostFacts, "apparmor"> & { selinux?: boolean }, profiles: Profiles): Rendered {
   const args = ["--name", checked("container name", spec.name, NAME), ...baseline(spec)];
   let stdin: string | undefined;
 
@@ -125,6 +140,16 @@ export function render(spec: ContainerSpec, engine: EngineName, facts: Pick<Host
     stdin = profiles.engine;
   } else {
     args.push("--security-opt", "no-new-privileges");
+    if (spec.role === "vm" && facts.selinux && spec.level !== undefined) {
+      args.push("--security-opt", "label=level:" + checked("SELinux level", spec.level, LEVEL));
+    }
+    if (spec.role === "vm" && spec.kvm === true) {
+      args.push("--device", "/dev/kvm");
+      if (spec.kvmGid !== undefined) {
+        if (!validGid(spec.kvmGid)) throw new Error("invalid KVM group");
+        args.push("--group-add", String(spec.kvmGid));
+      }
+    }
     // A helper's stdin is taken: git talks over it. It only runs our own git.
     if (spec.role !== "helper") {
       args.push("--security-opt", "seccomp=/dev/stdin");

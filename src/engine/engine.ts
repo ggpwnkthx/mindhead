@@ -16,6 +16,7 @@ export const LABEL = {
   assessment: "mindhead.assessment",
   renews: "mindhead.renews",
   config: "mindhead.config",
+  kvm: "mindhead.kvm",
   project: "mindhead.project",
   subnet: "mindhead.subnet",
 } as const;

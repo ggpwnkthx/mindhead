@@ -26,6 +26,7 @@ import { wideLine } from "../shared/wide.ts";
 import { indexOf, WAIT_LABEL, waitOf, whyOf } from "../shared/waiting.ts";
 import { cacheText, entryOf, tokens, turnText } from "../shared/timers.ts";
 import { readSkill } from "./skills.ts";
+import { sshKey } from "./ssh-keys.ts";
 
 const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any machine you can SSH to
 
@@ -41,7 +42,7 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead host rm <name>
 
   mindhead project add <git url | folder> [--name n] [--host h] [--harness h]
-  mindhead project set <name> [--setup cmd] [--test-command cmd] [--image i] [--host h] [--harness h] [--model m] [--containers on|off]
+  mindhead project set <name> [--setup cmd] [--test-command cmd] [--image i] [--host h] [--harness h] [--model m] [--containers on|off] [--vms off|on|kvm]
                        [--network open|public|allowlist] [--allow a,b] [--memory mb] [--cpus n]
                        [--publish ask|allow|deny] [--ports 3000,5432]   ports that open here by themselves
   mindhead project rm <name> [--agents] [--force]   --agents removes its orchestrator, agents and archived workspaces
@@ -70,7 +71,8 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead tasks --problems [--project p]   instead, what doesn't add up between its tasks and workspaces
 
   mindhead new "<task>" [--project p] [--host h] [--harness h] [--model m] [--name n] [--base branch]
-                       [--containers] [--network open|public|allowlist] [--allow a,b] [--issue n]
+                       [--containers] [--vms off|on|kvm] [--network open|public|allowlist] [--allow a,b] [--issue n]
+                       --vms on emulates, kvm allows hardware acceleration with emulation as fallback
                        [--skill <name | owner/repo/name>]   give this agent a skill; repeat for more
                        [--template name] [--set what=text]   start from a template; its blanks are asked for
   mindhead model [workspace] [<model>]      which there are, or have an agent go on with another one: opus,
@@ -135,6 +137,17 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead logout <name>                    everywhere at once
   mindhead secret set <NAME> [--project p]  reads the value from the terminal or from stdin
   mindhead secret rm <NAME> [--project p]
+  mindhead ssh-key                          SSH keys that Mindhead made for agents: what for, which hosts, which projects
+  mindhead ssh-key new <name> [--note "..."]   make one and print its public half. The private half stays on this machine:
+                       agents can use the key, but not read it
+  mindhead ssh-key show <name>              its public half again
+  mindhead ssh-key host <key> <host> [--port n] [--user u]   a host it is for: agents know its host keys then, and can
+                       reach it with an allowlist. Asks the host for its keys and you whether they are right
+                       [--host-key "<line>"] [--yes]   takes them from here, or piped in; --yes doesn't ask
+  mindhead ssh-key host rm <key> <host> [--port n]
+  mindhead ssh-key share <key> --project p [--off]   for every agent of a project, at once; --off takes it back
+  mindhead ssh-key rm <name>                delete it, for everybody
+  mindhead ssh-key log [name]               who used it, and when
   mindhead skill                            skills: folders with a SKILL.md that tell agents how to do something,
                        for every project or for some; they are kept here and given to every harness
   mindhead skill add <folder | SKILL.md> [--name n] [--project p]   keep one, read from this machine
@@ -167,10 +180,10 @@ const { values: flags, positionals } = (() => {
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
         skill: { type: "string", multiple: true },
-        containers: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
+        containers: { type: "string" }, vms: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, starts: { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, starts: { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, note: { type: "string" }, "host-key": { type: "string", multiple: true }, yes: { type: "boolean" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -266,6 +279,13 @@ function egress() {
   if (!flags.network) return undefined;
   if (!["open", "public", "allowlist"].includes(flags.network)) throw new Error("--network is open, public or allowlist");
   return { mode: flags.network as "open" | "public" | "allowlist", allow: (flags.allow ?? "").split(",").map((s) => s.trim()).filter(Boolean) };
+}
+
+function vms(): Workspace["vms"] {
+  const value = flags.vms;
+  if (value === "on") return "emulated";
+  if (value === undefined || value === "off" || value === "kvm") return value;
+  throw new Error("--vms takes off, on (emulated) or kvm");
 }
 
 const on = (value: string | undefined) => (value === undefined ? undefined : !["off", "no", "false", "0"].includes(value));
@@ -591,6 +611,7 @@ async function main(): Promise<void> {
       return console.log(`Signed out of ${l.name} on every host.${l.group === "other" ? "" : " The service itself may still list it; you can end it there."}`);
     }
     case "secret": return secret(args);
+    case "ssh-key": return sshKey(args, flags, { call, state, project, table });
     case "skill": return skill(args);
     case "harness":
       if (args[0] && args[0] !== "update") throw new Error("mindhead harness, or mindhead harness update [id]");
@@ -720,6 +741,7 @@ async function projects([what, target]: string[]): Promise<void> {
           harness: flags.harness ?? d.harness,
           model: flags.model === undefined ? (flags.harness && flags.harness !== d.harness ? undefined : d.model) : flags.model === "default" ? "" : flags.model,
           nested: on(flags.containers) ?? d.nested,
+          vms: vms() ?? d.vms ?? "off",
           egress: egress() ?? d.egress,
           limits: { ...d.limits, ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
         },
@@ -864,7 +886,7 @@ async function create(prompt: string): Promise<void> {
     projectId: p.id, harness: flags.harness, model: flags.model === "default" ? "" : flags.model, name: flags.name, base: flags.base, image: flags.image,
     skills: flags.skill,
     hostId: flags.host ? (await byName(s.hosts, flags.host, "host")).id : undefined,
-    nested: on(flags.containers), egress: egress(),
+    nested: on(flags.containers), vms: vms(), egress: egress(),
     limits: { ...(flags.memory ? { memoryMb: Number(flags.memory) } : {}), ...(flags.cpus ? { cpus: Number(flags.cpus) } : {}) },
   };
   const w = flags.issue ? await call("workspace.fromIssue", { ...common, number: Number(flags.issue) }) : await call("workspace.create", { ...common, prompt: text || undefined, fillIn: template?.at ?? false });

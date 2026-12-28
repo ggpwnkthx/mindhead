@@ -5,7 +5,8 @@
  * below it until somebody says otherwise there. Plain functions, for the tests.
  */
 
-import type { AppState, EgressMode, ProjectConfig } from "../shared/types.ts";
+import type { AppState, EgressMode, ProjectConfig, VmMode } from "../shared/types.ts";
+import { kvmUnavailable } from "./vms.ts";
 
 export type Level = "app" | "project" | "agent";
 
@@ -21,7 +22,7 @@ export interface Held<T> {
 export type Picked = Record<string, string | undefined>;
 
 /** What was said for one agent. What isn't in here follows the project. */
-export interface Own { harnesses?: string[]; models?: Picked; hostId?: string; mode?: EgressMode; allow?: string[]; nested?: boolean }
+export interface Own { harnesses?: string[]; models?: Picked; hostId?: string; mode?: EgressMode; allow?: string[]; nested?: boolean; vms?: VmMode }
 
 /** Everything a new agent starts with, in the order in which it is shown. */
 export interface Start {
@@ -32,6 +33,9 @@ export interface Start {
   mode: Held<EgressMode>;
   allow: Held<string[]>;
   nested: Held<boolean>;
+  vms: Held<VmMode>;
+  /** Why a KVM request would run emulated on the chosen host. */
+  kvmUnavailable?: string;
   /** Why there can't be containers on that host, whatever anybody says. */
   cant?: string;
 }
@@ -58,7 +62,8 @@ export function startOf(app: Known, p: ProjectConfig, own: Own = {}): Start {
   // Without the project's host, any that is there will do, and the box says so.
   const usual: Held<string | undefined> = on(d.host) ? { value: d.host, from: "project" } : { value: online[0]?.id, from: "app" };
   const hostId: Held<string | undefined> = on(own.hostId) ? { value: own.hostId, from: "agent", under: d.host } : usual;
-  const nesting = app.hosts.find((h) => h.id === hostId.value)?.facts?.nesting;
+  const facts = online.find((h) => h.id === hostId.value)?.facts;
+  const nesting = facts?.nesting;
   const cant = nesting && !nesting.ok ? (nesting.reason ?? "This host can't do that") : undefined;
   const nested = held(d.nested, own.nested);
   return {
@@ -68,6 +73,8 @@ export function startOf(app: Known, p: ProjectConfig, own: Own = {}): Start {
     mode: held(d.egress.mode, own.mode),
     allow: held(d.egress.allow, own.allow),
     nested: cant ? { ...nested, value: false } : nested,
+    vms: held(d.vms ?? "off", own.vms),
+    kvmUnavailable: hostId.value ? kvmUnavailable(facts?.kvm) : undefined,
     cant,
   };
 }
@@ -88,6 +95,7 @@ export function differing(app: Known, p: ProjectConfig, own: Own): Own {
     ...(own.mode && own.mode !== d.egress.mode ? { mode: own.mode } : {}),
     ...(own.allow && !same(own.allow, d.egress.allow) ? { allow: own.allow } : {}),
     ...(own.nested !== undefined && own.nested !== d.nested ? { nested: own.nested } : {}),
+    ...(own.vms !== undefined && own.vms !== (d.vms ?? "off") ? { vms: own.vms } : {}),
   };
 }
 
@@ -105,6 +113,7 @@ export function toDefaults(d: ProjectConfig["defaults"], own: Own): Partial<Proj
     ...(own.hostId ? { host: own.hostId } : {}),
     ...(own.mode || own.allow ? { egress: { mode: own.mode ?? d.egress.mode, allow: own.allow ?? d.egress.allow } } : {}),
     ...(own.nested !== undefined ? { nested: own.nested } : {}),
+    ...(own.vms !== undefined ? { vms: own.vms } : {}),
   };
 }
 

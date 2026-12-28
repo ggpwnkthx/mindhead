@@ -61,6 +61,12 @@ to the other end of a network. DTR and RTS have to change at the same moment to 
 the loader, and the built-in port of Espressif's chips needs another order, which esptool
 can't know from there. Both are done next to the board.
 
+**An SSH key is a signature from here and a socket there.** An agent's `ssh` asks an
+ssh-agent, which is the supervisor ([ssh-agent.ts](../src/guest/ssh-agent.ts)). It only has the
+public halves, and passes what is to be signed over the link. The controller
+([ssh-keys.ts](../src/core/ssh-keys.ts)) looks whether the workspace still has the key, signs, and
+writes the use down. So a key can be taken back, which a file in a container can't.
+
 **Terminals belong to the supervisor.** It keeps a headless copy of every screen
 and sends that to whoever attaches, followed by what comes after. The copy also
 answers the questions programs ask their terminal, so an agent starts fine with
@@ -267,6 +273,7 @@ without the workspace.
 | What state something is in, and its sign | [web/status.ts](../src/web/status.ts), drawn in [web/ui/status.tsx](../src/web/ui/status.tsx) |
 | Colours and controls | [web/theme.css](../src/web/theme.css), [web/ui.tsx](../src/web/ui.tsx), how to use them [UI.md](UI.md) |
 | Boards and serial lines | [core/devices.ts](../src/core/devices.ts), [core/rfc2217.ts](../src/core/rfc2217.ts), [core/serial.ts](../src/core/serial.ts), [web/devices.tsx](../src/web/devices.tsx) |
+| SSH keys for agents | [core/ssh-keys.ts](../src/core/ssh-keys.ts), types [shared/ssh-keys.ts](../src/shared/ssh-keys.ts); in a workspace the agent [guest/ssh-agent.ts](../src/guest/ssh-agent.ts), its part of `~/.ssh` [guest/ssh-files.ts](../src/guest/ssh-files.ts), the way through the gate [guest/ssh-proxy.ts](../src/guest/ssh-proxy.ts); commands [cli/ssh-keys.ts](../src/cli/ssh-keys.ts) |
 | The network gate | [guest/egress.ts](../src/guest/egress.ts) |
 | Finding words in what was said | [shared/search.ts](../src/shared/search.ts), [core/search.ts](../src/core/search.ts); in a workspace [guest/search.ts](../src/guest/search.ts), [guest/transcripts.ts](../src/guest/transcripts.ts); in the window [web/search.tsx](../src/web/search.tsx) |
 | What an agent did, as chat and timeline | [shared/activity.ts](../src/shared/activity.ts), [core/activity.ts](../src/core/activity.ts), [guest/activity.ts](../src/guest/activity.ts), [web/views/chat.tsx](../src/web/views/chat.tsx), [web/views/timeline.tsx](../src/web/views/timeline.tsx) |

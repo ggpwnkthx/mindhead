@@ -9,7 +9,7 @@ RUN set -eu; \
     [ -s /usr/local/share/ca-certificates/mindhead-extra.crt ] || rm /usr/local/share/ca-certificates/mindhead-extra.crt; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      ca-certificates openssl curl git git-lfs openssh-client less file procps lsof \
+      ca-certificates openssl curl git git-lfs openssh-client rsync less file procps lsof \
       jq ripgrep fd-find patch diffutils unzip zip xz-utils zstd bzip2 \
       build-essential pkg-config python3 python3-pip python3-venv \
       tini podman-remote docker-compose-v2 gh; \
@@ -65,3 +65,9 @@ RUN chmod 755 /opt/mindhead/bin/* /opt/mindhead/lib/*.sh; ln -s docker /opt/mind
 ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 ENV PATH=/home/agent/.local/bin:/opt/mindhead/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/mindhead/tools/bin
 WORKDIR /workspace
+
+COPY vm.c /tmp/vm.c
+RUN set -eu; gcc -static -Os -s /tmp/vm.c -o /opt/mindhead/lib/vm; rm /tmp/vm.c; \
+    for tool in qemu-system-x86_64 qemu-system-aarch64 qemu-system-i386 qemu-system-arm qemu-img qemu-io qemu-nbd genisoimage; do \
+      ln -s ../lib/vm /opt/mindhead/bin/$tool; \
+    done

@@ -4,6 +4,7 @@
  *   base ─ harness-<x> ─ run-<x>      what a workspace runs
  *        └ core                       the egress gate and the git helper
  *   engine-<high|low>                 the nested engine
+ *   vm                                QEMU and firmware
  *
  * A tag is the hash of everything that went in, so a tag that exists is
  * right by definition, and an upgrade builds next to what is in use.
@@ -18,6 +19,9 @@ import base from "../../images/base.Containerfile" with { type: "text" };
 import harnessFile from "../../images/harness.Containerfile" with { type: "text" };
 import runFile from "../../images/run.Containerfile" with { type: "text" };
 import runCustomFile from "../../images/run-custom.Containerfile" with { type: "text" };
+import vmFile from "../../images/vm.Containerfile" with { type: "text" };
+import vmServer from "../../images/vm.py" with { type: "text" };
+import vmShim from "../../images/vm.c" with { type: "text" };
 import engineFile from "../../images/engine.Containerfile" with { type: "text" };
 import prepare from "../../images/prepare.sh" with { type: "text" };
 import init from "../../images/init.sh" with { type: "text" };
@@ -95,7 +99,7 @@ const recipe = (name: string, files: Recipe["files"], args: Recipe["args"], more
 function baseRecipe(): Recipe {
   const config = loadConfig();
   const files = {
-    Dockerfile: base, "extra-ca.crt": extraCa(), "prepare.sh": prepare, "init.sh": init, "compat.sh": compat,
+    Dockerfile: base, "vm.c": vmShim, "extra-ca.crt": extraCa(), "prepare.sh": prepare, "init.sh": init, "compat.sh": compat,
     "docker.sh": dockerShim, "podman.sh": podmanShim, "mindhead.sh": mindheadShim,
   };
   return recipe("base", files, { BASE: config.baseImage, ...(config.build.registry ? { REGISTRY: config.build.registry } : {}) });
@@ -120,6 +124,10 @@ async function runRecipe(h: Harness, which: Which): Promise<Recipe> {
 
 async function coreRecipe(): Promise<Recipe> {
   return recipe("core", { Dockerfile: runFile, ...(await guestFiles()) }, { FROM: baseRecipe().tag });
+}
+
+function vmRecipe(): Recipe {
+  return recipe("vm", { Dockerfile: vmFile, "vm.py": vmServer, "extra-ca.crt": extraCa() }, { BASE: loadConfig().baseImage });
 }
 
 function engineRecipe(facts: Pick<HostFacts, "userns">): Recipe {
@@ -164,6 +172,10 @@ export async function ensureCore(engine: Engine, onLine?: Progress): Promise<str
   return make(engine, await coreRecipe(), "core", "Adding the supervisor", onLine);
 }
 
+export function ensureVm(engine: Engine, onLine?: Progress): Promise<string> {
+  return make(engine, vmRecipe(), "vm", "Building QEMU and firmware", onLine);
+}
+
 export async function ensureNestedEngine(engine: Engine, onLine?: Progress): Promise<string> {
   return make(engine, engineRecipe(engine.facts), "engine", "Building the nested container engine (only the first time on this host)", onLine);
 }
@@ -181,7 +193,7 @@ export async function dropVersions(engine: Engine, id: string, keep: string): Pr
 
 /** Takes away outdated images of ours that no container uses. The current ones stay, used or not. */
 export async function pruneImages(engine: Engine, harnesses: ({ harness: Harness } & Which)[]): Promise<string[]> {
-  const keep = new Set([baseRecipe().tag, (await coreRecipe()).tag, engineRecipe(engine.facts).tag]);
+  const keep = new Set([baseRecipe().tag, (await coreRecipe()).tag, engineRecipe(engine.facts).tag, vmRecipe().tag]);
   for (const { harness, ...which } of harnesses) {
     keep.add(harnessRecipe(harness, which).tag);
     keep.add((await runRecipe(harness, which)).tag);

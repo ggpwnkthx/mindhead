@@ -137,7 +137,7 @@ test("room: the plans in use, the one that runs short first, and each host with 
   const app = demoState();
   const { plans, hosts } = roomOf(app);
   expect(plans.map((u) => u.provider)).toEqual(["openai", "anthropic", "openrouter"]);
-  expect(hosts.map((h) => [h.host.id, h.agents])).toEqual([["local", app.workspaces.filter((w) => w.hostId === "local" && !w.archivedAt).length], ["h_build", 1]]);
+  expect(hosts.map((h) => [h.host.id, h.agents])).toEqual([["local", app.workspaces.filter((w) => w.hostId === "local" && !w.archivedAt).length], ["h_build", 1], ["h_test", 1]]);
 });
 
 test("who needs somebody and who is at work is what the agents' table says", () => {

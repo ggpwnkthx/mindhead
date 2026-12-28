@@ -317,7 +317,7 @@ Every setting has one place, and a level it holds for:
 
 | Level | Place | What |
 | --- | --- | --- |
-| Mindhead | `#/settings/<page>` | this window, logins and keys, harnesses, hosts, skills, templates, schedules |
+| Mindhead | `#/settings/<page>` | this window, logins and keys, SSH keys, harnesses, hosts, skills, templates, schedules |
 | Mindhead | `#/usage` | which services orchestrators prefer or spare, next to how full each is |
 | A project | `#/p/<id>/settings` | what its new agents start with, their workspace, its orchestrator |
 | This agent | the box it is started from, later the model at its message box, and Environment | the same, for this one only |

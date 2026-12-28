@@ -4,15 +4,17 @@
  */
 
 import { browse } from "./catalog.ts";
-import type { AppState, Harness, Host, InboxItem, LoginInfo, ProjectConfig, ReviewNote, Task, TerminalInfo, Workspace } from "../shared/types.ts";
+import type { AppState, ContainerUsage, Harness, Host, InboxItem, LoginInfo, ProjectConfig, ReviewNote, Task, TerminalInfo, Workspace } from "../shared/types.ts";
 import { freshWork, WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
+import { demoSshKeys } from "./ssh-keys.ts";
 import { issueOf } from "./issues.ts";
 import { demoAssessment, demoDecisions, demoDefaults, demoGiven, demoRepo, demoWish } from "./public-skills.ts";
 import { demoTests } from "./tests.ts";
 import { testRunSummary } from "../shared/tests.ts";
+import { effectiveVms } from "../shared/vms.ts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -51,9 +53,24 @@ export const terminal = (workspace: string, kind: TerminalInfo["kind"], n = 1, t
 
 const CHECKS = [["user", "Runs without root", "uid 1000"], ["caps", "Has no extra privileges", "no capabilities"], ["mounts", "Sees nothing of the host's files", "volumes only"], ["seccomp", "System calls are filtered", "default profile"], ["network", "Can't reach other workspaces", "a network of its own"]] as const;
 
-export function auditOf(w: Pick<Workspace, "id" | "nested" | "egress">, at: number): NonNullable<Workspace["audit"]> {
-  const roles = ["workspace", ...(w.nested ? ["engine"] : []), ...(w.egress.mode === "open" ? [] : ["egress"])] as ("workspace" | "engine" | "egress")[];
-  return { at, ok: true, containers: roles.map((role) => ({ name: `mindhead-${w.id}-${role}`, role, checks: CHECKS.map(([id, label, found]) => ({ id, label, ok: true, found })) })) };
+type DemoContainers = Pick<Workspace, "nested" | "egress" | "vms" | "kvm">;
+
+export function demoRoles(w: DemoContainers): ContainerUsage["role"][] {
+  const roles: ContainerUsage["role"][] = ["workspace"];
+  if (w.nested) roles.push("engine");
+  if (effectiveVms(w) !== "off") roles.push("vm");
+  if (w.egress.mode !== "open") roles.push("egress");
+  return roles;
+}
+
+export function auditOf(w: DemoContainers & Pick<Workspace, "id">, at: number): NonNullable<Workspace["audit"]> {
+  return { at, ok: true, containers: demoRoles(w).map((role) => ({ name: `mindhead-${w.id}-${role}`, role, checks: [
+    ...CHECKS.map(([id, label, found]) => ({ id, label, ok: true, found })),
+    ...(role === "vm" ? [
+      { id: "devices", label: effectiveVms(w) === "kvm" ? "Only the KVM device" : "No devices", ok: true, found: effectiveVms(w) === "kvm" ? "/dev/kvm" : "none" },
+      { id: "vm-network", label: "Shares the workspace network", ok: true, found: `container:mindhead-${w.id}` },
+    ] : []),
+  ] })) };
 }
 
 export interface DemoOptions {
@@ -67,10 +84,13 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
   // What an earlier demo in this process restored is back.
   freshWork();
 
+  const noKvm = { ok: false, reason: "/dev/kvm is missing" } as const;
   const hosts: Host[] = [
     { id: "local", name: "this machine", state: "online", facts: { engine: "podman", engineVersion: "5.6.1", rootless: true, userns: true, cgroup: "v2", arch: "x64", os: "Fedora Linux 45", cpus: 16, memoryBytes: 64 * 2 ** 30, seccomp: true, apparmor: false, selinux: true, nesting: { ok: true } }, starting: 1, startsFailed: 3 },
     { id: "h_build", name: "build-server", ssh: { target: "dev@build-server" }, state: "offline", error: "ssh: connect to host build-server port 22: No route to host", starting: 0, startsFailed: 0 },
+    { id: "h_test", name: "test-server", ssh: { target: "dev@test-server" }, state: "online", starting: 0, startsFailed: 0, facts: { engine: "docker", engineVersion: "29.0.0", rootless: false, userns: false, cgroup: "v2", arch: "x64", os: "Debian Linux", cpus: 4, memoryBytes: 8 * 2 ** 30, seccomp: true, apparmor: true, selinux: false, nesting: { ok: true }, kvm: noKvm } },
   ];
+  hosts[0]!.facts!.kvm = { ok: true };
 
   const projects: ProjectConfig[] = [
     project({
@@ -97,8 +117,10 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
       terminals: state === "running" ? [terminal(id, "agent")] : [],
       ports: [],
       changes: state === "creating" ? undefined : summaryOf(id, branch),
+      vms: p.defaults.vms ?? "off",
       ...spec,
     };
+    if (w.vms === "kvm") w.kvm = hosts.find((h) => h.id === w.hostId)?.facts?.kvm;
     if (state === "running") w.audit = auditOf(w, ago(30 * MIN));
     if (state === "running" && w.changes) w.origin ??= { behind: 0, at: ago(MIN) };
     return w;
@@ -110,6 +132,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ws({ id: "w_lead", name: "storefront-lead", projectId: "p_shop", role: "orchestrator", model: "opus", prompt: "Build checkout end to end: cart, payments, receipts and tests.", createdAt: ago(9 * HOUR), agent: idle(4, "cart-service is merged. checkout-ui and payments are under way; inventory-sync is ready for me to check.", { cache: { at: ago(4 * MIN), ttlMs: HOUR, tokens: 142_000, model: "claude-opus" } }), ports: [{ port: 5173, loopback: true, by: "vite" }] }),
     ws({
       id: "w_checkout", name: "checkout-ui", projectId: "p_shop", parentId: "w_lead", model: "sonnet", skills: ["webapp-testing"], publicSkills: [demoGiven], prompt: "Build the checkout form on top of the cart API.", agent: working(39),
+      vms: "emulated",
       terminals: [terminal("w_checkout", "agent"), terminal("w_checkout", "shell", 2)], ports: [{ port: 5173, loopback: true, by: "vite" }, { port: 5432, loopback: false, by: "postgres" }],
       vitals: {
         at: now, got: now, output: ago(9 * MIN),
@@ -129,6 +152,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     ws({ id: "w_email", name: "email-receipts", projectId: "p_shop", parentId: "w_lead", harness: "opencode", prompt: "Send a receipt after a paid order.", state: "error", detail: ["the workspace didn't answer: its container exited with code 1", "Step: Create the containers. Waited: 8.1 s.", "Error: the connection ended", "Container mindhead-w_email exited with code 1.", "At that moment on this machine: 4 workspaces starting, with this one, load 21.4 on 16 CPUs, 3.2 GB of memory free, 0.0 GB free for volumes.", "Its last output:\nmkdir: cannot create directory '/home/agent/.config': no space left on device"].join("\n"), agent: { state: "none", since: ago(40 * MIN) }, changes: undefined, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 1200 }, { id: "repository", label: "Send the repository", state: "done", ms: 3400 }, { id: "containers", label: "Create the containers", state: "failed", ms: 8100 }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Creating mindhead-w_email\nError: writing blob: no space left on device\n" } }),
     ws({
       id: "w_invoices", name: "invoices", projectId: "p_shop", parentId: "w_lead", prompt: "Make a PDF invoice for a paid order.", createdAt: ago(3 * HOUR), agent: working(5),
+      vms: "kvm",
       vitals: { at: now, got: now, output: ago(30_000), status: { text: "Laying out the invoice… (5m 02s · ↓ 9.4k tokens)", at: now }, command: { text: "bun test src/invoices", since: ago(MIN) }, tokens: 450_000, stalled: { tokens: 430_000, since: ago(95 * MIN) } },
     }),
     ws({ id: "w_search_claude", name: "search-claude", projectId: "p_shop", prompt: SEARCH, createdAt: ago(2 * HOUR), agent: idle(9, "Search is in. Every word of the query has to match the name or a tag, and there are tests for it.") }),
@@ -139,7 +163,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
 
     ws({ id: "w_ratelimit", name: "rate-limit", projectId: "p_atlas", prompt: "Limit each API key to 100 requests a minute.", state: "creating", detail: "Send the repository", createdAt: ago(20_000), agent: { state: "none", since: ago(20_000) }, progress: { steps: [{ id: "images", label: "Get the images", state: "done", ms: 900 }, { id: "repository", label: "Send the repository", state: "doing", startedAt: ago(8000) }, { id: "containers", label: "Create the containers", state: "todo" }, { id: "isolation", label: "Check the isolation", state: "todo" }, { id: "checkout", label: "Check out the code", state: "todo" }, { id: "agent", label: "Start the agent", state: "todo" }], log: "Counting objects: 812, done.\n" } }),
     ws({ id: "w_pagination", name: "order-pagination", projectId: "p_atlas", prompt: "Page through GET /orders with a cursor. Tests must pass.", agent: idle(12, "Pagination works; I asked to publish the branch."), issue: { number: 42, title: "GET /orders times out for big customers", url: "https://gitlab.example.com/platform/atlas-api/-/issues/42" }, pr: undefined, origin: { behind: 2, at: ago(MIN) } }),
-    ws({ id: "w_metrics", name: "metrics", projectId: "p_atlas", harness: "claude", model: "sonnet", pinnedAt: ago(HOUR), prompt: "Expose Prometheus metrics at /metrics.", agent: working(16), vitals: { at: now, got: now, output: ago(2000), status: { text: "Wiring up the handler… (16m 04s · ↓ 22.7k tokens)", at: now }, command: { text: "go test ./...", since: ago(40_000) } }, ports: [{ port: 8080, loopback: false, by: "atlas" }, { port: 9090, loopback: true, by: "prometheus" }], pr: { number: 18, url: "https://gitlab.example.com/platform/atlas-api/-/merge_requests/18", state: "OPEN" }, origin: { behind: 0, published: { branch: "mindhead/metrics", head: sha("w_metrics Expose metrics"), merged: false }, at: ago(MIN) } }),
+    ws({ id: "w_metrics", name: "metrics", projectId: "p_atlas", hostId: "h_test", vms: "kvm", harness: "claude", model: "sonnet", pinnedAt: ago(HOUR), prompt: "Expose Prometheus metrics at /metrics.", agent: working(16), vitals: { at: now, got: now, output: ago(2000), status: { text: "Wiring up the handler… (16m 04s · ↓ 22.7k tokens)", at: now }, command: { text: "go test ./...", since: ago(40_000) } }, ports: [{ port: 8080, loopback: false, by: "atlas" }, { port: 9090, loopback: true, by: "prometheus" }], pr: { number: 18, url: "https://gitlab.example.com/platform/atlas-api/-/merge_requests/18", state: "OPEN" }, origin: { behind: 0, published: { branch: "mindhead/metrics", head: sha("w_metrics Expose metrics"), merged: false }, at: ago(MIN) } }),
     ws({ id: "w_auth", name: "token-auth", projectId: "p_atlas", harness: "gemini", prompt: "Require a bearer token on every route.", version: "0.21.0", agent: { state: "idle", since: ago(6 * MIN), signedOut: true } }),
     ws({ id: "w_docs", name: "api-docs", projectId: "p_atlas", harness: "codex", prompt: "Write the API reference from the handlers.", agent: idle(55, undefined, { cache: undefined }), version: "0.98.0" }),
     ws({ id: "w_flaky", name: "flaky-test", projectId: "p_atlas", prompt: "Find out why TestListOrders fails one run in ten.", state: "stopped", agent: { state: "none", since: ago(26 * HOUR) }, createdAt: ago(2 * DAY) }),
@@ -290,6 +314,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     },
     rooms: [],
     secrets: [{ name: "OPENROUTER_API_KEY", scope: "all" }, { name: "STRIPE_TEST_KEY", scope: "p_shop" }],
+    sshKeys: demoSshKeys(now),
     // Opened by the window, see preview.ts.
     previews: [],
     forwards: [

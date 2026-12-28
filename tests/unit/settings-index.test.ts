@@ -17,7 +17,7 @@ test("addresses from before still lead somewhere", () => {
 });
 
 test("the pages of the settings, in order, with the hosts after what runs on them", () => {
-  expect(PAGES.flatMap((g) => g.pages.map((p) => p.label))).toEqual(["General", "Logins and keys", "Harnesses", "Hosts", "Skills", "Templates", "Schedules"]);
+  expect(PAGES.flatMap((g) => g.pages.map((p) => p.label))).toEqual(["General", "Logins and keys", "SSH keys", "Harnesses", "Hosts", "Skills", "Templates", "Schedules"]);
 });
 
 test("hosts and usage are found where they are", () => {
@@ -30,6 +30,7 @@ test("hosts and usage are found where they are", () => {
 test("a setting is found by its name first, and by what else it is known as", () => {
   expect(findSettings("theme", projects)[0]).toEqual({ label: "Theme", where: "General", href: "#/settings/general/theme" });
   expect(findSettings("firewall", projects).map((f) => f.where)).toContain("storefront");
+  expect(findSettings("virtual machines qemu kvm vm", projects)).toContainEqual({ label: "Virtual machines", where: "storefront", href: "#/p/p_shop/settings/vms" });
   expect(findSettings("network atlas", projects)[0]).toEqual({ label: "Network", where: "atlas-api", href: "#/p/p_atlas/settings/network" });
   // The project one is looking at comes first.
   expect(findSettings("network", projects, "p_atlas")[0]!.where).toBe("atlas-api");
@@ -54,7 +55,7 @@ test("search links lead to the same settings as the old addresses", () => {
 });
 
 test("every setting has one home: a page that is there, and a place on it that is there", () => {
-  const src = ["settings", "pages/project-settings", "agent-settings", "logins", "snippets"].map((f) => readFileSync(join(import.meta.dir, `../../src/web/${f}.tsx`), "utf8")).join("\n");
+  const src = ["settings", "pages/project-settings", "agent-settings", "logins", "snippets", "ssh-keys"].map((f) => readFileSync(join(import.meta.dir, `../../src/web/${f}.tsx`), "utf8")).join("\n");
   const pages = new Set<string>(PAGES.flatMap((g) => g.pages.map((p) => p.to)));
   for (const s of [...SETTINGS, ...PROJECT_SETTINGS]) {
     const [page, spot] = s.to.split("/");
