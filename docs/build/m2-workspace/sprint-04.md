@@ -312,7 +312,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 5. Call `deps.audit([{ name: newGate, role: "egress" }])`.
 6. Call `probeGate` for the new gate at offset 4 each 500 ms of `deps.clock` until it gives `success`. `no_answer` leads to the next try; `unknown` ends the function. The caller sets the time limit (M2-S4-T08).
 7. `prepareNewGate` sends no command that names the old gate. Each result other than `success` goes to the caller.
-8. In the end-to-end test, the `audit` of the dependencies first calls `attach` of the test destination for the target and then the real audit, so that the new gate has a route to `listed.test`.
+8. In the end-to-end test, the `audit` of the dependencies first calls `attach` of the test destination for the target and then the real audit, so that the new gate has a route to `listed.test`. Its `kernelReport` gives `failure("refused", "not used")`, because a gate has no kernel report.
 
 **Tests**
 
@@ -419,7 +419,7 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail` on the target `podman@local`; e
 
 **Steps**
 
-1. In `gate-replacement.ts`, export `replaceGate`. It calls `prepareNewGate` and then `switchGates`. For each result other than `success`, it calls `rollBack` and returns the first result.
+1. In `gate-replacement.ts`, export `replaceGate`. It calls `prepareNewGate` and then `switchGates`. For each result other than `success`, it calls `rollBack` and returns the first result. One exception: if `rename` failed and the old gate is absent, the new gate works. Then do not call `rollBack`, send `rename` one time more, and return its result.
 2. Set `REPLACEMENT_LIMIT_MS = 30_000 // EGR-53` for the two calls together, with `deps.clock.after`. At the limit, start no new command, do not wait for the command that runs, give the result `failure("time_limit", "the replacement needs more than 30 seconds")`, and call `rollBack`.
 3. Export `rollBack`. Read the two gates with `readGateState`. If the new gate has offset 2, take it off the network with `network disconnect`. If the old gate does not have offset 2, connect it with `network connect --ip`. If it does not run, start it. An `unknown` read gives `unknown`.
 4. Then call `probeGate` for the old gate at offset 2 each 500 ms, for at most 10 seconds (addition to the specification). Only after `success`, remove the new gate with `stop --time 2` and `rm` (EGR-57).
@@ -433,7 +433,7 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail` on the target `podman@local`; e
 | --- | --- | --- |
 | `EGR-53 EGR-54 EGR-57: a failure of each step gives the old gate back` | `src/controller/network-access/gate-replacement.test.ts` | For each command of `prepareNewGate` and `switchGates` up to the probe at offset 2, in turn: a fault `failure("refused", "x")`. The model then has one gate with the name `gate`, offset 2, `running` and the old rules, and no `newGate`. `replaceGate` gives `refused`. |
 | `EGR-53: more than 30 seconds stop the replacement` | same | `gate-check` of the new gate has the exit code 1 always. At `advance(29999)` the result is open. After 1 ms more: `failure` `time_limit`, one gate at offset 2 with the old rules. |
-| `EGR-43: the person gets one notice` | same | Each trial of the first test calls `notify` one time with `cause` `x` and `rulesInEffect` equal to `oldRules`. A successful `replaceGate` does not call it. If the old gate does not answer, `rulesInEffect` is `undefined` and `newGate` is still there. |
+| `EGR-43: the person gets one notice` | same | Each trial of the first test calls `notify` one time with `cause` `x` and `rulesInEffect` equal to `oldRules`. A successful `replaceGate` does not call it, also after one failed `rename`. If the old gate does not answer, `rulesInEffect` is `undefined` and `newGate` is still there. |
 | `EGR-54 EGR-57: a new gate that fails its audit goes away` | `tests/e2e/gate-replacement.test.ts` | `audit` gives `failure("audit_failed", "x")` on the real engine. After `replaceGate`: `readGateState` of `newGate` is absent, `http://listed.test/` prints `destination 80`, and `http://unlisted.test/` gets `403`. |
 
 **Acceptance**
