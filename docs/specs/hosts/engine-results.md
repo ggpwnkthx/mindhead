@@ -69,7 +69,8 @@ For the git commands that move commits through `exec -i`, refer to GIT-28 and GI
 | check interval | The time between two host checks of one host. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
-| forced removal | A removal with the option `--force`. |
+| loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
+| host-loss confirmation | The loss confirmation with which a person tells that a host does not come back. |
 | reconciliation | The comparison of the stored states with the list of containers of a host. |
 | stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. |
 | shown state | The state that a client shows. It is the stored state or `unreachable`. |
@@ -108,6 +109,8 @@ These two answers of `inspect` can have the same exit code:
 
 The first answer tells something about the container. The second answer tells nothing about it.
 Thus the exit code alone is not sufficient, and the text is also necessary.
+An engine can change its texts, and no list of them is complete.
+If the controller does not know a text, it cannot take the text for a clear "no".
 
 ### Four places where an answer can stop
 
@@ -150,6 +153,7 @@ Table 1: The causes of a not-known result
 | No engine program | The host did not start the engine program. |
 | No connection to the engine service | The engine program did not get a connection to the engine service. |
 | Answer not readable | The exit code was 0, but the controller cannot read the full output. |
+| Error text not known | The exit code was not 0, and the controller does not know the error text. |
 
 Table 2: Examples of the three results
 
@@ -164,6 +168,7 @@ Table 2: Examples of the three results
 | `create` | The connection breaks before the answer. | Not known: no connection to the host |
 | `ps` | The Docker service does not answer. | Not known: no connection to the engine service |
 | `inspect` | The exit code is 0, but the JSON output has no end. | Not known: answer not readable |
+| `create` | The exit code is 125, and the controller does not know the error text. | Not known: error text not known |
 
 ### Why not known is not absent
 
@@ -215,6 +220,18 @@ A host check sends the command `version` and reads the list of containers.
 `version` is a small command that shows if the engine answers.
 It does not show if the containers changed, thus the list is also necessary.
 An engine can also answer `version` and give no list, for example when its disk does not respond.
+The host then stays `online`, and the clients show a warning that its containers are not known.
+
+The check interval is 45 seconds for the two reads. One list for each host in this time is a small load.
+
+### Objects that stay
+
+A command of a removal can give a failure or a result that is not known. An object then stays on the host, or possibly stays there.
+If the controller deletes the record at that time, the workspace comes back later through adoption.
+Thus the record stays until each object is absent, also after a removal with `--force`.
+Force is a loss confirmation. It permits the loss of work, but it does not change what the controller knows about an object.
+A person can repair the cause and request the removal again.
+A host that never answers is different. Only a host-loss confirmation can then end the records.
 
 ### Values that a person sees
 
@@ -222,6 +239,7 @@ The clients show values from an engine, for example the processor load, the memo
 Zero, an empty list and an empty text have a meaning for a person: "there is nothing".
 If the controller has no answer, that statement is false, and the person does not look for the problem.
 A clear statement that the value is not known, with the cause, tells the person what to repair.
+All clients use the same words, for example: "not known: no connection to the host".
 
 ## 5. Requirements
 
@@ -237,7 +255,8 @@ A clear statement that the value is not known, with the cause, tells the person 
 - **ENG-33** If the connection to the host breaks before the command ends, the controller must give the result not known.
 - **ENG-34** If the host does not start the engine program, the controller must give the result not known.
 - **ENG-35** If a remote object gives no answer or no readable answer, the controller must give the result not known.
-- **ENG-7** The controller must keep the text of the engine with each failure.
+- **ENG-36** If the exit code is not 0 and the error text is unknown, the controller must give the result not known.
+- **ENG-7** The controller must keep the text of the engine with each failure and with each unknown error text.
 - **ENG-8** The controller must keep the cause with each not-known result.
 
 TRN-22 to TRN-25 and TRN-50 to TRN-53 of Transport tell when the controller stops a command or ends its wait.
@@ -261,7 +280,10 @@ TRN-22 to TRN-25 and TRN-50 to TRN-53 of Transport tell when the controller stop
 - **ENG-17** If a `stop` command gives failure or not known, the controller must read the state of that container.
 - **ENG-18** If no engine answer shows that the container stopped, the controller must give an error to the caller.
 - **ENG-19** If a command that makes an object gives not known, the controller must read that object before a second command.
-- **ENG-20** Without force, the controller must delete the record of a workspace only if each object of that workspace is absent.
+- **ENG-20** The controller must delete a workspace record only if each object is absent or a person confirmed the host loss.
+
+ENG-20 also applies to a removal with `--force`. LFC-27 of Lifecycle continues a removal that did not end.
+HST-61 to HST-66 of Hosts give the rules for the host-loss confirmation.
 
 ### The state of a workspace
 
@@ -273,16 +295,17 @@ The number ENG-22 is out of use. LFC-7 of Lifecycle gives the shown state if the
 ### Hosts
 
 - **ENG-24** If the engine gives no answer to a host check, the controller must show the state `offline` for the host.
-- **ENG-25** The controller must do a host check of each host at intervals of not more than the check interval.
+- **ENG-25** The controller must do a host check of each host at intervals of not more than 45 seconds.
 - **ENG-26** At each host check of an `online` host, the controller must read the list of containers of that host.
 - **ENG-27** If a read gave not known, the controller must send that read again at the next host check.
 - **ENG-28** If the container list of an `online` host is not known, each client must show that condition for the host.
+- **ENG-37** If an engine answers `version` but gives no container list, the controller must keep the host state `online`.
 
 ### What a person sees
 
-- **ENG-29** If a value is not known, each client must show that the value is not known.
+- **ENG-29** If a value is not known, each client must show the words "not known" in the place of the value.
 - **ENG-30** The controller must not put zero, an empty list or an empty text in the place of a not-known value.
-- **ENG-31** Each client must show the cause together with a value that is not known.
+- **ENG-31** Each client must show the cause immediately after the words "not known".
 
 ## 6. Verification
 
@@ -297,8 +320,8 @@ The test engine can also give the answers of a connection that fails or breaks.
 | ENG-4 | Set the test engine to give no connection to the host. Make sure that the result is not known with the cause "No connection to the host". |
 | ENG-5 | Set the test engine to answer that the engine service does not answer. Make sure that the result is not known. |
 | ENG-6 | Set the test engine to give exit code 0 and incomplete output. Make sure that the result is not known. |
-| ENG-7 | Set the test engine to answer `create` with an error text. Make sure that the failure has that text. |
-| ENG-8 | Do the procedures for ENG-3 to ENG-6 and ENG-32 to ENG-34 again. Make sure that each result has the cause from table 1. |
+| ENG-7 | Set the test engine to answer `create` with a known error text, and then with an unknown one. Make sure that the failure and the not-known result have these texts. |
+| ENG-8 | Do the procedures for ENG-3 to ENG-6, ENG-32 to ENG-34 and ENG-36 again. Make sure that each result has the cause from table 1. |
 | ENG-9 | Set the test engine to answer "no such container" to `inspect`. Make sure that the answer is absent and the result is success. |
 | ENG-10 | Set the test engine to give no answer to `volume inspect`. Make sure that the controller does not take the result for the answer absent. |
 | ENG-11 | Set the test engine to give no answer to `network inspect` and to `image inspect`. Do a start. Make sure that the controller sends no `network create` and no `build`. |
@@ -310,46 +333,19 @@ The test engine can also give the answers of a connection that fails or breaks.
 | ENG-17 | Set the test engine to give no answer to `stop`. Make sure that the controller sends an `inspect` for the same container. |
 | ENG-18 | Do the procedure for ENG-16. Make sure that the caller of the stop gets an error with the text of the engine. |
 | ENG-19 | Set the test engine to give no answer to the first `create`. Make sure that the controller sends `inspect` before a second `create`. |
-| ENG-20 | Set the test engine to answer `volume rm` with an error. Do a removal without force. Make sure that the record of the workspace stays. |
+| ENG-20 | Set the test engine to answer `volume rm` with an error. Do a removal, and then a removal with `--force`. Make sure that the record of the workspace stays each time. Let the host give no answer. Give the host-loss confirmation. Make sure that the record is absent. |
 | ENG-21 | Give the store two workspaces in the state `running`. Set the test engine to give not known for the list. Do a host check. Make sure that the two stored states did not change. |
 | ENG-23 | Do the procedure for ENG-21. Make sure that no workspace has the shown state `stopped`. |
 | ENG-24 | Set the test engine to give no answer to each engine command. Do a host check. Make sure that the host state is `offline`. |
-| ENG-25 | Use a test clock. Make sure that two host checks of one host are not more than the check interval apart. |
+| ENG-25 | Use a test clock. Make sure that two host checks of one host are not more than 45 seconds apart. |
 | ENG-26 | Do a host check of an `online` host. Make sure that the controller sends the commands that read the list of containers. |
 | ENG-27 | Set the test engine to give not known for one read and success for the next read. Do two host checks. Make sure that the value is known after the second host check. |
-| ENG-28 | Set the test engine to answer `version` and to give no answer to `ps`. Do a host check. Make sure that the window and `mindhead status` show that the containers of the host are not known. |
-| ENG-29 | Set the test engine to give no answer to `stats` and to `logs`. Make sure that the window shows that the usage and the blocked connections are not known. |
+| ENG-28, ENG-37 | Set the test engine to answer `version` and to give no answer to `ps`. Do a host check. Make sure that the host state is `online`. Make sure that the window and `mindhead status` show that the containers of the host are not known. |
+| ENG-29 | Set the test engine to give no answer to `stats` and to `logs`. Make sure that the window and the CLI show the words "not known" for the usage and the blocked connections. |
 | ENG-30 | Do the procedure for ENG-29. Make sure that the window shows no usage of zero and no empty list of blocked connections. |
-| ENG-31 | Do the procedure for ENG-29. Make sure that the window shows the cause from table 1. |
+| ENG-31 | Do the procedure for ENG-29. Make sure that the cause from table 1 comes immediately after the words "not known" in each client. |
 | ENG-32 | Set the test engine to give no answer. Cancel one engine command, and let one reach its idle limit and one its wait limit. Make sure that each result is not known, with the correct cause. |
 | ENG-33 | Set the test engine to break the connection after a part of the output. Make sure that the result is not known with the cause "No connection to the host". |
 | ENG-34 | Remove the engine program from the host after the first host check. Send an engine command. Make sure that the result is not known with the cause "No engine program". |
 | ENG-35 | Make a supervisor, a git host, a provider and a package registry give no answer, one at a time. Repeat with an answer that has no end. Make sure that each result is not known. |
-
-## 7. Open items
-
-1. **The result of an exit code that is not 0, with a text that the controller does not know.**
-   - Option A: failure. An unknown text of the engine service can then look like a clear "no".
-   - Option B: not known. The controller must then read the object after each new error text of `create`.
-   - Recommendation: option B. ENG-16 to ENG-19 make the two options safe, but option B needs no complete list of texts.
-2. **The value of the check interval.**
-   ENG-26 adds one list of containers to each host check.
-   - Option A: 45 seconds for `version` and for the list.
-   - Option B: 45 seconds for `version` and a longer interval for the list.
-   - Recommendation: option A. One `ps` and one `inspect` for each host in 45 seconds is a small load.
-3. **A forced removal when a remove command gives failure or not known.**
-   - Option A: the controller deletes the record and keeps a list of the objects that stay. It removes them at a later host check.
-   - Option B: the controller keeps the record in the state `error` until each object is absent.
-   - Option C: the controller deletes the record and does nothing more.
-   - Recommendation: option A. The person wants the workspace to go, and the objects must not come back through adoption.
-4. **How the window shows a host that answers `version` but does not give the list of containers.**
-   - Option A: the host state stays `online`, with a warning text.
-   - Option B: a new host state.
-   - Recommendation: option A. ENG-24 and ENG-28 permit the two options.
-     CLS-47 of Client state applies to option A.
-5. **The words for a not-known value in the clients.**
-   ENG-29 and ENG-31 do not give the words that a person sees.
-   - Option A: the words "not known" and then the cause, the same in all clients.
-   - Option B: a different sentence for each cause, for example "The host does not answer".
-   - Recommendation: option A. The words are then the same in the window, in the commands and in this specification.
-     Client state has an open item for the words of the states. One decision is necessary for the two items.
+| ENG-36 | Set the test engine to answer `create` with the exit code 125 and the text `xyz`. Make sure that the result is not known, and that the controller sends `inspect` before a second `create`. |

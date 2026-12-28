@@ -74,6 +74,7 @@ These subjects are in other specifications:
 | image builder | The part of the controller that makes images through the engine of a host. |
 | secret | A value with a name that Mindhead gives to a process as an environment variable and does not show. |
 | login | A credential for an account, or a set of credential files for a project. |
+| project setting | One value of a project that a person can change. |
 | label | A name and a value that the engine keeps on a container. |
 | failure | The result when the answer shows that the operation did not occur. |
 | record | One item in the store, with a kind and an identifier. |
@@ -137,6 +138,8 @@ A name such as `example/tools:latest` is not a fixed set of files.
 The owner of the image can put new contents behind the same name.
 The host then still has the old contents, and nobody sees the difference.
 A digest identifies the exact contents, and a new request to the server shows if they changed.
+The controller stores the digest with the project and uses it on each host.
+All agents of the project then have the same tools, and a change comes only from a person.
 
 ### 4.4 What a build needs
 
@@ -154,6 +157,13 @@ Three global settings are for this condition:
 The certificate file contains public data only.
 A password in the address of a package registry is different.
 A build argument stays in the history of an image, and each account with access to the engine can read it.
+The two engines have different functions for a secret in a build.
+Thus a build can use only a package registry that needs no sign-in.
+
+The person can set a different operating system image, for example a copy of the Ubuntu image on a server of the company.
+The build uses `apt-get` and the package names of Ubuntu, thus the image must be an Ubuntu image.
+The value `ID=ubuntu` in the file `/etc/os-release` of the image shows this.
+A person who needs a different distribution uses a custom image.
 
 ### 4.5 The name of an image
 
@@ -173,21 +183,24 @@ A workspace that runs keeps its old image, and nothing changes for it.
 
 The calculated name does not show changes behind the names of the build inputs.
 A new build with the same name can get newer packages of the operating system.
-The digest question for the operating system image is an open item of Tests.
+Tests gives the rule for the digest of the operating system image.
 
 ### 4.6 The move to a newer image
 
 A new version of Mindhead or of a harness gives new image names.
-A workspace gets the current image at its next start, because each start makes new containers.
+A workspace can get the current image at its next start, because each start makes new containers.
 Its volumes stay, and the harness continues its conversation.
+The project setting for newer images permits this or prevents it. Table 1 of Projects gives the setting and its default.
+If the setting is `off`, a stopped workspace keeps its image until the person requests a move.
 
 An agent can run for days without a start. It then uses an old supervisor and an old harness.
-The controller can start such a workspace again by itself, but this ends all processes in it.
+A move ends all processes in the workspace.
 The agent, a build or a development server then stops in the middle of its work.
-Thus the controller does this only when it knows that nothing is lost.
-
-Table 3 of Harnesses gives the conditions. HRN-28 of Harnesses also keeps the version before the current one on each host.
+Thus the controller never moves a workspace whose agent works. The client offers the move, and the person decides.
 The person can move a workspace at any time with `mindhead restart <workspace>`.
+
+For an idle agent, table 3 of Harnesses gives the conditions of a move without a command.
+HRN-28 of Harnesses also keeps the version before the current one on each host.
 
 ### 4.7 A new version that does not install
 
@@ -217,6 +230,8 @@ Table 3: The causes of a failed build
 | No connection to a server | Examine the network of the host, or set `build.network` to `host`. |
 | A certificate that the build does not trust | Set `build.caFile`. |
 | A server that refuses access | Sign in to the container registry on the host with the engine program. |
+| A package registry that needs a sign-in | Set `build.registry` to a package registry without a sign-in. |
+| An operating system image that is not Ubuntu | Set `baseImage` to an Ubuntu image, or use a custom image for the project. |
 | A name or a version that the server does not have | Correct the image name or the version. |
 | A hash or a signature that is not correct | Do not continue. Tell the owner of the server. |
 | No free space on the host | Remove old images with `mindhead prune`. |
@@ -235,6 +250,8 @@ Table 3: The causes of a failed build
 - **IMG-5** The image builder must not put a secret, a login or a file of a project in an image.
 - **IMG-6** The image builder must not put a secret or login in a label, a build argument or an image history.
 - **IMG-7** The controller must refuse a package registry address that contains a user name or a password.
+- **IMG-44** If a package registry needs a sign-in, the image builder must stop with a message that names this condition.
+- **IMG-45** If the operating system image is not an Ubuntu image, the image builder must stop and name this condition.
 
 ISO-1, ISO-12 and ISO-13 of Containers give the user and the mount points of a container.
 
@@ -246,7 +263,9 @@ ISO-1, ISO-12 and ISO-13 of Containers give the user and the mount points of a c
 - **IMG-11** If the build cannot install `git`, the image builder must stop with a message that names the necessary programs.
 - **IMG-12** The controller must use the digest of a custom image as a build input.
 - **IMG-13** The client must show the digest of each custom image and the time when the host got it.
-- **IMG-14** When a person requests an update of a custom image, the controller must get the contents of its name again.
+- **IMG-14** When a person requests an update of a custom image, the controller must get and store its digest again.
+- **IMG-46** Without such a request, the controller must use the stored digest of the custom image on each host.
+- **IMG-47** If a host cannot get the stored digest, the controller must stop the start and show the cause.
 
 ### Network, registry and certificates
 
@@ -272,10 +291,17 @@ ENG-11 of Engine results applies if the engine does not tell that an image is ab
 
 ### Newer images
 
-- **IMG-27** At each start, the controller must use the current image, except for a pinned version or a failed build.
+- **IMG-27** If the project permits newer images, the controller must use the current image at each start.
+- **IMG-48** If the project does not permit newer images, the controller must use the image of the last start again.
+- **IMG-49** If that image is absent, the controller must refuse the start and offer the move.
+- **IMG-50** At the first start and at a restart command of a person, the controller must use the current image.
+- **IMG-51** The controller must not start a move without a command for a workspace whose agent works.
+- **IMG-52** If the project does not permit newer images, the controller must move a workspace only when a person requests it.
 - **IMG-32** Before a move on a command of a person, the client must show the processes that the move ends.
-- **IMG-33** The client must show each workspace whose image is not the current image.
+- **IMG-33** For each workspace whose image is not the current image, the client must show this and offer the move.
 
+IMG-27 and IMG-50 do not apply to a pinned version or to a version that the host cannot install.
+HRN-30 and HRN-25 of Harnesses give the image for these two cases.
 LFC-16 of Lifecycle tells that the harness continues its conversation after a move.
 
 ### Removal of images
@@ -296,7 +322,8 @@ LFC-16 of Lifecycle tells that the harness continues its conversation after a mo
 
 The numbers IMG-28 to IMG-31 are out of use.
 HRN-25 and HRN-26 of Harnesses give the rules for a version that a host cannot install.
-HRN-32 to HRN-34 of Harnesses give the conditions for a move without a command.
+HRN-32 to HRN-34 of Harnesses give the conditions for a move of an idle agent without a command.
+IMG-36 applies only to a host that is in the store. HST-58 of Hosts deletes the images when a person removes the host.
 
 ## 6. Verification
 
@@ -311,10 +338,13 @@ Do the other procedures on a host with a real engine.
 | IMG-4 | Make all images on a host of each processor type. Start a workspace on each host. Make sure that the agent starts. |
 | IMG-5, IMG-6 | Set a secret and a login with known texts. Make all images. Look for the texts in the files, the labels and the history. Make sure that they are absent. |
 | IMG-7 | Set `build.registry` to `https://a:b@registry.example`. Make sure that the controller refuses the value and that no build starts. |
+| IMG-44 | Set `build.registry` to a test package registry that answers with the status `401`. Make sure that the build stops and that the message names the sign-in. |
+| IMG-45 | Set `baseImage` to a Debian image. Make sure that the build stops and that the message names Ubuntu. |
 | IMG-8 | Use a custom image with a `glibc` version from 2020. Start a workspace. Make sure that the supervisor and the `docker` client operate. |
 | IMG-9 | Use an Alpine image. Make sure that the message names `glibc`. |
 | IMG-10, IMG-11 | Use images without `git`: one with `apt-get`, one with `dnf` and one with neither. Make sure that only the third build fails, with a message that names the programs. |
-| IMG-12, IMG-14 | Put new contents behind the same name in the test container registry. Request an update. Make sure that the next workspace has the new contents. |
+| IMG-12, IMG-14, IMG-46 | Put new contents behind the same name in the test container registry. Start a workspace on the same host and one on a new host. Make sure that the two have the old contents. Request an update. Make sure that the next workspace has the new contents. |
+| IMG-47 | Delete the contents of the stored digest from the test container registry. Start a workspace on a new host. Make sure that no container starts and that the client shows the cause. |
 | IMG-13 | Start a workspace with a custom image. Make sure that the client shows the digest that the engine gives, and the time. |
 | IMG-15 | Set `build.network` to `host`. Record the build commands. Make sure that each one has this network. |
 | IMG-16 | Set `build.registry` to the test package registry. Block the public registry. Make sure that all images build. |
@@ -326,9 +356,12 @@ Do the other procedures on a host with a real engine.
 | IMG-22 | Block all access to a container registry after the operating system image is on the host. Make sure that all images build there. |
 | IMG-23, IMG-24 | Start two workspaces at the same time on a host without images. Stop the first start during the build. Make sure that one build runs and that the second workspace starts. |
 | IMG-25, IMG-26 | Use a test clock and servers that send one byte in each minute. Make sure that the controller stops the build after 45 minutes and the download after 30 minutes. |
-| IMG-27 | Stop a workspace, install a new harness version, and start the workspace. Make sure that it has the new version. |
+| IMG-27 | Stop a workspace of a project that permits newer images. Install a new harness version. Start the workspace. Make sure that it has the new version. |
+| IMG-48, IMG-49 | Do the procedure for IMG-27 with the project setting `off`. Make sure that the workspace has the old version. Stop it and delete its image with the engine. Start it. Make sure that the controller refuses the start and that the client offers the move. |
+| IMG-50, IMG-52 | Set the project setting to `off` and install a new version. Start a new workspace, and restart an old one with a command. Make sure that the two have the new version. Leave a third workspace idle. Make sure that no move occurs. |
+| IMG-51 | Install a new version during a turn of an agent. Let the turn continue for 10 minutes. Make sure that the controller does not stop a process of the workspace. |
 | IMG-32 | Start a workspace server and a shell in a workspace. Run `mindhead restart <workspace>`. Make sure that the client names the two processes before the restart. |
-| IMG-33 | Install a new version during the work of an agent. Make sure that the client marks the workspace. |
+| IMG-33 | Install a new version during the work of an agent. Make sure that the client marks the workspace and offers the move. |
 | IMG-34, IMG-35 | Make images of two versions, and keep one stopped workspace on the old version. Run `mindhead prune`. Make sure that only the unused old images go away and that no command has a force option. |
 | IMG-36 | Install a new version that does not start. Run `mindhead prune`. Make sure that the last good image stays. |
 | IMG-37 | Put an image of a different program on the host. Run `mindhead prune`. Make sure that the image stays. |
@@ -337,25 +370,3 @@ Do the other procedures on a host with a real engine.
 | IMG-40, IMG-41 | Cause each condition of table 3. Make sure that the client shows the correct cause, the next step and the last 40 lines. |
 | IMG-42 | Make a build end with exit code 1 and an unknown text. Make sure that the client shows the cause not known. |
 | IMG-43 | Let a build fail through a network failure. Repair the network. Request the start again. Make sure that a new build starts. |
-
-## 7. Open items
-
-1. **The update of a custom image, for IMG-14.**
-   - Option A: the controller gets new contents only when a person requests it.
-   - Option B: the controller asks the container registry at each first start of a workspace.
-   - Recommendation: option A. All agents of a project then have the same tools, and a change has a clear cause.
-2. **Requirements for the contents of images.**
-   Containers gives the limits of a container but does not tell what an image must not contain.
-   IMG-5 and IMG-6 give this rule here.
-   - Option A: the rule stays in this specification.
-   - Option B: the rule moves to Containers, because it is a security limit.
-   - Recommendation: option A. The image builder makes the images, and one specification then has all rules for it.
-3. **A package registry that needs a sign-in, for IMG-7.**
-   - Option A: Mindhead supports only a package registry without a sign-in for a build.
-   - Option B: the build gets the login through a build secret, which the engine does not keep in the image.
-   - Recommendation: option A for the first version, because the two engines have different functions for a build secret.
-4. **A different operating system image.**
-   A person can set the operating system image for the base image. The build needs `apt-get` and the package names of Ubuntu.
-   - Option A: the setting permits only images of the same distribution, and the build tells this.
-   - Option B: the setting goes away, and a person uses a custom image.
-   - Recommendation: option A. A company can then use its own copy of the Ubuntu image.

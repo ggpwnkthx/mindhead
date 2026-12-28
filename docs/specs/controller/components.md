@@ -14,6 +14,7 @@ This specification includes:
 
 - the responsibilities of the controller, the supervisor and the window
 - server access and the start and end of connections
+- the data that the window can keep in the browser
 - the discovery of workspaces from container labels
 - the protection of temporary containers on a shared host.
 
@@ -50,6 +51,8 @@ For the values of the agent state, refer to AST-1 of Agent status.
 | demo mode | The mode that uses sample data for the product. |
 | server contact file | A private file in the state directory of the controller that contains the address and the server token. |
 | local storage | The browser storage that keeps values for a site after the window closes. |
+| view preference | A choice of a person about the display, for example the width of a panel. |
+| seen mark | The time at which a person last examined an agent in the window. |
 | agent command | The `mindhead` command in a workspace. |
 | agent request | A request that an agent sends to the controller through the supervisor. |
 | client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
@@ -118,6 +121,8 @@ The window runs in a browser tab.
 It moves input from the person to the server and displays state from the server.
 The full state gives the window a complete view before updates apply changes to that view.
 The browser can keep view preferences in local storage for a later tab on the same site.
+It can also keep text that the person typed but did not send, so that a reload does not delete this text.
+A seen mark is different. It must be the same in each browser of the person, thus the store of the controller keeps it.
 
 ### Server access
 
@@ -125,6 +130,9 @@ The server runs in the controller process and serves the window and the CLI.
 It accepts API requests over HTTP. It uses WebSockets for state and terminal data.
 The default listen address is the loopback address `127.0.0.1`, and the default port is `4310`.
 Demo mode uses sample data and has no connection to a real controller.
+A page or a program on the same machine can try to use demo mode without a permission.
+Thus demo mode has a server token of its own, and the rules for the server token are the same as in normal mode.
+The start command of demo mode puts this token in the link that it shows. Demo mode gives the details.
 
 The server token identifies a client with access to the operations of the controller.
 The controller keeps the token in private configuration data so a window can reconnect after a restart.
@@ -132,7 +140,7 @@ The server also puts its address and token in the server contact file for the lo
 API requests carry the token in the `Authorization` header with the prefix `Bearer `.
 For a WebSocket, the client offers `mindhead` and then the token as the two subprotocol values.
 
-A sign-in link carries a sign-in code in its `#code=` fragment.
+Outside demo mode, a sign-in link carries a sign-in code in its `#code=` fragment.
 The code gives access for one exchange, so the link contains no server token.
 The CLI can get a new code through an authenticated call to `login.code`.
 The browser sends the code to `POST /login` and gets the token if the code is valid.
@@ -219,13 +227,16 @@ The controller identifier lets a controller distinguish its temporary containers
 ### The window and the server
 
 - **CMP-11** If the person gives no listen address, the server must listen only on `127.0.0.1`.
-- **CMP-12** Outside demo mode, the server must refuse an API call without the correct server token.
-- **CMP-13** Outside demo mode, the server must refuse a WebSocket without the correct server token.
+- **CMP-12** The server must refuse an API call without the correct server token.
+- **CMP-13** The server must refuse a WebSocket without the correct server token.
 - **CMP-14** The server must accept each sign-in code at most one time and only for 10 minutes after issue.
 - **CMP-16** The window must get the state of hosts, projects and workspaces from the server.
 - **CMP-17** The window must keep its view preferences in the local storage of the browser.
-- **CMP-37** Outside demo mode, the server must refuse API and WebSocket access if its token is absent or empty.
+- **CMP-40** In the local storage, the window must keep only view preferences and text that the person did not send.
+- **CMP-41** The controller must keep the seen marks in its store.
+- **CMP-37** The server must refuse API and WebSocket access if its token is absent or empty.
 - **CMP-38** The server must continue to serve other requests after an error in one request.
+- **CMP-42** At each start of demo mode, the server must make a new server token for that start only.
 
 The number CMP-15 is out of use. CLS-1 and CLS-2 of Client state give the rules for the full state and the updates.
 STO-42 of Store gives the rule for a fault in one record.
@@ -281,12 +292,14 @@ Use a temporary store and a host for tests. Use a real controller.
 | CMP-7 | Change each type of workspace status in turn. Make sure that each change reaches the controller. |
 | CMP-8 | Examine the Unix sockets in the main container. Make sure that the supervisor listens at `/run/mindhead/guest.sock`. |
 | CMP-9 | Record the socket connections from an agent command. Run a command that needs the controller. Make sure that it sends the request through the Unix socket of CMP-8. |
-| CMP-10 | Send a status report with an unknown agent state. Include the control character `U+0007` in a message. Include a port of `0`. Make sure that the controller uses `none`. Make sure that it omits the control character and the port. |
+| CMP-10 | Send a status report with an unknown agent state. Include the control character `U+0007` in a message. Include a port of `0`. Make sure that the controller uses `unknown`. Make sure that it omits the control character and the port. |
 | CMP-11 | Start the server without a listen address. Examine its listen sockets. Make sure that it listens only on `127.0.0.1`. |
-| CMP-12, CMP-13 | Send an API request and start a WebSocket with the correct token. Repeat with an incorrect token and with no token. Make sure that only the two requests with the correct token succeed. |
+| CMP-12, CMP-13 | Send an API request and start a WebSocket with the correct token. Repeat with an incorrect token and with no token. Make sure that only the two requests with the correct token succeed. Do the procedure again in demo mode. |
 | CMP-14 | Exchange a fresh sign-in code for the token. Use the same code again. Issue a second code. Use it after 10 minutes. Make sure that only the first exchange succeeds. |
 | CMP-16 | Open a new browser session. Make a host, project and workspace available through the server. Make sure that all three appear in the window. |
 | CMP-17 | Change a view preference. Make sure that the browser stores the value in local storage. Close the tab. Open a new tab on the same site. Make sure that the preference stays. |
+| CMP-40 | Use each page of the window. Type text and do not send it. Change a view preference. Read the local storage. Make sure that it contains only view preferences and the text. |
+| CMP-41 | Examine the result of an agent in one browser. Restart the controller. Open the window in a different browser. Make sure that the seen mark has the same time there. |
 | CMP-18, CMP-19 | Record both ends of a new link. Make sure that only the controller starts the link. Send a request in each direction. Make sure that each receiver accepts the request. |
 | CMP-20 | Open a window with no connections. Record its API and WebSocket connections. Make sure that the window starts each connection. |
 | CMP-21 | Start the server on a port other than the default. Run an authenticated CLI command. Make sure that the command uses the address and token from the server contact file. |
@@ -302,6 +315,7 @@ Use a temporary store and a host for tests. Use a real controller.
 | CMP-34 | Give a project with an orchestrator a label for a second orchestrator. Do adoption. Make sure that the project still has only one orchestrator. |
 | CMP-35 | Adopt a workspace. Do a takeover. Give its first `hello` response a valid, unused name. Make sure that the controller uses the name. Repeat with an invalid name and with a name in use. Make sure that the controller keeps the name from its record in both cases. |
 | CMP-36 | Use a host with workspaces of two owners. Include active workspaces of each owner. Include an archived workspace and a stopped workspace. Bring the host online. Make sure that the controller opens links only to the active workspaces under its control. |
-| CMP-37 | Start the server with absent token data. Repeat with empty token data. On each run, try an API request and a WebSocket without a token and with an empty token. Make sure that none succeeds. |
+| CMP-37 | Start the server with absent token data. Repeat with empty token data. On each run, try an API request and a WebSocket without a token and with an empty token. Make sure that none succeeds. Do the procedure again in demo mode. |
 | CMP-38 | Cause an error during one API request. Repeat for a WebSocket request. After each error, send a valid request on a separate connection. Make sure that the same process serves it. |
+| CMP-42 | Start demo mode two times. Record the two server tokens. Make sure that they are different from each other and from the server token of a real installation. Send a request with the first token to the second server. Make sure that the server refuses it. |
 | CMP-39 | On one host, make a room and an assessment container from each of two controllers. Make the second controller do cleanup. Make sure that both containers of the first controller remain. Repeat with ownership data absent. Make sure that the container with no ownership data also remains. |
