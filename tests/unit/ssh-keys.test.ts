@@ -461,7 +461,7 @@ test("a workspace that refuses a key is named, and gets it at the next catch-up"
   const { without, failed } = await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
   expect([without, failed]).toEqual([[], [{ workspace: "agent1", why: `it couldn't be told: the disk is full. ${LATER}` }]]);
   expect(why()).toBe(failed[0]!.why);
-  expect(existsSync(join(home("w1"), ".ssh/deploy.pub"))).toBe(false);
+  expect(existsSync(join(home("w1"), ".ssh/mindhead/deploy.pub"))).toBe(false);
   expect((await app.sshKeys.putHost(SHOP)).failed).toEqual(failed);
 
   broken.tell = false;
@@ -531,7 +531,7 @@ test("a key that is taken back is refused to a workspace that can't be reached",
   expect([existsSync(join(home("w1"), ".ssh/mindhead/deploy.pub")), kept("gate-ssh")]).toEqual([true, '["shop.test:2222"]']);
   broken.state = "running";
   await app.sshKeys.catchUp("w1");
-  expect([existsSync(join(home("w1"), ".ssh/deploy.pub")), kept("gate-ssh"), gates.at(-1)]).toEqual([false, "[]", []]);
+  expect([existsSync(join(home("w1"), ".ssh/mindhead/deploy.pub")), kept("gate-ssh"), gates.at(-1)]).toEqual([false, "[]", []]);
 
   await app.sshKeys.share({ name: "deploy", projectId: "p1", on: true });
   broken.tell = broken.gate = true;
