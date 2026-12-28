@@ -100,17 +100,18 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `nextOf` in `src/controller/prompts/schedules.ts`: `nextOf(schedule: { cron?: string; at?: number }, zone: string, now: number): number[]`
   - `RELEASED_ACTIONS` in `src/controller/prompts/schedules.ts`: `const RELEASED_ACTIONS: readonly ("start" | "send")[]`
 - Uses:
-  - `scheduleKind` in `src/shared/records/texts.ts`: `const scheduleKind: RecordKind<ScheduleRecord> // key: [id]; the row Schedule of table 6 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
+  - `scheduleKind` in `src/shared/records/texts.ts`: `const scheduleKind: RecordKind<ScheduleRecord>` (M0-S3-T07c)
   - `checkName` in `src/shared/prompt-rules.ts`: `checkName(name: string): Outcome<string, "empty" | "too_long" | "two_lines">` (M5-S10-T01)
   - `checkTemplate` in `src/shared/prompt-rules.ts`: `checkTemplate(text: string): Outcome<string, "empty" | "too_long" | "bad_field">` (M5-S10-T01)
   - `parseCron` in `src/shared/cron.ts`: `parseCron(text: string): Outcome<Cron, "bad_expression" | "never" | "too_frequent">` (M5-S11-T01)
   - `fieldsOf` in `src/shared/prompt-rules.ts`: `fieldsOf(text: string): Outcome<string[], "bad_field">` (M5-S10-T01)
   - `nextTimes` in `src/shared/cron.ts`: `nextTimes(cron: Cron, zone: string, after: number, count: number): number[]` (M5-S11-T01)
-  - `schedule.put` in `src/shared/api/accounts.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09)
-  - `schedule.next` in `src/shared/api/accounts.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }` (M4-S1-T09)
+  - `schedule.put` in `src/shared/api/library.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09b)
+  - `schedule.next` in `src/shared/api/library.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }` (M4-S1-T09b)
   - `systemZone` in `src/shared/cron.ts`: `systemZone(): string` (M5-S11-T01)
-  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: { kind: "person" } | { kind: "agent"; workspaceId: string }, action: string): Outcome<true, "person_only">` (M1-S5-T07)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
+  - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
 
 **Goal.** The store gets only a schedule that can run, with a copy of its text.
 
@@ -122,7 +123,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 5. Refuse schedule 51 of a project with `too_many` and the limit `SCHEDULES_PER_PROJECT = 50 // TPL-49`. The count and the write are in one transaction.
 6. Export `nextOf`: three times of `nextTimes` for a cron expression, and one for a date (TPL-28, TPL-46).
 7. Export `RELEASED_ACTIONS = ["start"]`. `putSchedule` refuses an action that is not in the list with `not_released` (TPL-52).
-8. In `calls.ts`, connect `schedule.put` and `schedule.next` with `systemZone`. Each handler that changes a schedule first calls `onlyPerson` (TPL-7). Each reason becomes `parameter-not-valid` with its message.
+8. In `calls.ts`, connect `schedule.put` and `schedule.next` with `systemZone`. Only a client with the token of the server reaches them, thus the caller is the person, and no method of an agent request leads to them (TPL-7). Each reason becomes `parameter-not-valid` with its message.
 
 **Tests**
 
@@ -134,7 +135,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `TPL-49: schedule 51 is refused with the limit` | same | 50 schedules give a `success`, and the next one gives `too_many` with `50` in its message. A second project still accepts one. |
 | `TPL-50: a schedule keeps its text` | same | A schedule with the text of a template: after a change and then the deletion of the template, `text` is the first text. |
 | `TPL-52: an action that is not released is refused` | same | `send` gives `not_released`, and `scheduleKind` has no record. |
-| `TPL-7: an agent changes no schedule` | `src/controller/prompts/calls.test.ts` | `schedule.put` with a caller of the kind `agent` gives `person_only`, and there is no record. |
+| `TPL-7: an agent changes no schedule` | `src/controller/prompts/calls.test.ts` | On `startAgentBench`, `dispatchAgentRequest` with `schedule.put`, `schedule.delete` and `schedule.run` from `lead-shop` gives 3 times `method_not_known`, and there is no record. |
 | `TPL-9: a damaged schedule hides no other one` | `src/controller/prompts/schedules.test.ts` | One of two records has bytes that are not JSON. `Store.badRecords()` has one entry, and the other schedule loads. |
 
 **Acceptance**
@@ -162,18 +163,18 @@ Expected: `11 pass`, `0 fail`; exit code 0.
   - `deleteSchedule` in `src/controller/prompts/schedules.ts`: `deleteSchedule(store: Store, id: string): Promise<Outcome<true, "not_found">>`
 - Uses:
   - `putSchedule` in `src/controller/prompts/schedules.ts`: `putSchedule(controller: Controller, input: ScheduleInput, zone: string): Promise<Outcome<{ id: string; schedule: ScheduleRecord; next: number[] }, ScheduleReason>>` (M5-S11-T02)
-  - `scheduleRunKind` in `src/shared/records/texts.ts`: `const scheduleRunKind: RecordKind<ScheduleRunRecord> // key: [scheduleId, time]; the row Schedule run of table 6 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
-  - `Schedule` in `src/shared/api/types.ts`: `type Schedule // the row Schedule of table 16 of docs/specs/interfaces/server-interface.md` (M4-S1-T07)
+  - `scheduleRunKind` in `src/shared/records/texts.ts`: `const scheduleRunKind: RecordKind<ScheduleRunRecord>` (M0-S3-T07c)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
+  - `Schedule` in `src/shared/api/types.ts`: `type Schedule = z.infer<typeof scheduleSchema>` (M4-S1-T06b)
   - `nextOf` in `src/controller/prompts/schedules.ts`: `nextOf(schedule: { cron?: string; at?: number }, zone: string, now: number): number[]` (M5-S11-T02)
-  - `scheduleKind` in `src/shared/records/texts.ts`: `const scheduleKind: RecordKind<ScheduleRecord> // key: [id]; the row Schedule of table 6 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
+  - `scheduleKind` in `src/shared/records/texts.ts`: `const scheduleKind: RecordKind<ScheduleRecord>` (M0-S3-T07c)
 
 **Goal.** A person switches a schedule on and off, and the times while it was off never count.
 
 **Steps**
 1. In `putSchedule`, a change of `enabled` from `false` to `true` sets `countFrom` to `now` and deletes `offCause`. Scheduled times before `countFrom` are neither due nor missed (TPL-43). A change of `cron`, `date`, `text` or `harness` does the same.
 2. Export `deleteSchedule`: it deletes the record and all its records of `scheduleRunKind` in one transaction. In `calls.ts`, connect `schedule.delete`.
-3. In `state.ts`, add the readers of the kinds `schedule` and `scheduleRun` to `STATE_READERS`. A schedule has the fields of `Schedule` with `zone`, and also `next`, `offCause` and `lastResult` (addition to the specification).
+3. In `state.ts`, add the readers of the kinds `schedule` and `scheduleRun` to `STATE_READERS`. A schedule has the fields of `Schedule` with `zone`, and also `next`, `cause`, which is the `offCause` of the record, and `lastResult` (addition to the specification). A run has the `id` `<schedule>:<time>`.
 
 **Tests**
 
@@ -208,29 +209,31 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `readDate` in `src/cli/date-text.ts`: `readDate(text: string, zone: string): Outcome<number, "bad_date">`
 - Uses:
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `schedule.next` in `src/shared/api/accounts.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }` (M4-S1-T09)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `schedule.put` in `src/shared/api/accounts.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09)
+  - `schedule.next` in `src/shared/api/library.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }` (M4-S1-T09b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `schedule.put` in `src/shared/api/library.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09b)
   - `confirmation.add` in `src/shared/api/effects.ts`: `confirmation.add({ method: string; params: object; effect: string }): { id: string; expiresAt: number }` (M3-S2-T09)
-  - `schedule.run` in `src/shared/api/accounts.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09)
+  - `schedule.run` in `src/shared/api/library.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09b)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
 **Goal.** A person makes, lists, switches and deletes schedules, and sees the times before the save.
 
 **Steps**
 1. In `date-text.ts`, export `dateInZone` with the form `2026-12-07 09:00 Europe/Berlin`, and `readDate` for `YYYY-MM-DD HH:MM` in the zone. For an absent local time, `readDate` gives `bad_date`.
-2. In `schedule.ts`, export `SCHEDULE_COMMANDS` and add it to `COMMANDS`. `mindhead schedule` prints `NAME`, `PROJECT`, `NEXT`, `ON` and `LAST` for each schedule. A schedule with an `offCause` has `off: <cause>`.
+2. In `schedule.ts`, export `SCHEDULE_COMMANDS` and add it to `COMMANDS`. `mindhead schedule` prints `NAME`, `PROJECT`, `NEXT`, `ON` and `LAST` for each schedule. A schedule object with a `cause` has `off: <cause>`.
 3. `schedule put <name> --cron <expression>` or `--at <date and time>`, with `--project <project> "<text>"`, first calls `schedule.next` and prints each time with `dateInZone`. The zone comes from the object of the server.
 4. Then it asks `Store the schedule <name>? [y/N]` and calls `schedule.put` after `y`. Without a terminal, it stores the schedule without a question, because this deletes nothing.
 5. `schedule on <name>` and `schedule off <name>` send `schedule.put` with the changed `enabled`. `schedule rm <name>` asks as other deletions do. Without a terminal, it sends `confirmation.add` and ends with the exit code 3.
-6. `schedule run <name>` calls `schedule.run` and prints its result. Until M5-S11-T04, the server answers `function-not-available`.
+6. `schedule run <name>` calls `schedule.run` and prints its result. Until M5-S11-T05, the server answers `function-not-available`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-28: the times are there before the save` | `src/cli/commands/schedule.test.ts` | `runWithAnswer` with the answer `n` and `--cron "0 9 * * 1"` prints 3 lines that end in the zone, and no schedule exists. `--at "2030-01-01 09:00"` prints 1 line. |
-| `TPL-43: off and on change the schedule` | same | After `schedule off nightly`, the object has `enabled: false`. After `schedule on nightly`, it has `true`, and `schedule` prints its next time. |
+| `TPL-28: the times are there before the save` | `src/cli/commands/schedule.test.ts` | On `startTestServer({ clock: "system" })`, `runWithAnswer` with the answer `n` and `--cron "0 9 * * 1"` prints 3 lines that end in the zone, and no schedule exists. `--at "2030-01-01 09:00"` prints 1 line. |
+| `TPL-43: off and on change the schedule` | same | After `runCli` of `schedule off nightly`, the object has `enabled: false`. After `schedule on nightly`, it has `true`, and `schedule` prints its next time. |
 
 **Acceptance**
 
@@ -251,20 +254,23 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S11-T03b
 - Implements: TPL-31, TPL-32, TPL-33
 - Read: docs/specs/agents/prompts.md section 4.4; docs/specs/interfaces/data-model.md table 6 row "Schedule run"
-- Files: create `src/controller/prompts/schedule-runs.ts`; change `src/controller/lifecycle/start.ts`; change `src/shared/records/texts.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/prompts/calls.ts`; create `src/controller/prompts/schedule-runs.test.ts`; create `tests/e2e/schedule.test.ts`
+- Files: create `src/controller/prompts/schedule-runs.ts`; change `src/controller/lifecycle/create-workspace.ts`; change `src/shared/records/projects.ts`; change `src/shared/records/texts.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/prompts/schedule-runs.test.ts`; create `tests/e2e/schedule.test.ts`
 - Gives:
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { id?: string; projectId: string; hostId: string; name?: string; taskPrompt: string | PromptText; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; base?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string; scheduleRun?: string }`
   - `ScheduleRunRecord` in `src/shared/records/texts.ts`: `type ScheduleRunRecord = { projectId: string; scheduleId: string; at: number; state: "open" | "ended"; result?: "started" | "failed" | "skipped" | "not known"; cause?: string; rule?: string; missed: number; workspaceId?: string; endedAt?: number }`
   - `ScheduleTimer` in `src/controller/prompts/schedule-runs.ts`: `class ScheduleTimer { constructor(deps: ScheduleTimerDeps); start(): void; stop(): void; tick(): Promise<void>; runNow(scheduleId: string): Promise<Outcome<ScheduleRunRecord & { at: number }, "not_found">> }`
   - `ScheduleTimerDeps` in `src/controller/prompts/schedule-runs.ts`: `type ScheduleTimerDeps = { store: Store; clock: Clock; zone(): string; startWork(input: ScheduledWork): Promise<Outcome<{ workspaceId: string }, string>> }`
   - `ScheduledWork` in `src/controller/prompts/schedule-runs.ts`: `type ScheduledWork = { projectId: string; harness?: string; model?: string; text: string; scheduleRun: string }`
 - Uses:
-  - `scheduleRunKind` in `src/shared/records/texts.ts`: `const scheduleRunKind: RecordKind<ScheduleRunRecord> // key: [scheduleId, time]; the row Schedule run of table 6 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
-  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; template?: { id: string; values: Record<string, string> }; name?: string; base?: string; hostId?: string; harness?: string; model?: string; ... }): Workspace // table 14 has all fields` (M3-S2-T08)
+  - `scheduleRunKind` in `src/shared/records/texts.ts`: `const scheduleRunKind: RecordKind<ScheduleRunRecord>` (M0-S3-T07c)
   - `fillTemplate` in `src/shared/fill-template.ts`: `fillTemplate(text: string, known: KnownFields, given: Record<string, string>): Outcome<string, "field_without_value" | "blank_value" | "unknown_field" | "bad_field">` (M5-S10-T03)
-  - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: { projectId: string; hostId: string; name?: string; taskPrompt: string }): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
-  - `schedule.run` in `src/shared/api/accounts.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { id?: string; projectId: string; hostId: string; name?: string; taskPrompt: string | PromptText; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; base?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }` (M5-S10-T04)
+  - `PromptText` in `src/controller/lifecycle/create-workspace.ts`: `type PromptText = (record: WorkspaceRecord) => string` (M5-S10-T04)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
 
 **Goal.** A due schedule makes one workspace with its text, and its record is in the store before the first action.
 
@@ -272,11 +278,11 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 1. In `texts.ts` of the records, let `scheduleRunKind` have the fields of `ScheduleRunRecord`. Its key is the schedule identifier and the scheduled time in milliseconds.
 2. In `schedule-runs.ts`, export `ScheduleTimer`. `tick` runs at each full minute of the `Clock`, and 10 seconds or less after a schedule changed (TPL-33). It takes the scheduled times of each schedule that is on, after its `countFrom` and its newest run.
 3. In one transaction, make the run with the state `open` only if its key is absent. If it is present, do nothing (TPL-32). Call `startWork` only after this transaction (TPL-31).
-4. In `start-controller.ts`, make one `ScheduleTimer`. `startWork` calls the function that the handler of `workspace.create` calls. The text goes through `fillTemplate` with the known fields of the new record.
-5. In `start.ts`, give the input of `createWorkspace` the optional field `scheduleRun: "<schedule>:<time>"`. Store it in the workspace record in the transaction that makes this record.
+4. In `start-controller.ts`, make one `ScheduleTimer`. `startWork` calls `createWorkspace` with the harness and the model in `values`. Its `taskPrompt` is a `PromptText` that calls `fillTemplate` with the known fields of the new record.
+5. In `create-workspace.ts`, give `CreateInput` the optional field `scheduleRun: "<schedule>:<time>"`, and store it in the new optional field `scheduleRun` of `WorkspaceRecord` in the transaction that makes the record (addition to the specification).
 6. A `success` gives the result `started` with the workspace, a `failure` gives `failed` with its message, and `unknown` gives `not known`. Write the result after the action.
 7. At `start()`, look at each run with the state `open`. A workspace with its `scheduleRun` gives `started`. No workspace with it means that no start occurred, and `tick` does it now with the same key. If the workspaces are not readable, give `not known` and start nothing.
-8. In `calls.ts`, connect `schedule.run` to `runNow`, with the present time as the scheduled time. The value of `on` has no effect on it.
+8. `runNow` uses the present time as the scheduled time. The value of `on` has no effect on it.
 
 **Tests**
 
@@ -285,7 +291,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | `TPL-31: the record comes before the first action` | `src/controller/prompts/schedule-runs.test.ts` | A `startWork` that reads the store sees the run with `state: "open"`. |
 | `TPL-32: a restart makes no second workspace` | same | Stop after the workspace record and before the result. A new `ScheduleTimer` on the same store gives no second call of `startWork`, and the result is `started`. |
 | `TPL-33: the workspace record is there in less than 60 seconds` | same | A schedule for the next minute: after `TestClock.advance(60000)`, `startWork` has one call at less than 60000 ms after the scheduled time. |
-| `TPL-31 TPL-32 TPL-33: a scheduled agent works on a real engine (start)` | `tests/e2e/schedule.test.ts` | With a `JumpClock`, the text `$ echo hello-schedule` is one time in the conversation record of the scripted harness, and the run has `started`. |
+| `TPL-31 TPL-32 TPL-33: a scheduled agent works on a real engine (start)` | `tests/e2e/schedule.test.ts` | With a `JumpClock` as `clock` of `targetController`, the text `$ echo hello-schedule` is one time in the conversation record of the scripted harness, and the run has `started`. |
 
 **Acceptance**
 
@@ -308,11 +314,13 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Implements: TPL-56
 - Secondary: TPL-36, TPL-37
 - Read: docs/specs/agents/prompts.md section 4.3
-- Files: change `src/controller/prompts/schedule-runs.ts`; change `src/controller/prompts/schedule-runs.test.ts`
+- Files: change `src/controller/prompts/schedule-runs.ts`; change `src/controller/prompts/calls.ts`; change `src/controller/prompts/schedule-runs.test.ts`
 - Gives: none
 - Uses:
   - `nextTimes` in `src/shared/cron.ts`: `nextTimes(cron: Cron, zone: string, after: number, count: number): number[]` (M5-S11-T01)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `schedule.run` in `src/shared/api/library.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09b)
+  - `promptHandlers` in `src/controller/prompts/calls.ts`: `promptHandlers(controller: Controller): Map<string, Handler>` (M5-S10-T02)
 
 **Goal.** A schedule with one date runs one time and switches itself off, and a change of the clock gives one run.
 
@@ -321,6 +329,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 2. Do not write `offCause` for it: this is the normal end and gives no entry on the needs list.
 3. Let `tick` take the scheduled times only from `nextTimes`, thus the calculation and the run have the same instants. The key has the instant and no text of a local time.
 4. Read `zone()` at each `tick`. If it changed, set `countFrom` of each schedule to `now`, so that no run occurs for an instant before the change.
+5. In `calls.ts`, connect `schedule.run` to `runNow` of the `ScheduleTimer` of the controller. `not_found` becomes `not-found`.
 
 **Tests**
 
@@ -404,7 +413,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `agent-at-rest.ts`, export the pure function `agentAtRest`. Only a `success` with `idle` or `exited` gives `true`. Each other state, a `failure` and `unknown` give `false`.
-2. In `ScheduleTimerDeps`, add `agentState(workspaceId: string): Outcome<string, string>`. In `start-controller.ts`, it gives the state of `agentView`, `exited` for a workspace that is `stopped` or `archived`, and `exited` for one with a removal record.
+2. In `ScheduleTimerDeps`, add `agentState(workspaceId: string): Outcome<string, string>`. In `start-controller.ts`, it gives the `state` of `agentView`, `unknown` without a view, `exited` for a workspace that is `stopped` or `archived`, and `exited` for one with a removal record.
 3. In `tick`, find the last agent: the workspace of the newest run of this schedule that has one, or `lastWorkspaceId`. If there is none, the run can start.
 4. Examine this after the record of the run and before `startWork`. If the agent is not at rest, write the result `skipped` with the rule `The last agent is still active.` or, for `unknown`, `The state of the last agent is not known.` (TPL-54)
 5. Do not use this rule for `runNow`: the person decides. The object `scheduleRun` has `rule`, which the clients show (TPL-55).
@@ -436,26 +445,29 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 - Implements: TPL-38, TPL-39, TPL-57, TPL-58
 - Secondary: NAV-10
 - Read: docs/specs/agents/prompts.md section 4.3 table 2; docs/specs/window/navigation.md section 4.3 table 2 group 3
-- Files: create `src/controller/prompts/schedule-failures.ts`; change `src/controller/prompts/schedule-runs.ts`; change `src/controller/navigation/failure-entries.ts`; create `src/controller/prompts/schedule-failures.test.ts`
+- Files: create `src/controller/prompts/schedule-failures.ts`; change `src/controller/prompts/schedule-runs.ts`; change `src/controller/navigation/failure-entries.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/prompts/schedule-failures.test.ts`
 - Gives:
   - `afterRun` in `src/controller/prompts/schedule-failures.ts`: `afterRun(newestFirst: ScheduleRunRecord[]): { switchOff: boolean; cause?: string }`
 - Uses:
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
+  - `failureEntries` in `src/controller/navigation/failure-entries.ts`: `failureEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T03)
+  - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A failed run is on the needs list with its cause, five in sequence switch the schedule off, and the other schedules continue.
 
 **Steps**
 1. In `schedule-failures.ts`, export the pure function `afterRun`. Count the runs with `failed` from the newest one up to the first `started`. A run with `skipped` or `not known` does not count and does not end the sequence.
 2. In `schedule-runs.ts`, give it only the runs after `countFrom`. At `FAILED_RUNS_MAX = 5 // TPL-57`, set `on` to `false` and `offCause` to the cause of the newest failure, in the transaction of the result.
-3. In `failure-entries.ts`, a schedule that is on and whose newest ended run is `failed` gives an entry of the kind `schedule-failed` in group 3, with the schedule and the cause (TPL-38). A `started` run or a change of the schedule ends it.
-4. A schedule with an `offCause` gives an entry of the kind `schedule-off` in place of the first one (TPL-58). It ends with a change or the deletion of the schedule.
+3. In `failure-entries.ts`, limit the entry of the kind `schedule-run`: the schedule is on, and its newest ended run after `countFrom` is `failed`. It has the name of the schedule in `text` and the cause (TPL-38). A `started` run or a change of the schedule ends it. For this, the state object of a schedule also has `countFrom`.
+4. A schedule that is off with a `cause` gives only the entry of the kind `schedule-off`, also with its name in `text` (TPL-58). It ends with a change or the deletion of the schedule.
 5. In `tick`, start each due schedule in its own promise with its own error path. An exception gives this run the result `not known`, and the other ones continue (TPL-39). Do not wait for the end of one start before the next.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-38 NAV-10: a failed run is on the needs list` | `src/controller/prompts/schedule-failures.test.ts` | `startWork` gives `failure("no_login", "scripted has no login.")`: `inboxEntries` has one entry `schedule-failed` with the name of the schedule and this text. After a run with `started`, it is absent. |
+| `TPL-38 NAV-10: a failed run is on the needs list` | `src/controller/prompts/schedule-failures.test.ts` | `startWork` gives `failure("no_login", "scripted has no login.")`: `inboxEntries(readInboxFacts(controller))` has one entry `schedule-run` with the name of the schedule and this text. After a run with `started`, it is absent. |
 | `TPL-57 TPL-58 NAV-10: the fifth failure switches the schedule off` | same | 6 scheduled times give 5 runs. The schedule has `on: false`, and `inboxEntries` has only one entry, `schedule-off`, with the cause. |
 | `TPL-39: one failure does not stop the other` | same | Two schedules have the same time. The first `startWork` gives a `failure`, and at the next time it throws. The second schedule has `started` two times. |
 | `TPL-57: a success starts the count again` | same | 4 times `failed`, one `started` and 4 times `failed` leave `on: true`. |
@@ -482,6 +494,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
 
 **Goal.** Each schedule has its 20 newest runs with time, result and cause.
 
@@ -497,7 +510,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `TPL-59: run 21 deletes the oldest` | `src/controller/prompts/schedule-runs.test.ts` | 21 runs leave the 20 newest ones. A further `tick` at the same time makes no run. |
-| `TPL-44: the list has the three values` | `src/cli/commands/schedule.test.ts` | 20 runs, one of them `failed` with `no login`: `schedule nightly` prints 20 rows with their time and their result, and one contains `no login`. A run with `missed: 10` gives `10 missed times, 1 schedule run: started`. |
+| `TPL-44: the list has the three values` | `src/cli/commands/schedule.test.ts` | On `startTestServer({ clock: "system" })`, 20 runs, one of them `failed` with `no login`: `schedule nightly` prints 20 rows with their time and their result, and one contains `no login`. A run with `missed: 10` gives `10 missed times, 1 schedule run: started`. |
 
 **Acceptance**
 
@@ -518,19 +531,20 @@ Expected: `15 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: TPL-28, TPL-35, TPL-44, TPL-50, TPL-55, NAV-44
 - Read: docs/specs/window/navigation.md section 4.1 row "Settings" and requirement NAV-44; docs/specs/agents/prompts.md section 4.3
-- Files: create `src/window/prompts/schedules-page.tsx`; create `src/window/prompts/schedule-form.tsx`; change `src/testing/window-pages.ts`; create `src/window/prompts/schedules-page.test.tsx`
+- Files: create `src/window/prompts/schedules-page.tsx`; create `src/window/prompts/schedule-form.tsx`; change `src/window/main.tsx`; change `src/testing/window-pages.ts`; create `src/window/prompts/schedules-page.test.tsx`
 - Gives:
   - `SchedulesPage` in `src/window/prompts/schedules-page.tsx`: `SchedulesPage(): ReactNode`
   - `ScheduleForm` in `src/window/prompts/schedule-form.tsx`: `ScheduleForm(props: { schedule?: Schedule; onSaved(): void }): ReactNode`
 - Uses:
-  - `schedule.next` in `src/shared/api/accounts.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }` (M4-S1-T09)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(name: MethodName): { run(params: unknown): Promise<void>; state: ActionState }` (M4-S2-T10)
-  - `schedule.put` in `src/shared/api/accounts.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09)
+  - `schedule.next` in `src/shared/api/library.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }` (M4-S1-T09b)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `schedule.put` in `src/shared/api/library.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09b)
   - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
-  - `schedule.run` in `src/shared/api/accounts.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `fullState` in `src/testing/window-pages.ts`: `const fullState: StateObjects` (M4-S11-T01)
-  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactNode` (M4-S3-T11)
+  - `schedule.run` in `src/shared/api/library.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09b)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects` (M4-S11-T01)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The settings have one part for the schedules, which makes a schedule and shows its runs.
 
@@ -538,15 +552,15 @@ Expected: `15 pass`, `0 fail`; exit code 0.
 1. In `schedule-form.tsx`, export `ScheduleForm` with the name, the project, a cron expression or a date, the harness, the model and the text. A `<select>` `Template` copies the text of a template into the field (TPL-50).
 2. After each change of the expression or the date, call `schedule.next`, and show the times with the zone above the button `Save the schedule`. The button is not active until the answer is there. `useAction` sends `schedule.put`.
 3. A refusal shows the message of the controller at its field.
-4. In `schedules-page.tsx`, export `SchedulesPage` and register it with `registerSettingsPart("schedules", SchedulesPage)`. It shows each schedule with its next times and a switch, which sends `schedule.put` with the changed `enabled`. `off: <offCause>` is adjacent to it.
+4. In `schedules-page.tsx`, export `SchedulesPage`, call `registerSettingsPart("schedules", SchedulesPage)` in this file, and import the file in `main.tsx`. It shows each schedule with its next times and a switch, which sends `schedule.put` with the changed `enabled`. `off: <cause>` is adjacent to it.
 5. For each schedule, show the runs with the time, the result, `<n> missed times`, and the cause or the rule, as characters. The button `Run now` sends `schedule.run`. `Delete` opens a `Dialog` and sends `schedule.delete`.
-6. In `window-pages.ts`, add the page `#/settings/schedules` with one schedule and two runs in `fullState`.
+6. In `window-pages.ts`, add the page `#/settings/schedules` with one schedule and two runs in the result of `fullState()`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-28: the times are there before the save` | `src/window/prompts/schedules-page.test.tsx` | `schedule.next` answers 3 times: the form shows 3 lines with `Europe/Berlin`, and only then the button is active. A date shows 1 line. |
+| `TPL-28: the times are there before the save` | `src/window/prompts/schedules-page.test.tsx` | With `renderInPage`, `schedule.next` answers 3 times: the form shows 3 lines with `Europe/Berlin`, and only then the button is active. A date shows 1 line. |
 | `TPL-35 TPL-44 TPL-55: a run shows its values, missed times and rule` | same | A run with `missed: 10` and `started`, and one with `skipped`: the page contains `10 missed times`, the two times, `started`, `skipped` and `The last agent is still active.` |
 | `TPL-50: a template gives a copy of its text` | same | After the selection of the template `night` with `Fix it`, the text field has `Fix it`, and `schedule.put` has the `text` `Fix it` and no identifier of a template. |
 | `NAV-44: the part for schedules has one place` | same | `SettingsPage` with the part `schedules` shows the heading `Schedules`, and not `This part comes in a later version.` |
@@ -569,18 +583,19 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S11-T10
 - Implements: TPL-30
 - Read: docs/specs/controller/projects.md section 4.7; docs/specs/interfaces/server-interface.md section 4 "Effects and confirmations"
-- Files: change `src/controller/server-interface/effects.ts`; change `src/controller/projects/remove-project.ts`; change `src/cli/commands/project.ts`; change `src/controller/projects/remove-project.test.ts`; change `tests/e2e/command-line.test.ts`
+- Files: change `src/controller/projects/remove-project.ts`; change `src/cli/commands/project.ts`; change `src/controller/projects/remove-project.test.ts`; change `tests/e2e/command-line.test.ts`
 - Gives: none
 - Uses:
-  - `readEffect` in `src/controller/server-interface/effects.ts`: `readEffect(controller: Controller, method: MethodName, params: unknown): Promise<Outcome<Effect>>` (M4-S1-T13)
-  - `scheduleRunKind` in `src/shared/records/texts.ts`: `const scheduleRunKind: RecordKind<ScheduleRunRecord> // key: [scheduleId, time]; the row Schedule run of table 6 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
-  - `Schedule` in `src/shared/api/types.ts`: `type Schedule // the row Schedule of table 16 of docs/specs/interfaces/server-interface.md` (M4-S1-T07)
-  - `scheduleKind` in `src/shared/records/texts.ts`: `const scheduleKind: RecordKind<ScheduleRecord> // key: [id]; the row Schedule of table 6 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
+  - `scheduleRunKind` in `src/shared/records/texts.ts`: `const scheduleRunKind: RecordKind<ScheduleRunRecord>` (M0-S3-T07c)
+  - `Schedule` in `src/shared/api/types.ts`: `type Schedule = z.infer<typeof scheduleSchema>` (M4-S1-T06b)
+  - `scheduleKind` in `src/shared/records/texts.ts`: `const scheduleKind: RecordKind<ScheduleRecord>` (M0-S3-T07c)
+  - `readProjectEffect` in `src/controller/projects/remove-project.ts`: `readProjectEffect(deps: SnapshotDeps, projectId: string, agents: boolean, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "has_workspaces">>` (M3-S12-T09)
+  - `effect.get` in `src/shared/api/effects.ts`: `effect.get({ method: string; params: object }): Effect` (M3-S2-T09)
 
 **Goal.** The removal of a project names each schedule that it deletes, before the person confirms it.
 
 **Steps**
-1. In `effects.ts`, let `readEffect` for `project.remove` have one item for each schedule of the project, with the kind `schedule`, its identifier and its name.
+1. In `remove-project.ts`, `readProjectEffect` already gives one item of the kind `schedule` for each schedule. Let the `name` of this item be the name of the schedule, and not its identifier.
 2. The effect identifier covers these items. A schedule that a person adds after the effect was shown gives `effect-changed`, and nothing is deleted (API-45).
 3. In `remove-project.ts`, delete the records of `scheduleRunKind` of these schedules in the same transaction as the schedules.
 4. In `project.ts` of the CLI, let `project rm` print `Schedule <name>` for each item before the question. The window shows each item of the effect in its dialog, thus it needs no change.
@@ -615,23 +630,26 @@ Expected: `11 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/agents/prompts.md sections 4.3 and 4.4; docs/specs/interfaces/data-model.md table 4 row "Queue entry"
 - Files: create `src/controller/prompts/scheduled-text.ts`; change `src/controller/prompts/schedules.ts`; change `src/controller/prompts/schedule-runs.ts`; change `src/controller/delivery/queue.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/prompts/schedules.test.ts`; create `src/controller/prompts/scheduled-text.test.ts`; change `tests/e2e/schedule.test.ts`
 - Gives:
+  - `QueueChanges` in `src/controller/delivery/queue.ts`: `interface QueueChanges { add(workspaceId: string, text: string, origin?: { scheduleId: string; scheduleRun: string }): Q<StoredEntry> } // update, move and pause stay as they are`
   - `sendScheduledText` in `src/controller/prompts/scheduled-text.ts`: `sendScheduledText(controller: Controller, input: { workspaceId: string; scheduleId: string; scheduleRun: string; text: string }): Promise<Outcome<{ entry: string }, "not_running" | "earlier_text_waits" | "queue_full">>`
   - `ScheduleTimerDeps` in `src/controller/prompts/schedule-runs.ts`: `type ScheduleTimerDeps = { store: Store; clock: Clock; zone(): string; startWork(input: ScheduledWork): Promise<Outcome<{ workspaceId: string }, string>>; addText(input: { workspaceId: string; scheduleId: string; scheduleRun: string; text: string }): Promise<Outcome<{ entry: string }, string>> }`
 - Uses:
   - `RELEASED_ACTIONS` in `src/controller/prompts/schedules.ts`: `const RELEASED_ACTIONS: readonly ("start" | "send")[]` (M5-S11-T02)
   - `putSchedule` in `src/controller/prompts/schedules.ts`: `putSchedule(controller: Controller, input: ScheduleInput, zone: string): Promise<Outcome<{ id: string; schedule: ScheduleRecord; next: number[] }, ScheduleReason>>` (M5-S11-T02)
   - `hasStructuredSource` in `src/shared/harness-definition.ts`: `hasStructuredSource(definition: HarnessDefinition): boolean` (M3-S3-T01)
-  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue // add(workspaceId: string, text: string), update, move, delete, clear, putBack, pause` (M3-S5-T07)
+  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { constructor(store: Store, clock: Clock, ids: IdSource); list(workspaceId: string): StoredEntry[]; status(workspaceId: string): { paused: boolean; revision: number }; onChange(listener: (workspaceId: string) => void): void } // and the functions of QueueChanges and QueueRemovals` (M3-S5-T07)
   - `ScheduleTimerDeps` in `src/controller/prompts/schedule-runs.ts`: `type ScheduleTimerDeps = { store: Store; clock: Clock; zone(): string; startWork(input: ScheduledWork): Promise<Outcome<{ workspaceId: string }, string>> }` (M5-S11-T04)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
-  - `RecordingEngine` in `src/testing/recording-engine.ts`: `class RecordingEngine implements HostEngine` (M2-S1-T01)
+  - `StoredEntry` in `src/controller/delivery/queue.ts`: `type StoredEntry = { id: string; workspaceId: string; text: string; position: number; time: number; sendNow: boolean; sendNowAt?: number; deliveryId: string; deliveryStatus: "waits" | "maybe"; cause?: string }` (M3-S5-T07)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
 
 **Goal.** The second case comes after the first one is complete: a schedule adds a text to the message queue of one workspace.
 
 **Steps**
 1. First run `bun test src/controller/prompts tests/e2e/schedule.test.ts`. If it does not end with `0 fail`, stop and write a question. Then add `send` to `RELEASED_ACTIONS` (TPL-52).
 2. In `putSchedule`, `send` needs a workspace of the project, else it gives `no_workspace`. If `hasStructuredSource` is `false` for the harness of its agent, give `no_structured_source` with the name of the harness (TPL-51).
-3. In `queue.ts`, give `MessageQueue.add` the optional parameter `origin?: { scheduleId: string; scheduleRun: string }`, and store it with the entry (addition to the specification). An entry with the same `scheduleRun` is not added a second time.
+3. In `queue.ts`, give `add` of `QueueChanges` the optional parameter `origin?: { scheduleId: string; scheduleRun: string }`, and store it with the entry (addition to the specification). An entry with the same `scheduleRun` is not added a second time.
 4. In `scheduled-text.ts`, export `sendScheduledText`. A workspace that is not `running` gives `not_running`, and nothing starts it (TPL-42). An entry that waits with the same `scheduleId` gives `earlier_text_waits` (TPL-41).
 5. Else fill the known fields with the values of the workspace, and add the text at the end as an ordinary entry (TPL-40). It has no input authorization.
 6. In `schedule-runs.ts`, add `addText` to `ScheduleTimerDeps`, and call it for the action `send` without the rule of the last agent. In `start-controller.ts`, it is `sendScheduledText`. `not_running` and `queue_full` give `failed`. `earlier_text_waits` gives `skipped` with the rule `An earlier text of this schedule waits.`
@@ -642,8 +660,8 @@ Expected: `11 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `TPL-51: a harness without a structured source is refused` | `src/controller/prompts/schedules.test.ts` | `send` to an agent whose harness has only weak sources gives `no_structured_source` with the name of the harness, and there is no record. |
 | `TPL-52: the released actions have their tests` | same | `RELEASED_ACTIONS` is `["start", "send"]`, and `tests/e2e/schedule.test.ts` has a test name with `(start)` and one with `(send)`. |
-| `TPL-41: one text waits at a time` | `src/controller/prompts/scheduled-text.test.ts` | 3 scheduled times with a `working` agent give 1 queue entry and 2 runs with `skipped`. |
-| `TPL-42: a stopped workspace stays stopped` | same | The run is `failed`, `inboxEntries` has `schedule-failed`, and the `RecordingEngine` has no `start` command. |
+| `TPL-41: one text waits at a time` | `src/controller/prompts/scheduled-text.test.ts` | On `startTestServer`, 3 scheduled times with a `working` agent give 1 queue entry and 2 runs with `skipped`. |
+| `TPL-42: a stopped workspace stays stopped` | same | The run is `failed`, `inboxEntries(readInboxFacts(controller))` has `schedule-run`, and the record of the workspace is the same as before. |
 | `TPL-40: the text goes in after the earlier entries (send)` | `tests/e2e/schedule.test.ts` | An agent that is `working` with one waiting entry: the prompts of the conversation record are the first one, the waiting entry and then the text of the schedule. |
 
 **Acceptance**
@@ -671,8 +689,11 @@ Expected: `13 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Files: change `src/cli/commands/schedule.ts`; change `src/window/prompts/schedule-form.tsx`; change `src/cli/commands/schedule.test.ts`; change `src/window/prompts/schedules-page.test.tsx`
 - Gives: none
 - Uses:
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; answer(method: string, answer: unknown): void; requests: { method: string; params: unknown }[] }` (M4-S2-T04)
-  - `schedule.put` in `src/shared/api/accounts.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `schedule.put` in `src/shared/api/library.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09b)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
 **Goal.** The two clients can make a schedule that sends a text to a workspace.
 
@@ -685,7 +706,7 @@ Expected: `13 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-40: the CLI makes a schedule for a text` | `src/cli/commands/schedule.test.ts` | `schedule put morning --cron "0 9 * * *" --workspace api-1 "status?"` gives an object `schedule` with `action: "send"` and the `workspaceId` of `api-1`. |
+| `TPL-40: the CLI makes a schedule for a text` | `src/cli/commands/schedule.test.ts` | On `startTestServer({ clock: "system" })`, `runCli` of `schedule put morning --cron "0 9 * * *" --workspace api-1 "status?"` gives an object `schedule` with `action: "send"` and the `workspaceId` of `api-1`. |
 | `TPL-51: the form shows the refusal at the workspace` | `src/window/prompts/schedules-page.test.tsx` | The `StandInServer` refuses `schedule.put` with `plain has no structured source.` The page shows this text at the field `Agent`, and the text of the person stays. |
 
 **Acceptance**
@@ -711,24 +732,27 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
-  - `registerEntry` in `src/window/navigation/inbox-page.tsx`: `registerEntry(kind: string, component: (props: { entry: InboxEntry }) => ReactNode): void` (M4-S4-T01)
-  - `schedule.run` in `src/shared/api/accounts.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09)
-  - `schedule.put` in `src/shared/api/accounts.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
+  - `registerEntry` in `src/window/navigation/inbox-page.tsx`: `registerEntry(kind: string, words: string, component: (props: EntryProps) => ReactNode): void` (M4-S4-T01b)
+  - `schedule.run` in `src/shared/api/library.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }` (M4-S1-T09b)
+  - `schedule.put` in `src/shared/api/library.ts`: `schedule.put({ id?: string; name: string; projectId: string; cron?: string; date?: number; action: "start" | "send"; text: string; workspaceId?: string; harness?: string; model?: string; enabled: boolean }): Schedule & { next: number[] }` (M4-S1-T09b)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The two clients show a failed schedule run and a schedule that is off, with the actions of the person.
 
 **Steps**
-1. In `inbox.ts`, print for `schedule-failed` the line `<schedule>: the last run failed: <cause>` and the command `mindhead schedule run <schedule>`.
+1. In `inbox.ts`, print for `schedule-run` the line `<schedule>: the last run failed: <cause>` and the command `mindhead schedule run <schedule>`.
 2. For `schedule-off`, print `<schedule>: off after 5 failed runs: <cause>` and the commands `mindhead schedule on <schedule>` and `mindhead schedule rm <schedule>`. A cause goes through `inlineOutside`.
-3. In `failure-entries.tsx`, register the two kinds with `registerEntry`. The buttons are `Run now` (`schedule.run`), and for the second kind `Switch on` (`schedule.put`) and `Delete` with a `Dialog` (`schedule.delete`). A link opens `#/settings/schedules`.
+3. In `failure-entries.tsx`, replace the components of the kinds `schedule-run` and `schedule-off` with `registerEntry` and the present words. The buttons are `Run now` (`schedule.run`), and for the second kind `Switch on` (`schedule.put`) and `Delete` with a `Dialog` (`schedule.delete`). A link opens `#/settings/schedules`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-59: mindhead inbox shows the two entries of schedules` | `src/cli/commands/inbox.test.ts` | A state with one entry of each kind: `inbox` prints `nightly: the last run failed: no login` and `weekly: off after 5 failed runs: no login`, and the two are in group 3. |
-| `NAV-10: the entry in the window switches the schedule on` | `src/window/navigation/failure-entries.test.tsx` | A click on `Switch on` gives one request `schedule.put` with `enabled: true` and the fields of the schedule. |
+| `CLI-59: mindhead inbox shows the two entries of schedules` | `src/cli/commands/inbox.test.ts` | `makeCliBench` with a `RecordingTarget` whose `state` has one entry of each kind: `run(["inbox"])` prints `nightly: the last run failed: no login` and `weekly: off after 5 failed runs: no login`, and the two are in group 3. |
+| `NAV-10: the entry in the window switches the schedule on` | `src/window/navigation/failure-entries.test.tsx` | With `renderInPage`, a click on `Switch on` gives one request `schedule.put` with `enabled: true` and the fields of the schedule. |
 
 **Acceptance**
 
@@ -753,10 +777,10 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/demo/m5.sh`; create `scripts/demo/m5-server.ts`; create `scripts/demo/m5-steps.ts`; create `scripts/demo/m5.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
-  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
+  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `startHttpsFront` in `src/testing/https-front.ts`: `startHttpsFront(target: string): Promise<{ url: string; caFile: string; requests: { method: string; path: string; headers: Record<string, string> }[]; breakNext(): void; close(): Promise<void> }>` (M5-S8-T06)
   - `startProviderServer` in `src/testing/provider-server.ts`: `startProviderServer(options?: { mode?: ProviderMode }): Promise<ProviderServer>` (M5-S6-T01)
   - `CommandSpec` in `src/cli/command.ts`: `type CommandSpec = { path: string[]; syntax: string; summary: string; positionals: { min: number; max: number }; options: OptionSpec[]; validate?(input: CommandInput): string | undefined; run(input: CommandInput, context: CliContext): Promise<CommandResult> }` (M3-S2-T01)

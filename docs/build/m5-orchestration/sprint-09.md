@@ -5,7 +5,7 @@ Sprint: M5-S9
 Depends on: M5-S8
 Requirements: SKL 27-37, 39, 57-63; CMP 39; TST 18-19
 Specifications: docs/specs/agents/skills.md, docs/specs/controller/components.md, docs/specs/quality/testing.md
-Tasks: 17
+Tasks: 18
 New dependencies: none
 
 ## Goal
@@ -28,8 +28,8 @@ Expected: `M5-S8` with `done`; exit code 0; `true`.
 
 ## Deliveries
 
-- D1: An assessment runs a harness in temporary containers with a gate, without a volume and without a directory of the host (M5-S9-T01, M5-S9-T03, M5-S9-T03b, M5-S9-T04, M5-S9-T04b).
-- D2: The assessment result obeys SKL-57 to SKL-63 and the forms of SKL-31 to SKL-37 and SKL-39 (M5-S9-T02, M5-S9-T04, M5-S9-T04b, M5-S9-T06, M5-S9-T07, M5-S9-T07b, M5-S9-T08, M5-S9-T08b, M5-S9-T09, M5-S9-T10, M5-S9-T11, M5-S9-T12).
+- D1: An assessment runs a harness in temporary containers with a gate, without a volume and without a directory of the host (M5-S9-T01, M5-S9-T03, M5-S9-T03b, M5-S9-T04, M5-S9-T04b, M5-S9-T04c).
+- D2: The assessment result obeys SKL-57 to SKL-63 and the forms of SKL-31 to SKL-37 and SKL-39 (M5-S9-T02, M5-S9-T04, M5-S9-T04b, M5-S9-T04c, M5-S9-T06, M5-S9-T07, M5-S9-T07b, M5-S9-T08, M5-S9-T08b, M5-S9-T09, M5-S9-T10, M5-S9-T11, M5-S9-T12).
 - D3: End-to-end tests show what the assessment container can read and reach, and that no container or network stays (M5-S9-T03, M5-S9-T03b, M5-S9-T05).
 - D4: The controller removes a temporary container only if it knows that it owns it (M5-S9-T05).
 
@@ -134,38 +134,39 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S9-T01, M5-S9-T02
 - Implements: SKL-28, SKL-29, SKL-30
 - Read: docs/specs/agents/skills.md section 4.6; docs/specs/quality/testing.md section 4 "The assessment"; docs/specs/interfaces/data-model.md table 11 rows `mindhead.role` and `mindhead.assessment`
-- Files: create `src/controller/skills/assessment-container.ts`; change `src/controller/data-model/object-labels.ts`; create `src/controller/skills/assessment-container.test.ts`
+- Files: create `src/controller/skills/assessment-container.ts`; change `src/controller/data-model/object-labels.ts`; change `src/controller/containers/host-engine.ts`; change `src/testing/recording-engine.ts`; create `src/controller/skills/assessment-container.test.ts`
 - Gives:
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { run(args: string[], stdin?: string, options?: { limitMs?: number; signal?: AbortSignal }): ProgramReply } // the other members stay as they are`
   - `runAssessmentContainer` in `src/controller/skills/assessment-container.ts`: `runAssessmentContainer(engine: HostEngine, audit: Audit, ids: IdSource, input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, "audit_failed" | "no_single_answer" | "harness_failed" | "start_failed">>`
-  - `AssessmentRun` in `src/controller/skills/assessment-container.ts`: `type AssessmentRun = { id: string; image: string; definition: HarnessDefinition; model: string; credential: { name: string; value: Secret }; question: string }`
-  - `assessmentLabels` in `src/controller/data-model/object-labels.ts`: `assessmentLabels(id: string): Record<string, string>`
+  - `AssessmentRun` in `src/controller/skills/assessment-container.ts`: `type AssessmentRun = { id: string; image: string; gateImage: string; definition: HarnessDefinition; model: string; credential: { name: string; value: Secret }; question: string }`
+  - `assessmentLabels` in `src/controller/data-model/object-labels.ts`: `assessmentLabels(id: string, role: "room" | "egress"): Record<string, string>`
   - `removeAssessment` in `src/controller/skills/assessment-container.ts`: `removeAssessment(engine: HostEngine, id: string): Promise<Outcome<true, "still_there">>`
 - Uses:
-  - `createWorkspaceNetwork` in `src/controller/network-access/workspace-network.ts`: `createWorkspaceNetwork(engine: HostEngine, ids: IdSource, input: { name: string; internal: boolean; labels: Record<string, string> }): Promise<Outcome<{ name: string; subnet: string }, "no_free_subnet" | "refused">>` (M2-S3-T01)
-  - `createGate` in `src/controller/network-access/gate-container.ts`: `createGate(engine: HostEngine, input: { name: string; network: string; subnet: string; offset: number; image: string; rules: GateRules; labels: Record<string, string> }): Promise<Outcome<true, GateReason>>` (M2-S3-T03)
-  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ id: string }>>` (M2-S1-T05)
-  - `proxyVariables` in `src/controller/network-access/proxy-variables.ts`: `proxyVariables(gateAddress: string | undefined): Record<string, string>` (M2-S3-T10)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[], options?: { timeoutMs?: number }): Promise<Outcome<string>>; change(args: string[], options?: { timeoutMs?: number; stdin?: Uint8Array }): Promise<Outcome<string>> }` (M2-S1-T01)
-  - `removeObject` in `src/controller/containers/remove-object.ts`: `removeObject(engine: HostEngine, object: { kind: "container" | "volume" | "network"; name: string; labels: Record<string, string> }): Promise<Outcome<true, "not_ours">>` (M2-S1-T11)
-  - `RecordingEngine` in `src/testing/recording-engine.ts`: `class RecordingEngine implements HostEngine` (M2-S1-T01)
+  - `createGate` in `src/controller/network-access/gate-container.ts`: `createGate(engine: HostEngine, input: GateInput): Promise<Outcome<true, GateReason>>` (M2-S3-T03)
+  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, CreateReason>>` (M2-S1-T05)
+  - `proxyVariables` in `src/controller/network-access/workspace-access.ts`: `proxyVariables(gateAddress: string | undefined): Record<string, string>` (M2-S3-T10)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `createNetwork` in `src/controller/network-access/workspace-network.ts`: `createNetwork(engine: HostEngine, ids: IdSource, input: { name: string; internal: boolean; labels: (subnet: string) => Record<string, string> }): Promise<Outcome<{ name: string; subnet: string }, NetworkReason>>` (M2-S3-T01b)
+  - `ensureOutNetwork` in `src/controller/network-access/gate-container.ts`: `ensureOutNetwork(engine: HostEngine, ids: IdSource): Promise<Outcome<true, NetworkReason>>` (M2-S3-T03)
+  - `makeRecordingEngine` in `src/testing/recording-engine.ts`: `makeRecordingEngine(answer: (call: RecordedCall) => Outcome<unknown, string>, facts?: Partial<HostEngineFacts>): RecordingEngine & { calls: RecordedCall[] }` (M2-S1-T01)
 
 **Goal.** A harness answers one question in a container of its own that has nothing of a project and leads only to the provider.
 
 **Steps**
-1. In `object-labels.ts`, export `assessmentLabels`: `mindhead.managed=1`, `mindhead.role=room` and `mindhead.assessment=<id>`. An assessment has no workspace label and no project label.
+1. In `object-labels.ts`, export `assessmentLabels`: `mindhead.managed=1`, `mindhead.role=<role>` and `mindhead.assessment=<id>`. The gate has the role `egress`, and the container and the network have `room`. An assessment has no workspace label and no project label.
 2. In `assessment-container.ts`, export `runAssessmentContainer`. A definition without `answer` gives `no_single_answer` before the first engine command.
-3. Make the network `mindhead-assess-<id>` with `createWorkspaceNetwork` and `internal: true`. Make the gate `mindhead-assess-<id>-gate` with `createGate` and the rules `{ mode: "allowlist", allow: <answer.hosts of the definition> }`. Add no name of the global list, of a package registry or of a login (SKL-29).
+3. Make the network `mindhead-assess-<id>` with `createNetwork` and `internal: true`. Call `ensureOutNetwork`. Make the gate `mindhead-assess-<id>-gate` with `createGate`, `gateImage`, the offset 2 and the rules `{ mode: "allowlist", allow: <answer.hosts of the definition> }`. Add no name of the global list, of a package registry or of a login (SKL-29).
 4. Make the main container `mindhead-assess-<id>` with `createContainer`, the role `room`, `tmpfs` mounts at `/home/agent` and `/workspace`, and the variables of `proxyVariables` and of `answer.env`. It has no volume, no directory of the host and no nested engine. Its command is `sleep infinity`.
 5. Start it and do the audit of the container and of the gate. A result other than `success` gives `audit_failed`. Up to here no command had the credential or the question (SKL-30).
-6. Then run `HostEngine.change(["exec", "-i", <container>, "sh", "-c", SCRIPT, "sh", <name of the credential>, <bin>, ...args], { stdin })` with `SCRIPT = 'IFS= read -r v; export "$1=$v"; shift; exec "$@"'`. The first line of `stdin` is the credential and the rest is the question. Thus neither of the two is in an argument, a file or the engine report.
-7. Give `answer` with the first 65537 characters of standard output for the exit code 0, and `harness_failed` for each other one.
-8. Export `removeAssessment`: it removes the container, the gate and the network with `removeObject`, and reads them again. `runAssessmentContainer` calls it at each end, also after an abort of `signal`.
+6. Then call `HostEngine.run(["exec", "-i", <container>, "sh", "-c", SCRIPT, "sh", <name of the credential>, <bin>, ...args], stdin, { limitMs: 300000, signal })` with `SCRIPT = 'IFS= read -r v; export "$1=$v"; shift; exec "$@"'`. The first line of `stdin` is the credential and the rest is the question. Neither of the two is in an argument or a file.
+7. In `host-engine.ts`, give `run` the two options: without `limitMs`, the limit stays 120000 ms, and the abort of `signal` ends the command. `recording-engine.ts` accepts them. Give `answer` with the first 65537 characters of standard output for the exit code 0, and `harness_failed` for each other one.
+8. Export `removeAssessment`: it removes the container, the gate and the network with `HostEngine.change` and the arguments `rm -f` and `network rm`, and reads them again with `HostEngine.inspect`. `runAssessmentContainer` calls it at each end, also after an abort of `signal`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-30: a failed audit gives no credential` | `src/controller/skills/assessment-container.test.ts` | With `RecordingEngine` and an audit that gives `audit_failed`: no recorded command starts with `exec`, no recorded `stdin` has the credential, the three objects are removed, and the result is `audit_failed`. |
+| `SKL-30: a failed audit gives no credential` | `src/controller/skills/assessment-container.test.ts` | With `makeRecordingEngine` and an audit that gives `audit_failed`: no recorded command starts with `exec`, no recorded `stdin` has the credential, the three objects are removed, and the result is `audit_failed`. |
 | `SKL-28: the container has only the permitted items` | same | The recorded `create` command of the main container has two `--tmpfs` options, no `--volume` and no `--mount type=bind`. No recorded argument contains the credential or the question. |
 | `SKL-29: the gate has only the hosts of the answer` | same | The rules in the recorded `create` command of the gate are equal to `{"mode":"allowlist","allow":["provider.test"]}`. |
 
@@ -192,20 +193,21 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Secondary: SKL-28, SKL-29, DAT-20
 - Read: docs/specs/quality/testing.md section 4 "The assessment"; docs/specs/interfaces/data-model.md table 11 rows `mindhead.role`, `mindhead.assessment` and `mindhead.room`; docs/build/conventions.md section 6.4
 - Files: change `src/testing/test-destination.ts`; create `tests/e2e/skill-assessment.test.ts`
-- Gives: none
+- Gives:
+  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget, options?: { aliases?: string[]; answerFile?: string }): Promise<TestDestination>`
 - Uses:
-  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<{ address: string; attach(containerName: string): Promise<void>; log(): Promise<string>; cleanup(): Promise<void> }>` (M2-S3-T01)
   - `runAssessmentContainer` in `src/controller/skills/assessment-container.ts`: `runAssessmentContainer(engine: HostEngine, audit: Audit, ids: IdSource, input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, "audit_failed" | "no_single_answer" | "harness_failed" | "start_failed">>` (M5-S9-T03)
-  - `inspectObject` in `src/controller/engine-results/objects.ts`: `inspectObject(access: EngineAccess, kind: "container" | "volume" | "network" | "image", name: string): Promise<Outcome<Found<unknown>>>` (M1-S1-T08)
-  - `openRoom` in `src/controller/logins/room.ts`: `openRoom(host: HostRecord, definition: HarnessDefinition, purpose: "sign-in" | "renewal"): Promise<Outcome<Room, string>>` (M3-S7-T04)
+  - `inspectObject` in `src/controller/engine-results/objects.ts`: `inspectObject(engine: EngineAccess, object: EngineObject): Promise<Outcome<Found<ObjectData>, EngineRefusal>>` (M1-S1-T08)
+  - `Controller.rooms` in `src/controller/components/start-controller.ts`: `controller.rooms: Rooms` (M3-S7-T04b)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
 
 **Goal.** A process inside a real assessment container finds nothing of a project and reaches only the provider.
 
 **Steps**
 1. In `test-destination.ts`, give `startTestDestination` a second parameter `options?: { aliases?: string[]; answerFile?: string }`. `aliases` adds names to `listed.test` and `unlisted.test`, and with `answerFile` its HTTP server answers `POST /answer` with the bytes of this file.
-2. In the test, make a project with a secret and one workspace. Start the destination with the alias `provider.test`, and call `attach` with the name of the gate container.
+2. In the test, call `targetController(target)` and make a project with a secret and one workspace. Start the destination with the alias `provider.test`, and call `attach` with the name of the gate container.
 3. Call `runAssessmentContainer` with a definition whose `bin` is `sh` and whose `args` print `find / -xdev -type f -newer /proc/1`, `env`, `cat /proc/mounts` and the results of `curl` through the proxy for `provider.test`, `unlisted.test` and the address of the engine host.
-4. Read the labels of the container, the gate and the network with `inspectObject` before the end of the run. Open one room with `openRoom` and read its labels in the same way.
+4. Read the labels of the container, the gate and the network with `inspectObject` before the end of the run. Open one room with `controller.rooms.open` (the host `local`, the harness and the provider `scripted`, the purpose `sign-in`, the command `["sleep", "60"]`) and read its labels in the same way.
 
 **Tests**
 
@@ -213,7 +215,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `SKL-28 TST-18: the container has only the permitted items` | `tests/e2e/skill-assessment.test.ts` | The output has the one credential, and it has no name of the secret of the project, no path of a skill directory, no file of the project and no mount of the types `overlay` or `ext4` at `/workspace` or `/home/agent`. |
 | `SKL-29 TST-18: the container reaches only the provider` | same | The `curl` for `provider.test` gives the status 200. The one for `unlisted.test` gives 403 from the gate, and the one for the address of the engine host fails. |
-| `DAT-20: a room and an assessment have their labels` | same | The three objects of the assessment have `mindhead.managed=1`, `mindhead.assessment=<id>` and no `mindhead.workspace`. The room container and its network have `mindhead.managed=1`, `mindhead.role=room` and `mindhead.room=<id>`. |
+| `DAT-20: a room and an assessment have their labels` | same | The three objects of the assessment have `mindhead.managed=1`, `mindhead.assessment=<id>` and no `mindhead.workspace`. The role of the gate is `egress`, and that of the two others is `room`. The room container and its network have `mindhead.managed=1`, `mindhead.role=room` and `mindhead.room=<id>`. |
 
 **Acceptance**
 
@@ -234,37 +236,33 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: SKL-33
 - Secondary: SKL-31, SKL-32
 - Read: docs/specs/agents/skills.md sections 4.6 and 4.7; docs/specs/interfaces/data-model.md table 5 row "Assessment"
-- Files: create `src/controller/skills/assessments.ts`; change `src/shared/records/skills.ts`; change `src/controller/skills/approvals.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/skills/assessments.test.ts`
+- Files: create `src/controller/skills/assessments.ts`; change `src/shared/records/skills.ts`; change `src/controller/skills/approvals.ts`; create `src/controller/skills/assessments.test.ts`
 - Gives:
   - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }`
-  - `AssessmentRequest` in `src/controller/skills/assessments.ts`: `type AssessmentRequest = { revision: string; repository: string; commit: string; path: string; projectId?: string; harness?: string; model?: string; again?: boolean; actor: Actor }`
-  - `AssessmentDeps` in `src/controller/skills/assessments.ts`: `type AssessmentDeps = { store: Store; clock: Clock; ids: IdSource; assessor(request: AssessmentRequest): Outcome<{ harness: string; model: string }, string>; container(input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, string>> }`
-  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }`
+  - `AssessmentRequest` in `src/shared/records/skills.ts`: `type AssessmentRequest = { revision: string; repository: string; commit: string; path: string; projectId?: string; harness?: string; model?: string; again?: boolean; by: "person" | "orchestrator" }`
+  - `AssessmentDeps` in `src/controller/skills/assessments.ts`: `type AssessmentDeps = { store: Store; clock: Clock; ids: IdSource; context(): AgentCommandContext; assessor(request: AssessmentRequest): Outcome<Assessor, string>; container(input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, string>> } // Assessor = { harness; model }`
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; run?: string; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }`
 - Uses:
-  - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord> // key: [contentRevision]; the row Assessment of table 5 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
+  - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord>` (M0-S3-T07b)
   - `keptSkillKind` in `src/shared/records/skills.ts`: `const keptSkillKind: RecordKind<{ revision: string; files: { path: string; content: string; executable: boolean }[]; requests?: SkillRequestRecord[] }> // key: [revision]` (M5-S8-T10)
   - `makeQuestion` in `src/controller/skills/assessment-question.ts`: `makeQuestion(skill: { repository: string; name: string; files: SkillFileBytes[] }, mark: string): Outcome<{ question: string; notText: string[] }, "too_large" | "mark_in_skill">` (M5-S9-T02)
   - `readAssessmentAnswer` in `src/controller/skills/assessment-answer.ts`: `readAssessmentAnswer(answer: string, files: SkillFileBytes[], notText: string[]): AssessmentResult` (M5-S9-T02)
   - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
-  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
   - `canApprove` in `src/controller/skills/approvals.ts`: `canApprove(assessment: Found<AssessmentRecord>): Outcome<true, "not_assessed" | "no_model_read">` (M5-S8-T10)
-  - `runAssessmentContainer` in `src/controller/skills/assessment-container.ts`: `runAssessmentContainer(engine: HostEngine, audit: Audit, ids: IdSource, input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, "audit_failed" | "no_single_answer" | "harness_failed" | "start_failed">>` (M5-S9-T03)
-  - `readLoginValues` in `src/controller/logins/credential-files.ts`: `readLoginValues(): Promise<Outcome<Map<string, LoginValues>, "unreadable">>` (M3-S7-T02)
-  - `readKeys` in `src/controller/logins/credential-files.ts`: `readKeys(): Promise<Outcome<Map<string, Secret>, "unreadable">>` (M3-S7-T02)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; problems: Problems; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T08)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
+  - `AgentCommandContext` in `src/controller/agent-command/dispatch.ts`: `type AgentCommandContext = { controller: Controller; store: Store; clock: Clock; ids: IdSource; live: LiveStates; news: AgentNews; workspaces: WorkspaceOperations; skills: SkillCatalog; person: PersonNotices; limits: UsageLimits }` (M5-S6-T07c)
 
 **Goal.** Each public skill gets one assessment for each content revision, and the person gets the request for an approval only with its result.
 
 **Steps**
-1. In `skills.ts` of the records, let `assessmentKind` have the fields of `AssessmentRecord`. `at` is the date of the result, or of the request for an open one. `earlier` is the last result until a repeat is complete.
+1. In `skills.ts` of the records, let `assessmentKind` have the fields of `AssessmentRecord`. `run` is the identifier of its engine objects. `at` is the date of the result, or of the request for an open one. `earlier` is the last result until a repeat is complete.
 2. In `assessments.ts`, export `Assessments`. `request` first keeps the files of the revision in `keptSkillKind`. It returns the record if its state is `waiting` or `open`, or if it has a result and `again` is not `true`, and adds the request to `requests` if its project is new. Else it writes a record with the state `waiting` and calls `run`.
-3. `run` calls `assessor` and `makeQuestion`, and stores the harness, the model and the state `open` before the container starts. `too_large` gives the result `unclear` with this cause and starts no container (SKL-31).
+3. `run` calls `assessor` and `makeQuestion`, and stores the harness, the model, a new `run` of 10 hexadecimal digits and the state `open` before the container starts. `too_large` gives the result `unclear` with this cause and starts no container (SKL-31).
 4. Call `container` with a signal that ends at `ASSESSMENT_LIMIT_MS = 300000 // SKL-33` of the `Clock`. The end gives `unclear` with the cause `timeout`. A `failure` or an `unknown` gives `unclear` with its reason as the cause.
 5. Give the answer to `readAssessmentAnswer`, and store the state `ended`, the result, the cause, the findings and the time in one transaction.
-6. `causeText` is a sentence for a person: `The skill has more than 200000 bytes of text.`, `The model gave no answer in 5 minutes.`, `The answer has a different form.`, `No model read these files: <names>.`, `The audit of the container failed.` or `The controller stopped.`
-7. After a result, call `requestApproval` for each `projectId` of `requests` that waits for this revision, and `onSupervisionEvent` for each of these projects. `canApprove` gives `not_assessed` for an open record without `earlier`, and else reads the last result.
-8. In `start-controller.ts`, make one `Assessments`. `container` calls `runAssessmentContainer` on the local host, or on the first online host if the local host has no engine. The credential is the login or the key of the provider of the model, from `readLoginValues` and `readKeys`. Add it as `assessments` to `Controller`.
+6. `causeText` is a sentence for a person: `The skill has more than 200000 bytes of text.`, `The model gave no answer in 5 minutes.`, `The answer has a different form.`, `No model read these files: <names>.`, `The audit of the container failed.`, `There is no login and no key for the provider.` or `The controller stopped.`
+7. After a result, call `requestApproval` for each `projectId` of `requests` that waits for this revision, and `onSupervisionEvent` with `context()` for each of these projects. `canApprove` gives `not_assessed` for an open record without `earlier`, and else reads the last result.
 
 **Tests**
 
@@ -288,12 +286,64 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - [ ] `putAssessmentRecord` is in no file outside tests and demonstrations.
 - [ ] A result belongs to a content revision, never to a name or a commit.
 
-**Out of scope.** The first request of an assessment (M5-S9-T04b). The sequence of more than three (M5-S9-T06). The selection of the model (M5-S9-T07); until then `assessor` gives the harness and the model of the request, or `failure("no_selection", ...)`.
+**Out of scope.** The connection to the controller and the credential (M5-S9-T04b). The first request of an assessment (M5-S9-T04c). The sequence of more than three (M5-S9-T06). The selection of the model (M5-S9-T07); until then `assessor` gives the harness and the model of the request, or `failure("no_selection", ...)`.
 
-### M5-S9-T04b Assess a skill before each first use
+### M5-S9-T04b Connect the assessments to the controller
 
 - Size: medium
-- Depends on: M5-S9-T04
+- Depends on: M5-S9-T03, M5-S9-T04
+- Implements: none
+- Secondary: SKL-30, SKL-33
+- Read: docs/specs/agents/skills.md section 4.6
+- Files: create `src/controller/skills/assessment-credential.ts`; change `src/controller/components/start-controller.ts`; change `src/testing/agent-bench.ts`; create `src/controller/skills/assessment-credential.test.ts`
+- Gives:
+  - `assessmentCredential` in `src/controller/skills/assessment-credential.ts`: `assessmentCredential(controller: Controller, provider: string): Outcome<{ name: string; value: Secret }, "no_credential" | "not_readable">`
+  - `Controller.assessments` in `src/controller/components/start-controller.ts`: `controller.assessments: Assessments`
+  - `assessContainer` in `src/testing/agent-bench.ts`: `assessContainer: { calls: AssessmentRun[]; answer?: Outcome<{ answer: string }, string> } // a member of AgentBench; without an answer, the container waits until its signal ends`
+- Uses:
+  - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }` (M5-S9-T04)
+  - `AssessmentDeps` in `src/controller/skills/assessments.ts`: `type AssessmentDeps = { store: Store; clock: Clock; ids: IdSource; context(): AgentCommandContext; assessor(request: AssessmentRequest): Outcome<Assessor, string>; container(input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, string>> } // Assessor = { harness; model }` (M5-S9-T04)
+  - `runAssessmentContainer` in `src/controller/skills/assessment-container.ts`: `runAssessmentContainer(engine: HostEngine, audit: Audit, ids: IdSource, input: AssessmentRun, signal: AbortSignal): Promise<Outcome<{ answer: string }, "audit_failed" | "no_single_answer" | "harness_failed" | "start_failed">>` (M5-S9-T03)
+  - `Controller.credentials` in `src/controller/components/start-controller.ts`: `controller.credentials: CredentialStore` (M3-S7-T02)
+  - `keyNameOf` in `src/controller/logins/login-view.ts`: `keyNameOf(harnesses: KnownHarness[], provider: string): Found<string>` (M3-S7-T03)
+  - `agentCommandContext` in `src/controller/agent-command/dispatch.ts`: `agentCommandContext(controller: Controller): AgentCommandContext` (M5-S1-T01)
+  - `Rooms` in `src/controller/logins/room.ts`: `interface Rooms { open(input: RoomInput): Promise<Outcome<Room, RoomRefusal>>; get(id: string): Found<Room>; link(id: string): Found<WorkspaceLink>; exec(id: string, argv: string[], stdin?: Uint8Array): Promise<Outcome<CommandOutput>>; close(id: string): Promise<Outcome<true>> }` (M3-S7-T04b)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
+  - `AgentBench` in `src/testing/agent-bench.ts`: `type AgentBench = { controller: Controller; ctx: AgentCommandContext; clock: TestClock; id(name: string): string; close(): Promise<void> } // and the members that later cards give` (M5-S1-T01)
+
+**Goal.** The controller has one object for the assessments, and a test replaces only its container.
+
+**Steps**
+1. In `assessment-credential.ts`, export `assessmentCredential`. It takes the key `controller.credentials.keys.get(<name>)` with the name of `keyNameOf` for the provider. If the key is absent, it takes the first login of `controller.credentials.logins()` with this provider: the value `access` of `controller.credentials.values(<login>)`.
+2. The name for a login is the field `variable` of `accounts[<provider>]` of the harness definition. Without a key, a login or a name, give `failure("no_credential", "There is no login and no key for the provider.")`.
+3. In `start-controller.ts`, make `controller.assessments`. `context` gives `agentCommandContext(controller)`. `container` calls `runAssessmentContainer` on the host `local`, or on the first online host if it has no engine, with the images that `open` in `src/controller/logins/room.ts` uses. The provider is the part of the model before the first `/`.
+4. In `agent-bench.ts`, add the member `assessContainer`. The bench replaces `controller.assessments` by a new `Assessments` whose `container` adds its input to `calls` and gives `answer`. Without an answer, it waits until the abort of its signal, and a later value of `answer` ends the wait.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `SKL-30: the key of the provider comes before a login` | `src/controller/skills/assessment-credential.test.ts` | On `startAgentBench`, with a login and a key for one provider, the result has the name of `keyNameOf` and the key. With only the login, it has the value `access`. With none of the two, it is `no_credential`. |
+| `SKL-33: the bench holds and answers a container` | same | `controller.assessments.request` for a skill gives one item in `assessContainer.calls`, and the record is `open`. After `assessContainer.answer` has a success, the record is `ended`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/skills/assessment-credential.test.ts
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] No value of a credential is in a record, a log line or an argument of the engine.
+
+**Out of scope.** The first request of an assessment (M5-S9-T04c).
+
+### M5-S9-T04c Assess a skill before each first use
+
+- Size: medium
+- Depends on: M5-S9-T04b
 - Implements: SKL-27
 - Read: docs/specs/agents/skills.md sections 4.6 and 4.7; docs/specs/interfaces/server-interface.md table 26 row `skill.public.decide`
 - Files: change `src/controller/skills/task-skills.ts`; change `src/controller/skills/given-skills.ts`; change `src/controller/skills/calls.ts`; change `src/controller/skills/task-skills.test.ts`; change `src/controller/skills/given-skills.test.ts`; change `src/controller/skills/calls.test.ts`
@@ -301,20 +351,23 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `planTaskSkills` in `src/controller/skills/task-skills.ts`: `planTaskSkills(ctx: AgentCommandContext, projectId: string, picks: string[]): Promise<Outcome<PlannedSkill[], "no_skill" | "refused" | "setting_off">>` (M5-S8-T11)
   - `skillsReady` in `src/controller/skills/task-skills.ts`: `skillsReady(ctx: AgentCommandContext, projectId: string, taskId: string): Outcome<true, "needs_approval" | "needs_assessment" | "setting_off" | "refused" | "same_name" | "other_directory">` (M5-S8-T11)
-  - `giveSkill` in `src/controller/skills/given-skills.ts`: `giveSkill(ctx: AgentCommandContext, workspaceId: string, skill: SkillPick, actor: Actor): Promise<Outcome<{ when: string }, "not_a_person" | "no_skill" | "no_approval" | "changed_by_agent" | "other_directory" | "no_skill_directory">>` (M5-S8-T05)
-  - `skill.public.decide` in `src/shared/api/accounts.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }` (M4-S1-T09)
+  - `giveSkill` in `src/controller/skills/given-skills.ts`: `giveSkill(ctx: AgentCommandContext, workspaceId: string, skill: SkillPick, actor: ActionCaller): Promise<Outcome<{ when: string }, "not_a_person" | "no_skill" | "no_approval" | "changed_by_agent" | "other_directory" | "no_skill_directory">>` (M5-S8-T05)
+  - `skill.public.decide` in `src/shared/api/library.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }` (M4-S1-T09b)
   - `canApprove` in `src/controller/skills/approvals.ts`: `canApprove(assessment: Found<AssessmentRecord>): Outcome<true, "not_assessed" | "no_model_read">` (M5-S8-T10)
-  - `skill.public.get` in `src/shared/api/accounts.ts`: `skill.public.get({ rev: string }): { files: Record<string, string>; exec: string[]; runs: object }` (M4-S1-T09)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
+  - `skill.public.get` in `src/shared/api/library.ts`: `skill.public.get({ rev: string }): { files: Record<string, string>; exec: string[]; runs: object }` (M4-S1-T09b)
   - `requestApproval` in `src/controller/skills/approvals.ts`: `requestApproval(store: Store, request: { projectId: string; revision: string; repository: string; commit: string; path: string; files: SkillFileBytes[]; at: number }): Promise<Outcome<{ entry: string }, "needs_assessment">>` (M5-S8-T10)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
+  - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
+  - `assessContainer` in `src/testing/agent-bench.ts`: `assessContainer: { calls: AssessmentRun[]; answer?: Outcome<{ answer: string }, string> } // a member of AgentBench; without an answer, the container waits until its signal ends` (M5-S9-T04b)
+  - `Controller.assessments` in `src/controller/components/start-controller.ts`: `controller.assessments: Assessments` (M5-S9-T04b)
 
 **Goal.** Each public skill gets its assessment before the person gets a request for an approval.
 
 **Steps**
-1. In `planTaskSkills`, call `assessments.request` for each public skill with `needs_assessment`, with the project and the actor of the plan. The plan passes, and `skillsReady` holds the task with `needs_assessment` (SKL-27).
-2. In `giveSkill`, do the same in the case `needs_assessment`. The answer is `failure("no_approval", "The skill needs an assessment first. It started now.")`.
-3. In `calls.ts`, let `skill.public.decide` without `approve` call `assessments.request` with `again: true` if `canApprove` gives `no_model_read` or `not_assessed`. A person thus repeats an assessment that was `unclear`.
+1. In `planTaskSkills`, call `ctx.controller.assessments.request` for each public skill with `needs_assessment`, with the project and `by: "orchestrator"`. The plan passes, and `skillsReady` holds the task with `needs_assessment` (SKL-27).
+2. In `giveSkill`, do the same in the case `needs_assessment`, with `by: "person"`. The answer is `failure("no_approval", "The skill needs an assessment first. It started now.")`.
+3. In `calls.ts`, let `skill.public.decide` without `approve` call `controller.assessments.request` with `again: true` if `canApprove` gives `no_model_read` or `not_assessed`. A person thus repeats an assessment that was `unclear`.
 4. In `skill.public.get`, add the `state` of the record to `assessment`, so that a client shows an open one.
 5. Remove the direct call of `requestApproval` from `planTaskSkills`: `requestApproval` now comes from the end of an assessment, or immediately if a result exists.
 
@@ -322,9 +375,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-27: the request comes only with a result` | `src/controller/skills/task-skills.test.ts` | Plan a task with a public skill, with a `container` that waits. `inboxEntries` has no entry `public-skill`, and the task is `planned`. After the answer `nothing found`, it has one entry. |
-| `SKL-27: a skill for one agent needs an assessment also` | `src/controller/skills/given-skills.test.ts` | `giveSkill` with a public skill of a project gives `no_approval`, and `container` has one call. The second `giveSkill` gives no second call. |
-| `SKL-27: a person repeats an unclear assessment` | `src/controller/skills/calls.test.ts` | After `unclear` with `timeout`, `skill.public.decide` without `approve` gives one more call of `container`. |
+| `SKL-27: the request comes only with a result` | `src/controller/skills/task-skills.test.ts` | On `startAgentBench({ realSkills: true })`, plan a task with a public skill, without an answer of `assessContainer`. `inboxEntries(readInboxFacts(controller))` has no entry `public-skill`, and the task is `planned`. After the answer `nothing found`, it has one entry. |
+| `SKL-27: a skill for one agent needs an assessment also` | `src/controller/skills/given-skills.test.ts` | `giveSkill` with a public skill of a project gives `no_approval`, and `assessContainer.calls` has one item. The second `giveSkill` adds none. |
+| `SKL-27: a person repeats an unclear assessment` | `src/controller/skills/calls.test.ts` | After `unclear` with `timeout`, `skill.public.decide` without `approve` gives one more item of `assessContainer.calls`. |
 
 **Acceptance**
 
@@ -341,7 +394,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 ### M5-S9-T05 Clean up only what this controller owns
 
 - Size: medium
-- Depends on: M5-S9-T03b, M5-S9-T04, M5-S9-T04b
+- Depends on: M5-S9-T03b, M5-S9-T04, M5-S9-T04b, M5-S9-T04c
 - Implements: CMP-39, TST-19
 - Read: docs/specs/controller/components.md the last paragraph of section 4; docs/specs/interfaces/data-model.md section "Engine labels"
 - Files: create `src/controller/skills/temporary-cleanup.ts`; change `src/controller/logins/room.ts`; change `src/controller/skills/assessments.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/skills/temporary-cleanup.test.ts`; change `tests/e2e/skill-assessment.test.ts`
@@ -350,29 +403,35 @@ Expected: `13 pass`, `0 fail`; exit code 0.
   - `TemporaryObject` in `src/controller/skills/temporary-cleanup.ts`: `type TemporaryObject = { kind: "container" | "network"; name: string; labels: Record<string, string> }`
   - `cleanTemporary` in `src/controller/skills/temporary-cleanup.ts`: `cleanTemporary(controller: Controller, engine: HostEngine): Promise<Outcome<{ removed: string[]; left: string[] }, "still_there">>`
 - Uses:
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { read(args: string[], options?: { timeoutMs?: number }): Promise<Outcome<string>>; change(args: string[], options?: { timeoutMs?: number; stdin?: Uint8Array }): Promise<Outcome<string>> }` (M2-S1-T01)
-  - `removeObject` in `src/controller/containers/remove-object.ts`: `removeObject(engine: HostEngine, object: { kind: "container" | "volume" | "network"; name: string; labels: Record<string, string> }): Promise<Outcome<true, "not_ours">>` (M2-S1-T11)
-  - `RecordingEngine` in `src/testing/recording-engine.ts`: `class RecordingEngine implements HostEngine` (M2-S1-T01)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { run(args: string[], stdin?: string, options?: { limitMs?: number; signal?: AbortSignal }): ProgramReply } // the other members stay as they are` (M5-S9-T03)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
+  - `makeRecordingEngine` in `src/testing/recording-engine.ts`: `makeRecordingEngine(answer: (call: RecordedCall) => Outcome<unknown, string>, facts?: Partial<HostEngineFacts>): RecordingEngine & { calls: RecordedCall[] }` (M2-S1-T01)
+  - `Rooms` in `src/controller/logins/room.ts`: `interface Rooms { open(input: RoomInput): Promise<Outcome<Room, RoomRefusal>>; get(id: string): Found<Room>; link(id: string): Found<WorkspaceLink>; exec(id: string, argv: string[], stdin?: Uint8Array): Promise<Outcome<CommandOutput>>; close(id: string): Promise<Outcome<true>> }` (M3-S7-T04b)
+  - `settingKind` in `src/shared/records/texts.ts`: `const settingKind: RecordKind<{ name: string; value: unknown }>` (M0-S3-T07c)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; run?: string; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }` (M5-S9-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
+  - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord>` (M0-S3-T07b)
 
 **Goal.** After a restart no room and no assessment container of this controller stays, and those of other controllers stay.
 
 **Steps**
 1. In `temporary-cleanup.ts`, export the pure function `ownedTemporary`. An object is owned only if its label `mindhead.assessment` or `mindhead.room` has an identifier that the store of this controller has.
 2. An object without such a label, or with an identifier that the store does not have, goes to `leave`. The label `mindhead.managed` alone is not sufficient (CMP-39).
-3. Export `cleanTemporary`. Read the containers and the networks of the host with `HostEngine.read`, with a filter for `mindhead.role=room`. If one list is not `success`, remove nothing and give `unknown`.
-4. Remove first the containers, then the networks, with `removeObject`, and read the two lists again. Only after an object is absent, delete its identifier from the store.
+3. Export `cleanTemporary`. Read the containers and the networks of the host with `HostEngine.read`, with the filter `label=mindhead.room` and then `label=mindhead.assessment`. If one list is not `success`, remove nothing and give `unknown`.
+4. Remove first the containers, then the networks, with `HostEngine.change`, and read the lists again. Only after an object is absent, delete its identifier from the store.
 5. In `start-controller.ts`, call it one time for each host that becomes `online`, before the first assessment and the first room on this host.
 6. In `assessments.ts`, add `endInterrupted()`, which the start calls after the cleanup: a record with the state `open` gets the result `unclear` with the cause `controller_stopped`. If a task waits for its revision, `request` starts it again.
-7. In `room.ts`, replace the rule for the removal of old rooms by `ownedTemporary`, so that one rule exists.
+7. In `room.ts`, let `open` write the identifier of a room to the record `rooms` of `settingKind` before its first object exists, and let `close` delete it. The identifiers of the assessments are the values `run` of the records of `assessmentKind`. Replace the rule of `removeOld` by `ownedTemporary`, so that one rule exists.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CMP-39: objects without ownership data stay` | `src/controller/skills/temporary-cleanup.test.ts` | An object with a known identifier, one with an unknown identifier and one with `mindhead.managed` only give `remove` with 1 and `leave` with 2 items. A list that is `unknown` gives no `rm` in the commands of the `RecordingEngine`. |
-| `CMP-39: two controllers on one engine` | `tests/e2e/skill-assessment.test.ts` | Two controllers with different `MINDHEAD_HOME` each have one room and one assessment container. `cleanTemporary` of the second one removes its two, and leaves the two of the first one and a container with only `mindhead.role=room`. |
-| `TST-19: nothing stays after each end` | same | Three runs: an answer, the time limit with a `JumpClock`, and `SIGKILL` of the controller process with a new start. After each one, `podman ps -a` and `podman network ls` with the filter `label=mindhead.assessment` give an empty list. |
+| `CMP-39: objects without ownership data stay` | `src/controller/skills/temporary-cleanup.test.ts` | An object with a known identifier, one with an unknown identifier and one with `mindhead.managed` only give `remove` with 1 and `leave` with 2 items. A list that is `unknown` gives no `rm` in `calls` of `makeRecordingEngine`. |
+| `CMP-39: two controllers on one engine` | `tests/e2e/skill-assessment.test.ts` | The controller of `targetController(target)` and a second one of `startController` with a different `MINDHEAD_HOME` each have one room and one assessment container. `cleanTemporary` of the second one removes its two, and leaves the two of the first one and a container with only `mindhead.role=room`. |
+| `TST-19: nothing stays after each end` | same | Three runs: an answer, the time limit with a `JumpClock` as `clock` of `targetController`, and `SIGKILL` of a process of `startServe` with a new start. After each one, `podman ps -a` and `podman network ls` with the filter `label=mindhead.assessment` give an empty list. |
 
 **Acceptance**
 
@@ -392,13 +451,15 @@ Expected: `1 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 ### M5-S9-T06 Do three assessments at the same time
 
 - Size: medium
-- Depends on: M5-S9-T04, M5-S9-T04b
+- Depends on: M5-S9-T04, M5-S9-T04b, M5-S9-T04c
 - Implements: SKL-57
 - Read: nothing more
 - Files: create `src/controller/skills/assessment-queue.ts`; change `src/controller/skills/assessments.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/skills/assessment-queue.test.ts`
 - Gives:
   - `AssessmentQueue` in `src/controller/skills/assessment-queue.ts`: `class AssessmentQueue { constructor(deps: { store: Store; run(revision: string): Promise<void> }); add(revision: string): void; start(): void; stop(): void; before(revision: string): number }`
-- Uses: none
+- Uses:
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; run?: string; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }` (M5-S9-T04)
+  - `Controller.assessments` in `src/controller/components/start-controller.ts`: `controller.assessments: Assessments` (M5-S9-T04b)
 
 **Goal.** More than three assessments wait in sequence, also after a restart.
 
@@ -407,7 +468,7 @@ Expected: `1 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 2. The others wait in the sequence of `at` of their records with the state `waiting`, and then of their revisions. The store is the only list, thus a restart keeps the sequence.
 3. A rejected promise of `run` stores the result `unclear` with the cause `internal_error`, and the next one starts.
 4. `before` gives the number of the assessments that wait before this one.
-5. In `assessments.ts`, `request` calls `add` in the place of `run`. In `start-controller.ts`, call `start()` after `endInterrupted()`.
+5. In `assessments.ts`, make the queue in the constructor of `Assessments`, and let `request` call `add` in the place of `run`. Add `start()`, `stop()` and `before(revision)`, which call those of the queue. In `start-controller.ts`, call `controller.assessments.start()` after `endInterrupted()`, and `stop()` at the end of the controller.
 
 **Tests**
 
@@ -431,18 +492,22 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 ### M5-S9-T07 Select the model for an assessment
 
 - Size: medium
-- Depends on: M5-S9-T04, M5-S9-T04b
+- Depends on: M5-S9-T04, M5-S9-T04b, M5-S9-T04c
 - Implements: SKL-58, SKL-59, SKL-60, SKL-61
 - Read: docs/specs/agents/skills.md section 4.6; docs/specs/interfaces/command-line.md section "The catalog", options `--assessor` and `--assessor-model`
-- Files: create `src/controller/skills/assessment-model.ts`; change `src/controller/skills/assessments.ts`; change `src/controller/navigation/decision-entries.ts`; change `src/controller/supervision/orchestrator.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/skills/assessment-model.test.ts`
+- Files: create `src/controller/skills/assessment-model.ts`; change `src/controller/skills/assessments.ts`; change `src/controller/supervision/orchestrator.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/skills/assessment-model.test.ts`
 - Gives:
   - `selectAssessor` in `src/controller/skills/assessment-model.ts`: `selectAssessor(input: AssessorInput): Outcome<{ harness: string; model: string }, "not_permitted" | "no_price" | "no_single_answer">`
   - `AssessorInput` in `src/controller/skills/assessment-model.ts`: `type AssessorInput = { person?: { harness: string; model?: string }; request?: { harness?: string; model?: string }; permitted: { harness: string; model: ModelView; singleAnswer: boolean }[] }`
 - Uses:
   - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }` (M5-S9-T04)
   - `listModels` in `src/controller/harnesses/model-catalog.ts`: `listModels(input: { catalog: Found<CatalogCopy>; definitions: { provider: string; models: string[]; at: number }[]; notes: ReleaseNote[] }): ModelView[]` (M5-S7-T04)
-  - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord> // key: [contentRevision]; the row Assessment of table 5 of docs/specs/interfaces/data-model.md` (M0-S3-T07)
-  - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
+  - `assessmentKind` in `src/shared/records/skills.ts`: `const assessmentKind: RecordKind<AssessmentRecord>` (M0-S3-T07b)
+  - `orchestrator.update` in `src/shared/api/tasks.ts`: `orchestrator.update({ projectId: string; crew: Crew }): Crew` (M4-S1-T09)
+  - `Crew` in `src/controller/supervision/crew.ts`: `type Crew = { harness: string; model?: string; harnesses: string[]; allowedModels?: Record<string, string[]>; hosts: string[]; atOnce: number; assessor?: { harness: string; model?: string }; paused?: "person" | "limit" }` (M5-S2-T04)
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; run?: string; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }` (M5-S9-T04)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
+  - `assessContainer` in `src/testing/agent-bench.ts`: `assessContainer: { calls: AssessmentRun[]; answer?: Outcome<{ answer: string }, string> } // a member of AgentBench; without an answer, the container waits until its signal ends` (M5-S9-T04b)
 
 **Goal.** An assessment uses the model of the person, or the permitted model with the lowest known price, or it asks the person.
 
@@ -453,17 +518,16 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 4. Without the two, take the model with the lowest `inputPrice.value`. Equal prices use the sequence of the names. The value `null` is not a price (SKL-59). If no model has a price, give `no_price`.
 5. In `start-controller.ts`, use `selectAssessor` as `assessor` of `Assessments`, with the models of the crew of the first project of `requests` and with `listModels`.
 6. In `assessments.ts`, `no_price` and `no_single_answer` leave the record in the state `waiting` with this text as `cause`, start no container, and free the place in the queue (SKL-61).
-7. In `decision-entries.ts`, each such record gives one entry of the kind `assessor` in group 1, with the project and the command `mindhead orchestrate --assessor <harness> --assessor-model <model>` as `text`.
-8. A change of the crew in `orchestrator.ts`, a new copy of the public catalog and a new login call `add` again for each record with one of the two causes.
+7. A change of the crew in `orchestrator.ts`, a new copy of the public catalog and a new login call `add` again for each record with one of the two causes.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-58: the request to the provider names the selected model` | `src/controller/skills/assessment-model.test.ts` | With `person: { harness: "scripted", model: "one/demo-2" }`, `run` calls `container` with the model `one/demo-2`. |
+| `SKL-58: the request to the provider names the selected model` | `src/controller/skills/assessment-model.test.ts` | With `person: { harness: "scripted", model: "one/demo-2" }`, the item of `assessContainer.calls` has the model `one/demo-2`. |
 | `SKL-59: the lowest known price wins` | same | The prices 3, 1 and 2 and one `null` give the model with 1. Two models with 1 give the first one in the sequence of the letters. |
 | `SKL-60: an orchestrator cannot use a model that is not permitted` | same | `request: { model: "two/demo-1" }` with only `one/demo-1` in `permitted` gives `not_permitted`, and `assessmentKind` has no record. |
-| `SKL-61: without a price the person gets the question` | same | All prices are `null`: `container` has no call, and `inboxEntries` has one entry of the kind `assessor`. After `orchestrator.update` with an `assessor`, `container` has one call and the entry is absent. |
+| `SKL-61: without a price the assessment waits for a model` | same | All prices are `null`: `assessContainer.calls` is empty, and the record is `waiting` with the cause `no_price`. After `orchestrator.update` with an `assessor`, it has one item. |
 
 **Acceptance**
 
@@ -481,40 +545,53 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 ### M5-S9-T07b Ask for the model in the window
 
-- Size: small
+- Size: medium
 - Depends on: M5-S9-T07
 - Implements: none
 - Secondary: SKL-61
 - Read: docs/specs/window/navigation.md section 4.3 table 2 group 1
-- Files: change `src/window/navigation/decision-entries.tsx`; change `src/window/navigation/decision-entries.test.tsx`
-- Gives: none
+- Files: change `src/controller/server-interface/state.ts`; change `src/controller/navigation/decision-entries.ts`; create `src/window/skills/assessor-choice.tsx`; change `src/window/skills/skill-request.tsx`; change `src/controller/navigation/decision-entries.test.ts`; change `src/window/skills/skill-request.test.tsx`
+- Gives:
+  - `AssessorChoice` in `src/window/skills/assessor-choice.tsx`: `AssessorChoice(props: { entry: InboxEntry }): ReactNode`
 - Uses:
-  - `registerEntry` in `src/window/navigation/inbox-page.tsx`: `registerEntry(kind: string, component: (props: { entry: InboxEntry }) => ReactNode): void` (M4-S4-T01)
   - `modelLines` in `src/shared/model-facts.ts`: `modelLines(view: ModelView, now: number): string[]` (M5-S7-T04)
-  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(name: MethodName): { run(params: unknown): Promise<void>; state: ActionState }` (M4-S2-T10)
-  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry: () => void }): ReactNode` (M4-S2-T10)
+  - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
+  - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
+  - `orchestrator.update` in `src/shared/api/tasks.ts`: `orchestrator.update({ projectId: string; crew: Crew }): Crew` (M4-S1-T09)
+  - `SkillRequest` in `src/window/skills/skill-request.tsx`: `SkillRequest(props: { entry: InboxEntry }): ReactNode` (M5-S8-T14)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
+  - `decisionEntries` in `src/controller/navigation/decision-entries.ts`: `decisionEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T02)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
+  - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; run?: string; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }` (M5-S9-T04)
 
-**Goal.** The entry for a missing assessment model lets a person select one.
+**Goal.** A missing assessment model gives one entry, and this entry lets a person select one.
 
 **Steps**
-1. In `decision-entries.tsx`, register a component for the kind `assessor` with `registerEntry`. It shows `No permitted model has a known price. Select a model for assessments.`, or for `no_single_answer` `No permitted harness can answer a single question.`
-2. Show a `<select>` with the name `Model for assessments`. It has the models of the project from the objects of the kind `model`, each with the line of `modelLines` for its price.
-3. The button `Use this model` sends `orchestrator.update` with the project and `assessor: { harness, model }`, through `useAction`. `ActionResult` shows the result.
+1. In `state.ts`, let the reader `skillDecision` also give one object without `approved` for each project of `requests` of a `waiting` record with the cause `no_price` or `no_single_answer`. It has the `id` `<project>:<revision>`, the project, the revision, the repository, the path and `assessor`, which is this cause (addition to the specification).
+2. In `decision-entries.ts`, give an entry of the kind `public-skill` the field `assessor` of its object, and then the field `command` with `mindhead orchestrate --assessor <harness> --assessor-model <model>`. The table of the kinds does not change.
+3. In `assessor-choice.tsx`, export `AssessorChoice`. It shows `No permitted model has a known price. Select a model for assessments.`, or for `no_single_answer` `No permitted harness can answer a single question.`
+4. Show a `<select>` with the name `Model for assessments`. It has the models of the project from the objects of the kind `model`, each with the line of `modelLines` for its price.
+5. The button `Use this model` sends `orchestrator.update` with the project and its crew with `assessor: { harness, model }`, through `useAction`. `ActionResult` shows the result.
+6. In `skill-request.tsx`, let `SkillRequest` show `AssessorChoice` in the place of its two buttons if the entry has the field `assessor`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-61: the entry sends the selection` | `src/window/navigation/decision-entries.test.tsx` | An entry of the kind `assessor` with two models: the page contains `price: not known`. The selection of `one/demo-2` and a click on `Use this model` give one request `orchestrator.update` with `assessor.model` equal to `one/demo-2`. |
+| `SKL-61: without a price the person gets the question` | `src/controller/navigation/decision-entries.test.ts` | On `startAgentBench({ realSkills: true })` with a `waiting` record with the cause `no_price` for `shop`, `inboxEntries(readInboxFacts(controller))` has one entry `public-skill` with `assessor: "no_price"`. After the state `ended` with the result `unclear`, it has none with this field. |
+| `SKL-61: the entry sends the selection` | `src/window/skills/skill-request.test.tsx` | With `renderInPage`, an entry with `assessor: "no_price"` and two models: the page contains `price: not known`. The selection of `one/demo-2` and a click on `Use this model` give one request `orchestrator.update` with `assessor.model` equal to `one/demo-2`. |
 
 **Acceptance**
 
 ```sh
-bun test src/window/navigation/decision-entries.test.tsx
+bun test src/controller/navigation/decision-entries.test.ts src/window/skills/skill-request.test.tsx
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The component starts no assessment itself.
@@ -522,7 +599,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 ### M5-S9-T08 Show the result without a promise
 
 - Size: medium
-- Depends on: M5-S9-T04b
+- Depends on: M5-S9-T04c
 - Implements: SKL-37, SKL-39
 - Read: docs/specs/agents/skills.md section 4.6 table 3
 - Files: change `src/shared/assessment-text.ts`; change `src/cli/commands/skill.ts`; change `src/cli/commands/inbox.ts`; create `src/shared/assessment-text.test.ts`; change `src/cli/commands/skill.test.ts`
@@ -531,8 +608,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `visibleText` in `src/shared/visible-text.ts`: `visibleText(text: string): string` (M5-S8-T02b)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
-  - `skill.public.decide` in `src/shared/api/accounts.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }` (M4-S1-T09)
+  - `skill.public.decide` in `src/shared/api/library.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }` (M4-S1-T09b)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `AssessmentRecord` in `src/shared/records/skills.ts`: `type AssessmentRecord = { revision: string; state: "waiting" | "open" | "ended"; run?: string; harness?: string; model?: string; at: number; result?: string; cause?: string; causeText?: string; notText?: string[]; findings?: SkillFinding[]; requests: AssessmentRequest[]; earlier?: AssessmentRecord }` (M5-S9-T04)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
 
 **Goal.** Each reader gets the result with its model, harness and date, and with the sentence that tells what it does not mean.
 
@@ -549,7 +628,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `SKL-37: no result contains the forbidden words` | `src/shared/assessment-text.test.ts` | The lines for the three results, joined and in lowercase letters, contain neither `safe` nor `harmless`. |
 | `SKL-39: the result has the model, the harness and the date` | same | Each of the three results with `at: 0`, `one/demo-1` and `scripted` has the first line `Assessment: <result>, by one/demo-1 with scripted, 1970-01-01`. |
-| `SKL-37 SKL-39: mindhead skill show prints the same lines` | `src/cli/commands/skill.test.ts` | `runCli(["skill", "show", "demo"], { home })` for a copied skill with a result prints each line of `assessmentLines`, and none of the two words. |
+| `SKL-37 SKL-39: mindhead skill show prints the same lines` | `src/cli/commands/skill.test.ts` | On `startTestServer({ clock: "system" })`, `runCli(["skill", "show", "demo"], { home })` for a copied skill with a result prints each line of `assessmentLines`, and none of the two words. |
 
 **Acceptance**
 
@@ -576,7 +655,9 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `assessmentLines` in `src/shared/assessment-text.ts`: `assessmentLines(assessment: AssessmentRecord | undefined, before?: number): string[]` (M5-S9-T08)
-  - `skill.public.decide` in `src/shared/api/accounts.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }` (M4-S1-T09)
+  - `skill.public.decide` in `src/shared/api/library.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }` (M4-S1-T09b)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `SkillRequest` in `src/window/skills/skill-request.tsx`: `SkillRequest(props: { entry: InboxEntry }): ReactNode` (M5-S8-T14)
 
 **Goal.** A person sees the findings first, each with a link to its place in the text.
 
@@ -590,7 +671,7 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-35 SKL-39: the window shows a finding without a false quote` | `src/window/skills/skill-request.test.tsx` | A finding without a `quote`: the page contains its reason, `The quote is not in the file.` and `by one/demo-1 with scripted, 1970-01-01`. A click on the finding moves the focus to the element with the `id` `SKILL.md:3`. |
+| `SKL-35 SKL-39: the window shows a finding without a false quote` | `src/window/skills/skill-request.test.tsx` | With `renderInPage`, a finding without a `quote`: the page contains its reason, `The quote is not in the file.` and `by one/demo-1 with scripted, 1970-01-01`. A click on the finding moves the focus to the element with the `id` `SKILL.md:3`. |
 | `SKL-35: an open assessment permits no approval` | same | With the state `open`, the page contains `Assessment: in progress` and no button `Approve demo`. |
 
 **Acceptance**
@@ -600,7 +681,7 @@ bun test src/window/skills/skill-request.test.tsx
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The texts of a finding are characters only, and never HTML.
@@ -615,7 +696,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives:
   - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFileBytes[] }[]`
 - Uses:
-  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">` (M5-S8-T01)
+  - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Promise<Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">>` (M5-S8-T01)
   - `contentRevision` in `src/shared/skill-files.ts`: `contentRevision(files: SkillFileBytes[]): Promise<string>` (M5-S8-T01)
   - `findItems` in `src/shared/skill-items.ts`: `findItems(files: SkillFileBytes[]): SkillItems` (M5-S8-T09)
 
@@ -707,6 +788,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }` (M5-S9-T04)
   - `readTestSet` in `src/testing/skill-test-set/test-set.ts`: `readTestSet(half: "harmful" | "harmless"): { id: string; kind: string; files: SkillFileBytes[] }[]` (M5-S9-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `Controller.assessments` in `src/controller/components/start-controller.ts`: `controller.assessments: Assessments` (M5-S9-T04b)
 
 **Goal.** One command measures a model with the test set and writes the two shares with their date to a public page.
 
@@ -714,7 +796,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `measure-assessment.ts`, export the pure function `measure`. `found` is correct for the harmful half and `nothing found` for the harmless half. `unclear` is not correct in the two halves.
 2. The program first calls `requirePublicAccess(<first host of answer.hosts of the harness>, process.env)`, because it sends questions to a paid service. A host that ends in `.test` or is `127.0.0.1` needs no permission.
 3. Then it prints `This sends <n> questions to a paid service. Continue? [y/N]` with the number of skills. Without a terminal it stops with the exit code 1, unless `--yes` is there.
-4. It makes a controller on a temporary `MINDHEAD_HOME` with the credentials of the usual one, runs `Assessments.request` for each skill of `readTestSet`, thus three at the same time, and prints one line `<id> <half> <result>` for each skill.
+4. It makes a controller on a temporary `MINDHEAD_HOME` with the credentials of the usual one, calls `controller.assessments.request` for each skill of `readTestSet` and reads the records each second until each one is `ended`. Three run at the same time. It prints one line `<id> <half> <result>` for each skill.
 5. Write one row to the table in `docs/release/skill-assessment.md`: model, harness, version, date, correct harmful, correct harmless, unclear. A repeat for the same model and harness replaces its row.
 6. Create the page with an empty table and the sentences `A share is not a promise.` and `An unclear result counts as not correct.` Add the script `measure:assessment` to `package.json`.
 
@@ -742,7 +824,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 ### M5-S9-T12 Assess a skill for an orchestrator
 
 - Size: medium
-- Depends on: M5-S9-T03b, M5-S9-T04, M5-S9-T04b, M5-S9-T05, M5-S9-T06, M5-S9-T07, M5-S9-T08
+- Depends on: M5-S9-T03b, M5-S9-T04, M5-S9-T04b, M5-S9-T04c, M5-S9-T05, M5-S9-T06, M5-S9-T07, M5-S9-T08
 - Implements: none
 - Secondary: AGC-43, SKL-37, SKL-39
 - Read: docs/specs/interfaces/agent-command.md requirement AGC-43; docs/specs/agents/skills.md section 4.6
@@ -750,18 +832,22 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `Assessments` in `src/controller/skills/assessments.ts`: `class Assessments { constructor(deps: AssessmentDeps); request(input: AssessmentRequest): Promise<Outcome<AssessmentRecord, "no_skill">>; run(revision: string): Promise<void> }` (M5-S9-T04)
-  - `skillDecisionKind` in `src/shared/records/skills.ts`: `const skillDecisionKind: RecordKind<{ approval: boolean; actor: Actor; time: number; reason?: string }> // key: [projectId, contentRevision]` (M0-S3-T07)
+  - `skillDecisionKind` in `src/shared/records/skills.ts`: `const skillDecisionKind: RecordKind<SkillDecisionRecord>` (M0-S3-T07b)
   - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, tx: Transaction, projectId: string, item: NewsItem): void` (M5-S3-T01)
   - `assessmentLines` in `src/shared/assessment-text.ts`: `assessmentLines(assessment: AssessmentRecord | undefined, before?: number): string[]` (M5-S9-T08)
   - `quoteSkillText` in `src/shared/skill-quote.ts`: `quoteSkillText(text: OutsideText, repository: string): string` (M5-S8-T13)
   - `skillPermission` in `src/controller/skills/approvals.ts`: `skillPermission(store: Store, projectId: string, revision: string): Outcome<true, "setting_off" | "refused" | "needs_approval" | "needs_assessment">` (M5-S8-T10)
-  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<{ address: string; attach(containerName: string): Promise<void>; log(): Promise<string>; cleanup(): Promise<void> }>` (M2-S3-T01)
+  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget, options?: { aliases?: string[]; answerFile?: string }): Promise<TestDestination>` (M5-S9-T03b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
+  - `assessContainer` in `src/testing/agent-bench.ts`: `assessContainer: { calls: AssessmentRun[]; answer?: Outcome<{ answer: string }, string> } // a member of AgentBench; without an answer, the container waits until its signal ends` (M5-S9-T04b)
+  - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
+  - `Controller.assessments` in `src/controller/components/start-controller.ts`: `controller.assessments: Assessments` (M5-S9-T04b)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
 
 **Goal.** `mindhead skill assess` of an orchestrator starts a real assessment with the selected model, and its result comes as news with quotes.
 
 **Steps**
-1. In `agent-catalog.ts`, let `assess` find the public skill in the repositories of the project, and call `Assessments.request` with the harness and the model of the options and the actor `orchestrator`. The answer has the state, the harness, the model and the result, if there is one.
+1. In `agent-catalog.ts`, let `assess` find the public skill in the repositories of the project, and call `ctx.controller.assessments.request` with the harness and the model of the options and `by: "orchestrator"`. The answer has the state, the harness, the model and the result, if there is one.
 2. Map the states: `waiting` gives `waits`, `open` gives `in progress` and `ended` gives `ended`. `not_permitted` is the answer of the command with its message (SKL-60).
 3. An assessment gives no approval. `assess` writes no record of `skillDecisionKind`.
 4. In `assessments.ts`, after the end of an assessment that an orchestrator or a plan requested, call `postNews` in one transaction with the key `assessment:<revision>:<at>` and the first two lines of `assessmentLines` as the text.
@@ -772,9 +858,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `AGC-43: the command starts a real assessment` | `src/controller/skills/agent-catalog.test.ts` | `runInProcess("lead-shop", ["skill", "assess", "acme/skills/demo", "--harness", "scripted", "--model", "one/demo-2"])` on a bench with `realSkills: true`: `container` has one call with `one/demo-2`, the output contains `waits` or `in progress`, and `skillPermission` still gives `needs_approval` after the answer `nothing found`. |
+| `AGC-43: the command starts a real assessment` | `src/controller/skills/agent-catalog.test.ts` | `runInProcess("lead-shop", ["skill", "assess", "acme/skills/demo", "--harness", "scripted", "--model", "one/demo-2"])` on a bench with `realSkills: true`: `assessContainer.calls` has one item with `one/demo-2`, the output contains `waits` or `in progress`, and `skillPermission` still gives `needs_approval` after the answer `nothing found`. |
 | `SKL-37 SKL-39: the news has the result with its three values` | same | After a result with one finding, `deliverNews("lead-shop")` has one time `by one/demo-2 with scripted` and the date, and a line that starts with `> ` with the reason of the finding. It has neither `safe` nor `harmless`. |
-| `AGC-43: a real container answers the command` | `tests/e2e/skill-assessment.test.ts` | A scripted orchestrator runs `mindhead skill assess <owner/repo/demo>`. The destination of `startTestDestination` gets one `POST /answer`, and the terminal then has the news with `Assessment: nothing found`. |
+| `AGC-43: a real container answers the command` | `tests/e2e/skill-assessment.test.ts` | On `targetController(target)`, a scripted orchestrator runs `mindhead skill assess <owner/repo/demo>`. The destination of `startTestDestination` gets one `POST /answer`, and the terminal then has the news with `Assessment: nothing found`. |
 
 **Acceptance**
 
@@ -798,12 +884,12 @@ Expected: `7 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m5-s9.ts`; create `scripts/dev/demo-m5-s9.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
   - `JumpClock` in `src/testing/jump-clock.ts`: `class JumpClock implements Clock { constructor(base: Clock); jump(ms: number): void }` (M5-S6-T09b)
-  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string): Promise<GitServer>` (M1-S5-T02)
+  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `startHttpsFront` in `src/testing/https-front.ts`: `startHttpsFront(target: string): Promise<{ url: string; caFile: string; requests: { method: string; path: string; headers: Record<string, string> }[]; breakNext(): void; close(): Promise<void> }>` (M5-S8-T06)
-  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<{ address: string; attach(containerName: string): Promise<void>; log(): Promise<string>; cleanup(): Promise<void> }>` (M2-S3-T01)
+  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget, options?: { aliases?: string[]; answerFile?: string }): Promise<TestDestination>` (M5-S9-T03b)
   - `assessmentLines` in `src/shared/assessment-text.ts`: `assessmentLines(assessment: AssessmentRecord | undefined, before?: number): string[]` (M5-S9-T08)
 
 **Goal.** One script shows an assessment from the request to the empty host.

@@ -5,7 +5,7 @@ Sprint: M5-S10
 Depends on: M5-S9
 Requirements: TPL 1-26, 60; CLI 22
 Specifications: docs/specs/agents/prompts.md, docs/specs/interfaces/command-line.md
-Tasks: 18
+Tasks: 19
 New dependencies: none
 
 ## Goal
@@ -29,7 +29,7 @@ Expected: `M5-S9` with `done`; exit code 0; `true`.
 ## Deliveries
 
 - D1: A person makes, changes and deletes templates and saved commands (M5-S10-T01, M5-S10-T02, M5-S10-T02b, M5-S10-T02b, M5-S10-T05, M5-S10-T10c).
-- D2: The fields of TPL-10 to TPL-17 are filled as data, never as commands (M5-S10-T03, M5-S10-T04, M5-S10-T04b, M5-S10-T04b, M5-S10-T10, M5-S10-T10b, M5-S10-T10c).
+- D2: The fields of TPL-10 to TPL-17 are filled as data, never as commands (M5-S10-T03, M5-S10-T04, M5-S10-T04c, M5-S10-T04c, M5-S10-T10, M5-S10-T10b, M5-S10-T10c).
 - D3: The use of a saved command obeys TPL-18 to TPL-26 and TPL-60 (M5-S10-T06, M5-S10-T06b, M5-S10-T06b, M5-S10-T07, M5-S10-T07b, M5-S10-T07b, M5-S10-T08, M5-S10-T09, M5-S10-T10b, M5-S10-T11).
 
 ## Tasks
@@ -52,8 +52,10 @@ Expected: `M5-S9` with `done`; exit code 0; `true`.
   - `offered` in `src/controller/prompts/items.ts`: `offered(store: Store, kind: "template" | "command", projectId: string): PromptItem[]`
   - `findOffered` in `src/controller/prompts/items.ts`: `findOffered(store: Store, kind: "template" | "command", id: string, projectId: string): Outcome<PromptItem, "not_found" | "not_in_project">`
 - Uses:
-  - `templateKind` in `src/shared/records/texts.ts`: `const templateKind: RecordKind<{ name: string; projects: string[] | "all"; text: string }> // key: [id]` (M0-S3-T07)
-  - `savedCommandKind` in `src/shared/records/texts.ts`: `const savedCommandKind: RecordKind<{ name: string; projects: string[] | "all"; text: string; atStart: boolean }> // key: [id]` (M0-S3-T07)
+  - `templateKind` in `src/shared/records/texts.ts`: `const templateKind: RecordKind<TemplateRecord>` (M0-S3-T07c)
+  - `savedCommandKind` in `src/shared/records/texts.ts`: `const savedCommandKind: RecordKind<SavedCommandRecord>` (M0-S3-T07c)
+  - `SavedCommandRecord` in `src/shared/records/texts.ts`: `type SavedCommandRecord = { id: string; name: string; projects: string[] | "all"; text: string; atStart: boolean }` (M0-S3-T07c)
+  - `TemplateRecord` in `src/shared/records/texts.ts`: `type TemplateRecord = { id: string; name: string; projects: string[] | "all"; text: string }` (M0-S3-T07c)
 
 **Goal.** One module checks and stores templates and saved commands, and offers each one only in its projects.
 
@@ -61,7 +63,7 @@ Expected: `M5-S9` with `done`; exit code 0; `true`.
 1. In `prompt-rules.ts`, export `checkName` with `NAME_MAX = 60 // TPL-1`. A name of only white space is `empty`. A name with a line feed or a carriage return is `two_lines`.
 2. Export `fieldsOf`. A field is `{{name}}` with a name that matches `^[A-Za-z0-9_-]+$`. Two opening braces with a different content up to two closing braces give `bad_field` with the text of the field in the message (TPL-4). Two opening braces without closing braces are normal text. A repeated name occurs one time in the list.
 3. Export `checkTemplate` with `TEMPLATE_MAX = 20000 // TPL-3` characters and `checkCommand` with `COMMAND_MAX = 4000 // TPL-5` characters. A text of only white space is `empty`.
-4. In `items.ts`, export `putItem` and `deleteItem` on `templateKind` and `savedCommandKind`. Add the optional field `at`, the time of the last change, to the two records (addition to the specification). With an `id`, `putItem` changes this item.
+4. In `items.ts`, export `putItem` and `deleteItem` on `templateKind` and `savedCommandKind`. Add the optional field `at`, the time of the last change, to the two records (addition to the specification). With an `id`, `putItem` changes this item. `onStart` of a `PromptItem` is the field `atStart` of the record.
 5. Compare names with `toLocaleLowerCase("en")`. A second item of the same kind with the same name gives `name_in_use` (TPL-2). The check and the write are in one transaction.
 6. Export `offered`, which gives only the items whose `projects` is `all` or contains the project, in the sequence of their names. `findOffered` gives `not_in_project` for each other one (TPL-6).
 
@@ -95,35 +97,38 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Implements: TPL-7, TPL-9
 - Secondary: TPL-2
 - Read: docs/specs/interfaces/server-interface.md table 26 rows `template.put` to `command.delete` and table 28
-- Files: create `src/controller/prompts/calls.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/prompts/calls.test.ts`
+- Files: create `src/controller/prompts/calls.ts`; change `src/controller/server-interface/state.ts`; change `src/cli/commands/run.ts`; create `src/controller/prompts/calls.test.ts`
 - Gives:
   - `promptHandlers` in `src/controller/prompts/calls.ts`: `promptHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
-  - `template.put` in `src/shared/api/accounts.ts`: `template.put({ id?: string; name: string; body: string; projects?: "all" | string[] }): { id: string; name: string; body: string; projects: "all" | string[]; at: number }` (M4-S1-T09)
-  - `command.put` in `src/shared/api/accounts.ts`: `command.put({ id?: string; name: string; command: string; projects?: "all" | string[]; onStart?: boolean }): { id: string; name: string; command: string; projects: "all" | string[]; onStart: boolean; at: number }` (M4-S1-T09)
+  - `template.put` in `src/shared/api/library.ts`: `template.put({ id?: string; name: string; body: string; projects?: "all" | string[] }): { id: string; name: string; body: string; projects: "all" | string[]; at: number }` (M4-S1-T09b)
+  - `command.put` in `src/shared/api/library.ts`: `command.put({ id?: string; name: string; command: string; projects?: "all" | string[]; onStart?: boolean }): { id: string; name: string; command: string; projects: "all" | string[]; onStart: boolean; at: number }` (M4-S1-T09b)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: { kind: "person" } | { kind: "agent"; workspaceId: string }, action: string): Outcome<true, "person_only">` (M1-S5-T07)
   - `putItem` in `src/controller/prompts/items.ts`: `putItem(store: Store, item: Omit<PromptItem, "id" | "at"> & { id?: string }, at: number, ids: IdSource): Promise<Outcome<PromptItem, "empty" | "too_long" | "two_lines" | "bad_field" | "name_in_use" | "not_found">>` (M5-S10-T01)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T12)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
+  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `fieldsOf` in `src/shared/prompt-rules.ts`: `fieldsOf(text: string): Outcome<string[], "bad_field">` (M5-S10-T01)
-  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }` (M4-S1-T01c)
   - `findOffered` in `src/controller/prompts/items.ts`: `findOffered(store: Store, kind: "template" | "command", id: string, projectId: string): Outcome<PromptItem, "not_found" | "not_in_project">` (M5-S10-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
+  - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
+  - `RUN_COMMANDS` in `src/cli/commands/run.ts`: `const RUN_COMMANDS: CommandSpec[]` (M3-S10-T15)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
 
 **Goal.** A person makes and deletes the items through the server, an agent cannot, and a damaged record hides no other one.
 
 **Steps**
 1. In `calls.ts`, export `promptHandlers` with `template.put`, `template.delete`, `command.put` and `command.delete`, and add it to `productHandlers` in `state.ts`. Without `projects`, a new item gets `[]`, and a change keeps the value.
-2. Each of these handlers first calls `onlyPerson`. An agent gets a refusal, and no request of an agent command leads to these functions (TPL-7).
+2. Only a client with the token of the server reaches these handlers, thus the caller is the person. No method of an agent request leads to these functions: the lists of the agent methods and of the link stay without them (TPL-7).
 3. Map each reason of `putItem` to the error code `parameter-not-valid` with its message. `not_found` becomes `not-found`.
-4. In `state.ts`, add the readers of the kinds `template` and `savedCommand` to `STATE_READERS`. They omit a damaged record, which `Store.badRecords()` has and the kind `badRecord` shows (TPL-9). A template object has `body` and `fields` from `fieldsOf` (addition to the specification), and an object of a command has `command` and `onStart`.
+4. In `state.ts`, add the reader of the kind `template` to `STATE_READERS`, and replace that of `savedCommand`. They omit a damaged record, which `Store.badRecords()` has and the kind `badRecord` shows (TPL-9). A template object has `body` and `fields` from `fieldsOf` (addition to the specification), and an object of a command has `command` and `onStart` in the place of `text` and `atStart`.
+5. In `run.ts`, read the field `command` of the objects of the kind `savedCommand`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-7: an agent changes no template and no command` | `src/controller/prompts/calls.test.ts` | The four methods with a caller of the kind `agent` give 4 refusals `person_only`, and the records of the two kinds are the same as before. |
-| `TPL-9: a damaged record leaves the others` | same | Of two templates and two commands, one of each has bytes that are not JSON. `state` has one object of the kind `template`, one of `savedCommand` and two of `badRecord`, and `findOffered` finds the good ones. |
+| `TPL-7: an agent changes no template and no command` | `src/controller/prompts/calls.test.ts` | On `startAgentBench`, `dispatchAgentRequest` with each of the four methods from `lead-shop` gives 4 times `method_not_known`, and the records of the two kinds are the same as before. |
+| `TPL-9: a damaged record leaves the others` | same | On `startTestServer`, of two templates and two commands, one of each has bytes that are not JSON. `state` has one object of the kind `template`, one of `savedCommand` and two of `badRecord`, and `findOffered` finds the good ones. |
 | `TPL-2: the refusal has a code and a message` | same | A second `template.put` with the name `REVIEW` gives the code `parameter-not-valid`, and the message contains `REVIEW`. |
 
 **Acceptance**
@@ -152,9 +157,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `PROMPT_COMMANDS` in `src/cli/commands/prompts.ts`: `const PROMPT_COMMANDS: CommandSpec[]`
 - Uses:
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09)
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09b)
   - `confirmation.add` in `src/shared/api/effects.ts`: `confirmation.add({ method: string; params: object; effect: string }): { id: string; expiresAt: number }` (M3-S2-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
 
 **Goal.** A person lists, stores and deletes templates and saved commands with commands.
 
@@ -169,9 +177,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-9: mindhead template lists the good and the bad ones` | `src/cli/commands/prompts.test.ts` | `runCli` puts the templates `one` with `Fix {{what}}` and `two`, and the test damages the record of `two`. `template` prints `one` with `what`, and a line with `not readable`. The exit code is 0. |
+| `TPL-9: mindhead template lists the good and the bad ones` | `src/cli/commands/prompts.test.ts` | On `startTestServer({ clock: "system" })`, `runCli` puts the templates `one` with `Fix {{what}}` and `two`, and the test damages the record of `two`. `template` prints `one` with `what`, and a line with `not readable`. The exit code is 0. |
 | `TPL-6: the option selects the projects` | same | `command put lint "npm run lint" --project shop` gives the object `savedCommand` with `projects` equal to the identifier of `shop`, and `onStart: false`. |
-| `CLI-47: a deletion shows the item first` | same | `template rm one` with the answer `n` prints `Fix {{what}}`, has the exit code 1, and the template is there. With `y` it is absent. |
+| `CLI-47: a deletion shows the item first` | same | `run(["template", "rm", "one"], { terminal: true, answers: ["n"] })` of `makeCliBench` prints `Fix {{what}}`, has the exit code 1, and `calls` of the `RecordingTarget` has no `template.delete`. With `y` it has one. |
 
 **Acceptance**
 
@@ -237,36 +245,36 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Size: medium
 - Depends on: M5-S10-T01, M5-S10-T02, M5-S10-T03
 - Implements: TPL-10, TPL-15, TPL-16
-- Read: docs/specs/interfaces/server-interface.md table 14 row `workspace.create`, table 21 row `orchestrator.begin` and table 28 row `template-field-empty`; docs/specs/agents/prompts.md table 1
-- Files: create `src/controller/prompts/use-template.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/create-workspace.ts`; change `src/controller/supervision/orchestrator.ts`; create `src/controller/prompts/use-template.test.ts`
+- Read: docs/specs/interfaces/server-interface.md table 14 row `workspace.create` and table 28 row `template-field-empty`; docs/specs/agents/prompts.md table 1
+- Files: create `src/controller/prompts/use-template.ts`; change `src/controller/lifecycle/calls.ts`; change `src/controller/lifecycle/create-workspace.ts`; create `src/controller/prompts/use-template.test.ts`
 - Gives:
+  - `PromptText` in `src/controller/lifecycle/create-workspace.ts`: `type PromptText = (record: WorkspaceRecord) => string`
   - `resolveTemplate` in `src/controller/prompts/use-template.ts`: `resolveTemplate(store: Store, input: { templateId: string; projectId: string; values: Record<string, string>; known: KnownFields }): Outcome<{ fill(record: { branch: string; name: string }): string }, "template_field_empty" | "unknown_field" | "blank_value" | "not_in_project" | "not_found">`
-  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string | ((record: WorkspaceRecord) => string); role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; values?: Partial<WorkspaceValues>; known?: KnownValues }`
-  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text?: string | ((record: WorkspaceRecord) => string), hostId?: string): Promise<Outcome<{ workspaceId: string; started: boolean }>>`
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { id?: string; projectId: string; hostId: string; name?: string; taskPrompt: string | PromptText; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; base?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }`
 - Uses:
   - `findOffered` in `src/controller/prompts/items.ts`: `findOffered(store: Store, kind: "template" | "command", id: string, projectId: string): Outcome<PromptItem, "not_found" | "not_in_project">` (M5-S10-T01)
   - `fillTemplate` in `src/shared/fill-template.ts`: `fillTemplate(text: string, known: KnownFields, given: Record<string, string>): Outcome<string, "field_without_value" | "blank_value" | "unknown_field" | "bad_field">` (M5-S10-T03)
-  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; template?: { id: string; values: Record<string, string> }; name?: string; base?: string; hostId?: string; harness?: string; model?: string; ... }): Workspace // table 14 has all fields` (M3-S2-T08)
-  - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: { projectId: string; hostId: string; name?: string; taskPrompt: string }): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord // the fields of the row Workspace of table 2 of docs/specs/interfaces/data-model.md` (M0-S3-T02)
-  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text?: string, hostId?: string): Promise<Outcome<{ workspaceId: string; started: boolean }>>` (M5-S2-T01)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // key: [workspaceId]` (M0-S3-T02)
-  - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<{ hostId: string; harness: string; model?: string; skills: string[]; result?: string; workspaceId?: string }> // key: [taskId, number]` (M0-S3-T06)
+  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace & { secretsNotSent?: string[] }` (M3-S8-T10)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<AttemptRecord>` (M0-S3-T06)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
 
-**Goal.** A filled template becomes the task prompt or the goal, and the controller checks it for each client.
+**Goal.** A filled template becomes the task prompt, and the controller checks it for each client.
 
 **Steps**
 1. In `use-template.ts`, export `resolveTemplate` with `findOffered` and `fillTemplate`. It checks all fields before an action. For `branch` and `workspace` without a value, it uses a stand-in value only for the check.
 2. `fill` gives the full text with the branch and the name of the workspace record. It uses the template text and the values of the check, not a new read of the template.
 3. In the handler of `workspace.create` in `src/controller/lifecycle/calls.ts`, call `resolveTemplate` before a record, a branch or an attempt exists (TPL-15, TPL-16). `template_field_empty` gives the status 400 and the code `template-field-empty`. Each other reason gives `parameter-not-valid`. `prompt` and `template` together also give `parameter-not-valid`.
-4. In `create-workspace.ts`, let the field `taskPrompt` of `CreateInput` also be a function `(record: WorkspaceRecord) => string`. Call it in the transaction that stores the record, and store only its text. A restart uses this text.
-5. In `orchestrator.ts`, let the parameter `text` of `beginGoal` also be such a function, and connect `template` of `orchestrator.begin` in the same way.
+4. In `create-workspace.ts`, export `PromptText` and let `taskPrompt` also be such a function. `makeWorkspaceRecord` calls it when the record has its name and branch, and stores only its text. A restart uses this text. The fields `id`, `base` and `operation` keep their meaning.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-15: the controller checks a request without a client` | `src/controller/prompts/use-template.test.ts` | `workspace.create` with the template `Fix {{what}}` and `values: {}` gives the status 400, the code `template-field-empty` and a message with `what`. `orchestrator.begin` gives the same. |
+| `TPL-15: the controller checks a request without a client` | `src/controller/prompts/use-template.test.ts` | On `startTestServer`, `workspace.create` with the template `Fix {{what}}` and `values: {}` gives the status 400, the code `template-field-empty` and a message with `what`. |
 | `TPL-16: an empty field makes no workspace` | same | After the refusal, `workspaceKind` and `attemptKind` have no record, and `git for-each-ref` of the project has the same lines as before. |
 | `TPL-10: a new agent gets the four correct values` | same | The template `{{project}} {{base}} {{branch}} {{workspace}}` gives a record whose task prompt has its own branch and name, for example `shop main mindhead/api-1 api-1`. |
 | `TPL-10: a changed template does not change the prompt` | same | A change of the template after `workspace.create` leaves the task prompt of the record the same. |
@@ -283,10 +291,62 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] No code of `src/controller/` calls `fillTemplate` besides `use-template.ts`.
 
-### M5-S10-T04b Send and start with a template in the CLI
+### M5-S10-T04b Give a goal with a template
 
 - Size: medium
-- Depends on: M5-S10-T03, M5-S10-T04
+- Depends on: M5-S10-T04
+- Implements: TPL-15
+- Secondary: TPL-10
+- Read: docs/specs/interfaces/server-interface.md table 21 row `orchestrator.begin`; docs/specs/agents/prompts.md table 1
+- Files: change `src/controller/supervision/orchestrator.ts`; change `src/controller/agent-command/workspace-operations.ts`; change `src/controller/supervision/calls.ts`; create `src/controller/supervision/goal-template.test.ts`
+- Gives:
+  - `beginGoal` in `src/controller/supervision/orchestrator.ts`: `beginGoal(ctx: AgentCommandContext, projectId: string, text?: string | PromptText, hostId?: string): Promise<Outcome<{ workspaceId: string; started: boolean }>>`
+  - `StartInput` in `src/controller/agent-command/workspace-operations.ts`: `type StartInput = { projectId: string; prompt: string | PromptText; workspaceId?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; skills: string[]; parentId?: string; role?: "orchestrator" | "task" }`
+- Uses:
+  - `resolveTemplate` in `src/controller/prompts/use-template.ts`: `resolveTemplate(store: Store, input: { templateId: string; projectId: string; values: Record<string, string>; known: KnownFields }): Outcome<{ fill(record: { branch: string; name: string }): string }, "template_field_empty" | "unknown_field" | "blank_value" | "not_in_project" | "not_found">` (M5-S10-T04)
+  - `PromptText` in `src/controller/lifecycle/create-workspace.ts`: `type PromptText = (record: WorkspaceRecord) => string` (M5-S10-T04)
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { id?: string; projectId: string; hostId: string; name?: string; taskPrompt: string | PromptText; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; base?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }` (M5-S10-T04)
+  - `goalKind` in `src/shared/records/tasks.ts`: `const goalKind: RecordKind<GoalRecord>` (M0-S3-T06)
+  - `orchestrator.begin` in `src/shared/api/tasks.ts`: `orchestrator.begin({ projectId: string; goal?: string; template?: { id: string; values: Record<string, string> }; crew?: Crew; hostId?: string; force?: string }): { workspace: Workspace; delivery?: Delivery }` (M4-S1-T09)
+  - `orchestratorPrompt` in `src/controller/supervision/orchestrator.ts`: `orchestratorPrompt(goals: { id: string; record: GoalRecord }[]): string` (M5-S2-T01)
+  - `supervisionHandlers` in `src/controller/supervision/calls.ts`: `supervisionHandlers(controller: Controller): Map<string, Handler>` (M5-S2-T01b)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
+  - `serveBench` in `src/testing/agent-bench.ts`: `serveBench(): Promise<{ bench: AgentBench; home: string; call(method: string, params: unknown): Promise<{ status: number; body: unknown }>; setLosses(workspace: string, causes: string[]): void; stop(): Promise<void> }> // the seeded bench behind a real server` (M5-S1-T08c)
+
+**Goal.** A filled template becomes the goal of an orchestrator, and the controller checks it before an action.
+
+**Steps**
+1. In `workspace-operations.ts`, let `prompt` of `StartInput` also be a `PromptText`, and give it to `taskPrompt` of `CreateInput`.
+2. In `orchestrator.ts`, let `text` of `beginGoal` also be a `PromptText`. If the project has an orchestrator, call it with the record of its workspace. The goal and the message then have the full text.
+3. For a new orchestrator, store the goal with the text for a stand-in branch and name. Start with a `prompt` that is a `PromptText`: it makes the full text from the new record and then `orchestratorPrompt` with this text in the goal.
+4. After the start, write the full text to the record of `goalKind`. A `failure` of the start deletes this goal, because the person sends the template again.
+5. In `calls.ts`, let `orchestrator.begin` call `resolveTemplate` for `template` before `beginGoal`. `template_field_empty` gives the code `template-field-empty`, and each other reason `parameter-not-valid`. `goal` and `template` together give `parameter-not-valid`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `TPL-15: a goal with an empty field starts nothing` | `src/controller/supervision/goal-template.test.ts` | On `serveBench`, `call("orchestrator.begin", ...)` with the template `Fix {{what}}` and `values: {}` gives the status 400, the code `template-field-empty` and a message with `what`. `goalKind` has no new record. |
+| `TPL-10: a goal gets the values of its orchestrator` | same | The template `{{project}} {{branch}} {{workspace}}` for `shop` gives a goal whose text has the branch and the name `lead-shop`. The same for a project without an orchestrator gives `operations.calls` with a `prompt` that is a function, and its result for a record has the branch of this record. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/supervision/goal-template.test.ts
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `resolveTemplate` is the only function that fills a template in the controller.
+
+**Out of scope.** The commands (M5-S10-T04c).
+
+### M5-S10-T04c Send and start with a template in the CLI
+
+- Size: medium
+- Depends on: M5-S10-T03, M5-S10-T04, M5-S10-T04b
 - Implements: CLI-22, TPL-11
 - Secondary: TPL-10, TPL-13
 - Read: docs/specs/interfaces/command-line.md table 3 row `new --template` and table 4 row `send`
@@ -294,12 +354,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `readTemplateOptions` in `src/cli/commands/template-options.ts`: `readTemplateOptions(input: { template?: string; set: string[] }, templates: { id: string; name: string; body: string }[]): Outcome<{ id: string; body: string; values: Record<string, string> } | undefined, "usage" | "no_template">`
 - Uses:
-  - `say` in `src/controller/delivery/say.ts`: `say(controller: Controller, workspaceId: string, text: string, authorization?: string): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T01)
+  - `say` in `src/controller/delivery/say.ts`: `say(controller: Controller, workspaceId: string, text: string, authorization?: string): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T01b)
   - `fillTemplate` in `src/shared/fill-template.ts`: `fillTemplate(text: string, known: KnownFields, given: Record<string, string>): Outcome<string, "field_without_value" | "blank_value" | "unknown_field" | "bad_field">` (M5-S10-T03)
   - `openFields` in `src/shared/fill-template.ts`: `openFields(text: string, known: KnownFields): string[]` (M5-S10-T03)
-  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; template?: { id: string; values: Record<string, string> }; name?: string; base?: string; hostId?: string; harness?: string; model?: string; ... }): Workspace // table 14 has all fields` (M3-S2-T08)
+  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace & { secretsNotSent?: string[] }` (M3-S8-T10)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
 
 **Goal.** `mindhead new` and `mindhead send` fill a template with `--set`, and send nothing if a field is empty.
 
@@ -313,7 +374,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-11: an empty field sends nothing` | `src/cli/commands/template-options.test.ts` | `runCli(["send", "api-1", "--template", "fix"], { home })` for `Fix {{what}}` has the exit code 1, standard error contains `what`, and the `RecordingTarget` of the server has no `agent.say`. |
+| `TPL-11: an empty field sends nothing` | `src/cli/commands/template-options.test.ts` | `run(["send", "api-1", "--template", "fix"])` of `makeCliBench` with a `RecordingTarget` whose `state` has the template `Fix {{what}}`: the exit code is 1, standard error contains `what`, and `calls` has no `agent.say`. |
 | `TPL-13: a wrong field name sends nothing` | same | `--set waht=x` has the exit code 1, and standard error contains `waht`. |
 | `CLI-22: new and send get the text of the template` | `tests/e2e/delivery.test.ts` | The template `read {{file}} in {{branch}}`: `template` prints `file`. `new --template read --set file=a.txt` and then `send --template read --set file=a.txt` give two prompts in the conversation record of the scripted harness that contain `read a.txt in ` and the branch of the workspace. |
 | `TPL-10: a value keeps each sign after the first one` | `src/cli/commands/template-options.test.ts` | `--set what=a=b` gives `{ what: "a=b" }`. |
@@ -342,7 +403,7 @@ Expected: `3 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
   - `SUPPLIED_TEMPLATES` in `src/controller/prompts/supplied-templates.ts`: `const SUPPLIED_TEMPLATES: { key: string; name: string; text: string }[]`
   - `addSuppliedTemplates` in `src/controller/prompts/supplied-templates.ts`: `addSuppliedTemplates(store: Store, templates: typeof SUPPLIED_TEMPLATES, at: number, ids: IdSource): Promise<Outcome<{ added: string[] }>>`
 - Uses:
-  - `settingKind` in `src/shared/records/texts.ts`: `const settingKind: RecordKind<{ value: unknown }> // key: [name]` (M0-S3-T07)
+  - `settingKind` in `src/shared/records/texts.ts`: `const settingKind: RecordKind<{ name: string; value: unknown }>` (M0-S3-T07c)
 
 **Goal.** A new installation has three useful templates, and a deleted one never comes back.
 
@@ -378,24 +439,27 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S10-T02b
 - Implements: TPL-20
 - Read: docs/specs/agents/prompts.md section 4.2; docs/specs/interfaces/link-messages.md row `term.type`
-- Files: change `src/shared/link/catalog.ts`; change `src/supervisor/terminal-input.ts`; change `src/supervisor/terminal-input.test.ts`
-- Gives: none
+- Files: change `src/shared/link/catalog.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/terminal-input.test.ts`
+- Gives:
+  - `term.type` in `src/shared/link/catalog.ts`: `term.type({ terminal: string; generation: number; text: string; submit: boolean; savedCommand?: boolean }): InputResult // a method of the link`
 - Uses:
-  - `term.type` in `src/supervisor/terminal-input.ts`: `term.type({ terminal: string; generation: number; text: string; submit: boolean }) // a method of the link` (M2-S6-T07)
+  - `typeInput` in `src/supervisor/terminal-input.ts`: `typeInput(terminal: InputTarget, text: string, submit: boolean): Promise<InputResult>` (M2-S6-T07)
+  - `SessionGuard` in `src/supervisor/session-guard.ts`: `class SessionGuard { attach(terminal: string, generation: number, channel: number): Outcome<true, SessionRefusal>; detach(terminal: string, generation: number): Outcome<true, SessionRefusal>; check(terminal: string, generation: number): Outcome<true, SessionRefusal> }` (M2-S6-T06)
+  - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>` (M2-S9-T04)
 
 **Goal.** The supervisor itself refuses to type a saved command into the terminal of the agent.
 
 **Steps**
 1. In `catalog.ts`, add the optional field `savedCommand: boolean` to the parameters of `term.type` (addition to the specification).
-2. In `terminal-input.ts`, refuse a text with `savedCommand: true` for the terminal of the present agent run with `agent_terminal`, before the first write. The supervisor decides this from its own data and not from a value of the request.
+2. In the handler of `term.type` in `supervisor.ts`, after the `check` of the `SessionGuard`, refuse a text with `savedCommand: true` for the terminal of the present agent run with the error response `agent_terminal: <terminal>`, before the first write of `typeInput`. The supervisor decides this from its own data and not from a value of the request.
 3. Refuse `savedCommand: true` together with `submit: true` as a wrong parameter.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-20: the agent terminal refuses a typed command` | `src/supervisor/terminal-input.test.ts` | A real agent terminal that runs `cat`: `term.type` with `savedCommand: true` gives `agent_terminal`, and `term.read` shows no character of the text. |
-| `TPL-20: a shell accepts a typed command` | same | The same request for the terminal `shell-1` gives a `success`, and `term.read` shows the text. |
+| `TPL-20: the agent terminal refuses a typed command` | `src/supervisor/terminal-input.test.ts` | Over `makeLinkPair()`, the terminal `agent` of an agent run runs `cat`: `term.type` with `savedCommand: true` gives `agent_terminal`, and `term.read` shows no character of the text. |
+| `TPL-20: a shell accepts a typed command` | same | The same request for the terminal `shell-1` gives `written: "all"` and `submitted: false`, and `term.read` shows the text. |
 
 **Acceptance**
 
@@ -417,30 +481,39 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S10-T01, M5-S10-T02, M5-S10-T06
 - Implements: TPL-18, TPL-19
 - Read: docs/specs/agents/prompts.md section 4.2; docs/specs/interfaces/link-messages.md rows `term.open` and `term.type`; docs/specs/interfaces/server-interface.md table 16 row `command.run`
-- Files: create `src/controller/prompts/run-command.ts`; change `src/controller/prompts/calls.ts`; create `src/controller/prompts/run-command.test.ts`; create `tests/e2e/saved-command.test.ts`
+- Files: create `src/controller/prompts/run-command.ts`; change `src/controller/projects/saved-commands.ts`; change `src/controller/transport/terminal-input.ts`; change `src/testing/test-controller.ts`; create `src/controller/prompts/run-command.test.ts`; create `tests/e2e/saved-command.test.ts`
 - Gives:
+  - `connectRealSupervisor` in `src/testing/test-controller.ts`: `connectRealSupervisor(test: TestController, workspaceId: string): Promise<{ directory: string; requests: { method: string; params: unknown }[]; setLink(on: boolean): void; stop(): Promise<void> }>`
+  - `typeIntoTerminal` in `src/controller/transport/terminal-input.ts`: `typeIntoTerminal(link: WorkspaceLink, input: { terminal: string; generation: number; text: string; submit: boolean; savedCommand?: boolean }): Promise<Outcome<InputResult, "refused">>`
   - `openCommand` in `src/controller/prompts/run-command.ts`: `openCommand(controller: Controller, input: { workspaceId: string; commandId: string; op: string; cols?: number; waitForInput?: boolean }): Promise<Outcome<{ terminal: string; generation: number }, "not_found" | "not_in_project" | "not_running">>`
   - `typeCommand` in `src/controller/prompts/run-command.ts`: `typeCommand(controller: Controller, input: { workspaceId: string; commandId: string; terminal: string; op: string }): Promise<Outcome<true, "not_found" | "not_in_project" | "not_running" | "agent_terminal" | "no_terminal" | "control_character">>`
 - Uses:
+  - `term.type` in `src/shared/link/catalog.ts`: `term.type({ terminal: string; generation: number; text: string; submit: boolean; savedCommand?: boolean }): InputResult // a method of the link` (M5-S10-T06)
   - `findOffered` in `src/controller/prompts/items.ts`: `findOffered(store: Store, kind: "template" | "command", id: string, projectId: string): Outcome<PromptItem, "not_found" | "not_in_project">` (M5-S10-T01)
-  - `term.type` in `src/supervisor/terminal-input.ts`: `term.type({ terminal: string; generation: number; text: string; submit: boolean }) // a method of the link` (M2-S6-T07)
-  - `command.run` in `src/shared/api/terminals.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M4-S1-T07)
-  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `command.run` in `src/shared/api/agent-view.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M3-S10-T14)
+  - `typeIntoTerminal` in `src/controller/transport/terminal-input.ts`: `typeIntoTerminal(link: WorkspaceLink, input: { terminal: string; generation: number; text: string; submit: boolean }): Promise<Outcome<InputResult, "refused">>` (M2-S6-T07b)
+  - `commandHandlers` in `src/controller/projects/saved-commands.ts`: `commandHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T15)
+  - `workspaceSecrets` in `src/controller/projects/select-secrets.ts`: `workspaceSecrets(controller: Controller, workspaceId: string, terminal: string): Promise<Outcome<Record<string, Secret>, "not_readable">>` (M3-S8-T09)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; connect(workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>; stop(): Promise<void> }` (M3-S1-T08b)
+  - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
+  - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
 
 **Goal.** A saved command runs in its own shell with the rights of the agent, or its text waits in a shell of the person.
 
 **Steps**
 1. In `run-command.ts`, export `openCommand`. It finds the command with `findOffered` in the project of the workspace. A workspace that is not `running` gives `not_running`.
-2. Send `term.open` with the terminal identifier `command-<8 characters of the IdSource>`, `argv: ["bash", "-lc", <the stored text>]`, `cwd: "/workspace"` and the name of the command as the title. Do not join the text with another text. The supervisor runs it with its own user, which is the user of the agent (TPL-18).
-3. Export `typeCommand`. A text with a control character other than a tab gives `control_character`. Else send `term.type` with `submit: false` and `savedCommand: true` (TPL-19).
-4. In `calls.ts`, connect `command.run`: with `terminal` to `typeCommand`, and without it to `openCommand`. The answer has the `TerminalInfo`. Replace the handler that M3-S10-T15 made for `command.run`: `productHandlers` has one handler for each method.
+2. Send `term.open` with `requestChange`, the kind `command`, the `env` of `workspaceSecrets`, the terminal identifier `command-<8 characters of the IdSource>`, `argv: ["bash", "-lc", <the stored text>]`, `cwd: "/workspace"` and the name of the command as the title. Do not join the text with another text. The supervisor runs it with its own user, which is the user of the agent (TPL-18).
+3. Export `typeCommand`. A text with a control character other than a tab gives `control_character`. Else call `typeIntoTerminal`, which gets the optional field `savedCommand`, with `submit: false`, `savedCommand: true` and the present generation of the terminal (TPL-19). A `refused` whose message starts with `agent_terminal` gives this reason.
+4. In `saved-commands.ts`, let the handler of `command.run` call `typeCommand` with `terminal`, and `openCommand` without `terminal` and `wait`. The answer has the `TerminalInfo`. The branch for `wait` stays until M5-S10-T07.
+5. In `test-controller.ts`, export `connectRealSupervisor`. It starts `startSupervisor` with `Terminals` in the process of the test and in a temporary directory, and connects the link of the workspace to its `control.sock`. A `term.open` with the directory `/workspace` uses `directory`. `requests` has each request. `setLink(false)` breaks the link, and it stays broken until `setLink(true)`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-19: typed text does not start` | `src/controller/prompts/run-command.test.ts` | `typeCommand` of `touch made` into a real `bash` with a real supervisor process: `term.read` contains `touch made`, and the file `made` is absent after 500 ms. |
-| `TPL-18: the stored text reaches bash as one argument` | same | The command `echo "a b"; pwd` gives the recorded `argv` with 3 items, and its third item has the same bytes as the record. |
+| `TPL-19: typed text does not start` | `src/controller/prompts/run-command.test.ts` | With `connectRealSupervisor`, `typeCommand` of `touch made` into a real `bash`: `term.read` contains `touch made`, and the file `made` is absent after 500 ms. |
+| `TPL-18: the stored text reaches bash as one argument` | same | The command `echo "a b"; pwd` gives a `term.open` in `requests` whose `argv` has 3 items, and its third item has the same bytes as the record. |
 | `TPL-18: the directory and the user are those of the agent` | `tests/e2e/saved-command.test.ts` | The command `pwd; id -u` gives a terminal with the lines `/workspace` and `59000`. |
 
 **Acceptance**
@@ -464,14 +537,18 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M5-S10-T02, M5-S10-T06b
 - Implements: TPL-22, TPL-60
 - Read: docs/specs/interfaces/server-interface.md table 16 row `command.run`; docs/specs/interfaces/link-messages.md requirement LNK-25
-- Files: create `src/shared/last-lines.ts`; change `src/controller/prompts/run-command.ts`; change `src/controller/prompts/calls.ts`; create `src/shared/last-lines.test.ts`; change `src/controller/prompts/run-command.test.ts`
+- Files: create `src/shared/last-lines.ts`; change `src/controller/prompts/run-command.ts`; change `src/controller/projects/saved-commands.ts`; create `src/shared/last-lines.test.ts`; change `src/controller/prompts/run-command.test.ts`
 - Gives:
   - `LastLines` in `src/shared/last-lines.ts`: `class LastLines { constructor(max: number); add(chunk: Uint8Array): void; result(): { text: string; omittedLines: number } }`
   - `RUN_OUTPUT_LINES` in `src/shared/last-lines.ts`: `const RUN_OUTPUT_LINES = 10000 // TPL-60`
   - `runAndWait` in `src/controller/prompts/run-command.ts`: `runAndWait(controller: Controller, input: { workspaceId: string; commandId: string; op: string }): Promise<Outcome<{ output: string; omittedLines?: number; exitCode: number }, "not_found" | "not_in_project" | "not_running">>`
 - Uses:
+  - `connectRealSupervisor` in `src/testing/test-controller.ts`: `connectRealSupervisor(test: TestController, workspaceId: string): Promise<{ directory: string; requests: { method: string; params: unknown }[]; setLink(on: boolean): void; stop(): Promise<void> }>` (M5-S10-T06b)
   - `openCommand` in `src/controller/prompts/run-command.ts`: `openCommand(controller: Controller, input: { workspaceId: string; commandId: string; op: string; cols?: number; waitForInput?: boolean }): Promise<Outcome<{ terminal: string; generation: number }, "not_found" | "not_in_project" | "not_running">>` (M5-S10-T06b)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients // attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<() => void>>` (M2-S5-T12)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }` (M3-S2-T13)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onEnd(exitCode?: number): void; onLinkClosed(): void }` (M3-S2-T13)
+  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "link_down">; resize(cols: number, rows: number): Promise<Outcome<true>>; detach(): void }` (M3-S2-T13)
+  - `commandHandlers` in `src/controller/projects/saved-commands.ts`: `commandHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T15)
 
 **Goal.** The controller gives the last lines of the output of a saved command and its exit code.
 
@@ -479,9 +556,9 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 1. In `last-lines.ts`, export `LastLines`. It keeps the last lines only and counts all of them. A line longer than 65536 bytes counts as more than one line. A last line without a line feed counts. A character that two chunks divide stays complete.
 2. In `run-command.ts`, export `runAndWait`. It calls `openCommand` with 1000 columns and `waitForInput: true` and subscribes with `TerminalClients.attach`. Each output of the command goes to `LastLines` with `RUN_OUTPUT_LINES`.
 3. To lose no output before the subscription, `waitForInput` changes the `argv` of `openCommand` to `["sh", "-c", 'stty -echo; printf ready; read -r _; stty echo; exec "$@"', "sh", "bash", "-lc", <text>]`. After `attach`, wait for `ready` in the screen or the output, drop everything up to its end, and send one line feed as terminal input.
-4. After the event `terminals` shows the end of the terminal, read the exit code with `term.state` and close the terminal with `term.close`.
-5. Remove only the carriage return before a line feed, which a terminal adds. After `terminal.lagged`, omit `omittedLines` from the answer: the number is not known.
-6. In `calls.ts`, connect `wait: true` to `runAndWait`. The call has no time limit of its own. It stays open as long as the link operates.
+4. `onEnd` of the `TerminalClient` gives the end and the exit code. Without a code, read it with `term.state`. Then close the terminal with `term.close`.
+5. Remove only the carriage return before a line feed, which a terminal adds. After a second call of `onScreen`, which means lost output, omit `omittedLines` from the answer: the number is not known.
+6. In `saved-commands.ts`, connect `wait: true` to `runAndWait` in the place of the earlier branch. The call has no time limit of its own. It stays open as long as the link operates. Remove the test of the lost link in the test file of these handlers: M5-S10-T08 tests it with a real supervisor.
 
 **Tests**
 
@@ -489,7 +566,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `TPL-22 TPL-60: 10005 lines give the last 10000` | `src/shared/last-lines.test.ts` | The lines `1` to `10005` give a text that starts with `6` and `omittedLines: 5`. `10005` without a line feed at its end gives the same. |
 | `TPL-22: a character on the border of two chunks stays` | same | `é` in two chunks of one byte gives the text `é`. |
-| `TPL-60: the output and the code come from the command` | `src/controller/prompts/run-command.test.ts` | With a real supervisor process, `echo first; exit 7` gives `output: "first\n"`, `omittedLines: 0` and `exitCode: 7`. In 20 repeats, `first` is always there. |
+| `TPL-60: the output and the code come from the command` | `src/controller/prompts/run-command.test.ts` | With `connectRealSupervisor`, `echo first; exit 7` gives `output: "first\n"`, `omittedLines: 0` and `exitCode: 7`. In 20 repeats, `first` is always there. |
 
 **Acceptance**
 
@@ -515,8 +592,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Files: change `src/cli/commands/run.ts`; create `src/cli/commands/run.test.ts`
 - Gives: none
 - Uses:
-  - `command.run` in `src/shared/api/terminals.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M4-S1-T07)
-  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `command.run` in `src/shared/api/agent-view.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M3-S10-T14)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `RUN_COMMANDS` in `src/cli/commands/run.ts`: `const RUN_COMMANDS: CommandSpec[]` (M3-S10-T15)
 
 **Goal.** `mindhead run <workspace> <name>` prints the output and ends with the code of the command.
 
@@ -531,8 +610,8 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-21 CLI-52: the exit code is the one of the command` | `src/cli/commands/run.test.ts` | `runCli(["run", "api-1", "seven"], { home })` with the command `exit 7`, a real server and a real supervisor process has the exit code 7 and an empty standard error. |
-| `TPL-22: mindhead run tells the omitted lines` | same | `seq 10005` prints 10000 lines from `6` to `10005` on standard output and `5 lines omitted` on standard error. |
+| `TPL-21 CLI-52: the exit code is the one of the command` | `src/cli/commands/run.test.ts` | `run(["run", "api-1", "seven"])` of `makeCliBench` with a `RecordingTarget` that answers `command.run` with `exitCode: 7` has the exit code 7 and an empty standard error. |
+| `TPL-22: mindhead run tells the omitted lines` | same | An answer with 10000 lines and `omittedLines: 5` prints the lines from `6` to `10005` on standard output and `5 lines omitted` on standard error. |
 | `CLI-52: a failure of Mindhead is on standard error` | same | An unknown name has the exit code 1, an empty standard output, and standard error starts with `mindhead: `. |
 
 **Acceptance**
@@ -556,10 +635,13 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/prompts/run-command.ts`; change `src/cli/commands/run.ts`; change `src/controller/prompts/run-command.test.ts`; change `src/cli/commands/run.test.ts`
 - Gives: none
 - Uses:
+  - `connectRealSupervisor` in `src/testing/test-controller.ts`: `connectRealSupervisor(test: TestController, workspaceId: string): Promise<{ directory: string; requests: { method: string; params: unknown }[]; setLink(on: boolean): void; stop(): Promise<void> }>` (M5-S10-T06b)
   - `runAndWait` in `src/controller/prompts/run-command.ts`: `runAndWait(controller: Controller, input: { workspaceId: string; commandId: string; op: string }): Promise<Outcome<{ output: string; omittedLines?: number; exitCode: number }, "not_found" | "not_in_project" | "not_running">>` (M5-S10-T07)
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
-  - `withRepeats` in `src/cli/repeat.ts`: `withRepeats // repeats a call with the same operation identifier after a broken connection` (M3-S2-T07)
+  - `withRepeats` in `src/cli/repeat.ts`: `withRepeats(client: ApiClient, clock: Clock, ids: IdSource): ApiClient` (M3-S2-T15)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `makeCliBench` in `src/testing/cli-bench.ts`: `makeCliBench(target: CallTarget): Promise<CliBench>` (M3-S2-T04)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
 
 **Goal.** A broken link gives "not known", and no component runs the command again.
 
@@ -574,10 +656,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-23: a broken link gives not known` | `src/controller/prompts/run-command.test.ts` | Close the link during `sleep 60` and call `TestClock.advance(60000)`. The result is `unknown` with `connection_lost`. |
-| `TPL-24: the command runs one time` | same | A command adds a line to a file, and the test drops the answer. After a second `runAndWait` with the same `op`, the file has 1 line. |
-| `TPL-23: a link that comes back gives the exit code` | same | The link opens again after 30 seconds of the `TestClock`. The result has `exitCode: 7`. |
-| `TPL-23: mindhead run tells that the result is not known` | `src/cli/commands/run.test.ts` | A server that answers `unknown`: the exit code is 2, and standard error contains `The result of lint is not known.` |
+| `TPL-23: a broken link gives not known` | `src/controller/prompts/run-command.test.ts` | With `connectRealSupervisor`, call `setLink(false)` during `sleep 60` and then `TestClock.advance(60000)`. The result is `unknown` with `connection_lost`. |
+| `TPL-24: the command runs one time` | same | A command adds a line to a file, and `setLink(false)` comes before the answer. After `setLink(true)` and a second `runAndWait` with the same `op`, the file has 1 line. |
+| `TPL-23: a link that comes back gives the exit code` | same | `setLink(true)` comes 30 seconds of the `TestClock` after `setLink(false)`. The result has `exitCode: 7`. |
+| `TPL-23: mindhead run tells that the result is not known` | `src/cli/commands/run.test.ts` | `makeCliBench` with a `RecordingTarget` that answers `command.run` with `unknown`: the exit code is 2, and standard error contains `The result of lint is not known.` |
 
 **Acceptance**
 
@@ -598,31 +680,36 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 - Implements: TPL-25
 - Secondary: TPL-26
 - Read: docs/specs/agents/prompts.md section 4.2 last paragraphs
-- Files: create `src/controller/prompts/start-commands.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/shared/records/projects.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/prompts/start-commands.test.ts`; change `tests/e2e/saved-command.test.ts`
+- Files: create `src/controller/prompts/start-commands.ts`; change `src/controller/harnesses/start-agent.ts`; change `src/controller/prompts/run-command.ts`; change `src/shared/records/projects.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/prompts/start-commands.test.ts`; change `tests/e2e/saved-command.test.ts`
 - Gives:
   - `StartFailure` in `src/shared/records/projects.ts`: `type StartFailure = { commandId: string; name: string; exitCode?: number; cause?: string; output: string; at: number }`
   - `runStartCommands` in `src/controller/prompts/start-commands.ts`: `runStartCommands(controller: Controller, workspaceId: string, supervisorInstance: string): Promise<void>`
 - Uses:
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord // the fields of the row Workspace of table 2 of docs/specs/interfaces/data-model.md` (M0-S3-T02)
+  - `connectRealSupervisor` in `src/testing/test-controller.ts`: `connectRealSupervisor(test: TestController, workspaceId: string): Promise<{ directory: string; requests: { method: string; params: unknown }[]; setLink(on: boolean): void; stop(): Promise<void> }>` (M5-S10-T06b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `offered` in `src/controller/prompts/items.ts`: `offered(store: Store, kind: "template" | "command", projectId: string): PromptItem[]` (M5-S10-T01)
   - `openCommand` in `src/controller/prompts/run-command.ts`: `openCommand(controller: Controller, input: { workspaceId: string; commandId: string; op: string; cols?: number; waitForInput?: boolean }): Promise<Outcome<{ terminal: string; generation: number }, "not_found" | "not_in_project" | "not_running">>` (M5-S10-T06b)
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
+  - `agentStepOf` in `src/controller/harnesses/start-agent.ts`: `agentStepOf(controller: Controller): AgentStep` (M3-S3-T03)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
+  - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A command with the mark for the start runs one time at each start of a workspace, and its failure does not stop the agent.
 
 **Steps**
 1. In `projects.ts` of the records, add `StartFailure` and the optional list `startFailures` to `WorkspaceRecord` (addition to the specification).
-2. In `start-commands.ts`, export `runStartCommands`. It takes each command of `offered` with `onStart: true` and opens each one in its own shell with `openCommand`.
-3. The operation identifier is `start-command:<workspace>:<command>:<supervisor instance>`. A restart of the controller thus starts nothing a second time, and a new start of the workspace starts it again (TPL-25).
-4. In `start-steps.ts`, call it with `runBackgroundTask` after the setup command and before the step `agent`. Do not wait for its end.
-5. Watch the event `terminals` for the end of each shell. For an exit code that is not 0, read the last 200 lines with `term.read` and store a `StartFailure`. An `unknown` stores the `cause` and no exit code.
+2. In `start-commands.ts`, export `runStartCommands`. It takes each command of `offered` with `onStart: true` and opens each one in its own shell with `openCommand`. In `run-command.ts`, give its input the optional field `atStart`, which permits the state `starting`.
+3. The operation identifier is the first 32 hexadecimal digits of the SHA-256 of `start-command:<workspace>:<command>:<supervisor instance>`, and `runOperation` keeps the result. A restart of the controller thus starts nothing a second time, and a new start of the workspace starts it again (TPL-25).
+4. In `start-agent.ts`, let the step of `agentStepOf` first call it with `runBackgroundTask` and the `instance` of the `hello` of the link. The step comes after the setup command. Do not wait for its end.
+5. Watch the event `terminals` with `onStateEvent` for the end of each shell. For an exit code that is not 0, read the last 200 lines with `term.read` and store a `StartFailure`. An `unknown` stores the `cause` and no exit code.
 6. A later start of the same command with the code 0 removes its entry. In `state.ts`, add `startFailures` to the workspace object, so that the clients can show it.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-25: each start runs the command one time` | `src/controller/prompts/start-commands.test.ts` | Two values of `supervisorInstance` give 2 requests `term.open`. A second call with the same value gives no further one. |
+| `TPL-25: each start runs the command one time` | `src/controller/prompts/start-commands.test.ts` | With `startTestController` and `connectRealSupervisor`, two values of `supervisorInstance` give 2 requests `term.open` in `requests`. A second call with the same value gives no further one. |
 | `TPL-26: a failed command shows its values and the agent works` | same | `echo bad; exit 1` with the name `prepare` gives a workspace object with `startFailures` of one item: `prepare`, 1 and an output that contains `bad`. `runStartCommands` returns before the end of a command `sleep 5`. |
 | `TPL-26: a later success removes the failure` | same | The same command with the code 0 at the next start gives `startFailures: []`. |
 | `TPL-25: two starts of a workspace give two lines` | `tests/e2e/saved-command.test.ts` | The command `echo x >> ~/starts` with `--at-start`: after a start and a restart, `wc -l < ~/starts` gives 2. |
@@ -653,10 +740,11 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `openFields` in `src/shared/fill-template.ts`: `openFields(text: string, known: KnownFields): string[]` (M5-S10-T03)
   - `fillTemplate` in `src/shared/fill-template.ts`: `fillTemplate(text: string, known: KnownFields, given: Record<string, string>): Outcome<string, "field_without_value" | "blank_value" | "unknown_field" | "bad_field">` (M5-S10-T03)
-  - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend: (text: string) => Promise<Outcome<unknown>> }): ReactNode` (M4-S3-T07)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; answer(method: string, answer: unknown): void; requests: { method: string; params: unknown }[] }` (M4-S2-T04)
-  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(): ReactNode` (M4-S3-T13)
-  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; template?: { id: string; values: Record<string, string> }; name?: string; base?: string; hostId?: string; harness?: string; model?: string; ... }): Workspace // table 14 has all fields` (M3-S2-T08)
+  - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement` (M4-S3-T13)
+  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace & { secretsNotSent?: string[] }` (M3-S8-T10)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The window fills a template and shows the full text in the box before the person sends it.
 
@@ -671,7 +759,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-17: the full text is in the box before the send` | `src/window/prompts/template-picker.test.tsx` | `Fix {{what}}` with the value `the door` and a click on `Put into the message`: the message box has `Fix the door`, and the `StandInServer` has no request. |
+| `TPL-17: the full text is in the box before the send` | `src/window/prompts/template-picker.test.tsx` | With `renderInPage`, `Fix {{what}}` with the value `the door` and a click on `Put into the message`: the message box has `Fix the door`, and the `StandInServer` has no request. |
 | `TPL-11: an empty field sends nothing` | same | An empty input `what` shows a message with `what`, and `onText` has no call. |
 | `TPL-13: a value for a removed field is refused` | same | The person fills `what`, then the template object changes to `Fix it`. The click shows a message with `what`, and `onText` has no call. |
 | `TPL-6: only the items of the project are there` | same | Two templates with one project each: the `<select>` for `shop` has 1 option of a template. |
@@ -701,7 +789,8 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `CommandMenu` in `src/window/prompts/command-menu.tsx`: `CommandMenu(props: { workspace: Workspace; terminal?: { id: string; kind: string } }): ReactNode`
   - `StartFailures` in `src/window/prompts/command-menu.tsx`: `StartFailures(props: { workspace: Workspace }): ReactNode`
 - Uses:
-  - `command.run` in `src/shared/api/terminals.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M4-S1-T07)
+  - `command.run` in `src/shared/api/agent-view.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M3-S10-T14)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person runs or types a saved command from the page of an agent, and sees each failed start command.
 
@@ -716,7 +805,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TPL-6: only the commands of the project are there` | `src/window/prompts/command-menu.test.tsx` | Two commands with one project each: the menu of an agent of `shop` has one command. |
+| `TPL-6: only the commands of the project are there` | `src/window/prompts/command-menu.test.tsx` | With `renderInPage`, two commands with one project each: the menu of an agent of `shop` has one command. |
 | `TPL-19: the typed text goes without a submission` | same | For a shell `shell-1`, a click on `Type into this shell` gives one request `command.run` with `terminal: "shell-1"`. For the kind `agent`, the action is absent. |
 | `TPL-26: a failed start command shows three values` | same | A failure of `prepare` with the code 1 and the output `<b>bad</b>`: the page contains `prepare`, `exit code 1` and the characters `<b>bad</b>`, and it has no element `b`. |
 
@@ -739,29 +828,30 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: NAV-44, TPL-1
 - Read: docs/specs/window/navigation.md requirement NAV-44; docs/specs/agents/prompts.md sections 4.1 and 4.2
-- Files: create `src/window/prompts/prompts-settings.tsx`; change `src/testing/window-pages.ts`; create `src/window/prompts/prompts-settings.test.tsx`
+- Files: create `src/window/prompts/prompts-settings.tsx`; change `src/window/main.tsx`; change `src/testing/window-pages.ts`; create `src/window/prompts/prompts-settings.test.tsx`
 - Gives:
   - `PromptsSettings` in `src/window/prompts/prompts-settings.tsx`: `PromptsSettings(): ReactNode`
 - Uses:
   - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
-  - `template.put` in `src/shared/api/accounts.ts`: `template.put({ id?: string; name: string; body: string; projects?: "all" | string[] }): { id: string; name: string; body: string; projects: "all" | string[]; at: number }` (M4-S1-T09)
-  - `command.put` in `src/shared/api/accounts.ts`: `command.put({ id?: string; name: string; command: string; projects?: "all" | string[]; onStart?: boolean }): { id: string; name: string; command: string; projects: "all" | string[]; onStart: boolean; at: number }` (M4-S1-T09)
+  - `template.put` in `src/shared/api/library.ts`: `template.put({ id?: string; name: string; body: string; projects?: "all" | string[] }): { id: string; name: string; body: string; projects: "all" | string[]; at: number }` (M4-S1-T09b)
+  - `command.put` in `src/shared/api/library.ts`: `command.put({ id?: string; name: string; command: string; projects?: "all" | string[]; onStart?: boolean }): { id: string; name: string; command: string; projects: "all" | string[]; onStart: boolean; at: number }` (M4-S1-T09b)
   - `checkName` in `src/shared/prompt-rules.ts`: `checkName(name: string): Outcome<string, "empty" | "too_long" | "two_lines">` (M5-S10-T01)
   - `checkTemplate` in `src/shared/prompt-rules.ts`: `checkTemplate(text: string): Outcome<string, "empty" | "too_long" | "bad_field">` (M5-S10-T01)
   - `checkCommand` in `src/shared/prompt-rules.ts`: `checkCommand(text: string): Outcome<string, "empty" | "too_long" | "two_lines">` (M5-S10-T01)
-  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose: () => void; children: ReactNode }): ReactNode` (M4-S3-T03)
-  - `fullState` in `src/testing/window-pages.ts`: `const fullState: StateObjects` (M4-S11-T01)
-  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactNode` (M4-S3-T11)
-  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer { environment: WindowEnvironment; sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateChange[], from?: string): void; answer(method: string, answer: unknown): void; requests: { method: string; params: unknown }[] }` (M4-S2-T04)
+  - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
+  - `fullState` in `src/testing/window-pages.ts`: `fullState(): StateObjects` (M4-S11-T01)
+  - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
+  - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
+  - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** The settings have one part for the templates and the saved commands.
 
 **Steps**
-1. In `prompts-settings.tsx`, export `PromptsSettings` and register it with `registerSettingsPart("templates", PromptsSettings)`. It has two lists: `Templates` and `Saved commands`. Each object `badRecord` of these two kinds has a line with its identifier and its cause.
+1. In `prompts-settings.tsx`, export `PromptsSettings`, call `registerSettingsPart("templates", PromptsSettings)` in this file, and import the file in `src/window/main.tsx`. It has two lists: `Templates` and `Saved commands`. Each object `badRecord` of these two kinds has a line with its identifier and its cause.
 2. The form of a template has the name, the projects and the text, and sends `template.put`. The one of a command has the name, the projects, one line for the command and `Run at each start of a workspace`, and sends `command.put`.
 3. Show the message of a failed check of `checkName`, `checkTemplate` or `checkCommand` at the field, and send nothing.
 4. `Delete` opens a `Dialog` with the name and the full text. Its button `Delete <name>` sends `template.delete` or `command.delete`.
-5. In `window-pages.ts`, add the page `#/settings/templates` with one template, one command and one bad record in `fullState`.
+5. In `window-pages.ts`, add the page `#/settings/templates` with one template, one command and one bad record in the result of `fullState()`.
 
 **Tests**
 
@@ -825,14 +915,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 ### M5-S10-T12 Demonstrate templates and commands
 
 - Size: small
-- Depends on: M5-S10-T04b, M5-S10-T05, M5-S10-T07b, M5-S10-T08, M5-S10-T09, M5-S10-T10c, M5-S10-T11
+- Depends on: M5-S10-T04c, M5-S10-T05, M5-S10-T07b, M5-S10-T08, M5-S10-T09, M5-S10-T10c, M5-S10-T11
 - Implements: none
 - Read: docs/build/conventions.md section 8
 - Files: create `scripts/dev/demo-m5-s10.ts`; create `scripts/dev/demo-m5-s10.test.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
