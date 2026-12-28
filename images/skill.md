@@ -70,6 +70,8 @@ use them by themselves: `ssh <host>` is enough, with the user and port filled in
 - The part that Mindhead writes in `~/.ssh/config` and `~/.ssh/known_hosts` is
   written anew when something changes. Your own lines go below it and stay.
 - If a host's key doesn't match, stop and ask. Don't turn the check off.
+- If the project also has a login for the same git host, git sends `git@host:...`
+  over HTTPS with that login, and the key isn't used there. `ssh` itself still uses it.
 - Do on those hosts what your task needs and nothing else.
 
 # Containers
