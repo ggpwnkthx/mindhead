@@ -13,7 +13,7 @@ This specification gives the settings, their limits, the secrets of a project, a
 
 This specification includes:
 
-- the addition of a project
+- the addition of a project and the change of its source address
 - the project settings, the global settings and their default values
 - the check of each value at the time when a person sets it
 - the setup command and the test command
@@ -23,7 +23,7 @@ This specification includes:
 These subjects are in other specifications:
 
 - the mirror, the branches and the publication of commits: GIT-1 to GIT-49 of Git flow
-- the hosts and the images: HST-1 to HST-50 of Hosts and IMG-1 to IMG-39 of Images
+- the hosts and the images: HST-1 to HST-66 of Hosts and IMG-1 to IMG-52 of Images
 - the effect of the network mode and the allowlist: EGR-1 to EGR-25 of Network access
 - the settings of an orchestrator, for example its limits: SUP-10 and SUP-15 to SUP-18 of Supervision
 - the harnesses and their models: HRN-1 to HRN-50 of Harnesses
@@ -56,9 +56,11 @@ These subjects are in other specifications:
 | mirror | The git repository of a project that the controller keeps on its machine. |
 | publication | The push of commits from the mirror to a branch of the origin. |
 | image | The initial files for a container. |
+| current image | An image with the name that the present build inputs give. |
 | orchestrator | The agent that divides a goal into tasks, plans them and examines the results. |
 | model | The software that selects actions from instructions and observations. |
 | login | A credential for an account, or a set of credential files for a project. |
+| login policy | The value of a host that tells if account logins go to the workspaces on that host. |
 | key | A secret value that gives a program access to a service. |
 | result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | saved work | A snapshot that is in the mirror. |
@@ -113,11 +115,16 @@ For the second form, the directory is the origin of the project. Mindhead reads 
 A person adds a project in the window or with this command:
 
 ```sh
-mindhead project add <git address | directory> [--name <name>] [--host <host>] [--harness <harness>]
+mindhead project add <git address | directory> [--name <name>] [--host <host>] [--harness <harness>] [--network <mode>]
 ```
 
 The controller first copies the repository into the mirror. This shows that the source address and the login are correct.
 A large repository can take minutes.
+A repository without a commit has no base commit for a workspace. The person then makes the first commit.
+
+A repository can move to a different address. A person can then change the source address of the project.
+The project keeps its mirror, its history and its workspaces.
+The new repository must contain the base commit of each workspace. This shows that it is the same repository.
 
 Git permits a user name and a password in an address, for example `https://name:password@git.example/shop.git`.
 The source address goes to many places: the store, the label of the main container and the settings of the repository in a workspace.
@@ -131,25 +138,40 @@ Table 1: The project settings
 | Setting | Option of `mindhead project set` | Permitted values | Default |
 | --- | --- | --- | --- |
 | Name | `--name` | 1 to 100 characters without control characters | The last part of the source address |
+| Source address | `--source` | A source address that PRJ-1 to PRJ-3 and PRJ-53 permit | None. An empty value is not permitted. |
 | Main branch | `--main-branch` | A branch of the origin | The default branch of the origin |
 | Default host | `--host` | A host in the store | The local host |
 | Harness | `--harness` | A harness that the controller knows | `claude` |
 | Model | `--model` | A model that the harness and the logins permit, or `default` | `default`: the harness selects |
 | Nested engine | `--containers` | `on` or `off` | `off` |
-| Network mode | `--network` | `open`, `public` or `allowlist` | Open item 1 |
+| Network mode | `--network` | `open`, `public` or `allowlist` | `public` |
 | Allowlist | `--allow` | A list of names. A name can start with `*.` and can end with `:` and a port. | Empty |
-| Memory limit | `--memory` | A positive integer, in MiB | No limit |
+| Memory limit | `--memory` | An integer of 1024 or more, in MiB | No limit |
 | Processor limit | `--cpus` | A positive number of processor units | No limit |
-| Process limit | `--pids` | A positive integer | 4096 |
+| Process limit | `--pids` | An integer of 256 or more | 4096 |
 | Custom image | `--image` | An image name of a maximum of 251 characters | The images of Mindhead |
+| Newer images at a start | `--newer-images` | `on` or `off` | `on` |
 | Setup command | `--setup` | Text of a maximum of 4096 characters | No command |
 | Test command | `--test-command` | Text of a maximum of 4096 characters | The supervisor finds a command in the repository |
+| Test time limit | `--test-limit` | An integer from 1 to 60, in minutes | 10 minutes |
 | Project port list | `--ports` | Integers from 1 to 65535 | Empty |
 | Publication setting | `--publish` | `ask`, `allow` or `deny` | `ask` |
 
 A workspace can have its own value for the host, the harness, the model, the nested engine, the network mode and the limits.
 For example, a person can start one agent with more memory.
+A harness and a small build need a minimum of memory and of processes, thus the two limits have a minimum.
 The controller stores this value with the workspace.
+
+In the mode `public`, an agent can reach the internet but not the network of the host. Most programs operate in this mode.
+The mode `allowlist` is safer, but a program that needs a different destination fails.
+Each client thus offers it at the addition of a project, with the destinations that most work needs.
+These are the destinations of the harness and the package registries of table 3.
+The mode `open` also lets an agent reach the network of the host. A person must select it explicitly.
+
+With the publication setting `allow`, the person approves all later publications of the project at one time.
+
+The setting for newer images tells if a start can move a workspace to the current image.
+Section 4.6 of Images gives the rules.
 
 A workspace keeps the values from its start. A change of the project then has no effect on it.
 The other settings, for example the custom image, the setup command and the publication setting, are different.
@@ -185,7 +207,7 @@ Table 2: The global settings
 | `allow` | The names that each workspace in the mode `allowlist` can connect to | The names of table 3 |
 | `modelCatalog` | The address of the list of models. Refer to Harnesses. | `https://models.dev/api.json` |
 | `usageBias` | The preferences for services. Refer to Usage. | No preference |
-| `defaultSkillRepos` | The use of the public skill repositories of Mindhead. Refer to Skills. | Open item 2 of Skills |
+| `defaultSkillRepos` | The use of the public skill repositories of Mindhead. Refer to Skills. | Skills gives the default. |
 
 Table 3: The default names of `allow`
 
@@ -231,6 +253,11 @@ A value in the arguments of a command stays in the history of the shell, and eac
 An agent can read each secret of its workspace and can send it to each destination that the network mode permits.
 Mindhead cannot prevent this. The person limits the damage with a key that has few permissions.
 
+An administrator of a host can also read the secrets of the workspaces there.
+A person sets the login policy of a host to off because the person does not trust this administrator.
+The secrets of a project then do not go to that host. The keys for the harness still go there, as LGN-19 of Logins tells.
+A secret of the project whose name the harness uses is such a key.
+
 A process gets its environment when it starts.
 Thus a new value has no effect on a process that runs, and a deletion does not remove the old value from it.
 
@@ -252,8 +279,9 @@ A project has data in many places:
 - permissions, for example for a login or a serial device
 - the mirror, which contains the commits of the origin and the saved work.
 
-A removal deletes all of these data except the mirror.
-SNP-30 of Snapshot tells that the saved work stays.
+A removal deletes all of these data except the saved work, as SNP-30 of Snapshot tells.
+A mirror with saved work thus stays, and the clients show it in a list with its size.
+A mirror without saved work and with only commits of the origin has no value after the removal, and the controller deletes it.
 The origin is not a part of the project. A removal does not change the git host or the directory of the person.
 
 A person removes a project with `mindhead project rm <name>`. If it has workspaces, this command fails.
@@ -272,6 +300,12 @@ The orchestrator goes first, because it can start new workspaces during the remo
 - **PRJ-6** If the controller cannot read the default branch of the origin, it must ask the person for the main branch.
 - **PRJ-7** The controller must refuse a project name from a person if a different project has it.
 - **PRJ-8** If a name from the source address is in use, the controller must add a number to it.
+- **PRJ-51** When a person adds a project, each client must offer `allowlist` with the destinations of the harness and table 3.
+- **PRJ-52** The controller must use the network mode `open` only if a person selected it explicitly.
+- **PRJ-53** The controller must accept a new source address only if its repository contains the base commit of each workspace.
+- **PRJ-54** If the controller cannot examine that repository, it must keep the old source address and show the cause.
+- **PRJ-55** When the source address changes, the controller must keep the mirror, the saved work and the workspaces.
+- **PRJ-56** If the origin has no commit, the controller must refuse the project and ask the person for a first commit.
 
 Section 4 of Components gives the permitted forms of a git address.
 
@@ -284,10 +318,11 @@ Section 4 of Components gives the permitted forms of a git address.
 - **PRJ-13** The controller must use the value of the workspace before the project value, and the project value before the default.
 - **PRJ-14** When a person changes a project setting, the controller must not change the values that it stored with a workspace.
 - **PRJ-15** When a person changes the harness without a model, the controller must set the model to `default`.
-- **PRJ-16** When a person sets an empty value, the controller must set the project setting to its default.
+- **PRJ-16** When a person sets an empty value, the controller must use the default, if the project setting has one.
 - **PRJ-17** If a stored project setting is no longer correct, the controller must keep it and show the problem.
 - **PRJ-18** If a start needs a project setting that is not correct, the controller must refuse the start with the cause.
 - **PRJ-19** The controller must refuse a change of a project setting, a global setting or a secret from an agent.
+- **PRJ-63** When a person selects `allow` for publications, the client must tell that agents then publish without a further approval.
 
 LFC-36 of Lifecycle limits the project settings that come from label data.
 
@@ -313,6 +348,9 @@ LFC-36 of Lifecycle limits the project settings that come from label data.
 - **PRJ-33** For a secret, the server must send only the name, the secret range and the change time to a client.
 - **PRJ-35** The controller must send a secret of one project only to workspaces of that project.
 - **PRJ-36** The controller must send a secret of all projects only to workspaces whose harness uses its name.
+- **PRJ-60** If the login policy is off, the controller must send only the project secrets that the harness uses.
+- **PRJ-61** Before a start on such a host, the client must name the secrets that the workspace does not get.
+- **PRJ-62** If an agent starts such a workspace, the controller must name these secrets in its answer.
 - **PRJ-37** If two secrets have the same name, the controller must use the value of the project.
 - **PRJ-38** After a change of a secret, the client must list the `running` workspaces with a process that has the old value.
 - **PRJ-39** If the controller cannot read the stored secrets, it must refuse to start a harness and show the cause.
@@ -333,7 +371,10 @@ The numbers PRJ-29, PRJ-30 and PRJ-34 are out of use.
 - **PRJ-46** When the controller removes a project, it must delete the secrets and the permissions of that project.
 - **PRJ-47** When the controller removes a project, it must delete the repository volume of the project on each host.
 - **PRJ-48** If a host is `offline`, the controller must delete its repository volume when the host is `online` again.
-- **PRJ-49** After the removal, the client must show the path of the mirror and each git reference with saved work.
+- **PRJ-49** If the mirror stays after the removal, the client must show its path and each git reference with saved work.
+- **PRJ-57** After a removal, the controller must delete a mirror that has no saved work and only commits of the origin.
+- **PRJ-58** If the mirror has other contents, or if its contents are not known, the controller must keep the mirror.
+- **PRJ-59** Each client must list the mirrors of removed projects with their path, their size and the number of saved works.
 - **PRJ-50** The controller must not change the origin or the directory of the person when it removes a project.
 
 ## 6. Verification
@@ -348,15 +389,20 @@ The procedures use a controller, an engine and a local git server with one repos
 | PRJ-4, PRJ-5 | Stop the git server in the middle of the first copy. Make sure that the store has no project and that the data directory has no new mirror. |
 | PRJ-6 | Let the git server give the branches but no default branch. Make sure that the client asks for the main branch. |
 | PRJ-7, PRJ-8 | Add two repositories with the same last part and no name. Make sure that the second name has a number. Add a third one with a name in use. Make sure that the controller refuses it. |
-| PRJ-9 | For each row of table 1, set a correct value and one value outside the limits. Make sure that the store gets only the correct values. |
+| PRJ-51, PRJ-52 | Add a project in each client. Make sure that the client offers `allowlist` with the names of the harness and of table 3. Select nothing. Make sure that the network mode is `public`. |
+| PRJ-53, PRJ-55 | Make a workspace. Change the source address to a repository without its base commit. Make sure that the controller refuses it. Change it to a full copy of the origin. Make sure that the workspace, the mirror and the saved work stay. |
+| PRJ-54 | Change the source address to a git server that gives no answer. Make sure that the old source address stays and that the client shows the cause. |
+| PRJ-56 | Add a repository without a commit. Make sure that the store has no project and that the message asks for a first commit. |
+| PRJ-9 | For each row of table 1, set a correct value and one value outside the limits. Make sure that the store gets only the correct values. Include 1023 MiB of memory and 255 processes in the incorrect values. |
 | PRJ-10, PRJ-11 | Run `mindhead project set shop --cpus 2 --memory 4g`. Make sure that no value changes and that the error names the memory limit and its values. |
 | PRJ-12 | Set the custom images `-x`, `a b` and a name of 252 characters. Make sure that the controller refuses each one. |
 | PRJ-13 | Set a memory limit in the project and a different one for a workspace. Make sure that each new workspace has the correct limit. |
 | PRJ-14 | Start a workspace, then change the host and the network mode of the project. Restart the workspace. Make sure that it has its old values. |
 | PRJ-15 | Set a harness and a model, then set a different harness. Make sure that the model is `default`. |
-| PRJ-16 | Set a memory limit, an image and a setup command. Set each one to an empty value. Make sure that the defaults are in effect. |
+| PRJ-16 | Set a memory limit, an image and a setup command. Set each one to an empty value. Make sure that the defaults are in effect. Set an empty source address. Make sure that the controller refuses it. |
 | PRJ-17, PRJ-18 | Remove the definition of the harness that a project uses. Make sure that the client shows the problem and that a start fails with this cause. |
 | PRJ-19 | Send each change from an agent in a workspace. Make sure that the controller refuses each one. |
+| PRJ-63 | Set the publication setting to `allow` in each client. Make sure that the client shows the effect. |
 | PRJ-20 | Set the setup command to `pwd; echo $BASH_VERSION`. Start a workspace. Make sure that its terminal shows `/workspace` and a version. |
 | PRJ-21 | Set the setup command to `exit 3`. Start a workspace. Make sure that the person and the agent get the exit code 3. |
 | PRJ-22, PRJ-23 | Write a port number in the place of the `allow` list. Make sure that the client shows the name `allow` and the cause without a restart. |
@@ -367,6 +413,7 @@ The procedures use a controller, an engine and a local git server with one repos
 | PRJ-31, PRJ-32 | Set secrets with the names `1A`, `A-B`, `PATH` and `LD_PRELOAD`, and one with an empty value. Make sure that the controller refuses each one. |
 | PRJ-33 | Set a secret with a known text. Record all data from the server to a window. Make sure that the text is absent. |
 | PRJ-35 to PRJ-37 | Set secrets with the same names for two projects and for all projects. Read the environment of a harness in each project. Make sure that each value obeys the three requirements. |
+| PRJ-60 to PRJ-62 | Set the login policy of a host to off. Give a project a key that its harness uses and a different secret. Start one workspace as a person and one as an agent. Make sure that the two workspaces get only the key. Make sure that the client and the answer to the agent name the other secret. |
 | PRJ-38 | Start a workspace with a secret, then change the secret. Make sure that the client names the workspace. Restart it. Make sure that the name goes away. |
 | PRJ-39, PRJ-40 | Damage the file with the secrets. Start a workspace. Make sure that no harness starts and that the file stays the same. |
 | PRJ-41 | Remove a project with one workspace and one archived workspace. Make sure that the controller refuses it and gives the two names. |
@@ -375,43 +422,6 @@ The procedures use a controller, an engine and a local git server with one repos
 | PRJ-45 | Stop the controller during the removal many times. Make sure that the store has all records of the project or none of them. |
 | PRJ-46 | Give a project a secret, a login and a serial device. Remove the project. Make sure that no data of the project is in the private files or in the store. |
 | PRJ-47, PRJ-48 | Use a project on two hosts and disconnect one host. Remove the project. Connect the host again. Make sure that no host has the repository volume. |
-| PRJ-49 | Remove a project with saved work. Make sure that you can read the work with only the path and the git reference from the answer. |
+| PRJ-49, PRJ-58, PRJ-59 | Remove a project with saved work. Make sure that you can read the work with only the path and the git reference from the answer. Make sure that each client lists the mirror with its size. |
+| PRJ-57 | Remove a project whose mirror contains only commits of the origin. Make sure that the mirror is absent. |
 | PRJ-50 | Calculate a checksum of the directory and of the branches of the origin before and after a removal. Make sure that they are the same. |
-
-## 7. Open items
-
-1. **The default network mode of a new project, for table 1.**
-   - Option A: `open`. Each program operates, but an agent can reach the network of the host.
-   - Option B: `public`. An agent can reach the internet, but not the network of the host.
-   - Option C: `open` on the local host and `public` on a remote host.
-   - Recommendation: option B. A program that needs the local network then fails, and the person can change the value for it.
-     LFC-36 of Lifecycle compares label data with the default value, thus this decision also has an effect there.
-2. **A change of the source address.**
-   A repository can move to a different address, and a new project then has no history of the old one.
-   - Option A: the source address cannot change.
-   - Option B: a person can change it, and the controller accepts it only if the new origin contains the base commits of all workspaces.
-   - Recommendation: option B.
-3. **An origin without a commit.**
-   - Option A: the controller refuses the project and tells the person to make a first commit.
-   - Option B: the controller makes an empty first commit in the mirror.
-   - Recommendation: option A. It is simple, and the person knows each commit of the origin.
-4. **The mirror after a removal, for PRJ-49.**
-   - Option A: the mirror always stays.
-   - Option B: the controller deletes a mirror without saved work, and the others stay.
-   - Recommendation: option B, together with a command that lists the mirrors and their size.
-5. **Secrets of a project on a host without logins, for PRJ-35.**
-   LGN-18 of Logins keeps account and project logins away from such a host. LGN-19 still sends keys for the harness.
-   No requirement tells what occurs to a secret of the project.
-   - Option A: the secrets of the project go to the host.
-   - Option B: they do not go there, and the client tells the person before the start.
-   - Recommendation: option B. The person set this policy because the administrator of the host is not trusted.
-6. **The value `allow` of the publication setting.**
-   With `allow`, an agent publishes without a decision for each commit. Git flow has the same open item.
-   - Option A: the value stays. The person who sets it approves all later publications of the project.
-   - Option B: the value goes away, and each publication needs an approval.
-   - Recommendation: option A, with the default `ask`.
-7. **The minimum of the memory limit and of the process limit, for table 1.**
-   A harness cannot start with too little memory or too few processes.
-   - Option A: each positive value is permitted.
-   - Option B: the minimum is 1024 MiB of memory and 256 processes.
-   - Recommendation: option B, because a harness and a small build need this quantity.

@@ -19,7 +19,7 @@ This specification includes:
 - the login policy of a host, and what a person sees of it
 - the load and the capacity of a host
 - the changes between the states of a host
-- the removal of a host.
+- the removal of a host, and the confirmation that a host is lost.
 
 These subjects are in other specifications:
 
@@ -49,6 +49,11 @@ These subjects are in other specifications:
 | deep examination | A host examination that also starts temporary containers and a nested container. |
 | login | A credential for an account, or a set of credential files for a project. |
 | login policy | The value of a host that tells if account logins go to the workspaces on that host. |
+| host mark | A volume on a host with a random value in a label. The value identifies the engine of that host. |
+| host-loss confirmation | The loss confirmation with which a person tells that a host does not come back. |
+| adoption | The operation that makes a record in the store for a workspace that the controller finds on a host. |
+| saved work | A snapshot that is in the mirror. |
+| secret | A value with a name that Mindhead gives to a process as an environment variable and does not show. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
 | result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | engine command | One call of the engine program on a host. |
@@ -87,9 +92,6 @@ These subjects are in other specifications:
 | control socket | The local socket of `ssh` that lets many commands use one connection. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
 | label | A name and a value that the engine keeps on a container. |
-| owner | The one controller that has permission to control a workspace. |
-| workspace image | The image from which the controller makes a main container. |
-| seccomp profile | The file that specifies which system calls the kernel permits. |
 | removal record | The record that tells who removed a workspace, when, and where its saved work is. |
 
 ## 4. Concepts
@@ -113,7 +115,7 @@ Each account with this permission can read all data of the workspaces there. Min
 A person adds a host in the window or with this command:
 
 ```sh
-mindhead host add <user@host> [--name <name>] [--port <port>] [--identity <file>] [--engine podman|docker]
+mindhead host add <user@host> [--name <name>] [--port <port>] [--identity <file>] [--engine podman|docker] [--logins on|off]
 ```
 
 The part `<user@host>` is the SSH target. It can also be a name from the SSH configuration of the person.
@@ -123,6 +125,14 @@ The controller stores the values and not the contents of the key file.
 A host in the store has a name that is easy to read, and an identifier that does not change.
 Records of workspaces use the identifier. Thus a person can change the name at any time.
 
+Two SSH targets can lead to the same machine, because an SSH configuration can have more than one name for it.
+The controller then sees each workspace two times.
+The host mark shows this condition. It is an empty volume with the fixed name `mindhead-host`.
+Its label `mindhead.host` contains a random value of 32 hexadecimal digits.
+The fixed name lets an engine have only one host mark, also if two controllers use the engine.
+The two controllers then read the same value.
+The host mark belongs to no controller, and it stays on the host after the removal of the host.
+
 ### 4.3 The host examination
 
 The controller examines a host when a person adds it, when the controller starts, and after each failure.
@@ -130,6 +140,7 @@ The host examination has two reads.
 The first read is one small shell command that reads facts of the operating system.
 The second read asks the engine for its own data.
 The two reads change nothing on the host.
+The controller makes only the host mark there, if it is absent.
 
 Table 1: The host facts
 
@@ -140,9 +151,10 @@ Table 1: The host facts
 | User namespace on or off | The subordinate identifiers of NST-15 and NST-16 of Nested engine |
 | Processor type: `x86_64` or `arm64` | The selection of the downloads for an image |
 | Number of processors and quantity of memory | The capacity that a person sees |
-| Support for seccomp, AppArmor and SELinux | The options and the audit of the containers |
+| Support for seccomp, AppArmor and SELinux | The options and the audit of the containers. Without seccomp, no workspace starts. |
 | The conditions of table 2 | The possibility of a nested engine |
 | The location of the volumes | The read of the free space |
+| The value of the host mark | The detection of one engine with two names |
 | The end of processes at logout | The warning of HST-22 |
 
 A fact can be not readable. A file can be absent, or the account can have no permission to read it.
@@ -161,6 +173,9 @@ Assume that Podman does not answer for a moment, and the controller uses Docker 
 Docker has none of the containers, and it gives a correct empty list.
 The controller then believes that each workspace of the host stopped.
 Thus the controller stores its selection, and a failure of that engine is a failure of the host.
+
+The system call filter is one of the main limits of a workspace, and the engine makes it with seccomp.
+A host without seccomp stays in the list of hosts, but no workspace starts there.
 
 ### 4.5 A host for a nested engine
 
@@ -220,9 +235,12 @@ The person connects one time with the `ssh` command and examines the key there.
 ### 4.8 The login policy
 
 An administrator of a host can read each login that is in a workspace there.
-The login policy lets a person keep account logins away from a host: `mindhead host set <name> --logins off`.
+Thus account logins do not go to a new remote host until the person permits them for that host.
+The client asks the question during the addition. Without an answer, the login policy is off.
+The person can change it later with `mindhead host set <name> --logins on` or `--logins off`.
 LGN-17 to LGN-19 of Logins tell what the workspaces on such a host get.
 API keys still go there, because an agent cannot work without them.
+PRJ-60 to PRJ-62 of Projects tell which secrets of a project do not go there.
 
 ### 4.9 Load and capacity
 
@@ -268,12 +286,32 @@ Thus a host stays in the store until it has no workspace.
 A person first removes each workspace, and the snapshot then saves the work.
 
 A host can go away for all time, for example after a failure of its disk.
-The person then removes each of its workspaces with a loss confirmation, because no snapshot is possible.
-The list of omitted items is not known in this case. The loss confirmation then applies to all work of the workspace.
+Such a host never shows that its containers and volumes are absent, thus a usual removal of its workspaces cannot end.
+The person then confirms that the host is lost. This is a loss confirmation for all workspaces of the host.
+No snapshot is possible, and the list of omitted items is not known.
+The client shows the saved work that the controller already has, and tells that all later work is lost.
+The person can remove the host after this.
 
-After the last workspace, the host still has images and the repository volumes of projects.
+A person can make an error, and a lost host can answer again.
+Its workspaces then come back through adoption, and the person decides what to do with them.
+
+After the last workspace, a host still has images and the repository volumes of projects.
 They use disk space, but each commit in them is also in the mirror.
+The person has no other tool to find them, thus the controller deletes them before it forgets the host.
 Workspaces of a different controller can be on the same host. They do not belong to this removal.
+
+### 4.12 The settings of a host
+
+Table 5: The settings of a host
+
+| Setting | Option of `mindhead host set` | Default |
+| --- | --- | --- |
+| Name | `--name` | A name from the SSH target |
+| Engine | `--engine` | The first engine of the sequence in HST-11 |
+| Login policy | `--logins` | `on` for the local host, and `off` for a remote host |
+| Workspace maximum | `--max-workspaces` | The value that Performance gives |
+
+PRF-28 to PRF-30 of Performance give the rules for the workspace maximum.
 
 ## 5. Requirements
 
@@ -288,8 +326,12 @@ Workspaces of a different controller can be on the same host. They do not belong
 - **HST-7** When a person adds a host, the controller must store the host before it does the host examination.
 - **HST-8** If the first host examination fails, the controller must keep the host and show the cause.
 - **HST-9** If SSH does not know the SSH host key, the client must show the `ssh` command that shows the key.
+- **HST-51** If a successful host examination finds no host mark, the controller must make one.
+- **HST-52** If a new host has the host mark of a stored host, the controller must refuse it and name both.
+- **HST-53** If the host mark of a host is not known, the controller must refuse a new workspace on that host.
 
 TRN-8 of Transport gives the permitted SSH targets.
+For HST-52, a host is new until its first successful host examination. The refusal deletes the record of HST-7.
 
 ### The engine
 
@@ -308,11 +350,13 @@ TRN-8 of Transport gives the permitted SSH targets.
 
 - **HST-16** In a host examination, the controller must read each host fact of table 1.
 - **HST-17** If the controller cannot read a host fact, it must give the value not known for that fact.
-- **HST-18** The controller must not change an object or a file on the host in a host examination.
+- **HST-18** Except for the host mark, the controller must not change an object or a file in a host examination.
 - **HST-19** The controller must stop the read of the operating system after 25 seconds.
 - **HST-20** The controller must stop the read of each engine after 30 seconds.
 - **HST-21** When a host answers after the state `offline`, the controller must do a host examination before it uses the host.
 - **HST-22** If a host with a rootless engine ends processes at logout, the client must show a warning with the repair.
+- **HST-56** If seccomp support of a host is absent or not known, the controller must refuse to start a workspace there.
+- **HST-57** If a host does not support seccomp, the client must show this cause for each refused start.
 
 ### The nested engine
 
@@ -345,6 +389,8 @@ TRN-20 of Transport gives the control sockets of the host login.
 
 - **HST-39** When a person adds a remote host, the client must show if account logins go to that host.
 - **HST-40** When a person sets the login policy to off, the client must tell that keys still go to the host.
+- **HST-54** The controller must set the login policy of a new remote host to off until a person permits account logins.
+- **HST-55** When a person adds a remote host, the client must ask if account logins can go to that host.
 
 LGN-40 and LGN-42 of Logins tell what the controller does after a change of the login policy.
 
@@ -353,7 +399,7 @@ LGN-40 and LGN-42 of Logins tell what the controller does after a change of the 
 - **HST-41** At each host check of an `online` host, the controller must read the load values of that host.
 - **HST-42** The client must show each load value with the time of its read.
 - **HST-43** If a load value is not known, the controller must not refuse a start because of that value.
-- **HST-44** If the free space for volumes is below the minimum, the controller must warn the person before a start.
+- **HST-44** If the free space for volumes is below 5 gigabytes, the controller must warn the person before a start.
 
 ENG-29 to ENG-31 of Engine results apply to a load value that is not known.
 
@@ -368,9 +414,24 @@ ENG-29 to ENG-31 of Engine results apply to a load value that is not known.
 
 - **HST-49** The controller must refuse the removal of a host that has a workspace in the store, and name these workspaces.
 - **HST-50** The controller must refuse the removal of a host that a project uses, and name the projects.
+- **HST-58** Before the controller forgets an `online` host, it must delete the Mindhead images and its repository volumes there.
+- **HST-59** In this step, the controller must not delete an object that a container or a different controller uses.
+- **HST-60** After the removal of a host, the client must show each object that stays there, with the cause.
 
 HST-49 also applies to an archived workspace.
-After a removal, open item 3 applies to the objects that stay on the host.
+For HST-59, a repository volume whose project is not in the store belongs to a different controller.
+If the host is `offline`, HST-60 applies to each object that the controller knows there.
+
+### Loss of a host
+
+- **HST-61** The controller must accept a host-loss confirmation only for an `offline` host.
+- **HST-62** The controller must refuse a host-loss confirmation that does not come from a person through a client.
+- **HST-63** Before the confirmation, the client must show each workspace of the host, its saved work and the possible loss.
+- **HST-64** After the confirmation, the controller must delete the workspace records of that host and keep a removal record for each.
+- **HST-65** The controller must write the saved work and the confirmed loss in each such removal record.
+- **HST-66** If a lost host answers again, the controller must do adoption of its workspaces and must not delete their objects.
+
+After the confirmation, HST-49 permits the removal of the host. HST-50 still applies.
 
 ## 6. Verification
 
@@ -385,6 +446,9 @@ Do the procedures for the deep examination on a host with a real engine.
 | HST-6 | Add the same SSH target and port two times, with different names. Make sure that the controller refuses the second host. |
 | HST-7, HST-8 | Set the test `ssh` to give no connection. Add a host. Make sure that the host is in the list as `offline` with the cause. |
 | HST-9 | Add a host whose key is not in the known hosts. Make sure that the client shows `ssh <target>`. |
+| HST-51 | Add a host. Make sure that the engine has the volume `mindhead-host` with a value in the label `mindhead.host`. Add the same host in a second controller. Make sure that the value stays the same. |
+| HST-52 | Give one machine two names in the SSH configuration. Add the two names. Make sure that the store has only the first host and that the message names it. |
+| HST-53 | Set the test engine to give no answer to the read of the host mark. Request a workspace on the host. Make sure that the engine makes no object. |
 | HST-10 | Add a host with the two engines and `--engine docker`. Make sure that the controller sends no `podman` command after the first read. |
 | HST-11 | Set the test engine to each combination of the three engines. Make sure that the controller selects the first engine of the sequence that answers. |
 | HST-12, HST-13 | Do a host examination that selects Podman. Then let only Docker answer. Make sure that the host is `offline` and that no stored state of a workspace changes. |
@@ -392,10 +456,11 @@ Do the procedures for the deep examination on a host with a real engine.
 | HST-15 | Make a workspace on a host. Request the other engine. Make sure that the controller refuses the change. |
 | HST-16 | Do a host examination on a real host. Compare each host fact of table 1 with a manual read. Make sure that they agree. |
 | HST-17 | Let the first read give an error for `/dev/fuse` and an empty text for one kernel value. Make sure that the two host facts have the value not known. |
-| HST-18 | Make a list of the engine objects and the files of the account. Do a host examination. Make sure that the list stays the same. |
+| HST-18 | Make a list of the engine objects and the files of the account. Do two host examinations. Make sure that the first one adds only the volume `mindhead-host` and that the second one changes nothing. |
 | HST-19, HST-20 | Set the test `ssh` to give no answer to one read at a time. Make sure that the read ends after 25 or 30 seconds, with the result not known. |
 | HST-21 | Disconnect a host, change its engine version, and connect it again. Make sure that the client shows the new version before a start is possible. |
 | HST-22 | Use a host with rootless Podman and without the `linger` function. Make sure that the client shows the warning and the command `loginctl enable-linger`. |
+| HST-56, HST-57 | Set the test engine to report no seccomp support, and then to give no value for it. Request a workspace each time. Make sure that the engine makes no container and that the client names seccomp. |
 | HST-23, HST-24 | Set each condition of table 2 to a bad value, one at a time. Make sure that the value is not possible and that the client shows the repair. |
 | HST-25 | Use a host on which a nested engine is not possible. Request a workspace with a nested engine. Make sure that the engine makes no object. |
 | HST-26 | Add a host with Docker on macOS. Make sure that the value is not known. Do a deep examination. Make sure that the value is possible. |
@@ -412,45 +477,17 @@ Do the procedures for the deep examination on a host with a real engine.
 | HST-38 | Do a host login for an `offline` host. Make sure that the host becomes `online` without a second command. |
 | HST-39 | Add a remote host in the window and with the CLI. Make sure that each client shows the login policy. |
 | HST-40 | Set the login policy to off. Make sure that the answer names the keys. |
+| HST-54, HST-55 | Add a remote host and give no answer to the question about account logins. Start a workspace there. Make sure that it gets no account login. Permit account logins for the host. Start a second workspace. Make sure that it gets the login. |
 | HST-41, HST-42 | Use memory on the host. Do two host checks. Make sure that the client shows the new free memory and a new time. |
 | HST-43 | Set the test engine to give no free memory value. Start a workspace. Make sure that the start continues and that the client shows not known. |
-| HST-44 | Fill the file system of the volumes to more than the limit. Request a workspace. Make sure that the client shows the warning first. |
+| HST-44 | Fill the file system of the volumes until 4 gigabytes are free. Request a workspace. Make sure that the client shows the warning first. Make 6 gigabytes free. Make sure that no warning comes. |
 | HST-45 | End a main container with the engine and not with Mindhead. Do one host check. Make sure that the shown state changes to `stopped`. |
 | HST-46 | Let one host give no answer. Make sure that the host checks of a second host keep their interval. |
 | HST-47, HST-48 | Disconnect a host with a `running` workspace for four host checks. Make sure that one message comes, and that the client shows the time of the last good check. |
 | HST-49 | Request the removal of a host with one workspace and one archived workspace. Make sure that the controller refuses it and gives the two names. |
 | HST-50 | Set a host as the default host of a project. Remove the host. Make sure that the controller refuses it and names the project. |
-
-## 7. Open items
-
-1. **The login policy of a new remote host, for HST-39.**
-   - Option A: account logins go to each new host.
-   - Option B: account logins stay away from a new remote host until the person permits them.
-   - Recommendation: option B, because an administrator of the host can read the logins.
-     The client can ask the question during the addition, and thus the person loses no time.
-2. **One machine with two names, for HST-6.**
-   Two SSH targets can lead to the same engine. The controller then shows each workspace two times.
-   - Option A: the controller compares only the SSH target and the port.
-   - Option B: the controller also puts a label with a random value on one volume, and reads it through each host.
-   - Recommendation: option B. An SSH configuration frequently has more than one name for a machine.
-     HST-18 then needs an exception for this volume.
-3. **The objects that stay after the removal of a host, for HST-49.**
-   - Option A: the controller removes its images and repository volumes from an `online` host, and shows what it cannot remove.
-   - Option B: the controller removes nothing and shows a list.
-   - Recommendation: option A. These objects contain no work, and the person has no other tool to find them.
-     An object that a workspace of a different owner uses must stay.
-4. **The minimum of the free space, for HST-44.**
-   - Option A: 5 gigabytes.
-   - Option B: 10 percent of the file system.
-   - Recommendation: option A. A workspace image and a repository need this space, and the size of the disk has no effect on that.
-5. **A host without seccomp.**
-   ISO-39 of Containers permits a host that does not support seccomp. ISO-40 needs the exact seccomp profile for each container.
-   - Option A: the controller refuses a start on such a host, and the client tells the cause.
-   - Option B: the controller permits the start with a warning.
-   - Recommendation: option A. The system call filter is one of the main limits of a workspace.
-6. **A host that does not come back, for HST-49.**
-   T16 of Lifecycle removes a record only if each object is absent. A host without an answer never shows this.
-   HST-49 then keeps such a host in the store without an end.
-   - Option A: a person can confirm that the host is lost. The controller then deletes the records of its workspaces and keeps a removal record for each.
-   - Option B: the host and its workspaces stay in the store, and the person can hide them.
-   - Recommendation: option A. Decide this together with open item 10 of Snapshot.
+| HST-58, HST-59 | Use a host with a repository volume and an image of each of two controllers. Start a container of the second controller. Remove the host from the first controller. Make sure that the volume and the container of the second controller stay, with their image. Make sure that the other objects are absent. |
+| HST-60 | Set the test engine to refuse one `volume rm` command. Remove the host. Make sure that the client shows the name of the volume and the cause. |
+| HST-61, HST-62 | Send a host-loss confirmation for an `online` host. Send one for an `offline` host from an agent. Make sure that the controller refuses the two and that no record changes. |
+| HST-63 to HST-65 | Disconnect a host with two workspaces, one with saved work. Confirm that the host is lost. Make sure that the client first shows the two names, the git reference and the possible loss. Make sure that the store has two removal records with these data and no workspace record. Remove the host. Make sure that the controller accepts it. |
+| HST-66 | Do the procedure for HST-63 and do not remove the host. Connect it again. Make sure that the containers and the volumes stay and that the clients show the workspaces as adopted. |

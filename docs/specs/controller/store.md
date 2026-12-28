@@ -58,13 +58,17 @@ These subjects are in other specifications:
 | schema version | The number that identifies the structure of the records in a store. |
 | controller version | The newest schema version that a controller can use. |
 | migration | The conversion of a store from one schema version to a newer one. |
+| store copy | The copy of the store that the controller makes before a migration. Refer to STO-14 of Store. |
 | bad record | A record that the controller cannot read, or that refers to an item that the controller does not know. |
 | agent request | A request that an agent sends to the controller through the supervisor. |
 | controller identifier | The value that identifies one controller and its store. |
+| controller identity file | A private file outside the store with the controller identifier, the machine and the state directory of the controller. |
 | owner | The one controller that has permission to control a workspace. |
 | ownership record | The data on the host that contains the controller identifier of the owner. |
-| lease | An ownership that ends at a specified time if the owner does not renew it. |
 | takeover | The operation that makes a controller the owner of a workspace that it did not own. |
+| machine move | A backup on one machine and a backup recovery on a different machine, after which only the new machine controls the workspaces. |
+| publication setting | The project setting that tells if an agent can publish: `ask`, `allow` or `deny`. |
+| link | The data connection between the controller and one supervisor. |
 | write block limit | The maximum time for which one write can stop all other work of the controller. |
 | write time limit | The maximum time between the start of a write and its result. |
 | engine command | One call of the engine program on a host. |
@@ -84,7 +88,9 @@ A change can have more than one write.
 A move in the message queue changes the positions of several messages.
 A removal deletes records of one workspace and adds a removal record for later reference.
 A transaction saves all of these writes together or keeps all the old values.
-A confirmation after a successful transaction tells a client that the change can survive the loss of the controller process.
+A confirmation after a successful transaction tells a client that the change is permanent.
+A database can report a success when the data is only in the memory of the operating system. A loss of power then deletes the change.
+Thus the store waits until the disk has the data, and only then confirms the change.
 
 Two clients can send requests at the same time.
 The store can keep both changes to a record if each write uses the data from the most recent successful change.
@@ -93,13 +99,14 @@ Exclusive write access lasts for the life of that process and ends if the proces
 
 A slow disk can delay the result of a write even if other controller operations can continue.
 The write block limit is the maximum delay that one write can cause to other operations.
+Its value of 10 milliseconds is shorter than the time between two frames on a screen with 60 frames per second.
 The write time limit is a limit on the total delay before the controller gives a result for the write.
 
 ### Versions and bad records
 
 The schema version tells the controller which record formats the store uses.
 A migration converts data in an older format to a format that the controller can use.
-A copy from before the migration gives the person a recovery point if the conversion fails.
+A store copy gives the person a recovery point if the conversion fails.
 A store with no schema version can contain records from before the use of schema versions.
 A newer schema version can describe data that an older controller cannot safely change.
 
@@ -115,14 +122,26 @@ A host can have workspaces from more than one controller.
 A controller identifier stays the same when its controller restarts.
 The ownership record is on the host, outside the data that an agent can change.
 It identifies the controller that can control the workspace, even if that controller is offline.
+A person can stop a controller for many days, for example during a journey.
+Thus the ownership has no end time. It changes only through a takeover, which a person starts.
 The supervisor uses ownership to distinguish authorized commands and to route agent requests.
 
 The engine retains the labels of the main container even if the controller loses its store.
 The controller reads the workspace identifier and the workspace and project data from those labels.
 It uses the identifiers and the checks in CMP-32 of Components to find the workspaces that it can adopt.
 
+The controller identifier is in the store and also in the controller identity file.
+Thus a controller without its store keeps its identity, and the ownership records on the hosts stay correct.
+But a person can copy the Mindhead directories to a second machine or to a second directory.
+Two controllers with the same identifier then give contrary commands to one workspace, and no supervisor sees the difference.
+The machine and the state directory in the controller identity file show such a copy.
+A machine move writes this file again for the new machine, and it is thus the correct method.
+
 Adoption makes a local workspace record for discovery and leaves the ownership record unchanged.
 A takeover is a separate operation that assigns ownership and recovers the workspace and project data from the host.
+The person can do a takeover also when the owner has a link, because the person possibly cannot use the machine of that owner.
+The loss of a store has an effect on all workspaces of its controller, thus one command can do the takeover of all of them.
+Data on a host is not a safe source for a permission. An agent thus cannot publish without an approval after a recovery.
 A workspace from before the use of ownership records can still have a local record.
 For such a workspace, the controller can distinguish a record it kept before discovery from a record that adoption made.
 
@@ -134,7 +153,7 @@ For such a workspace, the controller can distinguish a record it kept before dis
 - **STO-2** If the store cannot save a change, the controller must continue to use the old values.
 - **STO-3** If the store cannot save a requested change, the controller must send an error with the cause to the client.
 - **STO-4** If the store cannot save a change that no client requested, the controller must show the failure in the window.
-- **STO-5** After an unexpected stop, the store must retain each change that the controller confirmed to a client.
+- **STO-5** After an unexpected stop or a loss of power, the store must retain each change that the controller confirmed.
 
 ### Atomic changes
 
@@ -155,6 +174,7 @@ For such a workspace, the controller can distinguish a record it kept before dis
 - **STO-17** If the schema version is newer than the controller version, the controller must not write to the store.
 - **STO-18** If the schema version is newer than the controller version, the controller must stop and show the two versions.
 - **STO-19** If a store with records has no schema version, the controller must do a migration that keeps all the records.
+- **STO-55** After a successful migration, the controller must keep the three newest store copies and delete each older one.
 
 ### Bad records
 
@@ -173,12 +193,19 @@ For such a workspace, the controller can distinguish a record it kept before dis
 
 ### Time limits
 
-- **STO-28** The controller must not let a write block its other work for more than the write block limit.
-- **STO-29** At the write time limit, the controller must cancel an incomplete write and report a failure.
+The write block limit is 10 milliseconds, and the write time limit is 5 seconds.
+
+- **STO-28** The controller must not let a write block its other work for more than 10 milliseconds.
+- **STO-29** If a write is not complete after 5 seconds, the controller must cancel it and report a failure.
 
 ### Owner of a workspace
 
 - **STO-30** The controller must have a unique controller identifier that stays the same after a restart.
+- **STO-44** The controller must also keep its controller identifier in the controller identity file.
+- **STO-45** If the store is absent, the controller must use the controller identifier of the controller identity file.
+- **STO-46** If that file names a different machine or state directory, the controller must stop before it connects to a host.
+- **STO-47** If the store and that file have different controller identifiers, the controller must stop and show the two values.
+- **STO-56** For a stop under STO-46, the controller must name the machine move and the request for a new controller identifier.
 - **STO-31** When the controller makes a workspace, it must write its controller identifier in the ownership record.
 - **STO-32** The controller must keep the ownership record in a location where the agent cannot write.
 - **STO-33** If the controller is not the owner of a workspace, it must not start, change, stop or remove the workspace.
@@ -186,11 +213,20 @@ For such a workspace, the controller can distinguish a record it kept before dis
 - **STO-35** The supervisor must refuse each command from a controller that is not the owner.
 - **STO-36** The supervisor must send each agent request only to the owner.
 
+The ownership has no time limit. Only a takeover changes the owner.
+
 ### Takeover and recovery
 
 - **STO-37** The controller must do a takeover only on a command from a person, except for STO-40.
 - **STO-38** If two controllers try to take over one workspace at the same time, only one controller must become the owner.
+- **STO-48** If the owner has a link to the workspace, the client must show this before the person confirms the takeover.
+- **STO-49** If the person confirms the takeover, the controller must do it although the owner has a link.
+- **STO-50** After a takeover, the supervisor must close the link of the earlier owner.
+- **STO-51** When a controller learns that it lost the ownership of a workspace, it must tell the person one time.
+- **STO-52** On one command of a person, the controller must do a takeover of all workspaces of one owner.
+- **STO-53** For this command, the controller must give one result for each workspace and continue after a failure.
 - **STO-39** After a takeover, the controller must make the workspace record and the project record from the data on the host.
+- **STO-54** For a project record from host data, the controller must use the publication setting `ask`, or `deny` if the host gives `deny`.
 - **STO-40** With no ownership record, the controller must take ownership of a workspace that it recorded independently of adoption.
 - **STO-41** For a workspace with valid labels and no local record, the controller must do adoption without a change of ownership.
 - **STO-43** Before it controls an adopted workspace, the controller must complete a takeover.
@@ -205,7 +241,7 @@ Use a temporary store for each procedure. Use separate stores for controllers th
 | STO-2 | Make the disk refuse a write. Read the state before and after a restart. Make sure that it has the old value in each case. |
 | STO-3 | Make the disk refuse a change that a client requests. Make sure that the client receives the error and its cause. |
 | STO-4 | Make the disk refuse a change that a timer starts. Make sure that the window shows the failure. |
-| STO-5 | Change several different records. Note each confirmation. Stop the process with `SIGKILL`. Restart the controller. Make sure that all confirmed changes remain. |
+| STO-5 | Change several different records. Note each confirmation. Stop the process with `SIGKILL`. Restart the controller. Make sure that all confirmed changes remain. Repeat in a virtual machine, and switch off its power in the place of `SIGKILL`. |
 | STO-6 | Make the second write in a change of three records fail. Make sure that all three records keep their old values. |
 | STO-7 | Stop the process with `SIGKILL` at each write of a change in separate trials. Restart the controller after each trial. Make sure that the store has all the old values or all the new values. |
 | STO-8 | Put ten messages in the message queue. Move a message. Make sure that all positions change to the new sequence. Repeat with a failure on the fifth write. Make sure that the old sequence stays. |
@@ -219,6 +255,7 @@ Use a temporary store for each procedure. Use separate stores for controllers th
 | STO-16 | Make a migration fail. Make sure that the controller stops and its message gives the cause and the location of the copy. |
 | STO-17, STO-18 | Start a controller with a store from a newer schema version. Make sure that the controller stops and reports both versions. Compare the contents of the store before and after the attempt. Make sure that the contents do not change. |
 | STO-19 | Open a store with records from release `0.10.0` and no schema version. Make sure that migration adds a version and retains the data of all records. |
+| STO-55 | Do five migrations, one after the other. Make sure that the three newest store copies stay. Make a sixth migration fail. Make sure that no store copy goes away. |
 | STO-20 | For each record kind, put one record with unreadable data in a store that also has good records. Start the controller. Make sure that all good records are available. |
 | STO-21 | Start and stop the controller with a bad record in the store. Compare the record bytes before and after. Make sure that the bytes do not change. |
 | STO-22 | Add two bad records with different causes to the store. Start the controller. Make sure that a client shows the kind, identifier and cause of each. |
@@ -227,9 +264,12 @@ Use a temporary store for each procedure. Use separate stores for controllers th
 | STO-25 | Start two controllers at the same time on one store with different ports. Record the order of access and reads. Make sure that only the controller with exclusive write access reads records. |
 | STO-26 | Start a second controller on the same store with a different port. Make sure that it stops and that its message identifies the first process. |
 | STO-27 | Stop the process with write access with `SIGKILL`. Start a second controller. Make sure that it gets write access without manual intervention. |
-| STO-28 | Set a disk delay to twice the approved write block limit. Do 1,000 writes. Measure the longest time that one write blocks unrelated controller work. Make sure that it does not exceed the approved write block limit. |
-| STO-29 | Pause a write past the approved write time limit. Make sure that the controller reports a failure at the limit. Release the write. Make sure that the store still has the old value. |
+| STO-28 | Set a disk delay of 20 milliseconds. Do 1,000 writes. Measure the longest time that one write blocks unrelated controller work. Make sure that it is not more than 10 milliseconds. |
+| STO-29 | Pause a write for more than 5 seconds. Make sure that the controller reports a failure after 5 seconds. Release the write. Make sure that the store still has the old value. |
 | STO-30 | Start two controllers with different stores. Record their controller identifiers. Restart each controller. Make sure that the identifiers differ from each other and stay the same across restarts. |
+| STO-44, STO-45 | Read the controller identity file. Make sure that it has the controller identifier of the store. Delete the store and start the controller. Make sure that the controller identifier is the same. |
+| STO-46, STO-56 | Copy the Mindhead directories to a different path and to a different machine. Start a controller from each copy. Make sure that it stops and connects to no host. Make sure that its message names the two repairs. |
+| STO-47 | Change the controller identifier in the controller identity file. Start the controller. Make sure that it stops and shows the two values. |
 | STO-31 | Make a workspace. Read the ownership record on the host. Make sure that it contains the controller identifier of the controller that made the workspace. |
 | STO-32 | Try to change the ownership record from the agent's shell in the workspace. Make sure that the write fails and the ownership record does not change. |
 | STO-33 | Start a second controller on a host with a workspace of the first controller. Request a start, change, stop and removal from the second controller. Confirm after each request that the workspace does not change. |
@@ -238,41 +278,12 @@ Use a temporary store for each procedure. Use separate stores for controllers th
 | STO-36 | Keep the owner connection open. Attempt a second connection from a different controller. Send an agent request. Make sure that only the owner receives it. |
 | STO-37 | Start a controller with an empty store on a host with a workspace of a different owner. Make sure that the ownership record stays the same after discovery. Request a takeover from the second controller. Make sure that ownership transfers only after the command from a person. |
 | STO-38 | Use a different workspace with a disconnected owner for each trial. Start two takeover attempts at the same time. Do 100 trials. Make sure that each pair produces one owner and one refusal. |
+| STO-48, STO-49 | Keep the link of the owner open. Request a takeover from a second controller. Make sure that the client shows the link of the owner before the confirmation. Confirm. Make sure that the second controller is the owner. |
+| STO-50, STO-51 | Do the procedure for STO-48. Make sure that the link of the first controller closes. Make sure that its person gets one message with the name of the workspace. |
+| STO-52, STO-53 | Use three workspaces of one owner on two hosts, and make one takeover fail. Give one command for all of them. Make sure that the answer has two successes and one failure with its cause. |
 | STO-39 | Save the workspace and project data from the host. Remove the local store. Start the controller. Request a takeover. Make sure that the workspace and project records recover the host data, subject to LFC-36 of Lifecycle. |
+| STO-54 | Put the publication settings `allow`, `ask` and `deny` in the label data of three projects. Do a recovery of each one. Make sure that the settings are `ask`, `ask` and `deny`. |
 | STO-40 | Start with a legacy workspace that has no ownership record and has a local record. Start its controller. Make sure that it becomes the owner. Repeat with no local record. Make sure that discovery makes a record but grants no ownership. Restart that controller. Make sure that it still does not take ownership. |
 | STO-41 | Start with valid labels for a workspace with no local record. Bring the host online. Make sure that the controller creates a workspace record without a change of ownership. Make sure that it sends no control commands to the workspace. |
 | STO-43 | Adopt a workspace whose ownership record contains the same controller identifier. Request a stop without a takeover. Make sure that the workspace continues. Give the takeover command. Request a stop again. Make sure that the workspace stops. |
 | STO-42 | Cause an error in one record when a client connects. Repeat when the controller prepares a state change. After each error, request state from a second client. Make sure that the same server process serves the good records. |
-
-## 7. Open items
-
-1. **Write block limit for STO-28.** The options are 5, 10 and 50 milliseconds.
-   The recommendation is 10 milliseconds. A screen at 60 frames per second takes more time between frames.
-2. **Write time limit for STO-29.** The options are 5 seconds and 30 seconds.
-   The recommendation is 5 seconds, because the person gets an error sooner.
-3. **Loss of power and STO-5.**
-   - Option A. Keep confirmed changes across a loss of power. Each change then waits for the disk.
-   - Option B. Accept that recent confirmed changes can disappear after a loss of power. Writes then take less time.
-   - Recommendation. Select option A if the writes obey the write block limit.
-4. **Type of ownership for STO-33.**
-   - Option A. Keep the owner until a takeover.
-   - Option B. Give the owner a lease.
-   - Recommendation. Select option A because a person can stop a controller for many days.
-5. **Location of the controller identifier for STO-30.**
-   - Option A. Keep the identifier only in the store. The loss of the store also removes the identifier.
-   - Option B. Also keep the identifier in a separate private file. The identifier stays available after the loss of the store.
-   - Recommendation. Select option B with a rule that prevents two controllers from simultaneous use of the same identifier. STO-37 still applies to adoption.
-6. **Takeover from a connected owner for STO-37.**
-   - Option A. Refuse the takeover until the owner disconnects.
-   - Option B. Show that the owner is connected and let the person continue.
-   - Recommendation. Select option B because the person can lose access to the machine of the owner.
-7. **Quantity in one takeover for STO-37.**
-   - Option A. Use one command for each workspace.
-   - Option B. Also give one command for all workspaces of one owner.
-   - Recommendation. Select option B because the loss of a store affects all its workspaces.
-8. **Permission to publish after a recovery for STO-39.**
-   - Option A. Use `ask`, or use `deny` if the data on the host gives `deny`.
-   - Option B. Ask the person for the value during the takeover.
-   - Recommendation. Select option A because data on the host is not a safe source for a permission.
-9. **Copies of the store for STO-14.** The options are to keep the last copy, the last three copies, or all copies.
-   The recommendation is to keep the last three copies.

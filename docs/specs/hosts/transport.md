@@ -51,6 +51,8 @@ These subjects are in other specifications:
 | session number | The number that the controller gives to each link. |
 | host login | The command `mindhead host login <name>`, with which a person opens the shared connections to a host. |
 | collected command | A command to a host for which the controller waits and keeps the output. |
+| git transfer | A command that moves commits between the mirror and a host or a workspace through `exec -i`. |
+| mirror | The git repository of a project that the controller keeps on its machine. |
 | time limit | The maximum time between the start and the end of a command or a request. |
 | idle limit | The maximum time during which a command can give no output. |
 | wait limit | The maximum time that a collected command can wait before it starts. |
@@ -172,14 +174,17 @@ Thus the controller divides the sessions between more than one connection, and g
 
 | Slot | Use |
 | --- | --- |
-| 0 | Commands without a session number. A maximum of 7 of these are collected commands. |
+| 0 | Commands without a session number: a maximum of 7 collected commands and 3 git transfers at the same time |
 | 1 | The links with the session numbers 0 to 7 |
 | 2 | The links with the session numbers 8 to 15 |
 | `1 + floor(n / 8)` | The link with the session number `n` |
 
 A new link gets the lowest session number that is free.
-On slot 0, some sessions stay free for git, which moves commits through `exec -i` and is not a collected command.
-If 7 collected commands run, the next one waits until one of them ends.
+A git transfer is not a collected command, and it can take many minutes.
+Thus slot 0 has 3 sessions for git transfers, and long transfers do not delay the short commands.
+If 7 collected commands or 3 git transfers run, the next one of that type waits until one of them ends.
+A collected command waits for a maximum of 30 seconds. This wait is not a part of its time limit.
+The caller thus knows the maximum total time, and the time limit measures only the host.
 
 A person who can open the control socket can send commands to the host without a login.
 Thus the directory of the control sockets needs the same protection as a private key.
@@ -202,6 +207,8 @@ Thus the controller does not wait for the end of the output after `SIGKILL`.
 The controller stops the process on its own machine.
 The command on a remote host possibly continues.
 Therefore the controller cannot tell if the engine did the command.
+A time limit on the host is not a solution. It needs a program that some hosts do not have, and a broken connection stays a problem.
+The controller thus reads the object before the next command, as ENG-17 and ENG-19 of Engine results tell.
 Engine results gives the result of such a command and the action that follows.
 
 ### The link
@@ -233,7 +240,9 @@ The link is open when the controller accepts this response.
 The protocol version is `1`.
 A workspace can be older than the controller, because its image does not change when the person updates Mindhead.
 If the two programs use different rules, each can read the data of the other incorrectly.
-A restart of the workspace gives it the supervisor that agrees with the controller.
+A restart of the workspace gives it the supervisor that agrees with the controller, but it ends the turn of the agent.
+Thus a controller also knows the rules of the release before it. It uses the protocol version that the supervisor gives in `hello`.
+The workspaces then continue after an upgrade, and the person selects the time of each restart.
 
 `ssh` finds a dead network connection, but it does not find an engine that hangs.
 Thus the controller also sends the request `ping` at regular intervals.
@@ -364,9 +373,11 @@ A supervisor from an old version does not have this field and does not confirm d
 - **TRN-17** For a command without a session number, the controller must use slot 0.
 - **TRN-18** For session number `n`, the controller must use slot `1 + floor(n / 8)`.
 - **TRN-19** The controller must run a maximum of 7 collected commands at the same time on slot 0 of a host.
-- **TRN-51** The controller must end the wait of a collected command at the wait limit.
-- **TRN-52** If the caller cancels a collected command that waits, the controller must end the wait.
-- **TRN-53** If a wait ends because of TRN-51 or TRN-52, the controller must not send the command.
+- **TRN-62** The controller must run a maximum of 3 git transfers at the same time on slot 0 of a host.
+- **TRN-63** The controller must end the wait of a git transfer after 30 minutes.
+- **TRN-51** The controller must end the wait of a collected command at the wait limit of 30 seconds.
+- **TRN-52** If the caller cancels a collected command or a git transfer that waits, the controller must end the wait.
+- **TRN-53** If a wait ends because of TRN-51, TRN-52 or TRN-63, the controller must not send the command.
 - **TRN-20** The host login must open the same control sockets as later commands, without `BatchMode=yes`.
 
 ### Limits of a command
@@ -387,7 +398,9 @@ TRN-61 also applies to a command that does not call the engine, for example a co
 - **TRN-27** The controller must open the link through the stdio of `<engine> exec -i`.
 - **TRN-28** The link must not need a TCP port that listens on the host or in the workspace.
 - **TRN-29** If the supervisor does not answer in 15 seconds, `mindhead connect` must end with an error.
-- **TRN-30** The controller must refuse a supervisor that has a different protocol version.
+- **TRN-30** The controller must refuse a supervisor that has neither its own protocol version nor that of the release before it.
+- **TRN-64** With a supervisor of the earlier protocol version, the controller must obey the rules of that version on the link.
+- **TRN-65** After a refusal under TRN-30, each client must tell the person to start the workspace again.
 - **TRN-31** If `hello` gets no response in 30 seconds, the controller must end the link process.
 - **TRN-32** The controller must send `ping` every 30 seconds on an open link.
 - **TRN-33** If `ping` gets no response in 20 seconds, the controller must end the link process.
@@ -449,7 +462,7 @@ Such a program obeys tables 1 to 3 and gives a set answer to each request.
 | TRN-24, TRN-25 | Run a command that ignores `SIGTERM` and starts a second process that keeps the output open. Let the command reach its time limit. Make sure that the first process ends after 1.5 seconds and that the caller then gets a result immediately. |
 | TRN-27, TRN-28 | Open a link. Make sure that the process list of the host shows `exec -i`. Make sure that the host and the workspace have no new TCP port that listens. |
 | TRN-29 | Run `mindhead connect` in a container without a supervisor. Make sure that it ends after 15 seconds, with an error text and an exit code that is not 0. |
-| TRN-30 | Set the test supervisor to give protocol version 2. Make sure that the link does not open and that the error tells the person to restart the workspace. |
+| TRN-30, TRN-64, TRN-65 | Use a controller with the protocol version 3 whose earlier release had the version 2. Set the test supervisor to the versions 3, 2, 1 and 4, one at a time. Make sure that a request succeeds with 3 and 2. Make sure that no link opens with 1 and 4, and that the client tells the person to start the workspace again. |
 | TRN-31 | Set the test supervisor to give no response to `hello`. Make sure that the link process ends after 30 seconds. |
 | TRN-32, TRN-33 | Open a link. Make sure that the test supervisor gets `ping` each 30 seconds. Then give no response. Make sure that the link process ends 20 seconds after the last `ping`. |
 | TRN-34, TRN-35 | Set the link process to end immediately, 8 times. Make sure that the pauses are 0.5, 1, 2, 4, 8, 16, 30 and 30 seconds. Then close the link from the controller, and make sure that no new process starts. |
@@ -467,7 +480,7 @@ Such a program obeys tables 1 to 3 and gives a set answer to each request.
 | TRN-48 | Send more than 4 MiB on a connection whose socket accepts no data, and ignore the confirmations. Make sure that the receiver breaks the connection. |
 | TRN-49 | Remove `confirms` from the `hello` response of the test supervisor. Make sure that a request and an answer go through a forwarded connection. |
 | TRN-50 | Run a command that takes longer than its time limit. Make sure that its local process ends. |
-| TRN-51, TRN-53 | Do the procedure for TRN-19. Let the wait limit end. Make sure that command 8 gives a result, and that no process starts for it later. |
+| TRN-51, TRN-53 | Do the procedure for TRN-19. Make sure that command 8 gives a result after 30 seconds, and that no process starts for it later. |
 | TRN-52, TRN-53 | Do the procedure for TRN-19. Cancel command 8. Make sure that the caller gets a result immediately, and that no process starts for the command later. |
 | TRN-54 | Open a shared connection. Use a different user account. Make sure that it cannot list the directory of the control sockets or connect to a socket in it. |
 | TRN-55 | Before the controller starts, make the directory with a different user account. Do this again with a symbolic link in the place of the directory. Make sure that each command gives an error and that no `ssh` process starts. |
@@ -476,24 +489,5 @@ Such a program obeys tables 1 to 3 and gives a set answer to each request.
 | TRN-58, TRN-59 | Record the bytes of a link with a request, a response, an event, terminal data and a forwarded connection. Make sure that each byte agrees with tables 1 to 3. |
 | TRN-60 | Send a frame of kind 0 with the payload `{`. Make sure that the receiver drops the link. |
 | TRN-61 | Do the procedures for ENG-3 to ENG-6 of Engine results with a command that does not call the engine. Make sure that each result is not known. |
-
-## 7. Open items
-
-1. **The value of the wait limit.**
-   TRN-51 needs a value.
-   - Option A: 30 seconds for each command.
-   - Option B: the time limit of the command also includes the wait.
-     With option B, a command with a short time limit fails quickly on a busy host, and a build can wait for a long time.
-   - Recommendation: option A. The caller then knows the maximum total time, and the time limit measures only the host.
-2. **The git commands on slot 0.**
-   TRN-19 counts only collected commands. Git commands to a workspace also use slot 0 and can take many minutes.
-   With more than 3 git commands at the same time, an SSH server with a limit of 10 sessions refuses the next session.
-   - Option A: the limit of 7 includes the git commands.
-   - Option B: git gets its own slot with its own limit, and the host login also opens that slot.
-   - Option C: git stays on slot 0, with a limit of 3 git commands for each host.
-   - Recommendation: option C. Long git commands then do not delay short commands, and no new connection is necessary.
-3. **A stopped command that continues on the host.**
-   The controller stops only the process on its own machine.
-   - Option A: the controller accepts this, and reads the object before the next command. ENG-17 and ENG-19 of Engine results tell this.
-   - Option B: the controller also sets a time limit on the host, for example with the program `timeout`.
-   - Recommendation: option A. Option B needs a program that some hosts do not have, and it does not help after a broken connection.
+| TRN-62 | Start 4 git transfers to one host that do not end. Send a collected command. Make sure that only 3 git transfers start and that the collected command gets its answer. |
+| TRN-53, TRN-63 | Do the procedure for TRN-62 with a test clock. Make sure that transfer 4 gives a result after 30 minutes, and that no process starts for it later. |
