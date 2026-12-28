@@ -188,7 +188,7 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `LFC-29: the end of a link leads to a read of the main container` | `src/controller/lifecycle/reconcile.test.ts` | The test supervisor closes the link. The next engine command is an `inspect` of the main container. |
-| `LFC-30: a workspace that works gets only reads` | same | Two reconciliations of a `running` workspace with the same supervisor instance. The engine got only `ps` and `inspect`. |
+| `LFC-13 LFC-30: a workspace that works gets only reads` | same | Two reconciliations of a `running` workspace with the same supervisor instance. The engine got only `ps` and `inspect`. |
 | `LFC-31: a main container that ended gives stopped with its exit code` | same | The list shows an end with the code 137 and a lack of memory. The state is `stopped`, and the record has the two values. |
 | `LFC-31: a list that is not known changes nothing` | same | `failure` and `unknown` for the list. The store file has the same records. |
 
@@ -365,7 +365,7 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 | `LFC-36: a permission in the label is not taken` | same | The label has the publication setting `allow`, two ports and the network mode `open`. The stored project has `ask`, no port and `public`. |
 | `LFC-51: an adopted workspace has the mark asked` | same | The record has `asked`, `adopted: true` and no supervisor instance. |
 | `CMP-34: a project keeps one orchestrator` | same | The project has an orchestrator, and the label names a second one. The project still has one. |
-| `CMP-30: an adoption changes nothing on the host` | same | The engine got only reads. |
+| `LFC-13 CMP-30: an adoption changes nothing on the host` | same | The engine got only reads. |
 
 **Acceptance**
 
