@@ -1,5 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { demoState } from "../../src/demo/state.ts";
+import type { AppState } from "../../src/shared/types.ts";
 import type { UsageRefresh } from "../../src/shared/usage.ts";
 import { standIn } from "./fake-store.ts";
 
@@ -7,8 +9,9 @@ const notices: string[] = [];
 const calls: [string, unknown][] = [];
 let answer: UsageRefresh;
 let usageChecks: Record<string, number> = {};
+let usageData: Pick<AppState, "usage" | "logins"> = { usage: [], logins: [] };
 standIn({
-  useApp: () => ({ usageChecks, usage: [], logins: [] }),
+  useApp: () => ({ usageChecks, ...usageData }),
   rpc: async (method: string, params: unknown) => { calls.push([method, params]); return answer; },
   attempt: async (job: () => Promise<UsageRefresh>, done: (r: UsageRefresh) => string) => {
     const value = await job();
@@ -17,7 +20,10 @@ standIn({
   },
 });
 
-afterEach(() => setSystemTime());
+afterEach(() => {
+  setSystemTime();
+  usageData = { usage: [], logins: [] };
+});
 
 const { askUsage } = await import("../../src/web/usage.tsx");
 const { AskAgain, UsagePage } = await import("../../src/web/pages/usage.tsx");
@@ -53,4 +59,15 @@ test("the Usage page stands alone: its name, Ask again and no tabs", () => {
   // Where the keyboard starts, and not at the link below the text.
   expect(html).toContain('<div data-part="actions"><span class="ask-again"');
   expect(html).not.toContain("Hosts");
+});
+
+test("the Usage page shows RouterPlus's prepaid balance and total spend in the demo", () => {
+  const { logins, usage } = demoState();
+  usageData = { logins: logins.filter((l) => l.id === "routerplus"), usage: usage.filter((u) => u.provider === "routerplus") };
+  const html = renderToStaticMarkup(<UsagePage />);
+  expect(html).toContain("<h2>RouterPlus</h2>");
+  expect(html).toContain('<span class="meter-name">Credits</span>');
+  expect(html).toContain("$18.75 left, $6.25 spent in total");
+  expect(html).not.toContain('role="meter"');
+  expect(html).not.toContain("starts over");
 });

@@ -31,9 +31,9 @@ const login = (patch: Partial<LoginInfo>): LoginInfo => ({ ...state.logins.find(
 test("each service shows its saved preference, and one without a setting none", async () => {
   await show();
   expect(radios("OpenAI").map((r) => r.textContent)).toEqual(["Use less", "No preference", "Use more"]);
-  expect(["Anthropic", "OpenRouter", "OpenAI", "GitHub"].map(picked)).toEqual([["Use less"], ["Use more"], ["No preference"], ["No preference"]]);
+  expect(["Anthropic", "OpenRouter", "OpenAI", "GitHub", "RouterPlus"].map(picked)).toEqual([["Use less"], ["Use more"], ["No preference"], ["No preference"], ["No preference"]]);
   // Only those that are set stand out.
-  expect(page.all(".usage-bias").map((b) => b.getAttribute("data-bias"))).toEqual([null, null, "less", "more"]);
+  expect(page.all(".usage-bias").map((b) => b.getAttribute("data-bias"))).toEqual([null, null, "less", "more", null]);
   expect(page.text()).toContain("Orchestrators prefer or spare these services");
   expect(page.text()).toContain("never switches a model by itself");
 });
@@ -103,14 +103,14 @@ test("a service that is signed in is there before anything ran on it, and one th
   // Known from before, and signed out since.
   state.logins.find((l) => l.id === "github")!.signedIn = false;
   await show();
-  expect(names()).toEqual(["OpenAI", "GitHub", "Anthropic", "OpenRouter", "Abacus", "DeepSeek"]);
+  expect(names()).toEqual(["OpenAI", "GitHub", "Anthropic", "OpenRouter", "RouterPlus", "Abacus", "DeepSeek"]);
   expect(picked("DeepSeek")).toEqual(["No preference"]);
   expect(page.all('[aria-label="Preference for GitHub"]')).toEqual([]);
   // It stays where it is once it has a preference, and one that is set can be taken back also without a login.
   state = { ...state, usage: [{ provider: "deepseek", bias: "more" as const, windows: [], source: "unknown" as const, at: 0 }, ...state.usage] };
   put("github", "less");
   await page.redraw();
-  expect(names()).toEqual(["OpenAI", "GitHub", "Anthropic", "OpenRouter", "Abacus", "DeepSeek"]);
+  expect(names()).toEqual(["OpenAI", "GitHub", "Anthropic", "OpenRouter", "RouterPlus", "Abacus", "DeepSeek"]);
   expect([picked("DeepSeek"), picked("GitHub")]).toEqual([["Use more"], ["Use less"]]);
 });
 

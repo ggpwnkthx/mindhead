@@ -79,7 +79,10 @@ export function windowText(w: UsageWindow): string {
   const used = share(w);
   const percent = used !== undefined ? ` (${Math.round(used)}%)` : "";
   if (w.used !== undefined && w.limit !== undefined) return `${amount(w.used)} of ${amount(w.limit)}${unit}${percent}`;
-  if (w.left !== undefined) return `${amount(w.left)}${unit} left`;
+  if (w.left !== undefined) {
+    const spent = w.used === undefined ? "" : `, ${amount(w.used)}${unit} spent in total`;
+    return `${amount(w.left)}${unit} left${spent}`;
+  }
   return used !== undefined ? `${Math.round(used)}%` : "nothing known";
 }
 
