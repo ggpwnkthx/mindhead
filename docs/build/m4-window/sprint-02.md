@@ -431,6 +431,11 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; closed: Promise<number>; close(): void }` (M4-S1-T01c)
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
+  - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, ids: IdSource, record: Omit<ProjectRecord, "id">): Promise<Outcome<ProjectRecord, StoreRefusal | "no_free_identifier">>` (M0-S3-T03)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>` (M0-S2-T01b)
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
+  - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): void; delete(key: RecordKey): void }` (M0-S2-T03)
 
 **Goal.** Each state connection gets a sign of life, and a short loss costs only the missed updates.
 
@@ -446,7 +451,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CLS-1: a window without a revision gets a full state` | `src/server/state-history.test.ts` | `openEvents(null)` gives the recovery point and then one `state` message with `objects`. |
-| `CLS-2 CLS-3: updates have only the differences and join` | same | Add, rename and delete a project record, with `clock.advance(50)` after each. Each of the three updates has one change, and its `from` is the `revision` of the one before. |
+| `CLS-2 CLS-3: updates have only the differences and join` | same | Add a project record with `createProjectRecord`, rename it with `store.put(projectKind, ...)`, and delete it with `delete` in `store.transact`, with `clock.advance(50)` after each. Each of the three updates has one change, and its `from` is the `revision` of the one before. |
 | `CLS-48: two idle connections get the revision each 5 seconds` | same | Advance the clock by 60 seconds in steps of 1 second without a change. Each connection got 12 messages `revision` with the present revision, and the times between them are 5000 ms. |
 | `CLS-49: after 4 minutes a client gets updates` | same | Disconnect, make 3 changes, advance 4 minutes, connect. After the recovery point, the client gets 3 messages with `changes` and none with `objects`. |
 | `CLS-49 CLS-7: after 6 minutes a client gets a full state` | same | The same with 6 minutes gives one message with `objects`. |
@@ -547,7 +552,7 @@ Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `SignView` in `src/window/client-state/sign.tsx`: `SignView(props: { sign: Sign; cause?: string }): ReactElement` (M4-S2-T08)
   - `OTHER_SIGNS` in `src/window/client-state/signs.ts`: `const OTHER_SIGNS: Record<"network-fault" | "adopted" | "archived" | "containers-not-known" | "not-known", Sign>` (M4-S2-T08)
   - `workspaceSign` in `src/window/client-state/signs.ts`: `workspaceSign(shown: string): Sign` (M4-S2-T08)
-  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly string[]` (M3-S3-T05)
+  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M2-S5-T13b)
   - `agentSign` in `src/window/client-state/signs.ts`: `agentSign(agent: { state: string; waitsFor?: "person" | "agent" }, unseenResult: boolean): Sign` (M4-S2-T08)
 
 **Goal.** The first page lists each host and each workspace with its present state, and never shows an old agent state as current.
@@ -757,8 +762,8 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `browserEnvironment` in `src/window/client-state/environment.ts`: `browserEnvironment(): WindowEnvironment` (M4-S2-T03)
-  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }): ClientStorage` (M0-S3-T14)
-  - `ClientStorage` in `src/shared/client-storage.ts`: `interface ClientStorage { setViewPreference(name: string, value: string): void; viewPreference(name: string): Found<string>; setUnsentText(field: string, text: string): void; unsentText(field: string): Found<string>; clear(): void }` (M0-S3-T14)
+  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: StorageBackend): ClientStorage` (M0-S3-T14)
+  - `ClientStorage` in `src/shared/client-storage.ts`: `interface ClientStorage { viewPreference(name: string): Found<string>; setViewPreference(name: string, value: string): void; unsentText(field: string): Found<string>; setUnsentText(field: string, text: string): void; clear(): void }` (M0-S3-T14)
   - `useWindow` in `src/window/client-state/client-store.ts`: `useWindow(): WindowParts` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)

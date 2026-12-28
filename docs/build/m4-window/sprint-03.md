@@ -334,20 +334,27 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `objectId` in `src/controller/server-interface/record-objects.ts`: `objectId(parts: readonly string[]): string` (M4-S1-T12)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, input: ProjectInput): Promise<Outcome<{ projectId: string }, string>>` (M0-S3-T03)
+  - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, ids: IdSource, record: Omit<ProjectRecord, "id">): Promise<Outcome<ProjectRecord, StoreRefusal | "no_free_identifier">>` (M0-S3-T03)
+  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
+  - `TaskRecord` in `src/shared/records/tasks.ts`: `type TaskRecord = { projectId: string; id: string; name: string; prompt: string; status: string; position: number; dependencies: string[]; reasons: string[]; currentAttempt?: number; historyCut?: boolean }` (M0-S3-T10)
+  - `attemptKind` in `src/shared/records/tasks.ts`: `const attemptKind: RecordKind<AttemptRecord>` (M0-S3-T06)
+  - `AttemptRecord` in `src/shared/records/tasks.ts`: `type AttemptRecord = { projectId: string; taskId: string; number: number; hostId: string; harness: string; model?: string; skills: string[]; result?: string; workspaceId?: string }` (M0-S3-T06)
+  - `reportKind` in `src/shared/records/messages.ts`: `const reportKind: RecordKind<ReportRecord>` (M0-S3-T06b)
+  - `ReportRecord` in `src/shared/records/messages.ts`: `type ReportRecord = { senderId: string; number: number; text: SourcedText; receiverId: string; at: number; received: boolean }` (M0-S3-T08)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
 
 **Goal.** The window gets each task with its project, its relations and the workspace of its present attempt.
 
 **Steps**
 1. In `task-object.ts`, export `TaskObject` and `taskObjectSchema`. `dependencies` and `reasons` have values of `taskId`. `waits` is the cause of a wait, `reported` tells that the task has a report, and `acceptedAt` is the time at which a person accepted it.
-2. In `state.ts`, write the reader of the kind `task`. `id` stays `objectId` of the key, `projectId` and `taskId` are the two parts of the key, and `workspaceId` comes from the record `attempt` with the number `currentAttempt`.
-3. `reported` is `true` if a record `report` names the workspace of the attempt as its sender. `waits` and `acceptedAt` stay absent until M5-S2 and M5-S4 give them. Do not write a value for them.
+2. In `state.ts`, write the reader of the kind `task` from the records of `taskKind`. `id` stays `objectId` of the key, `taskId` is the field `id` of the record, and `workspaceId` comes from the record of `attemptKind` with the number `currentAttempt`. `prompt` and `currentAttempt` stay out of the object.
+3. `reported` is `true` if the `senderId` of a record of `reportKind` is the workspace of the attempt. `waits` and `acceptedAt` stay absent until M5-S2 and M5-S4 give them. Do not write a value for them.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `a task object has its project and its workspace` | `src/controller/server-interface/task-objects.test.ts` | Store a task with one dependency and an attempt in the workspace `w1`. `call("state")` has one `task` with `projectId`, `taskId`, `dependencies` with one entry and `workspaceId` `w1`, and `taskObjectSchema` accepts it. |
+| `a task object has its project and its workspace` | `src/controller/server-interface/task-objects.test.ts` | Store a task with one dependency and an attempt in a workspace of `seedWorkspaces`. `call("state")` has one `task` with `projectId`, `taskId`, `dependencies` with one entry and the `workspaceId`, and `taskObjectSchema` accepts it. |
 | `a wait without a known cause has no field` | same | For a task with the status `planned` and no attempt, the object has no `waits` and no `workspaceId`. |
 
 **Acceptance**
@@ -577,7 +584,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement`
   - `SecretField` in `src/window/navigation/secret-field.tsx`: `SecretField(props: { label: string; value: string; onValue(value: string): void }): ReactElement`
 - Uses:
-  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }): ClientStorage` (M0-S3-T14)
+  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: StorageBackend): ClientStorage` (M0-S3-T14)
   - `ActionState` in `src/window/client-state/use-action.tsx`: `type ActionState = { kind: "idle" } | { kind: "busy" } | { kind: "done"; result: unknown } | { kind: "failed"; error: ApiError } | { kind: "not-known"; cause: string; error?: ApiError }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
@@ -644,13 +651,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
-  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly string[]` (M3-S3-T05)
+  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]` (M2-S5-T13b)
 
 **Goal.** The board shows each task and each agent of a project in exactly one column.
 
 **Steps**
-1. In `board.ts`, export `Column`, `BoardCard` and `boardCards`. It joins a task and the workspace of its field `workspaceId` into one card, and gives each other workspace of the project a card of its own. The card field `needsAttention` is `true` if an `InboxEntry` has the workspace or the task in its lists.
-2. Export `columnOf`. The first rule that applies decides. (1) `archivedAt`, or a task that is `done` or `dropped`: `done`. (2) A card marked `needsAttention`: `needs-you`. (3) The shown state `unreachable`: `needs-you`. (4) A task that is `planned`: `planned`.
+1. In `board.ts`, export `Column`, `BoardCard` and `boardCards`. It joins a task and the workspace of its field `workspaceId` into one card, and gives each other workspace of the project a card of its own. The field needsPerson is `true` if an `InboxEntry` has the workspace or the task in its lists.
+2. Export `columnOf`. The first rule that applies decides. (1) `archivedAt`, or a task that is `done` or `dropped`: `done`. (2) A card whose field needsPerson is `true`: `needs-you`. (3) The shown state `unreachable`: `needs-you`. (4) A task that is `planned`: `planned`.
 3. (5) `task.reported`, or `unseenResult`: `to-check`. (6) The shown state `creating`, the agent state `starting`, `working` or `unknown`, or a task that is `started`: `working`. (7) All others: `idle`.
 4. In `board-view.tsx`, export `BoardView`. Each column is a `<section>` with the heading of table 3, the number of cards and a list.
 5. A card shows the name, `WorkspaceState`, the status of the task and, in `planned`, `WaitCause`. The name is a link to the page of the agent.
@@ -853,7 +860,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T`
   - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void`
 - Uses:
-  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }): ClientStorage` (M0-S3-T14)
+  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: StorageBackend): ClientStorage` (M0-S3-T14)
   - `ClientStorage` in `src/shared/client-storage.ts`: `interface ClientStorage { setViewPreference(name: string, value: string): void; viewPreference(name: string): Found<string>; setUnsentText(field: string, text: string): void; unsentText(field: string): Found<string>; removeUnsentText(field: string): void; clear(): void }` (M4-S3-T07)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
@@ -898,30 +905,35 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: NAV-44
 - Read: docs/specs/controller/projects.md section 4.4 table 2 and section 5 "Global settings"
-- Files: create `src/controller/settings/calls.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/settings/calls.test.ts`
+- Files: create `src/controller/settings/calls.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/settings/calls.test.ts`
 - Gives:
   - `settingHandlers` in `src/controller/settings/calls.ts`: `settingHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
-  - `openSettingsFile` in `src/controller/settings/settings-file.ts`: `openSettingsFile(deps: { path: string; clock: Clock; onChange(state: SettingsState): void }): SettingsFile` (M1-S5-T12)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `Controller.settings` in `src/controller/components/start-controller.ts`: `settings: SettingsFile` (M1-S5-T12c)
+  - `SettingsFile` in `src/controller/settings/settings-file.ts`: `interface SettingsFile { state(): SettingsState; set(caller: ActionCaller, setting: string, value: unknown): Promise<Outcome<true, "person_only" | "settings_not_correct" | "not_permitted" | "not_writable">>; close(): void }` (M1-S5-T12b)
+  - `SettingsState` in `src/controller/settings/settings-file.ts`: `type SettingsState = { settings: GlobalSettings; errors: SettingError[]; unknownNames: string[]; mayMakeWorkspace: Outcome<true, "settings_not_correct"> }` (M1-S5-T12)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
 
 **Goal.** `setting.put` changes one global setting, and the state has each setting with its default.
 
 **Steps**
-1. In `start-controller.ts`, keep the result of `openSettingsFile` in the field `settings` of `Controller`, so that all writes go through one object.
-2. In `calls.ts`, export `settingHandlers` with `setting.put`. It calls `set` of the settings file with the caller `person`, and gives `parameter-not-valid` with the cause for an unknown name or a refused value. Add it to `productHandlers`.
-3. In `state.ts`, the reader of the kind `setting` gives one object for each row of table 2: `{ id: <name>, value, default, cause? }`. `cause` is the error of the file for this setting.
+1. The field `settings` of `Controller` is the one `SettingsFile` of the controller, and all writes go through it.
+2. In `calls.ts`, export `settingHandlers` with `setting.put`. It calls `controller.settings.set` with `{ kind: "person" }`, the name and the value, and adds it to `productHandlers`. `not_permitted` gives `parameter-not-valid` with the cause, `settings_not_correct` gives `settings-not-valid`, and `not_writable` gives `file-not-writable`.
+3. In `state.ts`, the reader of the kind `setting` gives one object for each row of table 2: `{ id: <name>, value, default, cause? }`. `value` comes from `controller.settings.state().settings`, and `cause` from the entry of its `errors` for this setting.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `NAV-44: setting.put stores a value and refuses an unknown name` | `src/controller/settings/calls.test.ts` | `setting.put` with `keptTextDays` and 30 gives 200, and the object `keptTextDays` of `state` has the `value` 30. The name `alow` and the value 3651 give 400 and `parameter-not-valid`. |
-| `NAV-44: a fault in the file is in the state` | same | A settings file with `keptTextDays` 9999 at the start gives the object `keptTextDays` with the `value` 90 and a `cause` that contains `3650`. |
+| `NAV-44: a fault in the file is in the state` | same | Start a controller with `startTestController` on a directory of the test, stop it, write `{"keptTextDays": 9999}` into `controllerFiles(directories).globalSettings`, and start it again. The reader of `setting` gives the object `keptTextDays` with the `value` 90 and a `cause` that contains `3650`. |
 
 **Acceptance**
 
@@ -950,7 +962,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `registerSettingsPart` in `src/window/navigation/settings-page.tsx`: `registerSettingsPart(part: string, component: () => ReactNode): void` (M4-S3-T11)
   - `SETTING_PLACES` in `src/window/navigation/setting-places.ts`: `const SETTING_PLACES: SettingPlace[]` (M4-S3-T11)
   - `SETTINGS_PARTS` in `src/window/navigation/setting-places.ts`: `const SETTINGS_PARTS: readonly { part: string; name: string }[]` (M4-S3-T11)
-  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; check(value: unknown, known: KnownValues): Outcome<unknown, "not_permitted">; default: unknown }[]` (M1-S5-T05)
+  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
   - `SettingsPage` in `src/window/navigation/settings-page.tsx`: `SettingsPage(props: { part: string }): ReactElement` (M4-S3-T11)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
   - `ActionResult` in `src/window/client-state/use-action.tsx`: `ActionResult(props: { state: ActionState; onRetry?: () => void }): ReactElement | null` (M4-S2-T10)
@@ -1038,8 +1050,7 @@ bun run check
 Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] Each field for a secret value is a `SecretField`.
-- [ ] After a successful save, a secret field is empty.
+- [ ] No control changes a host without a call of the server, and each failure shows its cause at its control.
 
 ### M4-S3-T12b Manage logins and secrets
 
@@ -1103,7 +1114,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `agentValues` in `src/window/navigation/agent-values.ts`: `agentValues(own: Partial<AgentValues>, project: Project): { [K in keyof AgentValues]-?: { value: AgentValues[K]; level: "agent" | "project" | "mindhead" } }`
   - `NewAgentPage` in `src/window/navigation/new-agent-page.tsx`: `NewAgentPage(props: { item: Record<string, string> }): ReactElement`
 - Uses:
-  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly { key: string; option: string; label: string; permitted: string; check(value: unknown, known: KnownValues): Outcome<unknown, "not_permitted">; default: unknown }[]` (M1-S5-T05)
+  - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
   - `DraftField` in `src/window/navigation/drafts.ts`: `DraftField(props: { draftKey: string; label: string; onSend?: (text: string) => Promise<ActionState>; send?: string; onText?: (text: string) => void }): ReactElement` (M4-S3-T07)
   - `SETTING_PLACES` in `src/window/navigation/setting-places.ts`: `const SETTING_PLACES: SettingPlace[]` (M4-S3-T11)
   - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
@@ -1196,7 +1207,7 @@ bun run check
 Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The page of an agent shows `TouchKeys` below the view `terminal` and the view `shell`, with `disabled` until M4-S5 connects them.
+- [ ] The three limits of table 5 are in `layout.css` only, and in no other file.
 - [ ] No page has a fixed width.
 
 ### M4-S3-T14b Give a touch screen the terminal keys
@@ -1257,15 +1268,19 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `findBrowser` in `src/testing/browser.ts`: `findBrowser(env: Record<string, string | undefined>, exists: (path: string) => boolean): Outcome<{ program: string } | { address: string }, "no_browser">` (M4-S2-T02)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>` (M0-S3-T02)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, ids: IdSource, record: unknown): Promise<Outcome<WorkspaceRecord, StoreRefusal | "host_absent" | "project_absent" | "no_free_identifier">>` (M0-S3-T03)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
   - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource` (M0-S1-T08)
+  - `ProjectService.add` in `src/controller/projects/project-service.ts`: `add(caller: ActionCaller, input: { source: string; name?: string; mainBranch?: string; settings?: Record<string, unknown> }, signal?: AbortSignal): Promise<Outcome<StoredProject, AddRefusal | "not_permitted">>` (M1-S5-T05b)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
+  - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord // zod: id, name, projectId, hostId, state, mirror: string; at: number; by: RecordActor; why?, taskId?, saved?, confirmedLoss?: string; omitted: OmittedItem[]; lossConfirmed, hostLost: boolean; report?: SnapshotReport` (M3-S11-T11)
+  - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>` (M0-S2-T01b)
 
 **Goal.** One script walks through the pages of a real server and keeps a picture of each one.
 
 **Steps**
-1. In `demo-m4-s3.ts`, make a temporary `MINDHEAD_HOME`. Open it with `startController`, add a project from `makeGitRepository`, three workspaces with `createWorkspaceRecord` and one removal record, and close it. Then start `dist/mindhead serve --port 0` and sign in with a headless browser of `findBrowser`.
+1. In `demo-m4-s3.ts`, make a temporary `MINDHEAD_HOME`. Open it with `startController`. Add a project from `makeGitRepository` with `controller.projects.add({ kind: "person" }, { source })`, three workspaces on `local` with `createWorkspaceRecord`, and one record of `removalKind`. Stop it, start `dist/mindhead serve --port 0` and sign in with a headless browser of `findBrowser`.
 2. Step 1 opens the six sections and prints their headings. Step 2 filters the Agents page by state and prints the rows and the address. Step 3 loads the page again and prints the same address and rows.
 3. Step 4 opens the address of the removed workspace and prints who removed it. Step 5 types a task prompt in `#/new`, loads the page again and prints the text. Step 6 changes `keptTextDays` to 30 in the window and prints the global settings file.
 4. With `--pictures <directory>`, write a picture of each section at 1280 and 400 pixels there.

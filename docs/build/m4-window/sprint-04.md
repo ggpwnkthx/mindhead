@@ -51,19 +51,23 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
   - `inboxEntrySchema` in `src/shared/inbox.ts`: `const inboxEntrySchema: z.ZodType<InboxEntry>` (M4-S3-T04)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
-  - `readRequestView` in `src/controller/git-flow/decide-request.ts`: `readRequestView(requestId: string): Promise<Outcome<RequestView>>` (M3-S9-T09)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T01)
+  - `readRequestView` in `src/controller/git-flow/decide-request.ts`: `readRequestView(controller: Controller, requestId: string): Promise<Outcome<RequestView, "no_request" | "git_failed">>` (M3-S9-T09)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `recordObjects` in `src/controller/server-interface/record-objects.ts`: `recordObjects(controller: Controller, kind: string, omit?: readonly string[]): { id: string }[]` (M4-S1-T12)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
+  - `RequestView` in `src/controller/git-flow/decide-request.ts`: `type RequestView = { id: string; workspaceId: string; request: PublicationRequest; status: RepositoryStatus }` (M3-S9-T09)
+  - `RepositoryStatus` in `src/shared/api/repository.ts`: `type RepositoryStatus = { branch: string; head: string; base: string; ahead: number | "not_known"; commits: Commit[]; files: ChangedFile[]; cut: boolean; dirty: boolean | "not_known"; dirtyFiles: number | "not_known"; causes: string[] }` (M3-S9-T02b)
+  - `publicationRequestKind` in `src/shared/records/messages.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord>` (M0-S3-T06b)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
 
 **Goal.** A request to publish a branch is an entry of the needs list, with the branch, the destination and the changed files. The window shows it in T01b.
 
 **Steps**
 1. In `inbox-entries.ts`, export `InboxFacts` with `type QuestionFact = { id: string; workspaceId: string; receiver: string; text: string; at: number }` and `type AddressFact = { id: string; projectId: string; url: string; at: number }`. `questions` are those without an answer, and `addresses` those that wait for a decision.
 2. Export `inboxEntries`. It is pure. The `id` of an entry is `<kind>:<identifier>`, with the identifier of the record or object. It stays the same as long as the entry is open.
-3. Each object of the kind `publicationRequest` without a decision gives the kind `publication`, group 1, with `commit`, `branch`, `destination` (the source of the project without a login), `title`, `body` and `files` from the map `files`. A failure in the map gives `filesUnknown` with its cause and no `files`.
+3. Each object of the kind `publicationRequest` without a decision gives the kind `publication`, group 1, with `commit`, `branch`, `title`, `body`, `destination` (the source of the project without a login) and `files` from the map `files`, whose key is the identifier of the request. A failure in the map gives `filesUnknown` with its cause and no `files`.
 4. Each of `confirmations` gives its object with the kind `confirmation` and group 2.
-5. In `inbox-facts.ts`, export `InboxFactReader`. For each open publication request, it calls `readRequestView` one time for each commit and keeps the result in memory. Until it is there, the result is the failure "Mindhead reads the changed files." Questions and addresses come from their records.
+5. In `inbox-facts.ts`, export `InboxFactReader`. For each open publication request, it calls `readRequestView` one time for each commit and keeps `status.files` of the result in memory, or the cause of a failure. Until it is there, the result is the failure "Mindhead reads the changed files." Questions and addresses come from their records.
 6. `since` has the time at which this reader first saw a live condition, with the key `<kind>:<identifier>`. An absent condition removes its key. T02 and T03 name the conditions.
 7. In `inbox-facts.ts`, export `readInboxFacts` over one `InboxFactReader` per controller. Read the other state kinds and the open confirmations from the existing readers.
 8. The reader for `inboxEntry` returns `inboxEntries(readInboxFacts(controller))`. The next state read sees a newly available changed-file list.
@@ -163,7 +167,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
   - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }` (M4-S4-T01)
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; connect(workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>; stop(): Promise<void> }` (M3-S1-T08b)
+  - `publicationRequestKind` in `src/shared/records/messages.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord>` (M0-S3-T06b)
 
 **Goal.** Each row of the groups 1 and 2 of table 2 gives an entry. The window shows them in T02b.
 
@@ -181,7 +187,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `NAV-10: each cause of the groups 1 and 2 gives one entry` | `src/controller/navigation/decision-entries.test.ts` | For each of the nine kinds of the groups 1 and 2, `inboxEntries` with the facts of one cause gives exactly one entry with this kind and its group. Without the cause it gives `[]`. |
 | `NAV-10: a question to an orchestrator is not an entry of the person` | same | A question whose receiver is a workspace identifier gives `[]`. |
-| `NAV-10: the identifier of an entry is stable` | same | Store one publication request and start a second controller on the same store after a stop. The two entries have the same `id` and `at`. |
+| `NAV-10: the identifier of an entry is stable` | same | Store one record of `publicationRequestKind`, stop the controller, and start a second one on the same `home` with `startTestController`. The two entries have the same `id` and `at`. |
 | `NAV-10: the kinds are the rows of table 2` | same | Read table 2 from `docs/specs/window/navigation.md`. The groups of its rows in sequence are the groups of `INBOX_KINDS`, and the count is 20. |
 
 **Acceptance**
@@ -618,32 +624,32 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: NAV-24
 - Secondary: NAV-23
 - Read: docs/specs/window/navigation.md section 4.4; docs/specs/interfaces/data-model.md section 4, table 4, row "Seen mark"
-- Files: create `src/controller/navigation/seen-marks.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/records/messages.ts`; create `src/controller/navigation/seen-marks.test.ts`; create `tests/e2e/seen-mark.test.ts`
+- Files: create `src/controller/navigation/seen-marks.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/records/kept.ts`; create `src/controller/navigation/seen-marks.test.ts`; create `tests/e2e/seen-mark.test.ts`
 - Gives:
   - `recordAgentState` in `src/controller/navigation/seen-marks.ts`: `recordAgentState(controller: Controller, workspaceId: string, state: string): Promise<Outcome<true, string>>`
   - `setSeenMark` in `src/controller/navigation/seen-marks.ts`: `setSeenMark(controller: Controller, workspaceId: string, turn: number): Promise<Outcome<{ at: number }, "parameter-not-valid" | "object-not-known">>`
 - Uses:
-  - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: AgentStatus) => void): () => void` (M3-S4-T07)
+  - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: ReceivedStatus) => void): () => void` (M3-S4-T07)
   - `SeenMark` in `src/shared/inbox.ts`: `type SeenMark = { id: string; seenTurn: number; completedTurn: number; completedAt?: number }` (M4-S3-T04)
   - `hasUnseenResult` in `src/shared/inbox.ts`: `hasUnseenResult(mark: SeenMark | undefined): boolean` (M4-S3-T04)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T01)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>` (M0-S3-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "no_marker">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `seenMarkKind` in `src/shared/records/kept.ts`: `const seenMarkKind: RecordKind<SeenMarkRecord>` (M0-S3-T06c)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The controller knows for each agent the last completed turn and the last one that the person saw.
 
 **Steps**
-1. In `messages.ts`, add the optional fields `completedTurn`, `completedAt` and `turnOpen` to the record `seenMark`. This is an addition to the specification: the row "Seen mark" of Data model has only the seen turn and its time.
+1. In `kept.ts`, add the optional fields `completedTurn`, `completedAt` and `turnOpen` to the record `SeenMarkRecord` of `seenMarkKind`. A record that only counts turns has `turn` 0 and `at` 0. This is an addition to the specification: the row "Seen mark" of Data model has only the seen turn and its time.
 2. In `seen-marks.ts`, export `recordAgentState`. The state `working` sets `turnOpen: true`. With `turnOpen`, the states `idle`, `limited`, `failed` and `waiting` do this: `idle` adds 1 to `completedTurn`, sets `completedAt` and `turnOpen: false`; `limited` and `failed` only set `turnOpen: false`; `waiting` changes nothing. All in one `transact`.
-3. `startController` connects `subscribe` to `recordAgentState`. A status that arrives two times has no second effect, because `turnOpen` is then `false`.
+3. In `start-controller.ts`, connect `subscribe` to `recordAgentState` with `state` of the status. The stop of the controller ends this subscription. A status that arrives two times has no second effect, because `turnOpen` is then `false`.
 4. Export `setSeenMark` and use it in the handler `agent.seen`. The mark never goes back. A `turn` above `completedTurn` gives `parameter-not-valid`. If the record has no `completedTurn` yet, store the `turn` as before.
-5. The reader of the kind `seenMark` gives one `SeenMark` for each record: `id`, `seenTurn`, `completedTurn` and `completedAt`. Absent numbers are 0.
+5. The reader of the kind `seenMark` gives one `SeenMark` for each record: `id` is the workspace identifier, `seenTurn` is the field `turn` of the record, and `completedTurn` and `completedAt` are its new fields. An absent `completedTurn` is 0.
 
 **Tests**
 
@@ -652,7 +658,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `NAV-23: a turn after the seen mark is new again` | `src/controller/navigation/seen-marks.test.ts` | `working` and `idle`, then the mark 1, then `working` and `idle` again. `hasUnseenResult` of the object of the state is `true`, `false` and `true`. |
 | `NAV-24: a mark cannot go back or ahead` | same | With `completedTurn` 2, the marks 2 and then 1 leave `seenTurn` 2. A mark 9 gives `parameter-not-valid`. |
 | `NAV-24: a repeated status changes nothing` | same | `idle` two times after `working` gives `completedTurn` 1. `failed` after `working` leaves it 1. |
-| `NAV-24: the marks survive a restart` | same | After a stop in the state `working`, a second controller on the same store gets `idle`. `completedTurn` is 2, and `seenTurn` is unchanged. |
+| `NAV-24: the marks survive a restart` | same | With `completedTurn` 1, stop the controller in the state `working`. A second controller on the same store gets `idle`. `completedTurn` is 2, and `seenTurn` is unchanged. |
 | `NAV-23 NAV-24: a real turn makes a new result until it is seen` | `tests/e2e/seen-mark.test.ts` | The harness `scripted` completes a prompt. `call("state")` has `completedTurn` 1 and `seenTurn` 0. After `agent.seen` with 1, `seenTurn` is 1. One more prompt gives `completedTurn` 2. |
 
 **Acceptance**
@@ -754,7 +760,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 4. A hidden window asks for the lock `mindhead.notifications` and holds it until it is visible or closed. Only the holder sends. It then writes `{ sent: <entry> }` to the channel `mindhead.notifications`, and each other window adds the entry to `known`.
 5. A new holder waits 500 ms with `clock.after` for messages of the earlier one before it sends for entries that are not known. `tag` is the entry identifier, so that the browser replaces an equal notification.
 6. While the status of the connection is not `current`, do not compare. After it is `current` again, each entry that is not known is new (NAV-27).
-7. `onSelect` calls `window.focus()` through the environment and goes to `#/inbox/<entry>` with `go`. `app.tsx` starts one `Notifications` after the sign-in.
+7. `notify` of `browserNotificationParts` calls `window.focus()` and then `onSelect`, which goes to `#/inbox/<entry>` with `go`. `app.tsx` starts one `Notifications` after the sign-in.
 
 **Tests**
 
@@ -851,10 +857,10 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `findBrowser` in `src/testing/browser.ts`: `findBrowser(env: Record<string, string | undefined>, exists: (path: string) => boolean): Outcome<{ program: string } | { address: string }, "no_browser">` (M4-S2-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "no_marker">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `recordObjects` in `src/controller/server-interface/record-objects.ts`: `recordObjects(controller: Controller, kind: string, omit?: readonly string[]): { id: string }[]` (M4-S1-T12)
 
 **Goal.** Two real windows on one server show the same Inbox, and a real publication request goes through it.
