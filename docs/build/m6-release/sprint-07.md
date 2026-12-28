@@ -484,98 +484,46 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - [ ] The class has no timer and reads the time only from its parameter.
 - [ ] A refused request writes no record other than the one message.
 
-### M6-S7-T07 Show the accepted risks in the command line
-
-- Size: medium
-- Depends on: M6-S7-T01
-- Implements: THR-32, THR-35, THR-37, THR-38
-- Read: docs/specs/product/threat-model.md section 4.10 with table 7
-- Files: create `src/shared/risk-messages.ts`; change `src/cli/commands/project.ts`; change `src/cli/commands/forward.ts`; change `src/cli/commands/host.ts`; change `src/cli/commands/login-provider.ts`; create `src/cli/risk-messages.test.ts`
-- Gives:
-  - `Risk` in `src/shared/risk-messages.ts`: `type Risk = { kind: "nested_engine" } | { kind: "forward"; port: number } | { kind: "remote_host"; host: string } | { kind: "git_login"; project: string } | { kind: "credential_copy" } | { kind: "credential_files" }`
-  - `riskMessage` in `src/shared/risk-messages.ts`: `riskMessage(risk: Risk): string`
-- Uses:
-  - `PROJECT_COMMANDS` in `src/cli/commands/project.ts`: `const PROJECT_COMMANDS: CommandSpec[]` (M3-S2-T07)
-  - `FORWARD_COMMANDS` in `src/cli/commands/forward.ts`: `const FORWARD_COMMANDS: CommandSpec[]` (M6-S1-T08)
-  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
-  - `LOGIN_PROVIDER_COMMANDS` in `src/cli/commands/login-provider.ts`: `const LOGIN_PROVIDER_COMMANDS: CommandSpec[]` (M3-S8-T14)
-  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-
-**Goal.** The command line tells a person about an accepted risk before the operation that takes the risk.
-
-**Steps**
-1. In `risk-messages.ts`, write six texts. `credential_copy`: `Each agent with a copy can read its credential.` `credential_files`: `The credential files on this machine have no encryption.` `nested_engine`: `With the nested engine, a fault in the kernel can give an agent the rights of root on the host.` `forward`: `Each program on this machine can connect to port <port>.`
-2. `remote_host`: `Each user of the engine of <host> can read and change the workspaces there.` `git_login`: `Each agent of <project> can then push to the origin without a question.`
-3. In `project.ts`, print the message of `nested_engine` on standard error before the call `project.update` if the command has `--containers on`.
-4. In `forward.ts`, print the message of `forward` with the local port after the line with the address. In `host.ts`, print the message of `remote_host` before the call `host.add`: this command always has an SSH target.
-5. In `login-provider.ts`, replace the text of `login share` for a login of the group `git` by the message of `git_login`, before the call `login.update`. Print nothing for `--off` and for a login of a different group.
-
-**Tests**
-
-| Test name | File | Asserts |
-| --- | --- | --- |
-| `THR-32: the CLI shows the risk of the nested engine first` | `src/cli/risk-messages.test.ts` | `project set <p> --containers on` with a server that answers after 500 ms prints the text before the answer. `--containers off` prints no text. A new project has `nested: false`. |
-| `THR-35: a forward shows its port and who can connect` | same | `forward <w> 8000` prints the text with the `localPort` of the answer. |
-| `THR-37: a remote host shows who can read its workspaces` | same | `host add w@h.test --name h` prints the text with `h` before the answer of the server. |
-| `THR-38: a shared git login shows that agents can push` | same | `login share <git login> --project <p>` prints the text with `<p>` before the answer. For a login of the group `models` it prints no text. |
-
-**Acceptance**
-
-```sh
-bun test src/cli/risk-messages.test.ts
-bun run check
-```
-
-Expected: `4 pass`, `0 fail`; exit code 0.
-
-**Done when**
-- [ ] The six texts are in `src/shared/risk-messages.ts` only. M6-S7-T06 prints the two texts about credentials.
-
 ### M6-S7-T06 Show each copy of a credential
 
 - Size: medium
-- Depends on: M6-S7-T01, M6-S7-T07
+- Depends on: M6-S7-T01
 - Implements: THR-30, THR-33, THR-34
 - Secondary: THR-31
 - Read: docs/specs/product/threat-model.md section 4.7 (row T-37) and section 4.10; docs/specs/agents/logins.md section 5
-- Files: create `src/controller/threat-model/credential-copies.ts`; create `src/controller/threat-model/credential-copies.test.ts`; change `src/controller/server-interface/state.ts`; change `src/cli/commands/login.ts`; create `src/cli/commands/login-copies.test.ts`
+- Files: create `src/shared/risk-messages.ts`; change `src/cli/commands/login.ts`; create `src/cli/commands/login-copies.test.ts`
 - Gives:
-  - `listCopies` in `src/controller/threat-model/credential-copies.ts`: `listCopies(store: Store, credentialId: string): { workspaceId: string; hostId: string }[]`
+  - `Risk` in `src/shared/risk-messages.ts`: `type Risk = { kind: "credential_copy" } | { kind: "credential_files" }`
+  - `riskMessage` in `src/shared/risk-messages.ts`: `riskMessage(risk: Risk): string`
 - Uses:
-  - `riskMessage` in `src/shared/risk-messages.ts`: `riskMessage(risk: Risk): string` (M6-S7-T07)
   - `credentialCopyKind` in `src/shared/records/credentials.ts`: `const credentialCopyKind: RecordKind<CredentialCopyRecord>` (M0-S3-T07)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `Login` in `src/shared/api/types.ts`: `type Login // the row Login of table 16 of Server interface` (M4-S1-T07)
   - `LOGIN_COMMANDS` in `src/cli/commands/login.ts`: `const LOGIN_COMMANDS: CommandSpec[]` (M3-S7-T13)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { workspaces?: number }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; store: Store; engine: FakeEngine; clock: TestClock; hostId: string; projectId: string; commands(): { argv: string[]; at: number }[]; stop(): Promise<void> }` (M2-S7-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
 
 **Goal.** A person sees each workspace and each host that got a copy of a credential, and the two facts about the protection of the files.
 
 **Steps**
-1. In `credential-copies.ts`, make `listCopies` read the records of `credentialCopyKind` of this credential, sorted by host and workspace. A copy whose removal has no confirmed result still has its record, and stays in the list.
-2. In `state.ts`, fill the field `copies` of each `Login` object from `listCopies`, for a login and for a key.
-3. In `login.ts`, print `riskMessage({ kind: "credential_copy" })` and `riskMessage({ kind: "credential_files" })` above the table of `mindhead login`.
-4. Below each login, print one line for each copy: `  copy in <workspace> on <host>`. For a host in the state `offline`, add `, this host gives no answer`.
+1. In `risk-messages.ts`, write two texts. `credential_copy`: `Each agent with a copy can read its credential.` (THR-33). `credential_files`: `The credential files on this machine have no encryption.` (THR-34).
+2. In `login.ts`, print the two texts above the table of `mindhead login`.
+3. Below each login, print one line for each item of its field `copies`: `  copy in <workspace> on <host>`, with the names from the state. For a host in the state `offline`, add `, this host gives no answer`.
+4. In the test, write records of `credentialCopyKind` into the store of a test server and read the field `copies` of the `Login` objects with `stateHandlers`. The state has this field since M4-S1.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `THR-30: three workspaces on two hosts give three copies` | `src/controller/threat-model/credential-copies.test.ts` | Three records of one login give three entries with their workspace and host. A login without a record gives an empty list. |
-| `THR-30 THR-31: T-37 a copy on a silent host stays in the list` | same | After `login.out`, the copy on the host that answered is absent, and the copy on the host without an answer is in the list. |
-| `THR-33 THR-34: the CLI shows the two facts` | `src/cli/commands/login-copies.test.ts` | The first two lines of `mindhead login` are the two texts of `riskMessage`. |
+| `THR-30: three workspaces on two hosts give three copies` | `src/cli/commands/login-copies.test.ts` | Three records of one login give three items in `copies` with their workspace and host. A login without a record has an empty list. |
+| `THR-30 THR-31: T-37 a copy on a silent host stays in the list` | same | After `login.update` with `projects: []`, the copy on the host that answered is absent, and the copy on the host without an answer is in the list. |
+| `THR-33 THR-34: the CLI shows the two facts` | same | The first two lines of `mindhead login` are the two texts of `riskMessage`. |
 | `THR-30: the CLI shows each copy` | same | For three copies, one on an `offline` host, the output has three lines that start with `  copy in `, and one of them ends with `gives no answer`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/threat-model/credential-copies.test.ts src/cli/commands/login-copies.test.ts
+bun test src/cli/commands/login-copies.test.ts
 bun run check
 ```
 
@@ -583,6 +531,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No line contains a value of a credential.
+- [ ] If a test of the field `copies` fails, a question in `docs/build/questions.md` has its output. This card changes no file of `src/controller/`.
 
 **Common mistakes.** Do not remove a copy from the list because its host gave no answer.
 
@@ -644,6 +593,55 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - [ ] The test values are random for each run, and no failed assertion prints one.
 - [ ] If an attack succeeds, a question in `docs/build/questions.md` has the threat and the place of the value. This card changes no product file.
 
+### M6-S7-T07 Show the accepted risks in the command line
+
+- Size: medium
+- Depends on: M6-S7-T06
+- Implements: THR-32, THR-35, THR-37, THR-38
+- Read: docs/specs/product/threat-model.md section 4.10 with table 7
+- Files: change `src/shared/risk-messages.ts`; change `src/cli/commands/project.ts`; change `src/cli/commands/forward.ts`; change `src/cli/commands/host.ts`; change `src/cli/commands/login-provider.ts`; create `src/cli/risk-messages.test.ts`
+- Gives:
+  - `Risk` in `src/shared/risk-messages.ts`: `type Risk = { kind: "nested_engine" } | { kind: "forward"; port: number } | { kind: "remote_host"; host: string } | { kind: "git_login"; project: string } | { kind: "credential_copy" } | { kind: "credential_files" }`
+- Uses:
+  - `riskMessage` in `src/shared/risk-messages.ts`: `riskMessage(risk: Risk): string` (M6-S7-T06)
+  - `PROJECT_COMMANDS` in `src/cli/commands/project.ts`: `const PROJECT_COMMANDS: CommandSpec[]` (M3-S2-T07)
+  - `FORWARD_COMMANDS` in `src/cli/commands/forward.ts`: `const FORWARD_COMMANDS: CommandSpec[]` (M6-S1-T08)
+  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
+  - `LOGIN_PROVIDER_COMMANDS` in `src/cli/commands/login-provider.ts`: `const LOGIN_PROVIDER_COMMANDS: CommandSpec[]` (M3-S8-T14)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+
+**Goal.** The command line tells a person about an accepted risk before the operation that takes the risk.
+
+**Steps**
+1. In `risk-messages.ts`, add four texts. `nested_engine`: `With the nested engine, a fault in the kernel can give an agent the rights of root on the host.` `forward`: `Each program on this machine can connect to port <port>.`
+2. `remote_host`: `Each user of the engine of <host> can read and change the workspaces there.` `git_login`: `Each agent of <project> can then push to the origin without a question.`
+3. In `project.ts`, print the message of `nested_engine` on standard error before the call `project.update` if the command has `--containers on`.
+4. In `forward.ts`, print the message of `forward` with the local port after the line with the address. In `host.ts`, print the message of `remote_host` before the call `host.add`: this command always has an SSH target.
+5. In `login-provider.ts`, replace the text of `login share` for a login of the group `git` by the message of `git_login`, before the call `login.update`. Print nothing for `--off` and for a login of a different group.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `THR-32: the CLI shows the risk of the nested engine first` | `src/cli/risk-messages.test.ts` | `project set <p> --containers on` with a server that answers after 500 ms prints the text before the answer. `--containers off` prints no text. A new project has `nested: false`. |
+| `THR-35: a forward shows its port and who can connect` | same | `forward <w> 8000` prints the text with the `localPort` of the answer. |
+| `THR-37: a remote host shows who can read its workspaces` | same | `host add w@h.test --name h` prints the text with `h` before the answer of the server. |
+| `THR-38: a shared git login shows that agents can push` | same | `login share <git login> --project <p>` prints the text with `<p>` before the answer. For a login of the group `models` it prints no text. |
+
+**Acceptance**
+
+```sh
+bun test src/cli/risk-messages.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The four texts are in `src/shared/risk-messages.ts` only.
+
 ### M6-S7-T07b Show the accepted risks and the copies in the window
 
 - Size: medium
@@ -656,7 +654,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `RiskMessage` in `src/window/navigation/risk-message.tsx`: `RiskMessage(props: { risk: Risk }): ReactNode`
 - Uses:
   - `Risk` in `src/shared/risk-messages.ts`: `type Risk = { kind: "nested_engine" } | { kind: "forward"; port: number } | { kind: "remote_host"; host: string } | { kind: "git_login"; project: string } | { kind: "credential_copy" } | { kind: "credential_files" }` (M6-S7-T07)
-  - `riskMessage` in `src/shared/risk-messages.ts`: `riskMessage(risk: Risk): string` (M6-S7-T07)
+  - `riskMessage` in `src/shared/risk-messages.ts`: `riskMessage(risk: Risk): string` (M6-S7-T06)
   - `Login` in `src/shared/api/types.ts`: `type Login // the row Login of table 16 of Server interface` (M4-S1-T07)
   - `ProjectSettings` in `src/window/navigation/settings-page.tsx`: `ProjectSettings(props: { env: WindowEnvironment; projectId: string }): ReactNode` (M4-S3-T11)
   - `HostSettings` in `src/window/navigation/host-settings.tsx`: `HostSettings(props: { env: WindowEnvironment }): ReactNode` (M4-S3-T12)
