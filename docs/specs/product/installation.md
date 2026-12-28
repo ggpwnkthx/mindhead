@@ -19,7 +19,8 @@ This specification includes:
 - the upgrade of Mindhead when workspaces run
 - the backup, the recovery from a backup and the machine move
 - the uninstallation, with the objects on hosts
-- the releases: versions, change lists, checksums and signatures.
+- the releases: versions, change lists, checksums and signatures
+- the commands for these operations.
 
 This specification does not include:
 
@@ -28,7 +29,7 @@ This specification does not include:
 - the versions of harnesses. Refer to HRN-15 to HRN-31 of Harnesses.
 - how a person adds, examines and removes one host. Refer to HST-1 to HST-15 and HST-49 of Hosts.
 - the removal of one workspace and its snapshot. Refer to LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot.
-- the commands of the CLI in full. Refer to CLI-1 to CLI-50 of Command line.
+- the form, the options and the output of each command. Refer to table 1 and CLI-9 of Command line.
 - the records and the stored files in detail. Refer to DAT-9 and DAT-34 of Data model.
 - the supported platforms. Refer to PRD-27 to PRD-33 of Product definition.
 - the logs. Refer to DGN-1 to DGN-15 of Diagnostics.
@@ -114,6 +115,14 @@ This specification does not include:
 | first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
 | secret value | A credential, a secret, the server token or a sign-in code. |
 | local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
+| main version | The first number of a version. |
+| checksum file | The file of a release that contains the SHA-256 checksum of each program file. |
+| build service | The service that makes the program files of a release from a revision, without a person. |
+| build certificate | A certificate with a life of minutes that names the build service and the repository of the project. |
+| public signature record | A public record to which a person can only add, and that lists each signature of a release. |
+| passphrase | Secret text that a person types and from which a program makes an encryption key. |
+| machine-move mark | The record in a store that tells that a different machine controls the workspaces. |
+| view preference | A value in the local storage that changes only how the window shows data. |
 
 ## 4. Concepts
 
@@ -147,7 +156,7 @@ Table 1: The locations of the data
 | State directory | `$XDG_STATE_HOME/mindhead`, or `~/.local/state/mindhead` | The store, the store copies, the server contact file, the logs |
 | Data directory | `$XDG_DATA_HOME/mindhead`, or `~/.local/share/mindhead` | The mirrors, with the saved work |
 | Directory of control sockets | Below `$XDG_RUNTIME_DIR`, or in the temporary directory | The control sockets of `ssh`. They go away when the connections close. |
-| Browser | The local storage for the address of the server | The view preferences of the window |
+| Browser | The local storage for the address of the server | The view preferences of the window, and text that the person did not send |
 | Each host | The engine of the host | The objects with the label `mindhead.managed`: containers, volumes, networks and images |
 
 A host has no file and no service of Mindhead outside its engine.
@@ -173,7 +182,7 @@ Four numbers change at different times.
 | --- | --- | --- |
 | Product version | A release | The person sees it with `mindhead --version` and in the change list. |
 | Schema version | The structure of the records | The store. A newer controller does a migration. An older controller refuses a newer store. |
-| Protocol version | The rules of the link | Each supervisor that runs. The controller refuses a supervisor with a different protocol version. |
+| Protocol version | The rules of the link | Each supervisor that runs. TRN-30 of Transport tells which protocol versions the controller accepts. |
 | Image version | The contents of the images of workspaces | Each new container. A container that runs keeps its old image. |
 
 ### 4.5 An upgrade when workspaces run
@@ -189,11 +198,17 @@ The new controller does these steps:
 3. It reads its configuration files.
 4. It connects to each `running` workspace.
 
-A supervisor with the same protocol version continues to work with the new controller.
-A supervisor with a different protocol version cannot open a link.
+A controller speaks its own protocol version and the protocol version of the release before it.
+A supervisor with one of these two protocol versions continues to work with the new controller.
+An upgrade from one release to the next release thus stops no contact with a workspace.
+
+The controller refuses a supervisor with an older protocol version.
 Its workspace continues to run, and its agent continues its turn, but the person cannot use the terminal.
 Only a restart of the workspace gives it the new supervisor, and a restart ends the turn of the agent.
 Thus the person decides when each such workspace starts again.
+
+A direct upgrade is possible from each release of the same main version and of the main version before it.
+From an older release, the person first installs a release between the two.
 
 A person can also go back to the old release. The old controller refuses the newer store.
 The store copy has the records from the time before the migration.
@@ -211,13 +226,18 @@ Table 2: The contents of a backup file
 | The settings files | Yes | A person wrote them. |
 | The saved work in each mirror | Yes | After a removal, the mirror has the only copy. |
 | The other commits of each mirror | No | The controller can get them from the origin again. |
-| The logins and the keys | Only on request | They are secrets. Open item 4 gives the options. |
+| The logins and the keys | Only on request, with encryption | They are secrets. A passphrase of the person protects them. |
 | The logs and the store copies | No | They are not necessary for a backup recovery. |
 | The volumes of the workspaces | No | They are on the hosts, and they are large. |
 
 The store changes during the work of the controller.
 A copy of the store file at a random moment can contain one half of a change.
 Thus the backup uses one consistent read of the store.
+
+If the person requests the logins and the keys, the backup command asks for a passphrase.
+It makes a key from the passphrase with a function that needs much memory for each attempt.
+It encrypts the part with that key, and the encryption also shows each later change to the part.
+Without the passphrase, a backup recovery gives all other parts, and the person signs in again.
 
 A backup recovery writes the parts back into the Mindhead directories.
 The controller then compares its records with the objects on the hosts.
@@ -236,11 +256,22 @@ Three conditions are important:
 - The workspaces on the local host of the old machine do not move. Their volumes are in the engine of the old machine.
 - The `ssh` configuration and the keys of the person are not a part of Mindhead. The person moves them separately.
 
+The backup command for a machine move writes a machine-move mark into the store of the old machine.
+The mark contains the machine identifier of the old machine.
+A controller on that machine then refuses each change to a workspace.
+A controller on a different machine does not obey the mark, because its machine has a different machine identifier.
+The mark needs no host that answers at the time of the machine move.
+A person can cancel the machine move on the old machine, if no controller started from the backup file.
+
 ### 4.8 The uninstallation
 
 An uninstallation deletes data in three locations: the hosts, the Mindhead directories and the program file.
 The volumes of workspaces and the saved work in the mirrors contain work.
-Thus the uninstallation uses the conditions of a removal for each workspace, and it asks before it deletes saved work.
+Thus the uninstallation uses the conditions of a removal for each workspace.
+It keeps the data directory with the mirrors, unless the person selects the deletion of the saved work.
+
+A second controller on the same host can use the same images.
+The uninstallation removes an image only if no container of a different owner uses it.
 
 A host can be offline at the time of the uninstallation.
 Its objects then stay, and after the uninstallation no controller knows them.
@@ -249,11 +280,27 @@ The person needs a list of these objects, with a command for the engine that del
 A login stays valid at its provider after the uninstallation deletes the file.
 A copy that an agent sent away also stays valid. Only the provider can end it.
 
+The uninstallation cannot delete the local storage of a browser.
+It tells the person how to delete these values, and the window deletes them when the person selects "Sign out".
+
 ### 4.9 A release
 
-A release has a product version, one program file for each platform, a change list, checksums and a signature.
+A release has a product version, one program file for each platform, a change list, a checksum file and a signature.
 A checksum lets a person find a damaged or changed download.
-A signature shows that the checksums come from the project and not from a different person.
+A signature shows that the checksum file comes from the project and not from a different person.
+
+The product version obeys the rules of semantic versioning.
+A new main version tells that a person must change something, for example a settings file or a script.
+The second number tells of new functions, and the third number tells of corrections only.
+
+No person of the project keeps a secret key for signatures.
+The build service gets a build certificate for each release and signs the checksum file with it.
+A public signature record keeps the signature and the build certificate.
+A person examines three facts: the signature, the name of the repository in the build certificate, and the record.
+This is the practice of command-line tools that publish program files from a build service.
+
+A second build of the same revision does not always give the same bytes.
+The first complete case does not need this property. The package list of INS-5 is the base for it.
 The change list tells a person before an upgrade what the upgrade changes.
 The most important parts of the change list are a new schema version, a new protocol version and a corrected security fault.
 
@@ -280,37 +327,46 @@ The most important parts of the change list are a new schema version, a new prot
 
 ### Upgrade
 
-- **INS-15** A newer controller must start with the Mindhead directories of each older release that its change list names.
+- **INS-15** The controller must start with the Mindhead directories of each release of its main version and the one before.
+- **INS-51** If the Mindhead directories come from an older release, the controller must stop and name a release between the two.
 - **INS-16** The controller must not stop, start again or change a `running` workspace because of an upgrade, except for a move.
-- **INS-17** If a supervisor has a different protocol version, each client must show that the workspace needs a restart.
+- **INS-17** If the controller refuses a supervisor for its protocol version, each client must show that the workspace needs a restart.
 - **INS-18** If the CLI and the server have different versions, the CLI must show the two versions and the next step.
 - **INS-20** The controller must not write a settings file that it cannot read, and must give the position of the error.
 - **INS-22** During a migration, the CLI must tell the person that a migration is in progress.
-- **INS-23** The CLI must give a command that puts a store copy in the place of the store.
+- **INS-23** The command `mindhead downgrade` must put a store copy in the place of the store.
 
 ### Backup
 
-- **INS-24** The CLI must give a command that writes one backup file with the parts of table 2.
+- **INS-24** The command `mindhead backup <file>` must write one backup file with the parts of table 2.
 - **INS-25** If the controller runs, the backup command must still write a store that contains only complete changes.
 - **INS-26** The backup file must contain a backup description.
 - **INS-27** The backup command must not write a login or a key into the backup file unless the person requests this.
 - **INS-28** The backup file must contain each saved work of each mirror.
 - **INS-29** The backup command must tell the person that the volumes of the workspaces are not in the backup file.
+- **INS-52** If the person requests credentials in the backup file, the backup command must encrypt them with a passphrase.
+- **INS-53** The backup command must read the passphrase from the terminal and must refuse a passphrase of fewer than 12 characters.
 
 ### Backup recovery and machine move
 
-- **INS-30** The backup recovery must refuse a backup file with a part that does not agree with its checksum.
+- **INS-30** The command `mindhead recover <file>` must refuse a backup file with a part that does not agree with its checksum.
+- **INS-54** With an incorrect passphrase, the backup recovery must write no credential and must tell the person to sign in again.
 - **INS-31** The backup recovery must refuse to start if a controller runs with the same Mindhead directories.
 - **INS-32** If the Mindhead directories contain data, the backup recovery must keep a copy of that data before it writes.
 - **INS-33** After a backup recovery, the controller must not remove an object because the store has no record of it.
 - **INS-34** Before a machine move, the backup command must list each workspace on the local host of the old machine.
 - **INS-35** On a different machine, the controller must keep the records of those workspaces and show them as not moved.
 - **INS-14** After a machine move, the controller on the old machine must refuse each command that changes a workspace.
+- **INS-55** The backup command for a machine move must write the machine-move mark before it reads the store.
+- **INS-56** The controller must obey a machine-move mark only if the mark contains the machine identifier of its own machine.
+- **INS-57** The CLI must cancel a machine move only after the person confirms that no controller uses the backup file.
 
 ### Releases
 
 - **INS-36** Each release must give a SHA-256 checksum for each program file.
-- **INS-37** Each release must give a signature of the project for its checksums.
+- **INS-37** Each release must give a signature for its checksum file that the build service made with a build certificate.
+- **INS-58** The project must put each release signature and its build certificate into a public signature record.
+- **INS-59** Each release must tell a person the command that examines the signature, and the repository name in the build certificate.
 - **INS-38** Each release must have a product version of the form `MAJOR.MINOR.PATCH` that no other release has.
 - **INS-39** The change list must tell if the release changes the schema version, the protocol version or a settings file.
 - **INS-40** The change list must name each corrected security fault and the oldest release from which a direct upgrade is possible.
@@ -319,17 +375,25 @@ The most important parts of the change list are a new schema version, a new prot
 
 ### Uninstallation
 
-- **INS-43** Before the uninstallation deletes an item, the command must list each item that it will delete, for each host.
+- **INS-43** Before the command `mindhead uninstall` deletes an item, it must list each item that it will delete, for each host.
 - **INS-44** The uninstallation must obey SNP-24 of Snapshot for each workspace before it deletes a volume.
 - **INS-45** The uninstallation must not delete the saved work without an answer of the person to the number of saved works.
+- **INS-60** Without the option that deletes the saved work, the uninstallation must keep the data directory and print its path.
 - **INS-46** The uninstallation must remove from each host each object that this controller owns.
 - **INS-47** The uninstallation must not remove an object that a different controller owns or uses.
 - **INS-48** If a host gives a failure or not known, the uninstallation must print the objects that stay on that host.
-- **INS-49** If an object stays on a host, the uninstallation must not report that it is complete.
+- **INS-49** If an object of INS-48 stays on a host, the uninstallation must not report that it is complete.
+- **INS-61** The uninstallation must print each image that stays because a container of a different owner uses it.
 - **INS-50** At its end, the uninstallation must tell the person that each login stays valid at its provider.
+- **INS-62** At its end, the uninstallation must tell the person how to delete the local storage of the window.
+- **INS-63** When the person selects "Sign out", the window must delete each value of Mindhead from the local storage.
 
 HRN-32 to HRN-34 of Harnesses give the conditions for a move. INS-16 does not apply to it.
 PRJ-24 to PRJ-27 of Projects give the rules for a settings file that is not correct.
+TRN-30 of Transport gives the protocol versions that the controller accepts. INS-17 gives only what the clients show.
+SNP-21 of Snapshot lets only a person give the loss confirmation of INS-44.
+Table 1 of Command line gives the options of the commands in INS-23, INS-24, INS-30, INS-34, INS-43 and INS-57.
+CMP-17 of Components gives the values that the window can keep in the local storage.
 The numbers INS-19 and INS-21 are out of use.
 
 ## 6. Verification
@@ -353,27 +417,36 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
 | INS-12 | Start the controller on a machine without an engine. Make sure that the window opens and shows the step that adds a remote host. |
 | INS-13 | Remove `git` from the command path. Start the CLI. Make sure that the message names `git` and the use cases. Repeat with `ssh`. |
 | INS-14 | Do a machine move. Start the controller on the old machine and send a stop command for a workspace. Make sure that the controller refuses it and gives the machine move as the cause. |
-| INS-15 | Make Mindhead directories with the oldest release that the change list names. Start the new release. Make sure that all hosts, projects and workspaces are there. |
+| INS-15 | Make Mindhead directories with the first release of the main version before the new one. Start the new release. Make sure that all hosts, projects and workspaces are there. |
+| INS-51 | Make Mindhead directories with a release that is two main versions older. Start the new release. Make sure that the controller stops, changes no file and names a release between the two. |
 | INS-16 | Start three workspaces with an agent in a turn. Replace the program file and start the controller. Make sure that each container has the same identifier and that each agent process still runs. |
-| INS-17 | Set a test supervisor to a different protocol version. Start the controller. Make sure that each client shows that the workspace needs a restart, and that the controller sends no restart. |
+| INS-17 | Set one test supervisor to the protocol version of the release before, and a second one to an older protocol version. Start the controller. Make sure that the first workspace works. Make sure that each client shows that the second workspace needs a restart, and that the controller sends no restart. |
 | INS-18 | Start the server of the old release. Run a command with the CLI of the new release. Make sure that the output gives the two versions and the command that starts the new server. |
 | INS-20 | Put a syntax error into each settings file, one at a time. Start the controller and change a setting. Make sure that the file stays the same and that the message gives the file, the line and the column. |
 | INS-22 | Make a migration take 10 seconds. Start the CLI. Make sure that it prints a message about the migration before the migration ends. |
-| INS-23 | Do an upgrade with a migration. Run the command. Start the old release. Make sure that it starts with the records from before the migration. |
-| INS-24 | Run the backup command. List the parts of the backup file. Make sure that they are the parts of table 2. |
+| INS-23 | Do an upgrade with a migration. Run `mindhead downgrade`. Start the old release. Make sure that it starts with the records from before the migration. |
+| INS-24 | Run `mindhead backup` with a path. List the parts of the backup file. Make sure that they are the parts of table 2. |
 | INS-25 | Run the reference workload of Performance. Make 20 backups during it. Do a backup recovery of each. Make sure that each store opens and that no change is there in part. |
 | INS-26 | Read the backup description in a backup file. Make sure that it has the five values. Calculate the checksum of each part and compare. |
 | INS-27 | Store a login and a key. Make a backup without the option and one with it. Search the first file for the secret values. Make sure that they are absent. |
 | INS-28 | Remove two workspaces with work. Make a backup. Do a backup recovery on a new machine. Make sure that git can read the two saved works from the mirrors. |
 | INS-29 | Run the backup command with one `running` workspace. Make sure that the output names the volumes as absent from the backup file. |
-| INS-30 | Change one byte of one part of a backup file. Start the backup recovery. Make sure that it refuses the file and writes no file. |
+| INS-30 | Change one byte of one part of a backup file. Run `mindhead recover` with that file. Make sure that it refuses the file and writes no file. |
 | INS-31 | Start the controller. Start the backup recovery for the same directories. Make sure that it refuses and names the process. |
 | INS-32 | Start the backup recovery for directories that contain a store. Make sure that a copy of the old directories is there and that the output gives its path. |
 | INS-33 | Make a backup. Start a new workspace. Do a backup recovery. Make sure that the containers and the volumes of the new workspace stay and that the controller shows the workspace. |
 | INS-34 | Start a workspace on the local host and one on a remote host. Run the backup command for a machine move. Make sure that the output lists only the local workspace. |
 | INS-35 | Do the backup recovery of that backup file on a second machine. Make sure that the record of the local workspace is there, with the words "not moved", and that no removal starts. |
+| INS-52 | Store a login and a key. Make a backup with the option for credentials. Search the backup file for the secret values. Make sure that they are absent. Do a backup recovery with the passphrase. Make sure that the login and the key are there. |
+| INS-53 | Request credentials and give a passphrase of 11 characters, then an empty one. Make sure that the command refuses the two and writes no file. Give the passphrase as an argument. Make sure that the command refuses it. |
+| INS-54 | Do a backup recovery with an incorrect passphrase. Make sure that the store, the settings and the saved work are there. Make sure that no credential file changes and that the output tells the person to sign in. Change one byte of the encrypted part and give the correct passphrase. Make sure that the result is the same. |
+| INS-55 | Run the backup command for a machine move. Do a backup recovery of the file on the same machine. Make sure that its store contains the machine-move mark. |
+| INS-56 | Do the backup recovery of that file on a second machine. Stop a workspace on a remote host from there. Make sure that the controller accepts the command. |
+| INS-57 | On the old machine, run the command that cancels the machine move and give no confirmation. Make sure that the mark stays. Confirm. Make sure that the controller then accepts a stop command. |
 | INS-36 | Calculate the SHA-256 checksum of each program file of a release. Compare each one with the published value. |
-| INS-37 | Examine the signature of the checksums with the public key of the project. Change one checksum. Make sure that the examination then fails. |
+| INS-37 | Examine the signature of the checksum file with the command of INS-59. Make sure that the build certificate names the build service and the repository of the project. Change one checksum. Make sure that the examination then fails. |
+| INS-58 | Search the public signature record for the signature of a release. Make sure that the record has it with its build certificate. |
+| INS-59 | Read the text of a release on a new machine. Run the command that it gives. Make sure that the examination passes with no other data from the project. |
 | INS-38 | List the product versions of all releases. Make sure that each one has the form and occurs one time. |
 | INS-39 | Compare the schema version, the protocol version and the settings of two releases in sequence. Make sure that the change list names each difference. |
 | INS-40 | Read the change list of a release that corrects a security fault. Make sure that it names the fault and the oldest release for a direct upgrade. |
@@ -381,56 +454,11 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
 | INS-42 | Publish a newer release in a stand-in location. Run the controller for 24 hours. Make sure that the program file stays the same. |
 | INS-43 | Start the uninstallation with two hosts and three workspaces. Make sure that the list comes before the first delete and names each object of each host and each directory. |
 | INS-44 | Put an unreadable file into a workspace. Start the uninstallation. Make sure that the volumes stay until a person gives a loss confirmation. |
-| INS-45 | Remove two workspaces with work. Start the uninstallation and give no answer. Make sure that the mirrors stay. Answer, and make sure that the question gave the number 2. |
+| INS-45 | Remove two workspaces with work. Start the uninstallation with the option that deletes the saved work, and give no answer. Make sure that the mirrors stay. Answer, and make sure that the question gave the number 2. |
+| INS-60 | Remove two workspaces with work. Do the uninstallation without the option. Make sure that it asks no question about saved work, that git can read the two saved works and that the output gives the path. |
 | INS-46 | Do the uninstallation with two hosts. List the objects with the label `mindhead.managed` on each host. Make sure that the lists are empty. |
-| INS-47 | Start a workspace with a second controller on the same host. Do the uninstallation with the first controller. Make sure that the containers, the volumes and the images of the second workspace stay. |
+| INS-47, INS-61 | Start a workspace with a second controller on the same host. Do the uninstallation with the first controller. Make sure that the containers, the volumes and the images of the second workspace stay. Make sure that the output lists these images and that no other image of Mindhead stays. |
 | INS-48, INS-49 | Make one host give no answer. Do the uninstallation. Make sure that the output lists the objects of that host and the engine command that deletes them. Make sure that it does not say "complete". |
+| INS-62 | Do the uninstallation. Make sure that the last output names the local storage and gives the steps that delete it. |
+| INS-63 | Change a view preference and write text without a send. Select "Sign out". Read the local storage for the address of the server. Make sure that it has no value of Mindhead. |
 | INS-50 | Store a login. Do the uninstallation. Make sure that the last output names the provider and tells the person to end the login there. |
-
-## 7. Open items
-
-1. **The names of the commands, for INS-23, INS-24, INS-30 and INS-43.**
-   - Option A: `mindhead backup <file>`, `mindhead recover <file>`, `mindhead downgrade` and `mindhead uninstall`.
-   - Option B: one command `mindhead self` with the subcommands `backup`, `recover`, `downgrade` and `uninstall`.
-   - Recommendation: option A. Table 1 of Command line then gets the commands, and CLI-9 of Command line gives their form.
-2. **The releases from which a direct upgrade is possible, for INS-15.**
-   - Option A: each release of the same main version and of the main version before it.
-   - Option B: each release of the last 12 months.
-   - Recommendation: option A.
-3. **A new protocol version when workspaces run, for INS-17.**
-   TRN-30 of Transport makes the controller refuse a supervisor with a different protocol version.
-   Each upgrade with a new protocol version then makes each `running` workspace wait for a restart.
-   - Option A: keep TRN-30. The change list tells the person, and INS-17 shows the workspaces.
-   - Option B: the controller also uses the protocol version of the release before it. TRN-30 then needs a change.
-   - Recommendation: option B, because a restart ends the turn of each agent.
-4. **Credentials in a backup file, for INS-27.**
-   - Option A: never. The person signs in again after a backup recovery.
-   - Option B: on request, with encryption by a passphrase of the person.
-   - Option C: on request, without encryption.
-   - Recommendation: option B.
-5. **How the old machine stops after a machine move, for INS-14.**
-   - Option A: the backup command for a machine move writes a mark into the old store. The old controller then refuses changes until a person cancels the machine move.
-   - Option B: the new machine gets a new controller identifier and does a takeover of all workspaces. Refer to open item 7 of Store.
-   - Recommendation: option A, because it needs no host that answers at the time of the machine move.
-6. **The signature of a release, for INS-37.**
-   - Option A: a signature with a key that the project keeps offline.
-   - Option B: a signature with a short-lived certificate of the build service and a public record.
-   - Recommendation: option B, because no person keeps a secret key.
-7. **A program file that a build service can make again with the same bytes.**
-   - Option A: not necessary.
-   - Option B: necessary, so that a different person can examine a release.
-   - Recommendation: option B, after the first complete case.
-8. **The saved work at an uninstallation, for INS-45.**
-   - Option A: the uninstallation keeps the data directory unless the person selects its deletion.
-   - Option B: the uninstallation deletes the data directory after the answer of INS-45.
-   - Recommendation: option A.
-9. **The images on a host at an uninstallation, for INS-46.**
-   A second controller on the same host can use the same images.
-   - Option A: the uninstallation removes an image only if no container of a different owner uses it.
-   - Option B: the uninstallation keeps all images and lists them.
-   - Recommendation: option A.
-10. **The view preferences in the browser.**
-    The uninstallation cannot delete the local storage of a browser.
-    - Option A: the uninstallation tells the person how to delete it.
-    - Option B: the window deletes it when the person selects "Sign out".
-    - Recommendation: the two options together.
