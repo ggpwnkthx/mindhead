@@ -758,6 +758,8 @@ test("which provider would serve a harness and model, and what is known about it
   expect([for_("opencode")!.provider, for_("pi")]).toEqual(["routerplus", undefined]);
   // An agent from before that has none works with whatever it began with.
   expect(app.usageFor({ harness: "opencode", projectId: "p", branch: "mindhead/old" })).toBeUndefined();
+  // One that was given the default is on that one's, also when another would be given now.
+  expect(app.usageFor({ harness: "opencode", projectId: "p", branch: "mindhead/new", settled: "minimax/MiniMax-M4" })!.provider).toBe("minimax");
   expect(for_("shell")).toBeUndefined();
   expect(for_("nobody")).toBeUndefined();
 });

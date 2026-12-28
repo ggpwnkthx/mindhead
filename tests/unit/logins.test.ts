@@ -334,6 +334,45 @@ test("in a workspace: a login next to others in one file", () => {
   expect(json().groq.key).toBe("mine");
 });
 
+test("in a workspace: a default model gives way to one that somebody else put there, and goes when it no longer holds", () => {
+  const home = temp(), at = ".config/opencode/opencode.json", file = join(home, at);
+  const read = () => readFileSync(file, "utf8"), model = () => parse(read()).model;
+  const put = (value?: string) => new Logins(home).put("a", [
+    { id: "service-x", rev: "1", files: {}, parts: [{ file: at, at: "provider.x", value: { name: "X" } }] },
+    ...(value ? [{ id: "default-model", rev: value, files: {}, parts: [{ file: at, at: "model", value, yields: true }] }] : []),
+  ]);
+  put("x/one");
+  expect(parse(read())).toEqual({ provider: { x: { name: "X" } }, model: "x/one" });
+  put("x/one");
+  put("x/two");
+  expect(model()).toBe("x/two");
+  // It no longer applies, or somebody picked one: only that goes.
+  put();
+  expect(parse(read())).toEqual({ provider: { x: { name: "X" } } });
+  // A stop takes it out, twice, and the next start brings it back.
+  put("x/one");
+  new Logins(home).clear();
+  new Logins(home).clear();
+  expect(model()).toBeUndefined();
+  put("x/one");
+  expect(model()).toBe("x/one");
+  // Somebody writes another one in its place: that stays, whatever comes.
+  writeFileSync(file, read().replace("x/one", "their/own"));
+  for (const next of ["x/one", "x/two", undefined, "x/one"]) { put(next); expect(model()).toBe("their/own"); }
+  new Logins(home).clear();
+  expect(model()).toBe("their/own");
+  // One that was there first, with comments, isn't touched at all.
+  const theirs = '{ // mine\n  "model": "their/own", "provider": { "x": { "name": "X" } },\n}';
+  writeFileSync(file, theirs);
+  put("x/one");
+  put("x/two");
+  expect(read()).toContain('{ // mine\n  "model": "their/own"');
+  // Until they take it out.
+  writeFileSync(file, "{}");
+  put("x/two");
+  expect(model()).toBe("x/two");
+});
+
 test("in a workspace: written once, changed when a new one comes, gone when it's taken back", () => {
   const home = temp();
   const at = (path: string) => readFileSync(join(home, path), "utf8");

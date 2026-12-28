@@ -3,7 +3,7 @@
 import { type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { route } from "../shared/routing.ts";
-import type { AppState, Workspace } from "../shared/types.ts";
+import { crewOf, type AppState, type Workspace } from "../shared/types.ts";
 import { modelFor, type Picked } from "./levels.ts";
 import { settingPath } from "./settings-index.ts";
 import { attempt, go, rpc, useApp } from "./store.ts";
@@ -41,30 +41,37 @@ interface Props {
   onChange(harness: string, model: string): void;
   /** For an agent that is there already: what it has is what it has, whatever the project says. */
   there?: boolean;
+  /** For an orchestrator's agents: what they really start with is up to what they are allowed as well, and the server says it. */
+  crew?: boolean;
 }
 
 /** The menu around any button. It stays away for a harness that can't be told. */
-export function ModelMenu({ projectId, harnesses, value, onChange, there, trigger }: Props & { trigger(label: string, props: Parameters<Parameters<typeof Menu>[0]["trigger"]>[0]): ReactNode }) {
+export function ModelMenu({ projectId, harnesses, value, onChange, there, crew, trigger }: Props & { trigger(label: string, props: Parameters<Parameters<typeof Menu>[0]["trigger"]>[0]): ReactNode }) {
   const app = useApp();
   const { target, open, close } = useCatalog();
   const [naming, setNaming] = useState<string>();
   const project = app.projects.find((p) => p.id === projectId)!;
   const able = harnesses.flatMap((id) => app.harnesses.filter((h) => h.id === id && h.picks));
   if (!able.length) return null;
-  const current = (id: string) => (there ? (value[id] ?? "") : modelFor(app, project, id, value[id]).value);
+  const started = (id: string) => (crew ? choices(app, projectId, id).crew : undefined);
+  const current = (id: string) => started(id) ? started(id)!.model ?? "" : (there ? (value[id] ?? "") : modelFor(app, project, id, value[id]).value);
   const labels = [...new Set(able.map((h) => { const now = current(h.id); return now ? modelName(app, projectId, h.id, now) : "Default model"; }))];
   const items = able.flatMap((h, i): Item[] => {
-    const { list, usual, browse } = choices(app, projectId, h.id);
+    const { list: all, usual, browse } = choices(app, projectId, h.id);
+    const only = crew ? crewOf(project).allowedModels?.[h.id] : undefined;
+    const byName = (id: string) => ({ id, name: modelName(app, projectId, h.id, id), of: "" });
+    // Another one than they are allowed would only be passed over.
+    const list = only?.length ? only.map((id) => all.find((m) => m.id === id) ?? byName(id)) : all;
+    const without = started(h.id)?.without;
     const now = current(h.id);
     // Nobody is signed in to the harness's own service. And most can't leave a model that a conversation has, except for another one.
-    const noDefault = there ? !!now && (!!usual || h.switches !== "any") : !!usual;
-    const other = now && !list.some((m) => m.id === now) ? [{ id: now, name: modelName(app, projectId, h.id, now), of: "" }] : [];
+    const noDefault = there ? !!now && (!!usual || h.switches !== "any") : started(h.id) ? !!without : !!usual;
+    const other = [...new Set([now, without])].flatMap((id) => (id && !list.some((m) => m.id === id) ? [byName(id)] : []));
     return [
       ...(able.length > 1 ? [...(i ? ["line" as const] : []), { title: h.name }] : there ? [{ title: "Only this agent, which goes on in the same conversation" }] : []),
       ...(noDefault ? [] : [{ label: "Default", note: `Whatever ${h.name} picks`, checked: !now, run: () => onChange(h.id, "") }]),
       ...[...other, ...list].map((m) => ({ label: m.name, note: noteOn(app, h, m), checked: m.id === now, run: () => onChange(h.id, m.id) })),
-      ...catalogItems(h.id, browse, open),
-      { label: "Another model", note: "By its name", always: true, close: true, run: () => setNaming(h.id) },
+      ...(only?.length ? [] : [...catalogItems(h.id, browse, open), { label: "Another model", note: "By its name", always: true, close: true, run: () => setNaming(h.id) }]),
       // The way from the one agent to all that come after it.
       ...(there ? ["line" as const, { label: "The model for new agents", note: `In the settings of ${project.name}`, run: () => go(settingPath(projectId, "model").slice(1)) }] : []),
     ];

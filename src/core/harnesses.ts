@@ -198,7 +198,10 @@ ${CODEX_GOES_ON}`,
     resume: ["--continue"],
     modelFlag: "--model",
     // Seen with 1.19.6: its own Zen comes before what is only in its config, and has free models for whoever has no key.
-    keyless: true,
+    keyless: {
+      file: ".config/opencode/opencode.json", at: "model",
+      reads: ["GOOGLE_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_VERTEX_PROJECT", "GOOGLE_VERTEX_LOCATION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION", "AWS_BEARER_TOKEN_BEDROCK", "AZURE_API_KEY", "AZURE_RESOURCE_NAME", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "GITLAB_TOKEN", "COPILOT_GITHUB_TOKEN"],
+    },
     status: "generic",
     accounts: {
       openai: { file: ".local/share/opencode/auth.json", at: "openai", value: CHATGPT },

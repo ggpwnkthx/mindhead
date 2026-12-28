@@ -207,17 +207,21 @@ test("what a workspace didn't take is kept on the skill, and goes when it takes 
 
 test("a workspace starts although its skills can't be delivered, and gets them again when it is started", async () => {
   const calls: string[] = [];
+  let settled = "x/first";
   const config = { id: "a", name: "feature-x", projectId: "a", hostId: "local", harness: "codex", branch: "main", base: "0".repeat(40), nested: false, egress: { mode: "open", allow: [] }, limits: { pids: 100 }, image: "", createdAt: 1 } satisfies WorkspaceConfig;
   store.workspaces.put(config);
   const app = {
     store, changed() {}, nextChange: () => new Promise(() => {}),
-    logins: { give: async () => void calls.push("logins"), env: () => ({}) },
+    logins: { give: async () => void calls.push("logins"), env: () => ({}), settled: () => settled },
     skills: { give: async () => { calls.push("skills"); throw new Error("use a directory, not a file or link, for /home/agent/.agents/skills"); } },
   } as unknown as Controller;
   const workspaces = new Workspaces(app);
   workspaces["live"].get("a")!.link = { hello: { started: 5 }, call: async (method: string) => (calls.push(method), { id: "agent-1" } as TerminalInfo) } as unknown as Link;
   expect(await workspaces.launch("a")).toEqual({ id: "agent-1" } as TerminalInfo);
   expect(calls).toEqual(["logins", "skills", "term.open"]);
+  expect(store.workspaces.get("a")!.settled).toBe("x/first");
+  // Its conversation keeps what it began with.
+  settled = "x/second";
   // A harness that can't resume its session is given its skills all the same; its logins were never touched here.
   calls.length = 0;
   await workspaces["resume"]("a", { ...harness("codex"), resume: [] });
@@ -225,6 +229,7 @@ test("a workspace starts although its skills can't be delivered, and gets them a
   expect(store.workspaces.get("a")!.bootedAt).toBe(5);
   await workspaces["resume"]("a", harness("codex"));
   expect(calls).toEqual(["skills", "logins", "skills", "term.open"]);
+  expect(store.workspaces.get("a")!.settled).toBe("x/first");
 });
 
 test("skills outlast a restart even without a login, and only their sender takes them back", () => {

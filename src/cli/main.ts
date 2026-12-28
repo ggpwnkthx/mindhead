@@ -836,7 +836,7 @@ async function model([which, wanted]: string[]): Promise<void> {
   const p = w ? s.projects.find((x) => x.id === w.projectId)! : await project(s);
   const only = w?.harness ?? flags.harness;
   const rows = Object.entries(s.models[p.id] ?? {}).filter(([id]) => (only ? id === only : true)).flatMap(([id, { list, usual }]) => {
-    const inUse = w ? (w.model ?? "") : (id === p.defaults.harness ? p.defaults.model : undefined) ?? usual ?? "";
+    const inUse = w ? (w.model ?? w.settled ?? "") : (id === p.defaults.harness ? p.defaults.model : undefined) ?? usual ?? "";
     const known = list.some((m) => m.id === inUse) || !inUse ? list : [{ id: inUse, name: inUse, of: "" }, ...list];
     return [...(usual ? [] : [["default", ""]]), ...known.map((m) => [m.id, m.of])].map(([name, of], i) => [i ? "" : id, name!, of!, (name === "default" ? "" : name) === inUse ? (w ? "in use" : "for new agents") : "", s.about.models[`${id} ${name}`] ?? ""]);
   });

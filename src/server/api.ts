@@ -11,7 +11,6 @@ import type { FillIn } from "../shared/snippets.ts";
 import type { HunkRef } from "../guest/hunks.ts";
 import type { Force } from "../shared/prompt.ts";
 import { issuePrompt, look } from "../core/forges.ts";
-import { LOCAL } from "../core/hosts.ts";
 import * as untrusted from "../core/untrusted.ts";
 
 export function createApi(app: Controller) {
@@ -45,8 +44,8 @@ export function createApi(app: Controller) {
     "workspace.rename": (p: { id: string; name: string }) => ws.rename(p.id, p.name),
     "workspace.model": (p: { id: string; model?: string }) => ws.setModel(p.id, p.model),
     /** Every model of the services that have too many to list, for a harness in a project. Asked for when a person looks through them, and not part of the state. */
-    "models.endpoints": (p: { projectId: string; harness: string; model: string }) => app.logins.endpoints({ harness: p.harness, projectId: app.project(p.projectId).id, hostId: LOCAL }, p.model),
-    "models.catalog": (p: { projectId: string; harness: string }): Promise<ServiceCatalog[]> => app.logins.catalog({ harness: p.harness, projectId: app.project(p.projectId).id, hostId: LOCAL }),
+    "models.endpoints": (p: { projectId: string; harness: string; model: string }) => app.logins.endpoints({ harness: p.harness, projectId: app.project(p.projectId).id, hostId: app.hosts.known(app.project(p.projectId).defaults.host) }, p.model),
+    "models.catalog": (p: { projectId: string; harness: string }): Promise<ServiceCatalog[]> => app.logins.catalog({ harness: p.harness, projectId: app.project(p.projectId).id, hostId: app.hosts.known(app.project(p.projectId).defaults.host) }),
     "workspace.usage": (p: { id: string }) => ws.usage(p.id),
     "workspace.others": (p: { id: string }) => ws.others(p.id),
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
