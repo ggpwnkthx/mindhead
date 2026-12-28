@@ -194,6 +194,8 @@ const PARAMS: Record<string, unknown> = {
   "search": { query: "search" }, "secret.delete": { scope: "all", name: "x" }, "secret.set": { scope: "all", name: "x", value: "y" },
   "service.put": { name: "Mine", speaks: "chat", url: "http://x", models: [] },
   "skill.repo.add": { id: "demo/tools" }, "skill.repo.update": { id: "demo/tools" }, "skill.repo.get": publicSkill, "skill.repo.copy": publicSkill,
+  "sshKey.add": { name: "new-key" }, "sshKey.delete": { name: "deploy-shop" }, "sshKey.share": { name: "deploy-shop", projectId: "p_atlas", on: true }, "sshKey.log": {},
+  "sshKey.host.look": { host: "example.com" }, "sshKey.host.put": { name: "deploy-shop", host: "example.com", hostKeys: ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"] }, "sshKey.host.delete": { name: "deploy-shop", host: "github.com" },
   "skill.delete": { id: "release-notes" }, "skill.get": { id: "stripe-testing" }, "skill.put": { name: "x", files: { "SKILL.md": "" } }, "skill.update": { id: "release-notes", projects: [] },
   "skill.give": { id: "w_dark", skill: "release-notes" }, "skill.take": { id: "w_dark", skill: "release-notes" },
   "task.drop": { id: "t_e2e-tests" }, "template.delete": { id: "tp_fix" }, "template.put": { name: "x", body: "y" },

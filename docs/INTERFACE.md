@@ -9,7 +9,7 @@ At the left are six sections. They are there on every page.
 | [Usage](#usage) | how much of each plan or key is used up |
 | [Agents](#agents) | all of them in a table, to filter and to sort |
 | [Projects](#projects) | each project with its agents, [board and graph](ORCHESTRATION.md#the-board-and-the-graph), [issues](#issues), [comparison](#comparing-agents) and settings |
-| [Settings](#settings) | this window, logins and keys, harnesses, the [hosts](#hosts) agents run on, skills, templates, schedules |
+| [Settings](#settings) | this window, logins and keys, [SSH keys](#ssh-keys), harnesses, the [hosts](#hosts) agents run on, skills, templates, schedules |
 
 Above them are Search and New agent. Below them, **At hand** has up to eight agents that
 are a click away: the one you have open, those that need you, the ones you
@@ -195,7 +195,7 @@ as in the Inbox. It is there whichever tab you are on.
 | [Preview](#previews) | the ports, and the pages the agent built |
 | [Files](#files-and-shells) | everything in its workspace |
 | [Shell](#files-and-shells) | terminals of your own in there |
-| Environment | the network, the isolation checks, containers and what they use, [virtual machines](WORKSPACES.md#virtual-machines) and their KVM status, its [skills](SKILLS.md), [hardware](HARDWARE.md), and details |
+| Environment | the network, the isolation checks, containers and what they use, [virtual machines](WORKSPACES.md#virtual-machines) and their KVM status, its [skills](SKILLS.md), [hardware](HARDWARE.md), [SSH keys](#ssh-keys), and details |
 
 A number on a tab says what is in it: changed files, failed tests, addresses the network
 turned away.
@@ -589,14 +589,24 @@ the agent.
 ## Settings
 
 Settings has what holds for all of Mindhead: how this window looks and when it notifies you,
-logins and keys, harnesses, [hosts](#hosts), skills, templates and schedules. "Find a setting" searches the
+logins and keys, [SSH keys](#ssh-keys), harnesses, [hosts](#hosts), skills, templates and schedules. "Find a setting" searches the
 projects' settings too, and so does ⌘K.
 
 What holds for one project is in the Settings tab of its page: what new agents start with,
-the setup and test commands, the main branch, image, ports and limits, the skills and boards
+the setup and test commands, the main branch, image, ports and limits, the skills, boards and SSH keys
 its agents get, whether they may publish without asking, and its orchestrator, with whether it
 may give [public skills](SKILLS.md#a-public-skill-for-one-task), whether they are assessed first and by whom, and what you decided about them. What you
 choose for one agent goes before the project's setting.
+
+### SSH keys
+
+The page SSH keys has the keys that Mindhead made for agents to
+[log in with](LOGINS.md#ssh-keys-for-agents). "Make a key" asks for a name and what it is for,
+and shows the public half to copy, with what to limit where you put it. Each key shows the
+projects that have it, to be ticked and unticked, its hosts with their fingerprints, its last
+use, and a record of uses. "Add a host" looks for the host's own keys and keeps them once you
+confirm the fingerprints. The private half is never shown. A project's settings and an agent's
+Environment tab name the keys its agents have.
 
 ### Hosts
 

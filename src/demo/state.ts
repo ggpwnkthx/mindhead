@@ -9,6 +9,7 @@ import { freshWork, WORK } from "./code.ts";
 import { counts } from "./diff.ts";
 import { graphTasks } from "./graph.ts";
 import { demoHistory } from "./history.ts";
+import { demoSshKeys } from "./ssh-keys.ts";
 import { issueOf } from "./issues.ts";
 import { demoAssessment, demoDecisions, demoDefaults, demoGiven, demoRepo, demoWish } from "./public-skills.ts";
 import { demoTests } from "./tests.ts";
@@ -313,7 +314,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     },
     rooms: [],
     secrets: [{ name: "OPENROUTER_API_KEY", scope: "all" }, { name: "STRIPE_TEST_KEY", scope: "p_shop" }],
-    sshKeys: [],
+    sshKeys: demoSshKeys(now),
     // Opened by the window, see preview.ts.
     previews: [],
     forwards: [
