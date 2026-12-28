@@ -23,13 +23,13 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the route of a command, the SSH options and the shared connections: Transport
-- the results of engine commands, the host checks and the definition of the host states: Engine results
-- the words for the host states in the window: Client state
-- the logins that go to a workspace: Logins
-- the containers of a workspace, and the audit: Containers and Nested engine
-- the images that a host needs: Images
-- the removal of a workspace: Lifecycle and Snapshot
+- the route of a command, the SSH options and the shared connections: TRN-1 to TRN-25 of Transport
+- the results of engine commands, the host checks and the definition of the host states: ENG-1 to ENG-31 of Engine results
+- the words for the host states in the window: CLS-46 and CLS-47 of Client state
+- the logins that go to a workspace: LGN-17 to LGN-23 of Logins
+- the containers of a workspace, and the audit: ISO-1 to ISO-40 of Containers and NST-1 to NST-29 of Nested engine
+- the images that a host needs: IMG-20 to IMG-27 of Images
+- the removal of a workspace: LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot
 - the default host of a project: Projects.
 
 ## 3. Terms
@@ -50,7 +50,7 @@ These subjects are in other specifications:
 | login | A credential for an account, or a set of credential files for a project. |
 | login policy | The value of a host that tells if account logins go to the workspaces on that host. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | engine command | One call of the engine program on a host. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | audit | The set of checks that the controller does on the containers of a workspace. |
@@ -62,11 +62,11 @@ These subjects are in other specifications:
 | SSH target | The text that tells `ssh` which remote machine to use. |
 | key | A secret value that gives a program access to a service. |
 | record | One item in the store, with a kind and an identifier. |
-| failure | The result when the answer of the engine shows that the engine did not do the command. |
+| failure | The result when the answer shows that the operation did not occur. |
 | host fact | One value that a host examination reads, for example the engine version. |
 | subordinate identifier | A user or group number for use in a user namespace. |
 | AppArmor and SELinux | Two access control systems of Linux. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | helper image | The image for the gate and for temporary Mindhead containers. It contains no harness. |
 | engine image | The image from which the controller makes an engine container. |
 | engine container | The container of a workspace that runs the nested engine. |
@@ -83,7 +83,7 @@ These subjects are in other specifications:
 | omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. |
 | repository volume | The volume on a host that contains the commits of one project. All workspaces of the project on that host read it. |
 | mirror | The git repository of a project that the controller keeps on its machine. |
-| success | The result when the engine did the command and the controller read the full answer. |
+| success | The result when the answer shows that the operation occurred, and the controller read the full answer. |
 | control socket | The local socket of `ssh` that lets many commands use one connection. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
 | label | A name and a value that the engine keeps on a container. |

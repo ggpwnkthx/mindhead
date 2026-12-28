@@ -41,7 +41,7 @@ It does not include these subjects:
 | workspace | The containers, the volumes and the network of one agent. |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | task | A unit of work for an agent. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | shown state | The state that a client shows. It is the stored state or `unreachable`. |
 | Agents page | The page with a table of agents. |
 | state connection | The connection that carries state from the server to a window. |

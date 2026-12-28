@@ -24,14 +24,14 @@ This specification includes:
 
 This specification does not include:
 
-- the revisions, the updates and the recovery of the state in the window. Refer to Client state.
-- the display of terminal output in the window. Refer to Client state.
-- the time limits of the writes of the store. Refer to Store.
-- the time limits of engine commands and of host checks. Refer to Transport and Engine results.
-- the flow control of forwarded connections. Refer to Transport.
-- the build of images. Refer to Images.
-- the limits of memory and processors that a person sets for a workspace. Refer to Containers.
-- the limits of the search and of the chat. Refer to Search and Chat.
+- the revisions, the updates and the recovery of the state in the window. Refer to CLS-1 to CLS-15 of Client state.
+- the display of terminal output in the window. Refer to CLS-24 to CLS-27 of Client state.
+- the time limits of the writes of the store. Refer to STO-28 and STO-29 of Store.
+- the time limits of engine commands and of host checks. Refer to TRN-22 to TRN-25 of Transport and ENG-2, ENG-3 and ENG-25 of Engine results.
+- the flow control of forwarded connections. Refer to TRN-43 to TRN-49 of Transport.
+- the build of images. Refer to IMG-20 to IMG-27 of Images.
+- the limits of memory and processors that a person sets for a workspace. Refer to ISO-18 to ISO-20 of Containers.
+- the limits of the search and of the chat. Refer to SRC-14 to SRC-17 of Search and CHT-16 to CHT-27 of Chat.
 - the speed of a model service. No specification includes it.
 
 ## 3. Terms
@@ -356,7 +356,7 @@ Table 2: The limits
 5. **The workspace maximum, for PRF-28 to PRF-30.**
    - Option A: a setting for each host, with the workspace capacity as the default value.
    - Option B: no maximum. The controller shows a warning when the free memory of the host is low.
-   - Recommendation: option A, with the warning of option B also. Hosts then has the setting in its table.
+   - Recommendation: option A, with the warning of option B also. Table 1 of Projects or a table of Hosts then gets the setting, and HST-44 of Hosts uses it.
 6. **A limit for the total number of workspaces of one controller.**
    - Option A: no limit. The tests use the reference workload.
    - Option B: a maximum of 200 workspaces, and the controller refuses a new workspace above it.

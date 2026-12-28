@@ -23,12 +23,12 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the user, the capabilities and the mounts of a container: Containers
+- the user, the capabilities and the mounts of a container: ISO-1 to ISO-17 of Containers
 - the special contents of the engine image: NST-14 to NST-19 of Nested engine
-- the selection of a harness version, and the tests of a new version: Harnesses
+- the selection of a harness version, and the tests of a new version: HRN-15 to HRN-31 of Harnesses
 - the exact versions and the hashes of downloads: TST-30, TST-31, TST-47, TST-48 and TST-51 of Tests
-- the format of the settings that have an effect on a build: Projects
-- the results of the engine commands, for example `image inspect`: Engine results
+- the format of the settings that have an effect on a build: PRJ-12 and PRJ-22 of Projects
+- the results of the engine commands, for example `image inspect`: ENG-1 to ENG-6 of Engine results
 - the start of a workspace: Lifecycle.
 
 ## 3. Terms
@@ -51,7 +51,7 @@ These subjects are in other specifications:
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
 | engine image | The image from which the controller makes an engine container. |
 | nested engine | The rootless Podman service of one workspace. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | engine command | One call of the engine program on a host. |
 | base image | The image that contains the tools that each workspace needs. |
 | harness image | The base image together with one version of one harness. |
@@ -70,12 +70,12 @@ These subjects are in other specifications:
 | terminal | The text interface that gives input to a program and shows its output. |
 | last good image | The newest image of a harness on a host that was complete and that started a workspace. |
 | time limit | The maximum time between the start and the end of a command or a request. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | image builder | The part of the controller that makes images through the engine of a host. |
 | secret | A value with a name that Mindhead gives to a process as an environment variable and does not show. |
 | login | A credential for an account, or a set of credential files for a project. |
 | label | A name and a value that the engine keeps on a container. |
-| failure | The result when the answer of the engine shows that the engine did not do the command. |
+| failure | The result when the answer shows that the operation did not occur. |
 | record | One item in the store, with a kind and an identifier. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
 

@@ -286,13 +286,7 @@ The kernel status has these fields.
 
 ## 7. Open items
 
-1. **Git references in the shared volume.**
-   Which git references can a workspace read from the read-only volume that workspaces of one project share on a host?
-   - Option A: all references of the project.
-   - Option B: only the references that the checkout needs.
-   - Recommendation: option B, because it protects the other branches.
-   Git flow has the same item with a different recommendation. One decision is necessary for the two items.
-2. **The supervisor report for the second audit.**
+1. **The supervisor report for the second audit.**
    Can the second audit use the first supervisor report?
    - Option A: use the first report again.
    - Option B: get a new report.

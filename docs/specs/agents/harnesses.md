@@ -21,14 +21,14 @@ This specification includes:
 
 This specification does not include:
 
-- the credentials and their transfer. Refer to Logins.
-- the states of an agent and the status fixtures. Refer to Agent status.
-- the use of a provider and its limits. Refer to Usage.
-- the skills that an agent gets. Refer to Skills.
-- the build of an image and its place on a host. Refer to Images.
-- the names of the fields in the file of a custom definition. Refer to Data model.
-- the harnesses, models and hosts that a project permits. Refer to Projects.
-- the start of an agent and the task prompt. Refer to Lifecycle.
+- the credentials and their transfer. Refer to LGN-4 to LGN-26 of Logins.
+- the states of an agent and the status fixtures. Refer to AST-1 to AST-19 and AST-46 to AST-49 of Agent status.
+- the use of a provider and its limits. Refer to USG-1 to USG-35 of Usage.
+- the skills that an agent gets. Refer to SKL-5 and SKL-40 to SKL-46 of Skills.
+- the build of an image and its place on a host. Refer to IMG-20 to IMG-27 of Images.
+- the names of the fields in the file of a custom definition. Refer to DAT-36 of Data model.
+- the harnesses, models and hosts that a project permits. Refer to PRJ-9 to PRJ-18 of Projects.
+- the start of an agent and the task prompt. Refer to LFC-14 to LFC-16 of Lifecycle.
 
 ## 3. Terms
 
@@ -94,7 +94,7 @@ This specification does not include:
 | preference | The selection of a person that tells orchestrators to use a provider more or less. |
 | shell | A terminal of a workspace that runs `bash` for a person, not the agent terminal. |
 | schedule | A record that tells Mindhead to send a text or to start work at specified times. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | project setting | One value of a project that a person can change. |
 | test run | One execution of a test command in a workspace, with its result. |
 
@@ -423,7 +423,7 @@ A test package registry is a server that gives the packages and the version numb
      Offer the others only for direct work of a person.
    - Recommendation: option B.
 8. **The integrity value of a package.**
-   An open item of Tests asks if the project trusts the value of the package registry.
+   TST-48 of Tests uses the integrity value of the package registry.
    The harness tests find a version that does not operate. They do not find a version with hidden damage.
    - Option A: use a new version immediately after its tests pass.
    - Option B: wait 3 days after the publication of a version, so that others can find the damage first.

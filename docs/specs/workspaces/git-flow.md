@@ -25,12 +25,12 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the contents of a snapshot, the saved work and checkpoints: Snapshot
-- the source address, the main branch and the publication setting: Projects
-- the route of the git data to a host, and the limits of a command: Transport
-- the sign-in to a git host, and a login that the person shares with agents: Logins
-- the steps of a start: Lifecycle
-- the merge of tasks by an orchestrator: Supervision
+- the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-44 of Snapshot
+- the source address, the main branch and the publication setting: PRJ-1 to PRJ-9 of Projects
+- the route of the git data to a host, and the limits of a command: TRN-1 to TRN-25 of Transport
+- the sign-in to a git host, and a login that the person shares with agents: LGN-13 to LGN-16 of Logins
+- the steps of a start: LFC-10 to LFC-19 of Lifecycle
+- the merge of tasks by an orchestrator: SUP-34 to SUP-39 of Supervision
 - the view of changes and commits in the window: Review.
 
 ## 3. Terms
@@ -48,7 +48,7 @@ These subjects are in other specifications:
 | engine | Podman or Docker on a host. |
 | store | The database in which the controller keeps its records. |
 | credential | Data that gives a program access to a service. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | mirror | The git repository of a project that the controller keeps on its machine. |
 | origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
 | git reference | A name in a git repository that leads to one commit. A branch is a git reference. |
@@ -74,9 +74,10 @@ These subjects are in other specifications:
 | filter | A program that git starts to change the contents of a file during a checkout or an addition. |
 | key | A secret value that gives a program access to a service. |
 | engine command | One call of the engine program on a host. |
-| success | The result when the engine did the command and the controller read the full answer. |
-| failure | The result when the answer of the engine shows that the engine did not do the command. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| success | The result when the answer shows that the operation occurred, and the controller read the full answer. |
+| failure | The result when the answer shows that the operation did not occur. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| remote object | An object that the controller cannot read or change directly, for example a host, a container, a workspace, a git host or a provider. |
 | publication request | The request of an agent to publish one commit to one branch. |
 | nested repository | A git repository in a directory of the working tree. A submodule is also a nested repository. |
 | loopback address | The address of the local network interface in a network namespace. |
@@ -312,7 +313,6 @@ The commit that the agent publishes contains only the pointer to it. The files a
 
 ### Results
 
-- **GIT-27** The controller must give each git operation exactly one result: success, failure or not known.
 - **GIT-28** If a copy to or from a workspace shows no progress for 3 minutes, the controller must stop the copy.
 - **GIT-29** After a result that is not known, the controller must do the check of table 2 before it repeats the operation.
 - **GIT-30** If the controller cannot calculate a number of commits, the client must show that the number is not known.
@@ -352,6 +352,8 @@ The commit that the agent publishes contains only the pointer to it. The files a
 CMP-3 of Components tells that a push goes from the mirror.
 SNP-25 of Snapshot gives the location of the saved work.
 
+ENG-1 of Engine results gives the three results of each git operation. The number GIT-27 is out of use.
+
 ## 6. Verification
 
 The procedures use a controller, an engine, a git server with a login, and a test git host.
@@ -380,7 +382,6 @@ The test git host gives set answers to the requests for pull requests and issues
 | GIT-24 | Stop the git server. Run `mindhead sync`. Make sure that the answer contains the cause and the age. |
 | GIT-25 | Set the test supervisor to report a false commit identifier. Make sure that the publication request shows the commit of the mirror. |
 | GIT-26 | Change a file without a commit. Publish the branch and pull it. Make sure that each answer tells about the change. |
-| GIT-27 | Let a refresh succeed, let one get a refusal, and break the connection of one. Make sure that the results are success, failure and not known. |
 | GIT-28 | Stop the git program in the container during a copy. Make sure that the copy ends after 3 minutes. |
 | GIT-29 | Break the connection after the origin gets a push and before its answer. Make sure that the controller reads the branch, reports a success and does no second push. |
 | GIT-30 | Damage the git reference of the base commit in the mirror. Make sure that the client does not show 0 commits. |
@@ -405,13 +406,11 @@ The test git host gives set answers to the requests for pull requests and issues
 
 ## 7. Open items
 
-1. **Branches of the origin that a workspace can read, for GIT-17.**
-   Containers has the same item. GIT-17 keeps unpublished commits of agents out, but all branches of the origin are visible.
-   - Option A: the repository volume contains all branches of the origin.
-   - Option B: it contains only the main branch and the base commits of the workspaces on that host.
-   - Recommendation: option A. An agent frequently needs other branches, and they are published.
-     Option A is different from the recommendation in Containers, and one decision is necessary for the two items.
-     A project from a directory of the person needs a warning, because its branches can be private.
+1. **A project from a directory of the person.**
+   GIT-17 lets each workspace read all branches of the origin. For such a project, the directory is the origin, and its branches can be private.
+   - Option A: the client shows the names of the branches and a warning when a person adds the project.
+   - Option B: the mirror gets only the main branch and the branches that the person selects.
+   - Recommendation: option A.
 2. **Git LFS, for GIT-50.**
    - Option A: Mindhead tells about the absent data and does nothing more.
    - Option B: the controller gets the LFS files for the base commit and sends them to the workspace.

@@ -23,10 +23,10 @@ This specification includes:
 These subjects are in other specifications:
 
 - the frames, the confirmations and the break of a forwarded connection: TRN-43 to TRN-49 of Transport
-- the preview of a web page and its own local port: Preview
-- the project port list and its check: Projects
-- the ports of nested containers in the network of the workspace: Nested engine
-- the ports that lead to a serial device: Devices
+- the preview of a web page and its own local port: PRV-1 to PRV-11 of Preview
+- the project port list and its check: PRJ-9 of Projects
+- the ports of nested containers in the network of the workspace: NST-2 of Nested engine
+- the ports that lead to a serial device: DEV-19 to DEV-22 of Devices
 - the connections from a workspace to other machines: Network access.
 
 UDP ports are not a part of the product. No specification includes them.
@@ -56,12 +56,12 @@ UDP ports are not a part of the product. No specification includes them.
 | device port | The port on the loopback address of a workspace that leads to a serial device. |
 | link | The data connection between the controller and one supervisor. |
 | loopback address | The address of the local network interface in a network namespace. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | terminal | The text interface that gives input to a program and shows its output. |
 | busy connection | A forwarded connection with more than 16 KiB of unconfirmed data. |
 | unconfirmed data | The data of a forwarded connection that one end sent and the other end did not confirm. |
 | connection limit | The maximum number of open forwarded connections of one workspace. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | control character | A character that can change how a terminal or display shows text. |
 | local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
 | device permission | The decision of a person that a workspace or a project can use a serial device. |

@@ -402,10 +402,3 @@ A result without a date says little, because the product and the services change
    - B: pin the digest, and change it in each release.
 
    Recommendation: A, and the status page tells this.
-
-3. The product takes a new version of a harness from the npm registry without a hash that the project pins.
-
-   - A: trust the integrity value of the registry.
-   - B: pin the version and hash of each harness in each release.
-
-   Recommendation: A, because harnesses change faster than the product.

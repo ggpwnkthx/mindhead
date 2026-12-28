@@ -3,7 +3,7 @@
 This file lists the decisions that the specifications need.
 Section 7 of each specification gives the full text of its open items.
 A number in this file does not change. When a decision closes an item, remove the item and do not use its number again.
-A new item gets the next free number, which is 252.
+A new item gets the next free number, which is 254.
 
 The file [decisions](decisions.md) lists the decisions that are in the requirements, but that the project owner did not make.
 
@@ -19,7 +19,6 @@ These contradictions are not settled. A person must decide.
 | 8 | LFC-17, SUP-12, SUP-15 | LFC-17 continues an interrupted start. SUP-15 does not tell if this is a new attempt. | A: the same attempt continues. B: each start that continues is a new attempt. | A | Lifecycle |
 | 95 | EGR-44, LFC-2, LFC-7, LFC-8 | EGR-44 does not permit the state `running` after a failed gate replacement without a route. Table 3 of Lifecycle has no transition for this failure. | A: a gate replacement is a restart. B: table 3 gets a transition from `running` to `error`. C: the state stays `running`, and the clients show the network failure separately. | C | Network access |
 | 96 | T2, LFC-8, CMP-36 | The controller opens no link to an adopted workspace. LFC-8 then gives `unreachable`, although the main container runs. | A: LFC-8 applies only to a workspace that the controller controls. B: LFC-8 applies always. C: the controller opens a link that only reads. | A | Lifecycle |
-| 10 | GIT-17, open item 1 of Containers | Containers and Git flow have the same item, with contrary recommendations. GIT-17 already keeps unpublished commits of other agents out. | A: the repository volume contains all branches of the origin. B: it contains only the references that the checkout needs. | A, because GIT-17 gives the protection | Containers, Git flow |
 | 97 | T-6 of Threat model, table 1 of Projects | The two specifications recommend a different default network mode for a new project. | A: `open`. B: `public`. C: `allowlist` with the destinations of the harness and of the package registries. | B for the first complete case, with a client that offers C | Projects, Threat model |
 | 98 | HST-49, T16, ENG-20 | A host that never answers cannot show that its objects are absent. Its workspace records then stay, and the person cannot remove the host. | A: a person confirms that the host is lost, and the controller keeps removal records. B: the records stay, and the person can hide them. | A, together with items 4 and 43 | Hosts |
 | 99 | ISO-39, ISO-40 | ISO-39 has a condition for a host without seccomp. ISO-40 needs the exact seccomp profile on each host. | A: the controller refuses a start on such a host. B: the controller permits the start with a warning. | A | Hosts |
@@ -28,6 +27,7 @@ These contradictions are not settled. A person must decide.
 | 102 | CMP-17, NAV-23, NAV-24, NAV-47 | CMP-17 permits only view preferences in the local storage. The seen marks and the text that is not sent also need a location. | A: the store of the controller has both. B: the store has the seen marks, and CMP-17 also permits the text that is not sent. | B | Navigation |
 | 103 | SNP-43, SNP-44, REV-15 | Snapshot has no group for the checkpoint before the undo of a change. It is not clear when the supervisor can delete it. | A: it is an undo point. B: it is an automatic checkpoint. | A | Review |
 | 104 | TRN-30, INS-17 | TRN-30 refuses a supervisor with a different protocol version. Each such upgrade then stops the contact with all `running` workspaces. | A: keep TRN-30. B: the controller also uses the protocol version of the release before it, and TRN-30 changes. | B | Installation |
+| 201 | CMP-12, CMP-13, CMP-37, DMO-13, DMO-15 | Components lets demo mode answer without the server token. Demo mode needs the same rules for a request as normal mode, and a page on the same machine can otherwise use it. | A: demo mode needs its own server token, which the start command puts into the link, and CMP-12, CMP-13 and CMP-37 lose their exception. B: demo mode accepts each request from a loopback address, and Demo mode gets an exception. | A | Demo mode |
 
 T2, T14 and T16 are transitions in table 3 of Lifecycle.
 
@@ -36,10 +36,10 @@ T2, T14 and T16 are transitions in table 3 of Lifecycle.
 | Subject | Specifications that refer to the subject |
 | --- | --- |
 | The signs, for example a color, for the states in the window | Lifecycle, Agent status |
+| The tables of the database | Data model |
 | The screenshot editor, except for PRV-34 and PRV-35 | Preview |
 | How the supervisor reads the record of a harness for the chat | Chat |
 | The text format of messages and steps in the chat | Chat |
-| The parameters of each method of the server interface | Server interface |
 | The languages of the window | Accessibility |
 | The search in the files of a repository | Search |
 | Packages for the package managers of operating systems | Installation |
@@ -153,6 +153,7 @@ Components, Nested engine, Delivery and Chat have no open items.
 | 115 | The interval of the refresh, for GIT-2 | A: 2 minutes for each project with a `running` workspace. B: 2 minutes only for the project that the person looks at, and 15 minutes for the others. | A. One small request in 2 minutes is a low load for a git host |
 | 116 | The number of issues, for GIT-44 | A: the newest 50 issues, with a mark if there are more. B: all issues, page by page. | B. A person who looks for an old issue cannot find it with option A |
 | 117 | Hooks of the person during a publication, for GIT-8 | A: no hook runs. B: a person can name a program that examines the commits before each publication. | A. The checks of the git host still apply |
+| 252 | A project from a directory of the person, whose branches can be private | A: the client shows the names of the branches and a warning when a person adds the project. B: the mirror gets only the main branch and the branches that the person selects. | A |
 
 #### Ports
 
@@ -305,6 +306,7 @@ Components, Nested engine, Delivery and Chat have no open items.
 | 168 | The exchange of the API version | A: a header in each request. B: a separate call that gives the versions. | B |
 | 169 | The number of API versions that the server supports | A: one version. B: two successive versions. | B. A window that is open during an upgrade then continues to operate |
 | 170 | The time for which the server keeps an operation identifier | A: without a limit. B: 30 days. | B |
+| 253 | The exact parameters of each method | A: Server interface gets a table of names and types for each method. B: each release gives a description of the methods that a program can read, and the tests compare the server with it. | B. The description and the server can then not disagree |
 
 #### Agent command
 
@@ -362,7 +364,6 @@ Components, Nested engine, Delivery and Chat have no open items.
 | 183 | The text of a notification, for NAV-25 | A: the name of the agent and the type of the entry. B: also the first words of the question or the message. | A, with option B as a setting |
 | 184 | Notifications for finished work | A: only the entries of the needs list cause a notification. B: a second setting also sends a notification when an agent completes its turn. | B, with this setting off at the start |
 | 185 | Notifications without an open window | A: only an open window sends notifications. B: the controller also sends them to a service that the person selects. | A for the first version, because option B sends data to a service outside the machine |
-| 186 | The definition of the Inbox | A: change the definition to "The list of entries that need a person, and of results that no person examined". B: show the entries for logins and hosts on a different page. | A. The person then has only one place to examine |
 | 187 | Entries that the person cannot repair now, for NAV-10 | A: count these entries. B: show them, but do not count them until the loss of contact continues for 5 minutes. | B. A short loss of the network does not need the person |
 
 #### Review
@@ -392,7 +393,6 @@ Components, Nested engine, Delivery and Chat have no open items.
 | --- | --- | --- | --- |
 | 199 | The use of demo mode | A: demo mode is for tests and for developers of Mindhead only. B: demo mode is also a function for a new person, who looks at the product before the installation of an engine. | B. The requirements are the same, and the sample data then needs an examination by a person who does not know the product |
 | 200 | Recorded or generated data, for DMO-16 | A: only generated data. B: recorded data for terminals and conversations, and generated data for all other data. | B, with a secret scan of all recorded data |
-| 201 | The access to demo mode | A: demo mode needs its own server token, which the start command puts into the link. B: demo mode accepts each request from a loopback address. | A. The sign-in then has tests, and a page from a different web origin gets no access |
 | 202 | Browser data at the same port, for DMO-10 | A: demo mode uses different names for all values in the browser. B: demo mode uses a different loopback host name, for example `demo.localhost`. | A, because it also operates in a browser that does not know the host name |
 | 203 | An answer to the input of a terminal, for DMO-25 | A: the terminal shows the typed characters, and a message after Enter. B: the terminal refuses all input. | A. The tests of the terminal view need input |
 
@@ -404,7 +404,6 @@ Components, Nested engine, Delivery and Chat have no open items.
 | --- | --- | --- | --- |
 | 30 | The start of the end-to-end suites and the screen reader suite in an automatic run | A: never. B: the end-to-end suite before each release, and the screen reader suite when a person starts it. C: both suites for each change. | B |
 | 92 | The digest of the operating system image | A: use the tag. B: pin the digest and change it in each release. | A, and the status page tells this |
-| 93 | The hash of a new harness version | A: trust the integrity value of the registry. B: pin the version and the hash in each release. | A |
 
 #### Accessibility
 
@@ -497,6 +496,7 @@ A requirement or a rule closed each of these items.
 | 6 | Two groups of specifications | There is only one group. |
 | 7 | Reconciliation by a controller that is not the owner | STO-33 |
 | 9 | The identity of the seccomp profile | ISO-40 |
+| 10 | The branches in the repository volume | GIT-17, and D-18 of the decisions |
 | 12 | The network properties before network reuse | EGR-41 and EGR-42 |
 | 13 | A failed gate replacement. Item 95 stays open. | EGR-43 |
 | 18 | The directory of the control sockets | TRN-54 and TRN-55 |
@@ -518,3 +518,5 @@ A requirement or a rule closed each of these items.
 | 37 | The scroll behavior in a browser | TST-38 |
 | 39 | A pick with the arrow keys and a screen reader | PRV-36 |
 | 40 | The verification of PRV-12 | Section 6 of Preview |
+| 93 | The hash of a new harness version | HRN-15, HRN-19 and TST-48, and D-46 of the decisions |
+| 186 | The definition of the Inbox | The glossary, and D-52 of the decisions |

@@ -74,7 +74,7 @@ This specification does not include:
 | conversation | The history that a harness keeps and can continue after a new start. |
 | audit | The set of checks that the controller does on the containers of a workspace. |
 | engine command | One call of the engine program on a host. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | absent | The answer of the engine that there is no such object. This answer is a success of a read. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | test engine | An engine for tests that gives a set answer to each engine command. |

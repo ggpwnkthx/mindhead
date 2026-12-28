@@ -24,11 +24,11 @@ This specification includes:
 This specification does not include:
 
 - the notices to an orchestrator about a usage limit, and the continuation of a task. Refer to SUP-29 through SUP-31 of Supervision.
-- the credentials and their renewal. Refer to Logins.
-- the state `limited` of an agent and its source. Refer to Agent status.
-- the prices in the model catalog. Refer to Harnesses.
-- the start limit and the limit of parallel tasks. Refer to Supervision.
-- the use of processor, memory and disk on a host. Refer to Hosts.
+- the credentials and their renewal. Refer to LGN-29 to LGN-41 of Logins.
+- the state `limited` of an agent and its source. Refer to AST-1 to AST-3 of Agent status.
+- the prices in the model catalog. Refer to HRN-39 to HRN-42 of Harnesses.
+- the start limit and the limit of parallel tasks. Refer to SUP-10 and SUP-15 to SUP-18 of Supervision.
+- the use of processor, memory and disk on a host. Refer to HST-41 to HST-44 of Hosts.
 
 ## 3. Terms
 
@@ -73,7 +73,7 @@ This specification does not include:
 | held task | A task that waits in the task queue because its provider has the status `limited`. |
 | preference | The selection of a person that tells orchestrators to use a provider more or less. |
 | documented interface | An interface that the provider describes for other programs in its public documents. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | access token | A value that gives access to an account. |
 | project setting | One value of a project that a person can change. |
 

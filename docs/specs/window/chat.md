@@ -40,7 +40,7 @@ It does not include these subjects:
 | conversation | The history that a harness keeps and can continue after a new start. |
 | record of a harness | The files in which a harness writes its conversation. |
 | activity event | One item of the record of an agent, with an identifier and a time. |
-| Inbox | The list of items from agents that need a person, for example a question or a report. |
+| Inbox | The part of the window with the needs list and the finished list. |
 | message queue | The messages of a person that wait for an agent, in sequence. |
 | event page | One answer to `activity.list`, with activity events, a cursor and a flag `more`. |
 | cursor | The value that tells the server which changes the window has. |

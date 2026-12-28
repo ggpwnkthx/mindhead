@@ -5,13 +5,21 @@ Identifier: CLI
 
 ## 1. Purpose
 
-A person can control Mindhead from a terminal. A program needs predictable answers for the same operations.
+A person can control Mindhead from a terminal, also on a machine without a browser.
+A script can use the same commands, and thus needs answers with a fixed form.
+This specification gives each command, the selection of its object and the form of its result.
 
 ## 2. Scope
 
-This specification covers command selection and results on the machine of the person.
-The catalog names the specifications for the operations.
-Agent command covers use inside a workspace. Server interface covers the connection.
+This specification includes the command `mindhead` on the machine of the person: its catalog, the selection of objects, the output and the confirmations.
+
+This specification does not include these subjects:
+
+- the behavior of each operation. The last column of the catalog names the specification.
+- the command `mindhead` in a workspace. Refer to AGC-1 to AGC-45 of Agent command.
+- the calls between the CLI and the server. Refer to API-10 to API-17 and API-40 of Server interface.
+- the installation and the start of the program for the first time. Refer to INS-1 to INS-13 of Installation.
+- the pages of the window. Refer to NAV-7 and NAV-39 of Navigation.
 
 ## 3. Terms
 
@@ -61,12 +69,10 @@ Agent command covers use inside a workspace. Server interface covers the connect
 | store | The database in which the controller keeps its records. |
 | repository | The git repository of the workspace, in `/workspace`. |
 | working tree | The files of the repository on the disk, without the data of git. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
-| lost answer | The condition when the agent-start mark is `asked` and the supervisor shows no agent terminal. |
-| active workspace | A workspace that is not archived and has a main container that runs. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| remote object | An object that the controller cannot read or change directly, for example a host, a container, a workspace, a git host or a provider. |
 | use case | A result that a user gets from the product, with a short example. |
 | text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
-| public skill | A skill in a public repository. |
 | secret value | A credential, a secret, the server token or a sign-in code. |
 | pull request | A request on a git host to merge a branch. GitLab uses the name merge request. |
 | local port | The port of a forward on the machine of the person. |
@@ -77,115 +83,246 @@ Agent command covers use inside a workspace. Server interface covers the connect
 | saved command | One line for the shell that a person keeps and starts in a workspace. |
 | sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
 | workspace examination | The set of reads that give the condition of one workspace when a person asks for it. |
-| check result | The result of one check of an examination: `ok`, `fail` or `not known`. |
 | fault report | One file with diagnostic data that a person can attach to a description of a fault. |
 | dependency | A task that must be `done` before a different task can start. |
+| git reference | A name in a git repository that leads to one commit. A branch is a git reference. |
+| undo point | The checkpoint that the supervisor makes immediately before a restore. |
+| omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. |
+| failed snapshot | An operation that did not give a snapshot. |
+| demo mode | The mode that uses sample data for the product. |
+| control character | A character that can change how a terminal or display shows text. |
+| harness prompt | A question of the harness in the terminal that can use the next input as an answer. |
+| input authorization | The permission of a person for input at a harness prompt. |
+| login policy | The value of a host that tells if account logins go to the workspaces on that host. |
+| git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
+| project setting | One value of a project that a person can change. |
+| harness tests | The tests that a harness version must pass before an agent gets it. Table 2 of Harnesses gives them. |
+| product version | The version number of a release, in the form `MAJOR.MINOR.PATCH`. |
+| current image | An image with the name that the present build inputs give. |
+| current version | The approved version that a new agent gets. |
+| usage figure | One value that tells how much of a plan or of a balance is used or available. |
+| pinned commit | The commit of a public repository that Mindhead reads until a person requests an update. |
+| start limit | The maximum number of attempts in a project until the person renews the limit. |
 
 ## 4. Concepts
 
-### Selection
+### What the CLI does
 
-A command starts with `mindhead`. Arguments select objects. Options change the operation.
+The CLI is a client of the server, the same as the window. It has no data of its own.
+For most commands, it finds the server, sends one or more calls and prints the answer.
 
-A command with a mandatory workspace argument has no implicit target.
-For a workspace, an exact name or identifier takes priority over a unique name prefix.
-For a project, an explicit name or identifier takes priority. A name without an exact match permits a unique match without regard to case.
+The CLI finds the server through the server contact file under CMP-21 of Components.
+The file can be old. The controller can also be active but too busy to answer.
+If the CLI starts a second controller in that case, two programs can write to one store.
+Thus the CLI starts a server only after proof that no controller has the store.
+The exclusive write access of STO-25 and STO-26 of Store gives this proof.
 
-`new`, `tasks` and `orchestrate` infer a project without `--project`. The candidates come from the root directory of the current repository or its origin address.
-With no match outside a known project, a single registered project gives a default.
-A failed lookup differs from a successful check that finds no repository.
-An omitted scope for a global secret has no such inference.
+A command has the form `mindhead <command> <arguments> <options>`.
+An argument names an object or gives a text. An option starts with `--` and changes the operation.
 
-### Catalog
+### Selection of an object
 
-Each row gives a command family and the specifications for its effects.
-Short names after a group command are subcommands of that group.
+A person types a name and not an identifier. The CLI must find exactly one object for it.
 
-| Group | Operations | Specifications |
+For a workspace, the CLI uses this sequence:
+
+1. The identifier or the full name of a workspace.
+2. The start of a name, if only one workspace has a name with this start.
+
+For a project, the CLI uses this sequence:
+
+1. The identifier or the full name of a project.
+2. The full name without a difference between capital letters and small letters, if only one project agrees.
+
+If two objects agree in the same step, the CLI changes nothing and names the two objects.
+A command that needs a workspace never selects one by itself.
+
+The commands `new`, `tasks` and `orchestrate` can find the project from the present directory:
+
+1. The option `--project` has priority.
+2. The CLI looks for the project whose source is the root directory of the present repository.
+3. The CLI looks for the project with the origin address of the present repository.
+4. If the directory has no repository, and there is only one project, the CLI uses this project.
+
+A failure of `git` in this search is different from the answer that there is no repository.
+After a failure, the CLI cannot know that the present directory belongs to a different project.
+It thus asks for `--project`. An agent in the incorrect project can cost work and money.
+
+For a secret, there is no such search. Without `--project`, the secret range is all projects, and the CLI tells this.
+
+### The catalog
+
+Tables 1 to 7 give each command. Square brackets show an optional part, and a slash between two values shows a selection.
+
+Table 1: Start, examination and hosts
+
+| Command | Effect | Rules |
 | --- | --- | --- |
-| Start and serve | `mindhead` opens a window. `--tab` selects a browser tab. `serve` starts the server alone. `--demo` selects sample data. `--port` and `--listen` select the address. | CMP-11 of Components, Demo mode |
-| Status and examination | `status` lists hosts with their projects and workspaces. `doctor [host]` examines prerequisites. `--deep` adds operational checks. | ENG-28 of Engine results, Hosts |
-| Hosts | `host add` records a target with `--name`, `--port` and `--identity`. `host set` changes the engine or login permission. `host login` opens shared connections. `host rm` forgets an unused host. | Hosts, TRN-3 of Transport |
-| Projects | `project add` registers a directory or git address. `project set` changes defaults. `project rm` removes the project. `--agents` includes all its workspaces. | Projects, SNP-30 of Snapshot |
-| Orchestration and tasks | `orchestrate` starts the orchestrator or sends a goal. `--issue` selects up to 10 issues. `--pause` and `--resume` control new starts. `--reset` replaces an idle orchestrator after a save. | SUP-1 of Supervision, DLV-16 of Delivery |
-| Orchestration and tasks | `tasks` shows the plan and dependencies. `--now` adds activity. `--wide` adds locations and attempts. `--problems` selects problems. | SUP-20 of Supervision |
-| Workspaces | `new` starts an agent from a task prompt or `--issue`. `--base` selects a branch. `--skill` adds a skill. `model` lists models or selects one. | LFC-2 of Lifecycle, Harnesses, Skills |
-| Workspaces | `ls` lists current workspaces. `--archived` selects archived ones. `--now` adds activity. `pin` and `unpin` set and clear priority. | LFC-2 of Lifecycle, Navigation |
-| Workspaces | `stop` keeps volumes. `start` resumes work. `restart` replaces containers. `archive` stops work and sets the archived mark. `unarchive` removes the archived mark. | LFC-2 of Lifecycle |
-| Workspaces | `rm` requests removal. The answer identifies saved work or the confirmed loss. | LFC-2 of Lifecycle, SNP-26 of Snapshot |
-| Workspaces | `attach` needs a terminal and connects to the agent terminal. `--shell` selects a shell. `Ctrl-\` disconnects. `audit` shows isolation checks. | CMP-25 of Components, ISO-21 to ISO-24 of Containers |
-| Messages and queue | `send` and `say` request immediate delivery. `say --queue` defers delivery. `template` lists templates. `--template` and `--set` supply text and values. | DLV-16 of Delivery, Prompts |
-| Messages and queue | `queue [workspace]` lists positions and causes of delay. `add` appends text. `edit` replaces text. `move` changes position. `now` requests immediate delivery. | DLV-2 of Delivery, STO-8 of Store |
-| Messages and queue | `queue pause` holds ordinary messages. `resume` releases them. `rm` deletes one entry. `clear` deletes all entries at the selected revision. | DLV-23 to DLV-27 of Delivery, STO-8 of Store |
-| Review and checkpoints | `run` lists saved commands. A name starts the selected command in a shell. `read --lines` gives recent terminal text. `search` finds conversation text. `diff` shows changes. | Review, Search, Prompts |
-| Review and checkpoints | `checkpoints` lists restore points. `checkpoint` makes a labeled copy. `restore` selects one by number. `--move-branch` also moves the branch. `--quiet` omits the agent notice. | SNP-31 to SNP-37 of Snapshot |
-| Publication | `pull` copies the branch to a local repository. `--into` selects the directory. `--all` selects all branches. `publish` pushes a branch and requests a pull request unless `--no-pr` applies. | Git flow, CMP-3 of Components |
-| Ports and devices | `ports` lists listeners and forwards. `forward` maps selected ports or all listeners to local ports. `devices` lists devices and holders. `device share` grants workspace or project access. `--off` cancels a grant or forward. | Ports, Devices |
-| Usage | `usage` shows service use. `--now` requests fresh values. `usage bias` sets `more`, `less` or `none`. `--reset` clears all preferences. | Usage |
-| Logins and secrets | `login` lists accounts or starts sign-in. `--device` selects a code. `--key` or `--token` selects secret input. `--files` selects credential files. `logout` revokes local use. | LGN-1 to LGN-3 of Logins, Projects |
-| Logins and secrets | `login add` registers a provider. `login remove` deletes its definition. `login share` sets access by project or harness. | LGN-13 of Logins |
-| Logins and secrets | `secret set` stores a value. `secret rm` deletes it. `--project` limits the scope to one project. | Projects |
-| Skills | `skill` lists the library. `add` imports local or public content. `show` gives contents. `share` sets project access. `rm` removes a skill. | Skills |
-| Skills | `skill give` installs one skill. `skill take` withdraws it. | Skills |
-| Skills | `skill repo` has six operations. `guide` explains the choices. `ls` lists sources. `add` pins a revision. `share` sets access. `update` changes the pin and `rm` removes the source. | Skills |
-| Harnesses | `harness` lists versions and uses. `harness update` checks for new versions. | Harnesses |
-| Maintenance | `prune [host]` removes unused obsolete resources on the selected host. | Images |
+| `mindhead [--tab]` | Starts the server if none runs. Opens the window in a browser of its own, or in a tab. | CMP-11 of Components |
+| `serve [--port n] [--listen address]` | Starts the server without a window. | CMP-11 of Components, THR-8 of Threat model |
+| `serve --demo [--port n]` | Starts demo mode. | DMO-1 to DMO-4 of Demo mode |
+| `status` | Lists the hosts, the projects and the workspaces with their states. | ENG-28 of Engine results |
+| `doctor [host] [--deep]` | Examines a host. With `--deep`, starts test containers there. | HST-27 to HST-33 of Hosts, DGN-25 of Diagnostics |
+| `host add <SSH target> [--name] [--port] [--identity file] [--engine podman/docker]` | Adds a host. | HST-2 to HST-9 of Hosts |
+| `host set <host> [--name] [--engine] [--logins on/off]` | Changes the name, the engine or the login policy. | HST-15 and HST-40 of Hosts, LGN-17 and LGN-40 of Logins |
+| `host login <host> [--workspaces n]` | Opens shared connections, with the questions of `ssh` in the terminal. | HST-34 to HST-38 of Hosts |
+| `host rm <host>` | Forgets a host that is not in use. | HST-49 and HST-50 of Hosts |
+| `prune [host]` | Removes old Mindhead objects that no workspace uses. | IMG-34 to IMG-38 of Images |
 
-Project defaults include these options:
+Table 2: Projects, orchestration and tasks
 
-- `--setup` and `--test-command` for commands
-- `--image` and `--containers` for the environment
-- `--host`, `--harness` and `--model` for agent selection
-- `--network` with `open`, `public` or `allowlist` and `--allow` for destinations
-- `--memory` and `--cpus` for capacity
-- `--publish` with `ask`, `allow` or `deny` for publication
-- `--ports` for automatic forwards.
+| Command | Effect | Rules |
+| --- | --- | --- |
+| `project add <address or directory> [--name] [--host] [--harness]` | Adds a project. | PRJ-1 to PRJ-8 of Projects |
+| `project set <project> <options>` | Changes project settings. Table 1 of Projects gives the options and their values. | PRJ-9 to PRJ-16 of Projects |
+| `project rm <project> [--agents]` | Removes a project. With `--agents`, removes its workspaces first. | PRJ-41 to PRJ-50 of Projects |
+| `orchestrate ["<goal>"] [--project]` | Starts the orchestrator of the project, or sends it a goal. | SUP-1 of Supervision |
+| `orchestrate --issue <numbers>` | Gives up to 10 issues of the git host as goals. | GIT-45 of Git flow |
+| `orchestrate --pause`, `orchestrate --resume` | Stops new starts, or permits them and renews the start limit. | SUP-15 to SUP-18 of Supervision |
+| `orchestrate --reset` | Replaces an orchestrator that has no work, after a save of its work. | SNP-24 of Snapshot |
+| `orchestrate <settings>` | Changes the limits for the agents. The list below this table gives the options. | PRJ-9 of Projects |
+| `tasks [--project] [--now] [--wide]` | Shows the plan with dependencies. `--now` adds the activity, and `--wide` adds locations and attempts. | SUP-20 and SUP-22 of Supervision |
+| `tasks --problems` | Shows only the tasks whose record and workspace disagree. | SUP-24 of Supervision |
 
-The orchestrator has separate controls for its agents:
+These options of `orchestrate` change the settings:
 
-- `--agents` and `--models` for permitted harnesses and models
-- `--hosts` and `--at-once` for placement and parallel work
-- `--public-skills` and `--assess-skills` for public skills.
+- `--harness` and `--model` for the orchestrator itself
+- `--agents` and `--models` for the harnesses and the models of its agents
+- `--hosts` and `--at-once` for the hosts and the number of agents at one time
+- `--public-skills` with `off`, `ask` or `allow`, and `--assess-skills` with `on` or `off`.
 
-### Additional arguments
+Table 3: Workspaces
 
-- `host set --engine` selects `podman` or `docker`. `--logins` takes `on` or `off`.
-- `host login --workspaces` sets the planned workspace count.
-- `new --name` names a workspace. `--template` supplies a task prompt with values from `--set`.
-- The model argument `default` restores the choice of the harness.
-- `queue edit` and `queue now` select an entry by position from 1. `queue move` adds a destination position.
-- `search` accepts `--project` and `--workspace` filters.
-- `publish` takes `--title` and `--body` for a pull request. `--branch` selects its branch.
-- `forward` accepts pairs of the form `<port>:<local port>`.
-- `login add` takes `--url` and `--models`. `--speaks` selects the protocol.
-- `login share` accepts `--for` for a harness list. `--models off` reserves a login for git.
+| Command | Effect | Rules |
+| --- | --- | --- |
+| `new "<task>" [--project] [--host] [--harness] [--model] [--name] [--base branch] [--skill]` | Starts a new agent for a task prompt. | T1 of Lifecycle, HRN-45 of Harnesses |
+| `new --issue <number>`, `new --template <name> --set <field>=<value>` | Starts a new agent for an issue, or with the text of a template. | GIT-45 of Git flow, TPL-10 to TPL-16 of Prompts |
+| `model [workspace] [model]` | Lists the models, or changes the model of an agent. The value `default` lets the harness select. | HRN-46 to HRN-50 of Harnesses |
+| `ls [--now] [--archived]` | Lists the workspaces, or those with the archived mark. | NAV-30 of Navigation |
+| `pin <workspace>`, `unpin <workspace>` | Puts a workspace first in the lists, or not. | CLI-17 |
+| `stop <workspace>`, `start <workspace>` | Stops the containers and keeps the volumes. Starts them again. | LFC-10 to LFC-16 of Lifecycle |
+| `restart <workspace> [--force]` | Replaces the containers with new ones from the current image. | LFC-13 of Lifecycle, IMG-32 of Images |
+| `archive <workspace>`, `unarchive <workspace>` | Stops the workspace and sets the archived mark. Removes the mark. | Section 4.10 of Lifecycle |
+| `rm <workspace>` | Removes a workspace after a snapshot. | SNP-17 to SNP-26 of Snapshot |
+| `attach <workspace> [--shell]` | Connects the terminal of the person to the agent terminal or to a shell. `Ctrl-\` ends only the connection. | CMP-25 of Components |
+| `audit <workspace>` | Does the audit again and shows each check. | DGN-32 of Diagnostics |
 
-### Results and consent
+Table 4: Messages
 
-CMP-21 of Components gives the source of the server token.
-A private server contact file identifies a server. A failed health check gives no proof of absence.
-The exclusive access check under STO-25 and STO-26 of Store distinguishes an active controller from stale contact data.
+| Command | Effect | Rules |
+| --- | --- | --- |
+| `send <workspace> "<text>" [--template name] [--set field=value] [--force]` | Sends a text immediately. | DLV-16 to DLV-20 of Delivery |
+| `say <workspace> "<text>" [--queue]` | Sends a text immediately, or puts it into the message queue. | DLV-13 to DLV-15 of Delivery |
+| `queue [workspace]` | Shows each queue entry with its position and the cause of its wait. | DLV-23 to DLV-26 of Delivery |
+| `queue add <workspace> "<text>"` | Adds an entry at the end. | DLV-24 of Delivery |
+| `queue edit <workspace> <n> "<text>"` | Changes the text at position `n`. | DLV-2 of Delivery |
+| `queue move <workspace> <n> <to>` | Moves an entry. | STO-8 of Store |
+| `queue now <workspace> <n>` | Sends an entry before the others. | DLV-25 and DLV-26 of Delivery |
+| `queue rm <workspace> <n>`, `queue clear <workspace>` | Deletes one entry, or all entries that the CLI showed. | CLI-23, CLI-24 |
+| `queue pause <workspace>`, `queue resume <workspace>` | Stops the automatic delivery of messages, or continues it. | CLI-24 |
+| `template` | Lists the templates with their fields and projects. | TPL-6 of Prompts |
 
-Program mode gives a structured result for a script. Interactive commands need a terminal.
-Standard output carries results. Standard error carries diagnostics. A shell gets a numeric exit code.
+Table 5: Review, checkpoints, publication, ports and devices
 
-A successful submission can leave a message in the message queue. An interrupted connection can leave the effect unknown.
-An operation identifier lets the server recognize a retry under API-16 of Server interface.
+| Command | Effect | Rules |
+| --- | --- | --- |
+| `run <workspace> [name]` | Lists the saved commands, or runs one in a shell of its own. | TPL-18 to TPL-24 of Prompts |
+| `read <workspace> [--lines n]` | Prints the last lines of the agent terminal. | LNK-27 of Link messages |
+| `search "<words>" [--project] [--workspace]` | Finds words in conversations. | SRC-1 to SRC-26 of Search |
+| `diff <workspace>` | Prints the changes from the base. | REV-6 to REV-12 of Review |
+| `checkpoints <workspace>`, `checkpoint <workspace> [label]` | Lists the checkpoints, or makes one. | REV-27 of Review, SNP-44 of Snapshot |
+| `restore <workspace> <n> [--move-branch] [--quiet] [--force]` | Restores a checkpoint. The options also move the branch, or send no message to the agent. | SNP-33 to SNP-37 of Snapshot, REV-30 to REV-33 of Review |
+| `pull <workspace> [--into directory] [--all]` | Copies one branch, or all branches, to a repository of the person. | GIT-47 to GIT-49 of Git flow |
+| `publish <workspace> [--title] [--body] [--branch] [--no-pr] [--force]` | Publishes the branch, and makes a pull request unless `--no-pr` is there. | GIT-37 to GIT-43 of Git flow |
+| `ports [workspace]` | Lists the workspace ports and the forwards. | PRT-2 and PRT-24 of Ports |
+| `forward <workspace> [port[:local port]] [--off]` | Opens or closes a forward. Without a port, it applies to all workspace ports. | PRT-10 to PRT-23 of Ports |
+| `devices` | Lists the serial devices, their states and their permissions. | DEV-5 and DEV-38 of Devices |
+| `device share <device> <workspace> [--off]`, `device share <device> --project <project> [--off]` | Gives or ends a device permission. | DEV-12 to DEV-17 and DEV-39 of Devices |
 
-A destructive operation deletes data or replaces work. Its confirmation identifies the exact objects and effects.
-Loss confirmation has additional conditions under SNP-18 to SNP-22 of Snapshot.
-For immediate messages, `--force` concerns the current terminal prompt under DLV-16 of Delivery.
-It gives no general permission to delete data.
+Table 6: Usage, logins and secrets
 
-With `restore`, `--force` requests a change during an active turn.
-With `restart`, it requests replacement despite other processes. With `publish`, it requests a force push.
-For removal, open item 4 covers `--force`.
+| Command | Effect | Rules |
+| --- | --- | --- |
+| `usage [--now]` | Shows the usage figures, or asks the providers first. | USG-1 to USG-4 and USG-17 of Usage |
+| `usage bias <provider> <more/less/none>`, `usage bias --reset` | Sets one preference, or sets all to `none`. | USG-36 to USG-39 of Usage |
+| `login` | Lists the logins and what each one is for. | THR-30 of Threat model |
+| `login <provider> [--device] [--key] [--token]` | Signs in to a provider: in a browser, with a code from a different device, or with a secret value. | LGN-3 of Logins |
+| `login <address>` | Stores a token for a git host. | GIT-13 of Git flow |
+| `login <name> --files <paths> [--project]` | Stores credential files for a service. | LGN-13 of Logins |
+| `login add <name> --url <address> --models <models> [--speaks protocol]` | Adds a provider definition. | CLI-34 |
+| `login remove <name>` | Deletes a provider definition. | CLI-34 |
+| `login share <name> [--project] [--for harnesses] [--models on/off] [--off]` | Changes which projects and harnesses get a login. | LGN-13 and LGN-15 of Logins |
+| `logout <name>` | Deletes a login and its copies in the workspaces. | LGN-27 of Logins |
+| `secret set <name> [--project]`, `secret rm <name> [--project]` | Stores or deletes a secret. The value comes from the terminal or from standard input. | PRJ-31 to PRJ-38 of Projects |
+
+Table 7: Skills and harnesses
+
+| Command | Effect | Rules |
+| --- | --- | --- |
+| `skill` | Lists the library. | SKL-6 of Skills |
+| `skill add <directory or owner/repo/name> [--name] [--project]` | Adds a skill to the library. | SKL-1 to SKL-4 and SKL-17 of Skills |
+| `skill show <name>` | Prints the text and the list of files. | SKL-49 of Skills |
+| `skill share <name> [--project] [--off]`, `skill rm <name>` | Changes the projects of a skill, or deletes it. | SKL-5 of Skills |
+| `skill give <name> <workspace>`, `skill take <name> <workspace>` | Gives a skill to one agent, or takes it back. | SKL-42 to SKL-46 of Skills |
+| `skill repo ls`, `skill repo guide` | Lists the public repositories, or explains which one to select. | SKL-12 of Skills |
+| `skill repo add <owner/repo>`, `skill repo update <owner/repo>` | Pins a commit, or moves to a newer one. | SKL-8 to SKL-15 of Skills |
+| `skill repo share <owner/repo> --project <project> [--off]`, `skill repo rm <owner/repo>` | Changes the projects of a repository, or removes it. | SKL-16 of Skills |
+| `harness`, `harness update [name]` | Lists the harnesses and versions, or looks for new versions. | HRN-15 to HRN-24 of Harnesses |
+
+### Output
+
+A command has two outputs. Standard output has the result, and standard error has messages for the person.
+A script can then read the result without the messages.
+By default, the CLI prints a table for a person. In program mode, it prints JSON.
+A table can get a new column in a new release. The field names of the JSON stay the same.
+
+The exit code tells a script if the operation occurred. The code 0 has only one meaning: success.
+ENG-1 of Engine results gives the three results. The CLI has one more condition for a message, a delay.
+The message is then in the message queue, and the agent did not get it yet.
+
+Table 8: The words of the CLI for one message
+
+| Condition | What the CLI tells |
+| --- | --- |
+| Success | The agent got the message. |
+| Delay | The message is in the message queue, with its position and the cause of the wait. |
+| Failure | The message did not go to the agent, with the cause and the next step. |
+| Not known | The CLI cannot tell if the message arrived. The person must look at the terminal before a new try. |
+
+If the connection breaks, the CLI sends the call again with the same operation identifier.
+API-16 of Server interface tells how the controller then prevents a second effect.
+
+### Confirmation and force
+
+Some commands delete data or replace work. The CLI first asks the controller for the effect.
+It shows the exact objects, for example the workspaces, the omitted items and the commits.
+The person then answers. Between the question and the answer, the effect can change, for example because of a new commit.
+The controller then refuses the operation under API-45 of Server interface, and the CLI shows the new effect.
+
+The option `--force` has a different meaning for each command:
+
+- For `send`, it is an input authorization for the present harness prompt under DLV-16 of Delivery.
+- For `restore`, it permits a restore during a turn of the agent.
+- For `restart`, it permits the end of the processes that the CLI named.
+- For `publish`, it permits the replacement of the commits that the person saw under GIT-40 of Git flow.
+- For `rm`, open item 4 gives the options.
+
+It never gives a general permission to delete work. SNP-18 to SNP-22 of Snapshot give the rules for a loss confirmation.
+
+### Secret values and text from outside
+
+Other programs on the machine can read the arguments of a process. The shell also keeps them in its history.
+Thus a secret value never comes as an argument. The CLI asks for it, or reads it from standard input.
+
+An agent can write characters that change the display of a terminal, for example to hide a line.
+The CLI shows such text as a quote with its source, and with a visible sign for each control character.
+In `attach`, the person sees the terminal of the agent directly. There the CLI passes the bytes without a change.
 
 ## 5. Requirements
 
 ### Selection and help
 
-- **CLI-1** The CLI must apply the selection order in section 4 and refuse an absent target.
+- **CLI-1** The CLI must apply the selection sequence of section 4 and refuse an absent target.
 - **CLI-2** If more than one object matches, the CLI must refuse the command before it makes a change.
 - **CLI-3** If a search for the project fails, the CLI must not select a project by itself.
 - **CLI-4** The CLI must show the syntax and the options of a command with `help`, `--help` or `-h`, without the server.
@@ -219,7 +356,7 @@ For removal, open item 4 covers `--force`.
 
 - **CLI-16** The CLI must start a workspace with `new` and list or select a model with `model`.
 - **CLI-17** In the result of `ls`, the CLI must show the workspaces with a pin first.
-- **CLI-18** The CLI must request the transitions of the catalog for `stop`, `start`, `restart`, `archive` and `unarchive`.
+- **CLI-18** The CLI must request the transitions of table 3 for `stop`, `start`, `restart`, `archive` and `unarchive`.
 - **CLI-19** After `rm`, the CLI must print where the saved work is, or the loss that the person confirmed.
 - **CLI-20** The CLI must connect to a terminal with `attach` and show the result of the audit with `audit`.
 
@@ -288,60 +425,60 @@ The numbers CLI-13 and CLI-27 are out of use.
 
 ## 6. Verification
 
-Use a temporary controller with two projects. Capture both output streams and the exit code.
-For each catalog row, run each command with its stated options.
-Compare its effects with the named specification.
+Use a temporary installation with one test host and two projects. The controller of the test records each operation.
+Record standard output, standard error and the exit code of each command separately.
+For a procedure without an answer, a test proxy between the CLI and the server drops the answer.
 
 | Requirement | Procedure |
 | --- | --- |
-| CLI-1 | For workspaces `red` and `redder`, select `red` and `redd` in separate calls. Expect distinct workspace identifiers. Select a project by name and by identifier in separate calls. Expect the same project. Request an absent name. Expect refusal. |
-| CLI-2 | Give two projects the same origin. Request `new` there. Expect a request for `--project` and no workspace. |
-| CLI-3 | Deny access to git data with one registered project. Request `new`. Expect no start. Repeat outside git with successful checks. Expect that project. |
-| CLI-4 | Stop the server. Request help for every catalog command. Expect its own arguments in all three forms and no server start. |
-| CLI-5 | Run both forms offline. Expect identical versions. |
-| CLI-6 | Use `rm red --froce`. Expect an error without removal. |
-| CLI-7 | With the server down, run each start form separately. Expect one server per run and a browser only without `serve`. |
-| CLI-8 | Start with no server. Run `status`. Expect one start. Block health replies. Repeat. Expect an error without another start. |
-| CLI-9 | On a host with one workspace, run `status` and `doctor`. Expect the workspace and the result of each check. Repeat with `--deep`. Expect an engine trial. |
-| CLI-10 | With an SSH target, add the target. Set `--logins off`. Run `host login`. Expect access without login copies. Remove the host. Expect no entry. |
-| CLI-11 | Do the procedure for CLI-10. Expect shared connections before removal and no host record afterwards. |
-| CLI-12 | With a local repository, add the repository. Set `--host`. Expect that default on a new workspace. Remove the project with `--agents`. Expect the source to stay. |
-| CLI-14 | Send two goals to a project without tasks. Expect one orchestrator. Reset after work ends. Expect a new orchestrator. Submit 11 issues. Expect refusal. |
-| CLI-15 | For a task without its expected workspace, run each form. Expect the task and the discrepancy with `--problems`. |
-| CLI-16 | With two hosts, start on the second host. List models. Select another model. Expect the new selection on that host. |
-| CLI-17 | With two workspaces, pin the last workspace. Expect it first. Unpin it. Archive it. Expect it only with `--archived`. |
-| CLI-18 | With a file in a workspace, run the five commands in order. Check each state. Expect the file after each start. |
-| CLI-19 | With a changed file, remove the workspace. Recover the file from the printed details. |
-| CLI-20 | With an active workspace, attach each way. Disconnect each time. Expect distinct live terminals. Run the audit. Expect check results. |
-| CLI-21 | Send text to an idle agent with each immediate form. Expect immediate delivery. Use `say --queue` during a turn. Expect a queue entry. |
-| CLI-22 | List a template with a parameter. Use it for both commands. Expect the supplied value in both texts. |
-| CLI-23 | With a paused message queue, add two messages. Edit the first. Move it to second place. Expect the new order. Change it at the same time. Expect refusal of stale `now`. |
-| CLI-24 | With two messages, pause delivery. Remove one entry. Expect one held entry. Clear it. Resume delivery. Expect no messages. |
-| CLI-25 | With a saved command, run a command that edits a file. Expect its output. Read two agent lines. Search a known phrase. Expect its location and the edit in `diff`. |
-| CLI-26 | List two saved commands. Select one. Expect only that command in a new shell. |
-| CLI-28 | With staged work, make a checkpoint. List it. Change a file. Restore its number. Expect the old file and index. |
-| CLI-29 | With one new commit, pull into another repository. Expect no remote change. Publish with `--no-pr`. Expect the commit without a pull request. |
-| CLI-30 | With a port and a serial device, list both resources. Forward one port. Share the device. Expect local access and workspace access respectively. Cancel both. Expect neither. |
-| CLI-31 | Share a device with one project. Open it there. Expect its holder in `devices` and no access elsewhere. |
-| CLI-32 | With two providers, refresh usage. Set opposite preferences. Expect both. Reset them. Expect neutral preferences. |
-| CLI-33 | With a temporary provider, sign in with a key. Expect a listed account. Sign out. Expect no access for a new agent. |
-| CLI-34 | With two projects, add a provider. Share a login with one project. Expect access there alone. Remove the provider. Expect no definition. |
-| CLI-35 | With two projects, set the same name in both projects. Remove one. Expect the other value to stay. |
-| CLI-36 | Import a local skill. Examine its files in the library. Share it. Expect it in a new workspace. Remove it. Expect no library entry. |
-| CLI-37 | With an independent agent, give a skill. Expect its files there alone. Take it back. Expect their removal. |
-| CLI-38 | Add a public source from the guide. Share it. Update it. Expect the new revision in the list. Remove it. Expect library copies to stay. |
-| CLI-39 | With a newer version available, list versions. Request an update. Expect a check without activation of an untested version. |
-| CLI-40 | With an obsolete image, prune one host. Expect removal of only its unused obsolete resources. |
-| CLI-41 | Run `status`. Expect named columns or fields on standard output. |
-| CLI-42 | Capture two lists in program mode. Parse each output. Expect one value with stable fields for identifiers and states. |
-| CLI-43 | Submit a message. Expect 0 for confirmed submission. Repeat with refusal and a lost answer. Expect nonzero codes. |
-| CLI-44 | Break the connection. Expect one diagnostic with a recovery action and no success text. |
-| CLI-45 | Simulate each outcome for `send`. Expect three distinct dispositions. |
-| CLI-46 | Lose a reply to `new`. Repeat the submission as a retry. Expect one identifier and one workspace. |
-| CLI-47 | Try every delete and restore. Decline each prompt. Expect the list of effects and no change. |
-| CLI-48 | Close standard input. Request `rm`. Expect no deletion. Add a workspace after project confirmation. Expect cancellation. |
-| CLI-49 | Try a key argument. Expect refusal. Supply it through standard input. Expect success without disclosure. |
-| CLI-50 | Insert terminal controls into a report. Read it with `search`. Expect literal data without terminal effects. |
+| CLI-1 | Make the workspaces `red` and `redder`. Run `stop red`, then `stop redd`. Make sure that each command stops the correct workspace. Run `stop blue`. Make sure that the CLI refuses it and that no workspace changes. |
+| CLI-2 | Make the workspaces `test-a` and `test-b`. Run `stop test`. Make sure that the CLI names the two and stops none. Give two projects the same origin and run `new` in that repository. Make sure that the CLI asks for `--project`. |
+| CLI-3 | Register one project. Make the git data of the present directory unreadable and run `new`. Make sure that the CLI asks for `--project` and starts nothing. Run `new` in a directory without a repository. Make sure that it uses the one project. |
+| CLI-4 | Stop the server. For each command of tables 1 to 7, use `help`, `--help` and `-h`. Make sure that each output gives the syntax and the options, and that no server starts. |
+| CLI-5 | Stop the server. Run `mindhead --version` and `mindhead -v`. Make sure that the two print the same product version and that no server starts. |
+| CLI-6 | Run `rm red --froce`. Run `queue move red one two`. Make sure that the CLI names the incorrect part of each command, and that nothing changed. |
+| CLI-7 | Stop the server. Run `mindhead`, `mindhead --tab` and `mindhead serve`, each with a new installation. Make sure that each one starts one server. Make sure that only the first two open a browser. |
+| CLI-8 | Stop the server and run `status`. Make sure that one server starts. Stop the answers of the server but keep its process. Run `status` again. Make sure that the CLI gives an error and starts no second server. |
+| CLI-9 | Run `status` with one workspace that runs. Make sure that it shows the host, the project and the workspace with their states. Run `doctor`. Make sure that each check has a result. Repeat with `--deep` and make sure that a test container started. |
+| CLI-10 | Run `host add` with each option. Run `host set --logins off`. Make sure that the host has each value and that a new workspace there gets no account login. |
+| CLI-11 | Run `host login` for a host that asks for a code. Type the code. Make sure that the number of open connections agrees with HST-35 of Hosts. Run `host rm`. Make sure that the host is absent from `status`. |
+| CLI-12 | Run `project add` with a directory. Run `project set --host` with the second host. Run `new`. Make sure that the workspace is on that host. |
+| CLI-14 | Run `orchestrate "a"` and `orchestrate "b"`. Make sure that one orchestrator has the two goals. Run `orchestrate --issue` with 11 numbers. Make sure that the CLI refuses it and that no goal is new. |
+| CLI-15 | Plan two tasks with a dependency. Delete the workspace of the first with the engine. Run `tasks`, then `tasks --now`, `tasks --wide` and `tasks --problems`. Make sure that each option adds its data and that the last one shows only the first task. |
+| CLI-16 | Run `new` with `--host` and `--name`. Make sure that the workspace has this name and is on this host. Run `model` for the list. Run `model <workspace> <model>`. Make sure that the agent uses the new model. |
+| CLI-17 | Make three workspaces. Run `pin` for the last one and `ls`. Make sure that it is the first row. Run `unpin` and `ls`. Make sure that it is in its earlier place. |
+| CLI-18 | Write a file in a workspace. Run `stop`, `start`, `restart`, `archive`, `unarchive` and `start`. After each command, compare the state with the transition of table 3 of Lifecycle. Make sure that the file is there at the end. |
+| CLI-19 | Change a file and run `rm`. Make sure that the CLI prints the mirror path and the git reference. Get the file from that reference. Repeat with a failed snapshot and a confirmed loss. Make sure that the CLI prints the loss. |
+| CLI-20 | Run `attach`, press `Ctrl-\` and make sure that the agent still runs. Run `attach --shell`. Make sure that it is a different terminal. Run `audit`. Make sure that each check has a result. |
+| CLI-21 | Send one text with `send` and one with `say` to an `idle` agent. Make sure that each arrives. Run `say --queue` during a turn. Make sure that the text is in the message queue and not in the terminal. |
+| CLI-22 | Make a template with the field `file`. Run `template`. Make sure that it shows the field. Run `new` and `send` with `--template` and `--set file=a.txt`. Make sure that the two texts contain `a.txt`. |
+| CLI-23 | Pause the message queue and add two messages. Edit the first and move it to position 2. Make sure that `queue` shows the new sequence. Delete an entry in the window. Run `queue now` with a position from the old list. Make sure that the CLI refuses it. |
+| CLI-24 | Add messages for two workspaces. Run `queue pause` for the first. Make sure that only the second agent gets messages. Run `queue clear` for the first, then `queue resume`. Make sure that the second queue did not change. |
+| CLI-25 | Let the agent write a known word and change a file. Run `read --lines 2`, `search` with the word, and `diff`. Make sure that they give two lines, the hit with its workspace and the change of the file. |
+| CLI-26 | Save two commands. Run `run <workspace>`. Make sure that the CLI lists the two and starts none. Run `run` with one name. Make sure that only this command runs, in a new shell. |
+| CLI-28 | Stage one change and run `checkpoint`. Change the file. Run `checkpoints` and `restore` with the number. Make sure that the file and the index have their earlier contents, and that the CLI prints the undo point. |
+| CLI-29 | Make a commit in a workspace. Run `pull --into` with a second repository. Make sure that the branch is there and that the origin did not change. Run `publish --no-pr`. Make sure that the origin has the branch and no pull request. |
+| CLI-30 | Start a program on port 3000 of a workspace. Run `ports` and `forward <workspace> 3000:8000`. Make sure that `localhost:8000` answers. Run `forward` with `--off`. Make sure that it does not answer. |
+| CLI-31 | Connect a serial device. Run `device share` for one project. Open the device from a workspace of that project and from a different one. Make sure that only the first succeeds. Run it with `--off`. Make sure that `devices` shows no permission. |
+| CLI-32 | Use two providers. Run `usage --now`. Make sure that the time of each usage figure is new. Set `more` for one provider. Make sure that the other did not change. Run `usage bias --reset`. Make sure that the two have `none`. |
+| CLI-33 | Run `login <provider> --key` with a test provider. Make sure that `login` lists the login without its value. Run `logout`. Make sure that the login is absent, and that a new agent does not get it. |
+| CLI-34 | Run `login add` with an address and two models. Run `login share --project` for one project. Make sure that only its agents can use the models. Run `login remove`. Make sure that the provider definition is absent. |
+| CLI-35 | Set a secret with one name for two projects and for all projects. Run `secret rm --project` for one project. Make sure that the other two values are there. |
+| CLI-36 | Run `skill add` with a directory. Run `skill show` and make sure that it prints the text. Run `skill share` for one project. Make sure that a new agent there has the files. Run `skill rm`. Make sure that the library does not have the skill. |
+| CLI-37 | Start two agents of one project. Run `skill give` for the first. Make sure that only its workspace has the files. Run `skill take`. Make sure that the files are absent and that the library did not change. |
+| CLI-38 | Run each `skill repo` command with a test repository. Copy one skill to the library before `skill repo update` and `skill repo rm`. Make sure that the pinned commit changes, and that the copy in the library stays the same. |
+| CLI-39 | Put a newer harness version into a test registry. Run `harness`. Make sure that it shows the current version. Run `harness update`. Make sure that the CLI shows the new version, and that agents use it only after the harness tests pass. |
+| CLI-40 | Make an old image without a workspace, an old image with a workspace, and an image of a different program. Run `prune` for that host. Make sure that only the first image is absent. |
+| CLI-41 | Run each command that gives a list. Make sure that standard output has a table with column names, and that standard error is empty. |
+| CLI-42 | Run each command without a terminal in program mode, one time with success and one time with an error. Make sure that each output is one correct JSON value. Compare its field names with those of the release before. |
+| CLI-43 | Run `send` with success, with a refusal, with a delay and without an answer. Make sure that the first exit code is 0 and that all others are not 0. |
+| CLI-44 | Stop the engine of the host and run `start`. Make sure that standard error has the cause and the next step one time. Make sure that standard output has no word of success. |
+| CLI-45 | Do the procedure for CLI-43. Compare the four texts. Make sure that each one has the words of its row in table 8. |
+| CLI-46 | Run `new` and drop the answer. Let the CLI try again. Make sure that the two calls have the same operation identifier and that there is one workspace. |
+| CLI-47 | Run each command that deletes or replaces data. Make sure that the CLI names each object and each effect before it asks. Answer no. Make sure that nothing changed. |
+| CLI-48 | Run `rm` with a closed standard input. Make sure that the workspace stays. Run `project rm --agents` and start a new agent before the answer. Answer yes. Make sure that the CLI removes nothing and shows the new list. |
+| CLI-49 | Run `secret set NAME value`. Make sure that the CLI refuses the value and does not print it. Type the value at the question. Make sure that the terminal shows no characters. Repeat with standard input. Make sure that the secret is there. |
+| CLI-50 | Put a sequence that clears the screen into a report. Run `search` and `read`. Make sure that the text has its source, and that the terminal shows the sequence as visible signs. |
 
 ## 7. Open items
 
@@ -363,7 +500,7 @@ Compare its effects with the named specification.
    - Option B: the option goes away, and the person confirms the loss that the controller shows.
    - Recommendation: option B. The person then sees the actual loss.
 5. **Operations without a command in the catalog.**
-   The catalog has no command for a takeover, an approval, a backup, a recovery from a backup, a downgrade or an uninstallation.
+   Tables 1 to 7 have no command for a takeover, an approval, a backup, a recovery from a backup, a downgrade or an uninstallation.
    It also has no command for the log, a workspace examination or a fault report.
    Open item 1 of Installation and open item 4 of Diagnostics give options for the names.
    - Option A: the catalog gets a command for each operation.

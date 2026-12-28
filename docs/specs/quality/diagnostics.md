@@ -25,12 +25,12 @@ This specification does not include:
 - the parts of the explanation of a failed start. Refer to LFC-37 to LFC-40 of Lifecycle.
 - an error in one request to the server. Refer to CMP-38 of Components.
 - a bad record in the store. Refer to STO-20 to STO-24 and STO-42 of Store.
-- the three results of an engine command and the words for a value that is not known. Refer to Engine results.
-- the checks of the audit. Refer to Containers and Nested engine.
+- the three results of an engine command and the words for a value that is not known. Refer to ENG-1 and ENG-29 to ENG-31 of Engine results.
+- the checks of the audit. Refer to ISO-21 to ISO-40 of Containers and NST-20 to NST-29 of Nested engine.
 - the place of an error on the screen. Refer to CLS-36 of Client state.
-- the exit codes and the output format of the CLI. Refer to Command line.
+- the exit codes and the output format of the CLI. Refer to CLI-41 to CLI-45 of Command line.
 - the record of the refusals of the proxy. Refer to EGR-26 of Network access.
-- the timeline of the actions of an agent. Refer to Search.
+- the timeline of the actions of an agent. Refer to SRC-35 to SRC-47 of Search.
 - the collection of data about use for the maker of Mindhead. The product has none. Refer to PRD-8 of Product definition.
 
 ## 3. Terms
@@ -59,8 +59,8 @@ This specification does not include:
 | explanation | The text that tells a person why a start failed. |
 | stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. |
 | shown state | The state that a client shows. It is the stored state or `unreachable`. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | cause | The reason for a failure or for a not-known result. Table 1 of Engine results gives the causes for engine commands. |
 | object | A container, a volume, a network or an image on a host. |
 | image | The initial files for a container. |
@@ -450,7 +450,7 @@ The procedures use a test engine and a test supervisor, unless the procedure nam
    - Option B: all explanations of the last 30 days.
    - Recommendation: option A.
 8. **The owner of the list of error codes, for DGN-19.**
-   - Option A: Server interface has the list, and this specification has only the form.
+   - Option A: Server interface has the list for API-12, and this specification has only the form.
    - Option B: this specification has the list.
    - Recommendation: option A.
 9. **The clock check, in table 3.**

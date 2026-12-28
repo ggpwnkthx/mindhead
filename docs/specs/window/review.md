@@ -24,13 +24,13 @@ This specification includes:
 This specification does not include:
 
 - open files, file drafts, conflicts and the write of a file. Refer to CLS-28 to CLS-35 of Client state.
-- the contents of a checkpoint, the undo point and the steps of a restore. Refer to Snapshot.
-- the delivery of a message to an agent. Refer to Delivery.
-- commits from the window, publication and the comparison with the origin. Refer to Git flow.
-- the test command as a value of the project. Refer to Projects.
+- the contents of a checkpoint, the undo point and the steps of a restore. Refer to SNP-31 to SNP-37 of Snapshot.
+- the delivery of a message to an agent. Refer to DLV-1 to DLV-22 of Delivery.
+- commits from the window, publication and the comparison with the origin. Refer to GIT-22 and GIT-31 to GIT-43 of Git flow.
+- the test command as a value of the project. Refer to PRJ-9 of Projects.
 - the acceptance of a task after its tests. Refer to SUP-37 and SUP-38 of Supervision.
-- the errors of a page in the preview. Refer to Preview.
-- the archive of a workspace and the work in it. Refer to Lifecycle and Snapshot.
+- the errors of a page in the preview. Refer to PRV-19 to PRV-27 of Preview.
+- the archive of a workspace and the work in it. Refer to section 4.10 of Lifecycle and SNP-17 to SNP-24 of Snapshot.
 
 ## 3. Terms
 
@@ -71,7 +71,7 @@ This specification does not include:
 | archived mark | A stored value that puts a workspace out of use. An archived workspace cannot start. |
 | `maybe` | The mark for a delivery that needs a person to check the terminal before a retry. |
 | delivery identifier | The value that identifies one delivery to the supervisor. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | control character | A character that can change how a terminal or display shows text. |
 | MiB | A mebibyte, or 1048576 bytes. |
 | base | The commit from which the window counts the changes of a workspace. |

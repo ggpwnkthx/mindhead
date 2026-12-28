@@ -23,15 +23,15 @@ This specification includes:
 
 This specification does not include:
 
-- the schema version, the migration and the refusal of newer data. Refer to Store.
-- the images of workspaces and how the controller builds them. Refer to Images.
-- the versions of harnesses. Refer to Harnesses.
-- how a person adds, examines and removes one host. Refer to Hosts.
-- the removal of one workspace and its snapshot. Refer to Lifecycle and Snapshot.
-- the commands of the CLI in full. Refer to Command line.
-- the records and the stored files in detail. Refer to Data model.
-- the supported platforms. Refer to Product definition.
-- the logs. Refer to Diagnostics.
+- the schema version, the migration and the refusal of newer data. Refer to STO-12 to STO-19 of Store.
+- the images of workspaces and how the controller builds them. Refer to IMG-20 to IMG-27 of Images.
+- the versions of harnesses. Refer to HRN-15 to HRN-31 of Harnesses.
+- how a person adds, examines and removes one host. Refer to HST-1 to HST-15 and HST-49 of Hosts.
+- the removal of one workspace and its snapshot. Refer to LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot.
+- the commands of the CLI in full. Refer to CLI-1 to CLI-50 of Command line.
+- the records and the stored files in detail. Refer to DAT-9 and DAT-34 of Data model.
+- the supported platforms. Refer to PRD-27 to PRD-33 of Product definition.
+- the logs. Refer to DGN-1 to DGN-15 of Diagnostics.
 - packages for the package managers of operating systems. No specification includes them.
 
 ## 3. Terms
@@ -70,7 +70,7 @@ This specification does not include:
 | login | A credential for an account, or a set of credential files for a project. |
 | key | A secret value that gives a program access to a service. |
 | credential | Data that gives a program access to a service. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | absent | The answer of the engine that there is no such object. This answer is a success of a read. |
 | automatic run | A set of checks that a build service starts without a person. |
 | client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
@@ -392,7 +392,7 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
 1. **The names of the commands, for INS-23, INS-24, INS-30 and INS-43.**
    - Option A: `mindhead backup <file>`, `mindhead recover <file>`, `mindhead downgrade` and `mindhead uninstall`.
    - Option B: one command `mindhead self` with the subcommands `backup`, `recover`, `downgrade` and `uninstall`.
-   - Recommendation: option A. Command line then has the commands in its table.
+   - Recommendation: option A. Table 1 of Command line then gets the commands, and CLI-9 of Command line gives their form.
 2. **The releases from which a direct upgrade is possible, for INS-15.**
    - Option A: each release of the same main version and of the main version before it.
    - Option B: each release of the last 12 months.

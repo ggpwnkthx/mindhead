@@ -21,16 +21,16 @@ This specification includes:
 
 This specification does not include:
 
-- the settings and the audit of the containers. Refer to Containers and Nested engine.
-- the destinations that a workspace can connect to. Refer to Network access.
-- the logins, the keys and their copies. Refer to Logins.
-- the server token and the sign-in code. Refer to Components.
-- the delivery of text to an agent. Refer to Delivery.
-- the preview and its bridge. Refer to Preview.
-- the publication of a branch. Refer to Git flow.
-- the assessment of a public skill. Refer to Skills.
-- the ports and the serial devices. Refer to Ports and Devices.
-- the contents of logs and fault reports. Refer to Diagnostics.
+- the settings and the audit of the containers. Refer to ISO-1 to ISO-40 of Containers and NST-1 to NST-29 of Nested engine.
+- the destinations that a workspace can connect to. Refer to EGR-1 to EGR-44 of Network access.
+- the logins, the keys and their copies. Refer to LGN-1 to LGN-28 of Logins.
+- the server token and the sign-in code. Refer to CMP-12 to CMP-14 and CMP-37 of Components.
+- the delivery of text to an agent. Refer to DLV-13 to DLV-22 of Delivery.
+- the preview and its bridge. Refer to PRV-1 to PRV-17 of Preview.
+- the publication of a branch. Refer to GIT-31 to GIT-40 of Git flow.
+- the assessment of a public skill. Refer to SKL-20 to SKL-39 of Skills.
+- the ports and the serial devices. Refer to PRT-7 to PRT-14 of Ports and DEV-12 to DEV-17 of Devices.
+- the contents of logs and fault reports. Refer to DGN-5 to DGN-7 and DGN-33 of Diagnostics.
 - the security of the machine of the person, of a model service and of a git host. No specification includes them.
 
 ## 3. Terms
@@ -113,6 +113,7 @@ This specification does not include:
 | publication | The push of commits from the mirror to a branch of the origin. |
 | asset | A thing of value that Mindhead must protect. |
 | adversary | A person or a program that tries to get, change or destroy an asset. |
+| trust boundary | A line between two parts of the system that have different rights. Data that goes across it needs a check. |
 | threat | One method by which one adversary can cause damage to one asset. |
 | residual risk | A threat that the requirements do not fully answer. |
 | text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
@@ -133,7 +134,6 @@ This specification does not include:
 | model catalog | The list of facts about models, with a source and an age for each fact. |
 | error message | The text that tells a person about an operation that failed. |
 | fault report | One file with diagnostic data that a person can attach to a description of a fault. |
-| trust boundary | A line between two parts of the system that have different rights. Data that goes across it needs a check. |
 
 ## 4. Concepts
 
@@ -310,13 +310,13 @@ Table 6: The reserved permissions
 
 | Number | Reserved permission | Specification |
 | --- | --- | --- |
-| P-1 | The approval of a publication, and the project setting that permits a publication without a question | Git flow |
+| P-1 | The approval of a publication, and the project setting that permits a publication without a question | GIT-31, GIT-32 and GIT-36 of Git flow |
 | P-2 | A loss confirmation | Snapshot |
 | P-3 | A takeover | Store |
-| P-4 | The approval of a public skill, and a change to the public repositories or the skill setting of a project | Skills |
-| P-5 | The command that opens a port of a workspace on the machine of the person | Ports |
-| P-6 | The command that gives a serial device to an agent | Devices |
-| P-7 | A change to the network mode, the hosts, the harnesses, the models or the limits of a project | Projects |
+| P-4 | The approval of a public skill, and a change to the public repositories or the skill setting of a project | SKL-7, SKL-20 and SKL-23 of Skills |
+| P-5 | The command that opens a port of a workspace on the machine of the person | PRT-7 and PRT-8 of Ports |
+| P-6 | The command that gives a serial device to an agent | DEV-12 and DEV-13 of Devices |
+| P-7 | A change to the network mode, the hosts, the harnesses, the models or the limits of a project | PRJ-19 of Projects |
 | P-8 | A change to a login or a key, also the import of a sign-in from a workspace | Logins |
 | P-9 | The renewal of the start limit | Supervision |
 | P-10 | An input authorization for a terminal that the sender did not start | Delivery |

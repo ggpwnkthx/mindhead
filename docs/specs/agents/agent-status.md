@@ -21,11 +21,11 @@ This specification includes:
 
 This specification does not include:
 
-- the states of a workspace. Refer to Lifecycle.
-- the input to a terminal and the input authorization. Refer to Delivery.
-- the selection and the time of news for the orchestrator. Refer to Supervision.
-- the status interface in a harness definition, and the harness tests. Refer to Harnesses.
-- the usage limits of a provider. Refer to Usage.
+- the states of a workspace. Refer to LFC-1 to LFC-9 of Lifecycle.
+- the input to a terminal and the input authorization. Refer to DLV-13 to DLV-22 of Delivery.
+- the selection and the time of news for the orchestrator. Refer to SUP-19 to SUP-33 of Supervision.
+- the status interface in a harness definition, and the harness tests. Refer to HRN-1 and HRN-19 to HRN-24 of Harnesses.
+- the usage limits of a provider. Refer to USG-22 to USG-29 of Usage.
 - the signs and colors for a state in the window. ACC-23 of Accessibility gives the rule for a status, but no specification gives the signs.
 
 ## 3. Terms
@@ -80,7 +80,7 @@ This specification does not include:
 | end time | The time at which a usage limit ends. |
 | weak source | Terminal activity or screen text, when Mindhead uses it to learn the state of an agent. |
 | home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | project setting | One value of a project that a person can change. |
 
 ## 4. Concepts

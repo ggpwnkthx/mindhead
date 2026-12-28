@@ -24,11 +24,11 @@ This specification includes:
 This specification does not include:
 
 - the requirements of each use case. Table 7 gives the specifications that have them.
-- the assets, the adversaries and the trust boundaries. Refer to Threat model.
-- how a person gets, upgrades and deletes Mindhead. Refer to Installation.
-- the limits of time and capacity. Refer to Performance.
-- the tests and the status page. Refer to Tests.
-- the definitions and the versions of harnesses. Refer to Harnesses.
+- the assets, the adversaries and the trust boundaries. Refer to THR-2 to THR-31 of Threat model.
+- how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-50 of Installation.
+- the limits of time and capacity. Refer to PRF-1 to PRF-22 of Performance.
+- the tests and the status page. Refer to TST-1 to TST-51 of Tests.
+- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-50 of Harnesses.
 - the price of the product and its license. No specification includes them.
 
 ## 3. Terms
@@ -64,10 +64,9 @@ This specification does not include:
 | skill | A separate set of instructions and files for a specific operation. |
 | preview | The part of the window that shows a port of a workspace. |
 | workspace server | A program in a workspace that answers HTTP requests on a port. |
-| Inbox | The list of items from agents that need a person, for example a question or a report. |
+| Inbox | The part of the window with the needs list and the finished list. |
 | board | The list of open tasks and their status. |
 | report | The message in which an agent gives its result. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | end-to-end suite | The set of tests that use the whole product on a real engine. |
 | stand-in | A simple replacement that a test uses for a real component or service. |
 | status page | The document in which the project tells what it tested and what it did not test. |
@@ -396,7 +395,6 @@ Table 7: From a use case to its specifications
 
 ### External systems
 
-- **PRD-13** If an external system gives no answer, the controller must record the result as not known.
 - **PRD-14** If an external system gives no answer, the controller must continue each use case that does not need that system.
 - **PRD-15** If an external system gives no answer, the controller must tell the person which use cases stop.
 - **PRD-16** The controller must examine the form and the size of each answer from an external system before use.
@@ -431,6 +429,7 @@ Table 7: From a use case to its specifications
 
 HRN-19 of Harnesses gives the tests that a new harness version must pass before an agent uses it.
 The number PRD-34 is out of use.
+ENG-35 of Engine results gives the result when an external system gives no answer. The number PRD-13 is out of use.
 
 ## 6. Verification
 
@@ -451,7 +450,6 @@ The other procedures use a test engine and stand-ins for the external systems, u
 | PRD-10 | Set each automatic contact to off. Repeat the procedure for PRD-9. Make sure that the controller opens no connection. |
 | PRD-11 | Start an agent, a sign-in and an assessment. List the processes on the machine of the person. Make sure that each harness process is in a container with the label `mindhead.managed`. |
 | PRD-12 | Put a stand-in in the place of the model service. Do UC-3, UC-11 and UC-14. Make sure that each prompt at the stand-in came from a harness process. |
-| PRD-13 | Make each external system of table 4 give no answer, one at a time. Make sure that the controller records not known and no value such as "absent" or "empty". |
 | PRD-14 | Make the git host give no answer. Start a task and send a message. Make sure that the two operations succeed. Repeat with the model catalog and the package registry. |
 | PRD-15 | Make the git host give no answer. Request a publication. Make sure that the person gets one message that names the git host and the publication. |
 | PRD-16 | Let each stand-in answer with data of an incorrect type and with 100 MiB of data. Make sure that the controller refuses each answer and continues its work. |

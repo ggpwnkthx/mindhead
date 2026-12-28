@@ -75,8 +75,8 @@ These subjects are in other specifications:
 | volume | A file system that the engine manages and keeps when a container stops. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
 | test supervisor | A program for tests that gives set answers in the place of the supervisor. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
-| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | socket | A communication endpoint for a service. |
 | local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
 | SSH host key | The key with which an SSH server shows its identity. |

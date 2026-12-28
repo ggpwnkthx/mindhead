@@ -23,11 +23,11 @@ This specification does not include:
 
 - how the chat reads back to a hit and shows it. Refer to CHT-26 to CHT-34 of Chat.
 - how the window gets activity events and keeps them. Refer to CHT-1 to CHT-17 of Chat.
-- how a component knows what an agent does, and the record of each harness. Refer to Agent status and Harnesses.
-- the search from the command line. Refer to Command line.
-- the page addresses. Refer to Navigation.
-- the restore of a checkpoint. Refer to Snapshot and to Review.
-- the use of the search with a keyboard or a screen reader. Refer to Accessibility.
+- how a component knows what an agent does, and the record of each harness. Refer to AST-1 to AST-19 of Agent status and HRN-1 of Harnesses.
+- the search from the command line. Refer to CLI-25 of Command line.
+- the page addresses. Refer to NAV-39 to NAV-43 of Navigation.
+- the restore of a checkpoint. Refer to SNP-31 to SNP-37 of Snapshot and REV-29 to REV-33 of Review.
+- the use of the search with a keyboard or a screen reader. Refer to ACC-2 and ACC-19 of Accessibility.
 - the search in the files of a repository. No specification includes it.
 
 ## 3. Terms

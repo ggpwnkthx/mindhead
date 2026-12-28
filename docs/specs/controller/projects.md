@@ -22,16 +22,16 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the mirror, the branches and the publication of commits: Git flow
-- the hosts and the images: Hosts and Images
-- the effect of the network mode and the allowlist: Network access
-- the settings of an orchestrator, for example its limits: Supervision
-- the harnesses and their models: Harnesses
-- the preferences for services: Usage
-- the public skill repositories: Skills
-- account logins and the files that contain keys: Logins
-- the run of the tests and their results: Review
-- the saved work of a workspace: Snapshot
+- the mirror, the branches and the publication of commits: GIT-1 to GIT-49 of Git flow
+- the hosts and the images: HST-1 to HST-50 of Hosts and IMG-1 to IMG-39 of Images
+- the effect of the network mode and the allowlist: EGR-1 to EGR-25 of Network access
+- the settings of an orchestrator, for example its limits: SUP-10 and SUP-15 to SUP-18 of Supervision
+- the harnesses and their models: HRN-1 to HRN-50 of Harnesses
+- the preferences for services: USG-36 to USG-39 of Usage
+- the public skill repositories: SKL-7 to SKL-16 of Skills
+- account logins and the files that contain keys: LGN-1 to LGN-16 of Logins
+- the run of the tests and their results: REV-34 to REV-45 of Review
+- the saved work of a workspace: SNP-17 to SNP-30 of Snapshot
 - the store: Store.
 
 ## 3. Terms
@@ -60,7 +60,7 @@ These subjects are in other specifications:
 | model | The software that selects actions from instructions and observations. |
 | login | A credential for an account, or a set of credential files for a project. |
 | key | A secret value that gives a program access to a service. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | saved work | A snapshot that is in the mirror. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
 | source address | The text that tells where the repository of a project is: a git address or a directory. |
@@ -74,7 +74,7 @@ These subjects are in other specifications:
 | project port list | The project setting with the workspace ports that open without a command. |
 | publication setting | The project setting that tells if an agent can publish: `ask`, `allow` or `deny`. |
 | terminal | The text interface that gives input to a program and shows its output. |
-| failure | The result when the answer of the engine shows that the engine did not do the command. |
+| failure | The result when the answer shows that the operation did not occur. |
 | global settings file | The file `~/.config/mindhead/config.json` on the machine of the person. |
 | package registry | The server that gives packages of the npm type and the numbers of their versions. |
 | certificate file | A file in the PEM format with more certificate authorities that the product trusts. |
