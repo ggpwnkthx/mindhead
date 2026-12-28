@@ -384,7 +384,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `reconcile.ts`, export the pure function `planReconciliation`. A `running` workspace whose main container is `stopped` or `absent` gives `main_ended` with its end; an absent one has `exitCode: null`. Each other case gives `none` for now (LFC-30).
-2. Export `reconcileHost`. Group the containers by the label `mindhead.workspace`. For each workspace record of the host without a sequence in `locks.busy`, make `SeenWorkspace` from its containers. `hello` is that of an open link, else `null`.
+2. Export `reconcileHost`. Group the containers by the label `mindhead.workspace`. For each workspace record of the host without a sequence in `locks.busy`, make `SeenWorkspace` from its containers. `hello` is that of an open link, else `null`. Work on all workspaces at the same time, so that one without an answer does not hold the others.
 3. If the plan is not `none`, take the lock with the sequence name `reconcile`, read the record and `readMain` again, and plan again. An `unknown` does nothing. Then do the action. `main_ended` does T8 with `lifecycle: { mainEnd }` in the same transaction (LFC-31), and closes the link.
 4. Let T4 and T9 remove `mainEnd` from `lifecycle`. Thus a `stopped` workspace has `mainEnd` only if its container ended by itself.
 5. In `host-events.ts`, export `connectLifecycle`. `reconcile` starts `reconcileHost` and `continueInterruptedStarts` for the host, and returns without a wait for the actions: a host check must not wait for a start. `settled` resolves when all of them ended.
@@ -497,7 +497,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 **Goal.** A `stopped` workspace whose main container runs is connected, continued or stopped, by what the controller knows about its end.
 
 **Steps**
-1. In `reconcileHost`, for a main container that runs without an open link and the state `stopped` or `running`, call `links.connect` before the plan. Without its answer, the plan is `none`, and the next host check tries again. For `none`, `stop_again` and an adopted workspace, close this link after it.
+1. In `reconcileHost`, for a main container that runs without an open link and the state `stopped` or `running`, call `links.connect` before the plan. Without its answer, the plan is `none`, and the next host check tries again. Close this link after the plan `stop_again`, and after `none` for the state `stopped`. For the state `running`, keep it open.
 2. For the state `stopped`, `connect` applies if the terminal `AGENT_TERMINAL` has the state `running`. Do T17 with the instance of `hello`, store the mark `started`, and keep the link open (LFC-47).
 3. Without such a terminal, a record with `mainEnd` gives `continue_agent`: T17, then T6, then `runSteps` with `other_start`, `before` with the `hello`, and `keep: true` (LFC-48).
 4. Without such a terminal and without `mainEnd`, the plan is `stop_again`: call `stopContainers`, and keep the state `stopped` (LFC-49).

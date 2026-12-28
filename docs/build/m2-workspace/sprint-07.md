@@ -212,7 +212,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] `start-steps.ts` is the only file of `src/controller/lifecycle/` that imports `createWorkspaceObjects`.
 
-**Out of scope.** The start on a real engine (M2-S7-T02c). The rules for the image of a later start have their tests in M2-S8-T12.
+**Out of scope.** The start on a real engine (M2-S7-T02c). The rules for the image of a later start have their tests in M2-S8-T02b.
 
 ### M2-S7-T02 Guard each change of the stored state
 
@@ -896,7 +896,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M2-S7-T07b, M2-S7-T10
 - Implements: LFC-14, LFC-15, LFC-16, LFC-42
 - Read: docs/specs/workspaces/lifecycle.md sections 4.3, 4.6 and 4.7
-- Files: create `src/controller/lifecycle/agent-start.ts`; create `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/lifecycle/open-lifecycle.ts`; change `tests/e2e/start.test.ts`
+- Files: create `src/controller/lifecycle/agent-start.ts`; create `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/lifecycle/open-lifecycle.ts`; change `src/controller/components/start-controller.ts`; change `tests/e2e/start.test.ts`
 - Gives:
   - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(text: string): string[]; resume(): string[]; env: Record<string, string>; promptRoute: "argument" | "terminal" }`
   - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: StartContext, commands: AgentCommands): Promise<Outcome<true>>`
@@ -904,11 +904,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `setAgentStartMark` in `src/controller/lifecycle/agent-start.ts`: `setAgentStartMark(deps: LifecycleDeps, workspaceId: string, mark: "asked" | "started", more?: { instance: string; operation: string }): Promise<Outcome<true, string>>`
   - `LifecycleParts` in `src/controller/lifecycle/open-lifecycle.ts`: `type LifecycleParts = { clock: Clock; ids: IdSource; hosts: HostService; projects: ProjectRecords; refresher: Refresher; builder: ImageBuilder; images(): { settings: BuildSettings; programs: MindheadFiles }; accessOf: HostServiceDeps["accessOf"]; agent: AgentCommands }`
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>`
 - Uses:
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T03)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `LifecycleParts` in `src/controller/lifecycle/open-lifecycle.ts`: `type LifecycleParts = { clock: Clock; ids: IdSource; hosts: HostService; projects: ProjectRecords; refresher: Refresher; builder: ImageBuilder; images(): { settings: BuildSettings; programs: MindheadFiles }; accessOf: HostServiceDeps["accessOf"] }` (M2-S7-T02c)
-  - `StartImages` in `src/controller/lifecycle/start-images.ts`: `type StartImages = (context: StartContext) => Promise<Outcome<{ workspace: string; helper: string }>>` (M2-S7-T01c)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
   - `AGENT_TERMINAL` in `src/controller/lifecycle/read-before-start.ts`: `const AGENT_TERMINAL = "agent"` (M2-S7-T03)
   - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
@@ -922,11 +923,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `agent-start.ts`, export `AgentCommands`. A later sprint makes it from a harness definition. The tests use `test-agent.sh` with the text as its argument and `--continue` for `resume()`; `start.test.ts` first writes the script to `/home/agent/test-agent.sh`. Add `agent` to `LifecycleParts` and to `makeStartSteps`.
-2. Export `setAgentStartMark`, the only writer of the mark after the record was made. `asked` after `started` throws a `Bug`. Its type has no `none` (LFC-42). `more` goes into `supervisorInstance` and `lifecycle.agentOp` in the same transaction.
-3. Export `openAgentTerminal`. Make a new operation identifier. Before the request, store the instance of `context.hello`, the identifier and the mark `asked`; with the mark `started`, store only the first two (LFC-14). If this write fails, give its result and send no request.
-4. Then send `term.open` with `requestChange` for the terminal `AGENT_TERMINAL`, `argv`, `env` and the directory `/workspace`. After `success`, store `started` (LFC-15). A `failure` and an `unknown` end the start, and the mark stays as it is.
-5. Export `runAgentStep`. If `context.hello` has the terminal `AGENT_TERMINAL` with the state `running`, store only `started`. Else open it with `first(taskPrompt)` for the mark `none`, and with `resume()` for the other two marks (LFC-16). M2-S7-T13 makes the decision for `asked` exact.
-6. Add the step `agent` as the last one in `makeStartSteps`.
+2. Give `startController` the option `agent`, which goes to `openLifecycle`. Without it, `first` and `resume` give `["bash"]`, `env` is empty and `promptRoute` is `terminal`, until M3-S3 gives the commands of a harness.
+3. Export `setAgentStartMark`, the only writer of the mark after the record was made. `asked` after `started` throws a `Bug`. Its type has no `none` (LFC-42). `more` goes into `supervisorInstance` and `lifecycle.agentOp` in the same transaction.
+4. Export `openAgentTerminal`. Make a new operation identifier. Before the request, store the instance of `context.hello`, the identifier and the mark `asked`; with the mark `started`, store only the first two (LFC-14). If this write fails, give its result and send no request.
+5. Then send `term.open` with `requestChange` for the terminal `AGENT_TERMINAL`, `argv`, `env` and the directory `/workspace`. After `success`, store `started` (LFC-15). A `failure` and an `unknown` end the start, and the mark stays as it is.
+6. Export `runAgentStep`. If `context.hello` has the terminal `AGENT_TERMINAL` with the state `running`, store only `started`. Else open it with `first(taskPrompt)` for the mark `none`, and with `resume()` for the other two marks (LFC-16). M2-S7-T13 makes the decision for `asked` exact.
+7. Add the step `agent` as the last one in `makeStartSteps`.
 
 **Tests**
 
@@ -1190,8 +1192,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `openDemoController` in `scripts/dev/demo-controller.ts`: `openDemoController(options: { home: string; agent: AgentCommands }): Promise<Controller & { lifecycle: LifecycleDeps }>`
 - Uses:
+  - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
+  - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
   - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
@@ -1204,10 +1208,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** One script shows the deliveries of the sprint on a real engine.
 
 **Steps**
-1. In `demo-controller.ts`, export `openDemoController`: a controller of `startController` with the given `MINDHEAD_HOME`, whose agent is `test-agent.sh`. It waits until the local host is `online`. With the words `<home> start <workspaceId>` as arguments, the file is a program that starts this workspace and prints `state <state>` for each change.
+1. In `demo-controller.ts`, export `openDemoController`: a controller of `startController` with the given `MINDHEAD_HOME` and the option `agent`. It waits until the local host is `online`. With the words `<home> start <workspaceId>` as arguments, the file is a program that starts this workspace and prints `state <state>` for each change.
 2. Create `demo-m2-s7.ts` with a temporary `MINDHEAD_HOME` and a local git repository as the project. Step 1 makes a workspace and prints each stored state with its time. Step 2 prints the branch and the last commit in `/workspace`.
 3. Step 3 prints the log of the test agent with one task prompt. Step 4 starts the workspace again in `demo-controller.ts`, ends this process with `SIGKILL` at `state creating`, calls `continueInterruptedStarts`, and prints `running` and the attempt number 1.
-4. Step 5 starts a workspace whose record names an image with the main program `false`, and prints the state `error` and the explanation. Step 6 archives the first workspace, prints `stopped`, and removes the mark.
+4. Step 5 makes a record with `makeWorkspaceRecord`, sets its `baseCommit` to 40 zeros with `updateWorkspace`, starts it with `first_start`, and prints the state `error` and the explanation, which has the step `checkout`. Step 6 archives the first workspace, prints `stopped`, and removes the mark.
 5. Print `STEP <n> OK: <text>` for each step and `M2-S7 DEMO PASSED` at the end. Exit with 1 at the first step that fails. Remove all engine objects in each case.
 
 **Tests**

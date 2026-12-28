@@ -57,7 +57,7 @@ Expected: exit code 0; `0 requirements without a test`; a number above 0; `devic
 **Goal.** The engine image starts a rootless Podman service that answers on the loopback address only.
 
 **Steps**
-1. In `images/engine/Containerfile`, start with `ARG OS_IMAGE` and `FROM ${OS_IMAGE}`. Copy `certificates/` and run `update-ca-certificates` as the file for the base image does (IMG-17). Install `podman fuse-overlayfs uidmap netavark aardvark-dns passt crun tini libcap2-bin ca-certificates` with one call of `install-packages.sh`, the script of the base image.
+1. In `images/engine/Containerfile`, start with `ARG OS_IMAGE` and `FROM ${OS_IMAGE}`. Copy `certificates/` and run `update-ca-certificates` as the `Containerfile` in `images/base/` does (IMG-17). Install `podman fuse-overlayfs uidmap netavark aardvark-dns passt crun tini libcap2-bin ca-certificates` with one call of `install-packages.sh`, in the form of the base image.
 2. Make the user and the group `engine` with the number 59000 and the home directory `/storage/home`. Make `/storage` and `/workspace` with the owner `59000:59000`.
 3. Write `/etc/containers/storage.conf` with the driver `overlay`, the mount program `/usr/bin/fuse-overlayfs`, `graphroot = "/storage/containers"` and `runroot = "/run/engine/containers"`. Write `/etc/containers/containers.conf` with `cgroups = "disabled"` and `events_logger = "file"`.
 4. `start.sh` makes `/storage/home`, `/storage/tmp` and `/run/engine`, and sets `HOME=/storage/home`, `TMPDIR=/storage/tmp` and `XDG_RUNTIME_DIR=/run/engine`. Then it runs `exec podman system service --time=0 tcp://127.0.0.1:2375`.
@@ -69,7 +69,7 @@ Expected: exit code 0; `0 requirements without a test`; a number above 0; `devic
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NST-3: the service listens only on the loopback address` | `tests/e2e/nested-engine-image.test.ts` | `/proc/net/tcp` and `/proc/net/tcp6` of the container have one listener: `0100007F:0947`. A GET of `http://127.0.0.1:2375/_ping` in the container gives `OK`. |
+| `NST-3: the service listens only on the loopback address` | `tests/e2e/nested-engine-image.test.ts` | `/proc/net/tcp` and `/proc/net/tcp6` of the container have one listener: `0100007F:0947`. `GET /_ping HTTP/1.0`, sent in the container with `bash` through `/dev/tcp/127.0.0.1/2375`, gives `OK`. |
 | `NST-4: the service has no idle timeout` | same | `/proc/<pid>/cmdline` of the service has the word `--time=0`. |
 | `NST-11: the home directory of the service is in the storage volume` | same | `/proc/<pid>/environ` of the service has `HOME=/storage/home`. |
 | `IMG-17: the engine image trusts the certificates` | same | With a certificate in `settings.certificates`, `/etc/ssl/certs/ca-certificates.crt` in the image contains its text. |
@@ -291,7 +291,7 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/containers/seccomp-profile.ts`; change `src/controller/containers/seccomp-profile.test.ts`; change `tests/e2e/nested-engine-image.test.ts`
 - Gives:
   - `ENGINE_CALLS` in `src/controller/containers/seccomp-profile.ts`: `const ENGINE_CALLS: readonly string[]`
-  - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, never>`
+  - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, "role_not_ready">`
 - Uses:
   - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, "role_not_ready">` (M2-S1-T04)
   - `decide` in `src/controller/containers/seccomp-profile.ts`: `decide(profile: FlatProfile, name: string, args: number[]): { action: string; errnoRet: number }` (M2-S1-T04)
@@ -303,7 +303,7 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `seccomp-profile.ts`, export `ENGINE_CALLS` with the 14 names of the table of NST-31, in its sequence.
 2. For the role `engine`, `profileFor` takes a copy of the workspace profile. It removes each name of `ENGINE_CALLS` from each rule, also the rule for `clone` with a mask and the rule for `clone3` with the error 38. A rule without a name goes away; a rule with other names keeps them.
-3. Then it adds one rule with the 14 names, the action `SCMP_ACT_ALLOW` and no `args`. The default action stays `SCMP_ACT_ERRNO`. No role gives `role_not_ready` now: remove this reason from the type, and correct its callers only where the type check asks for it.
+3. Then it adds one rule with the 14 names, the action `SCMP_ACT_ALLOW` and no `args`. The default action stays `SCMP_ACT_ERRNO`. Remove the failure `role_not_ready` of this role. The type of the result stays, thus no caller changes.
 4. `createContainer` already gives `profileFor(spec.role, ...)` to the engine through the standard input. Change nothing there.
 5. In `tests/e2e/nested-engine-image.test.ts`, replace `seccomp=unconfined` of `TRIAL_OPTIONS` by `seccomp=/dev/stdin` with this profile on the standard input.
 
@@ -486,12 +486,12 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 ### M2-S10-T08b Give the main container the address of its engine
 
-- Size: small
+- Size: medium
 - Depends on: M2-S10-T07, M2-S10-T08
 - Implements: NST-5
 - Secondary: LNK-14
 - Read: docs/specs/isolation/nested-engine.md requirement NST-5
-- Files: change `src/controller/containers/main-container.ts`; change `src/controller/containers/workspace-objects.ts`; change `src/testing/linked-workspace.ts`; change `tests/e2e/nested-engine.test.ts`
+- Files: change `src/controller/containers/main-container.ts`; change `src/controller/containers/workspace-objects.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/testing/linked-workspace.ts`; change `tests/e2e/nested-engine.test.ts`
 - Gives:
   - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { workspaceId: string; projectId: string; images: { workspace: string; helper: string }; discovery: DiscoveryData; limits: ContainerSpec["limits"]; network: WorkspaceNetworkInput; nestedEngine: boolean }`
   - `WorkspaceNetworkInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceNetworkInput = { mode: "open" } | { mode: "public" | "allowlist"; rules: GateRules }`
@@ -499,6 +499,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { workspaceId: string; projectId: string; images: { workspace: string; helper: string }; discovery: DiscoveryData; limits: ContainerSpec["limits"] }` (M2-S1-T10)
   - `createWorkspaceObjects` in `src/controller/containers/workspace-objects.ts`: `createWorkspaceObjects(engine: HostEngine, input: WorkspaceObjectsInput): Promise<Outcome<{ main: string }, ObjectReason>>` (M2-S1-T10)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]` (M2-S7-T11)
   - `mainContainerSpec` in `src/controller/containers/main-container.ts`: `mainContainerSpec(input: MainContainerInput): ContainerSpec` (M2-S1-T09)
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget): Promise<LinkedWorkspace>` (M2-S6-T02)
   - `NESTED_ENGINE_ADDRESS` in `src/shared/nested-engine.ts`: `const NESTED_ENGINE_ADDRESS = "127.0.0.1:2375"` (M2-S10-T08)
@@ -509,7 +510,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Goal.** The programs of the main container find the nested engine, and a workspace without one has no address.
 
 **Steps**
-1. In `workspace-objects.ts`, give the inline type of `network` the name `WorkspaceNetworkInput`, and add `nestedEngine` without a default. Its callers get `false` for now; the step `containers` of the start gives the value of `startSettings.nested`.
+1. In `workspace-objects.ts`, give the inline type of `network` the name `WorkspaceNetworkInput`, and add `nestedEngine` without a default. In `start-steps.ts`, the step `containers` gives it from `startSettings.nested` of the record. Each other caller gives `false`.
 2. In `main-container.ts`, with a nested engine, add `DOCKER_HOST` and `CONTAINER_HOST` to `env`, the two with `tcp://` and `NESTED_ENGINE_ADDRESS`. Without one, the two are absent.
 3. Give `makeLinkedWorkspace` the option `nestedEngine`. It sets only this value: the test makes the engine container with `createEngineContainer`.
 
@@ -562,12 +563,13 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 **Goal.** The agent starts only after the nested engine answered and the second audit passed.
 
 **Steps**
-1. In `lifecycle-data.ts`, add `engine` to the images. In `start-images.ts`, call `ensureEngineImage` if `startSettings.nested` is `true`, and store its name with the two others. The rules for an image of the last start apply to the three names together.
-2. In `start-engine.ts`, export `startNestedEngine`. Sequence: `createEngineContainer` with the process limit and the gate address of the workspace; `engine.wait` with `{ details: true }` through `requestRead`, one try; and only after `ready: true`, `audit` of the targets of the context and the engine container together.
-3. `ready: false` gives `failure("not_ready", "The nested engine does not answer: <cause>")`. No answer, and an answer that `engineWaitAnswer` refuses, give `unknown`. The result of the audit goes back unchanged. Each of them ends the start as a failed start.
-4. The audit asks for a new supervisor report after its start (ISO-41), as the first audit does. Keep no report of the first one.
-5. In `makeStartSteps`, add the step `nested_engine` between `checkout` and `setup`. It gives `success(true)` without a nested engine. With `context.keep`, an engine container that runs stays, and the other parts of the sequence run again.
-6. `stopContainers` already stops the engine container first, and `removeWorkspaceContainers` removes it with the others. In the bench, let `makeStartSteps` use an `audit` that a test can set.
+1. In `lifecycle-data.ts`, add `engine` to the images. In `start-images.ts`, call `ensureEngineImage` if `startSettings.nested` is `true`, with the facts of `context.host.status()` (absent facts give `unknown`), and store its name with the two others. The rules for an image of the last start apply to the three names together.
+2. In `start-engine.ts`, export `startNestedEngine`. The gate address is that of `HTTPS_PROXY` in `Config.Env` of `container inspect` for the main container; it is absent in the mode `open`. A read without an answer gives `unknown`.
+3. The sequence is: `createEngineContainer` with this address and the process limit of the record; `engine.wait` with `{ details: true }` through `requestRead`, one try; and only after `ready: true`, `audit` of the targets of the context and the engine container together.
+4. `ready: false` gives `failure("not_ready", "The nested engine does not answer: <cause>")`. No answer, and an answer that `engineWaitAnswer` refuses, give `unknown`. The result of the audit goes back unchanged. Each of them ends the start as a failed start.
+5. The audit asks for a new supervisor report after its start (ISO-41), as the first audit does. Keep no report of the first one.
+6. In `makeStartSteps`, add the step `nested_engine` between `checkout` and `setup`. It gives `success(true)` without a nested engine. With `context.keep`, an engine container that runs stays, and the other parts of the sequence run again.
+7. `stopContainers` already stops the engine container first, and `removeWorkspaceContainers` removes it with the others. In the bench, let `makeStartSteps` use an `audit` that a test can set.
 
 **Tests**
 
@@ -699,14 +701,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget, options?: { nestedEngine?: boolean }): Promise<LinkedWorkspace>` (M2-S10-T08b)
   - `LinkedWorkspace` in `src/testing/linked-workspace.ts`: `type LinkedWorkspace = { workspaceId: string; main: string; engine: HostEngine; link: WorkspaceLink; exec(argv: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }>; cleanup(): Promise<void> }` (M2-S6-T02)
   - `createEngineContainer` in `src/controller/nested-engine/engine-container.ts`: `createEngineContainer(engine: HostEngine, input: Parameters<typeof engineContainerSpec>[0]): Promise<Outcome<AuditTarget, string>>` (M2-S10-T06b)
-  - `waitForEngine` in `src/supervisor/engine-wait.ts`: `waitForEngine(clock: Clock, address: string): Promise<{ ready: true } | { ready: false; cause: string }>` (M2-S10-T08)
+  - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** An end-to-end test shows that an agent can build and run a nested container and that its root has no privileges outside.
 
 **Steps**
 1. `nested-rootfs.sh <directory>` makes a small root file system from the programs of the main container: `sh`, `id`, `cat`, `touch`, `sleep` and `stat`, with the libraries that `ldd` prints. Thus the test needs no image registry.
-2. In the test, make a `makeLinkedWorkspace` with `nestedEngine: true` and its engine container, and send `engine.wait`. Copy the script into `/workspace` and run it with `exec`. Import the result with `tar -C <directory> -c . | docker import - mindhead-test/root`.
+2. In the test, make a `makeLinkedWorkspace` with `nestedEngine: true` and its engine container, and send `engine.wait` with `requestRead`. Copy the script into `/workspace` and run it with `exec`. Import the result with `tar -C <directory> -c . | docker import - mindhead-test/root`.
 3. Run `docker run -d --name probe -v /workspace:/workspace mindhead-test/root sleep 4242`. Then run `docker exec probe` with `id -u`, `cat /proc/self/uid_map` and `touch /workspace/from-nested`. Read the owner of this file with `stat -c %u` in the engine container.
 4. Find the process `sleep 4242` on the host with `ps -e -o pid=,ppid=,args=`, and read the line `Uid:` of `/proc/<pid>/status` there. Follow `ppid` up to `State.Pid` of the engine container, so that a different `sleep` cannot give the answer.
 5. Build an image with `docker build` from the two lines `FROM mindhead-test/root` and `RUN ["touch", "/made"]`, and run it with `podman run`.
@@ -800,7 +802,7 @@ Expected: six lines that start with `STEP 1 OK` to `STEP 6 OK` and the last line
   - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: HostFacts | undefined): NestedEngineAnswer` (M2-S10-T10)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
-  - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, never>` (M2-S10-T06)
+  - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, "role_not_ready">` (M2-S10-T06)
   - `decide` in `src/controller/containers/seccomp-profile.ts`: `decide(profile: FlatProfile, name: string, args: number[]): { action: string; errnoRet: number }` (M2-S1-T04)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)

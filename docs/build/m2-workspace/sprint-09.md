@@ -107,7 +107,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
   - `Store` in `src/controller/store/store.ts`: `type Store = { get(kind, parts): Found<T>; list(kind): readonly { parts, value, revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
 
 **Goal.** The controller has one identifier that stays the same after a restart and after the loss of the store.
 
@@ -154,7 +154,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `machineIdentifier` in `src/controller/installation/machine-id.ts`: `machineIdentifier(deps: { stateDir: string; ids: IdSource; readValue: () => Promise<Outcome<Secret, "no_machine_value">> }): Promise<Outcome<string, "no_machine_value" | "random_not_usable">>`
 - Uses:
   - `IdentityFile` in `src/controller/store/controller-identity.ts`: `type IdentityFile = { controllerId: string; machine: string; stateDirectory: string }` (M2-S9-T02)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
 
 **Goal.** The machine identifier is the same after each start on one machine, and different after a copy of the directories to a second machine.
@@ -262,7 +262,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `IdentityDecision` in `src/controller/store/controller-identity.ts`: `type IdentityDecision = { use: string; writeStore: boolean; writeFile: boolean } | { stop: "file_not_readable"; cause: string }` (M2-S9-T02)
   - `IdentityFile` in `src/controller/store/controller-identity.ts`: `type IdentityFile = { controllerId: string; machine: string; stateDirectory: string }` (M2-S9-T02)
   - `machineIdentifier` in `src/controller/installation/machine-id.ts`: `machineIdentifier(deps: { stateDir: string; ids: IdSource; readValue: () => Promise<Outcome<Secret, "no_machine_value">> }): Promise<Outcome<string, "no_machine_value" | "random_not_usable">>` (M2-S9-T02b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
 
 **Goal.** A copy of the Mindhead directories on a different machine or path cannot act with the identity of the original.
 

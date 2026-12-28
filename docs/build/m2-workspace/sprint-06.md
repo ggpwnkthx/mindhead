@@ -262,7 +262,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Files: create `src/shared/forward-budget.ts`; create `src/shared/forward-budget.test.ts`; change `src/shared/forward-channel.ts`; change `src/shared/forward-channel.test.ts`
 - Gives:
   - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); setConfirms(on: boolean): void; reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }`
-  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting(): number; onDrain(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }`
+  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }`
 - Uses:
   - `Frame` in `src/shared/link/frames.ts`: `type Frame = { kind: 0 | 1 | 2 | 3 | 4 | 5; channel: number; payload: Uint8Array }` (M2-S5-T01)
   - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
@@ -276,8 +276,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 2. A connection is busy if it has unconfirmed or queued bytes. Its share is the larger of `MINIMUM_SHARE_BYTES` and `TOTAL_SHARE_BYTES` divided by the number of busy connections, rounded down. `mayTake` gives the share minus the unconfirmed bytes, and at least 0. `confirmed` gives `false` for more bytes than are unconfirmed.
 3. `ForwardTable` has one `ForwardBudget`. `setConfirms(true)` turns the limits on. The default is `false`: then send the data without a share, send no frame of kind 5, and do not apply step 7 (TRN-49).
 4. With the limits on, `fromSocket` sends only `mayTake(channel)` bytes and keeps the rest in the queue of the channel. Call `pause()` of the socket when the queue has more than 32768 bytes, and `resume()` when it is empty. A frame of kind 5 continues the queue.
-5. Add `waiting()` and `onDrain(run)` to `ForwardSocket`: the number of bytes that the socket did not write yet, and an event when this number becomes 0.
-6. After a write, send a frame of kind 5 with the number of bytes in 4 big-endian bytes when the socket wrote them: immediately if `write` gave `true`, else at the next `onDrain`. A confirmation for which `confirmed` gives `false` breaks the connection.
+5. Add the optional functions `waiting()` and `onDrain(run)` to `ForwardSocket`: the number of bytes that the socket did not write yet, and an event when this number becomes 0. A socket without them has written all its bytes. Thus the sockets of the earlier cards need no change.
+6. After a write, send a frame of kind 5 with the number of bytes in 4 big-endian bytes when the socket wrote them: immediately if `write` gave `true`, else at the next `onDrain`, if the socket has it. A confirmation for which `confirmed` gives `false` breaks the connection.
 7. Define `SOCKET_WAIT_LIMIT_BYTES = 4194304 // TRN-48`. If `waiting()` plus the new data is above it, call `reset()` of this socket, send kind 4 with the byte `01`, and close the channel.
 
 **Tests**
@@ -314,11 +314,11 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Implements: TRN-47, TRN-49
 - Secondary: TRN-48
 - Read: docs/specs/hosts/transport.md section 4 "Forwarded connections", last paragraph
-- Files: change `src/supervisor/supervisor.ts`; change `src/supervisor/forward.ts`; change `src/controller/transport/workspace-link.ts`; change `src/controller/transport/forward.test.ts`; change `tests/e2e/forwards.test.ts`
+- Files: change `src/supervisor/supervisor.ts`; change `src/supervisor/forward.ts`; change `src/controller/transport/workspace-link.ts`; change `src/controller/transport/forward.test.ts`
 - Gives: none
 - Uses:
   - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); setConfirms(on: boolean): void; reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }` (M2-S6-T03)
-  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting(): number; onDrain(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
+  - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
   - `LINK_FUNCTIONS` in `src/shared/link/functions.ts`: `const LINK_FUNCTIONS: readonly ["tcp.confirm", "devices", "engine.details", "file.version"]` (M2-S5-T09)
   - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
   - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01c)
@@ -333,7 +333,6 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 1. Add `"tcp.confirm"` of `LINK_FUNCTIONS` to the list `supports` that the controller sends in `hello` (`workspace-link.ts`) and to the list of the supervisor (`supervisor.ts`).
 2. After the exchange of `hello`, each end calls `setConfirms(true)` of its `ForwardTable` if the list `supports` of the other end contains `tcp.confirm`, and `setConfirms(false)` if not.
 3. In `src/supervisor/forward.ts`, let the `ForwardSocket` give `waiting()` from `writableLength` of the socket and `onDrain` from its event `drain`.
-4. Change the client socket of `forwards.test.ts` to the new form of `ForwardSocket`: `waiting()` gives 0, and `onDrain` does nothing.
 
 **Tests**
 
