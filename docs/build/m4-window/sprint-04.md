@@ -38,7 +38,7 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
 - Size: medium
 - Depends on: none
 - Implements: NAV-16
-- Read: docs/specs/window/navigation.md section 4.3 with table 2; docs/specs/interfaces/server-interface.md table 23, row `inbox.publish`
+- Read: docs/specs/window/navigation.md section 4.3 with table 2; docs/specs/interfaces/server-interface.md table 24, row `inbox.publish`
 - Files: create `src/controller/navigation/inbox-entries.ts`; create `src/controller/navigation/inbox-facts.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/navigation/inbox-entries.test.ts`
 - Gives:
   - `InboxFacts` in `src/controller/navigation/inbox-entries.ts`: `type InboxFacts = { now: number; objects: StateObjects; confirmations: { id: string }[]; questions: QuestionFact[]; addresses: AddressFact[]; files: ReadonlyMap<string, Outcome<ChangedFile[], string>>; since: ReadonlyMap<string, number> }`
@@ -198,7 +198,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S4-T02
 - Implements: none
 - Secondary: NAV-15
-- Read: docs/specs/window/navigation.md section 4.3, table 2, groups 1 and 2; docs/specs/interfaces/server-interface.md tables 22 and 23
+- Read: docs/specs/window/navigation.md section 4.3, table 2, groups 1 and 2; docs/specs/interfaces/server-interface.md tables 12 and 24
 - Files: create `src/window/navigation/decision-entries.tsx`; change `src/window/navigation/inbox-page.tsx`; change `src/window/navigation/publication-entry.tsx`; create `src/window/navigation/decision-entries.test.tsx`
 - Gives:
   - `DecisionForm` in `src/window/navigation/decision-entries.tsx`: `DecisionForm(props: { entry: InboxEntry; method: string; params: object }): ReactElement`
