@@ -528,7 +528,7 @@ test("a key that is taken back is refused to a workspace that can't be reached",
   expect([without, failed]).toEqual([[], [{ workspace: "agent1", why: expect.stringContaining("can't be reached") }]]);
   expect(() => app.sshKeys.sign("w1", { key, data: "" })).toThrow("no such key");
   // It still has the news to hear.
-  expect([existsSync(join(home("w1"), ".ssh/deploy.pub")), kept("gate-ssh")]).toEqual([true, '["shop.test:2222"]']);
+  expect([existsSync(join(home("w1"), ".ssh/mindhead/deploy.pub")), kept("gate-ssh")]).toEqual([true, '["shop.test:2222"]']);
   broken.state = "running";
   await app.sshKeys.catchUp("w1");
   expect([existsSync(join(home("w1"), ".ssh/deploy.pub")), kept("gate-ssh"), gates.at(-1)]).toEqual([false, "[]", []]);
