@@ -294,7 +294,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `project-service.ts`, export `createProjectService`. `add` does these steps in sequence: `onlyPerson` with the action `add a project`; `parseSource`; `checkDirectory` for a directory; `chooseName` with the present names; `readOrigin`; the checks of step 2 and step 3; `makeMirror`; `records.add` with a second `chooseName`.
-2. An origin without a branch gives `failure("no_commit", "The repository has no commit. Make the first commit, then add the project again.")`.
+2. The texts of the steps 2 and 3 are an addition to the specification. An origin without a branch gives `failure("no_commit", "The repository has no commit. Make the first commit, then add the project again.")`.
 3. Without a default branch and without `mainBranch`, give `failure("main_branch_needed", "The origin has no default branch. Select the main branch: <the branch names with a comma and a space between them>.")`. A `mainBranch` that the origin does not have gives `failure("main_branch_absent", "The origin has no branch <name>. Its branches: <the same list>.")`.
 4. The identifier is `newShortId(ids)`, and the mirror is at `controllerFiles(directories).mirror(id)`. Make its parent directory with the mode 0700. The record has the name, `source` (the text of the person), `settings: { mainBranch }`, `approvedAddresses: []` and `refreshedAt` with the time before the copy.
 5. If `records.add` fails, delete the mirror. Give its reason and message if the reason is `name_in_use`, else `failure("not_saved", <its message>)`.

@@ -173,7 +173,7 @@ Expected: `4 pass`, `0 fail`; the lines `{` and `  "osImage": {`; `1 pass`, `0 f
 **Goal.** Two builds with the same inputs have the same name, and each change of an input gives a new name.
 
 **Steps**
-1. Export `imageName`. The result is `localhost/mindhead/<type>:<hash>`. The hash is the first 32 hexadecimal digits of the SHA-256 of one JSON text.
+1. Export `imageName`. The result is `localhost/mindhead/<type>:<hash>`. The hash is the first 32 hexadecimal digits (addition to the specification) of the SHA-256 of one JSON text.
 2. The JSON text is the list `[type, network or null, args, labels, files]`. `args` and `labels` are lists of the pairs `[name, value]` in the sequence of their names. `files` is a list of `[path, mode, <SHA-256 of the contents>]` in the sequence of their paths. Sort by code units (`<`), not with `localeCompare`.
 3. Take the fields with `const { type, files, args, labels, network, ...rest } = definition;` and then `const complete: Record<string, never> = rest;`. The type check then fails for a new field that the hash does not have.
 4. Export `isMindheadImageName`. It is `true` for the pattern `^localhost/mindhead/(base|harness|workspace|helper|engine):[0-9a-f]{32}$`.

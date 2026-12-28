@@ -167,7 +167,7 @@ Expected: `10 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 **Goal.** The person gets one line for each removed image and one line with the cause for each image that stays because of a failure.
 
 **Steps**
-1. Export `pruneLines`. The first line is `<hostName>: <n> images removed, <m> not removed`.
+1. Export `pruneLines`. The texts of this card are an addition to the specification. The first line is `<hostName>: <n> images removed, <m> not removed`.
 2. Then add one line `removed <type> <name>` for each removed image, and one line `not removed <type> <name>: <cause>` for each entry of `failed`. For an entry with `known: false`, the cause has `not known: ` in front of it.
 3. Give each cause through `stripControlCharacters(outsideText(cause, "service"))`, and replace each line end in it by one space.
 4. Export `pruneUnknownLine` for a host whose list is not known: `<hostName>: images not known: <cause>. Nothing was removed.`
@@ -492,7 +492,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 2. Export `AgentActivity`. M5-S7 maps the agent states of Agent status to it.
 3. Export `mayMoveWithoutCommand`. Examine in this sequence: `newerImages` `false` gives `not_permitted_by_project`; an age that is not known gives `not_known`; the age `current` gives `no_newer_image`.
 4. Then examine `activity` in a `switch` with a case for each value: `working` and `waiting` give `agent_works`, `not_known` gives `not_known`, `idle` and `ended` give `success(true)`. The default case is `assertNever`. The message of each `failure` is its reason with spaces in the place of `_`.
-5. In `move-view.ts`, export `moveQuestion`. The first line is `A move of <workspace> ends these processes:`. Then each process has one line `- <name>`, or `- <name> (terminal <terminal>)`. An empty list gives `A move of <workspace> ends no process.` as the first line. The last line is `Move <workspace> to the current image?`.
+5. In `move-view.ts`, export `moveQuestion` (texts: addition to the specification). The first line is `A move of <workspace> ends these processes:`. Then each process has one line `- <name>`, or `- <name> (terminal <terminal>)`. An empty list gives `A move of <workspace> ends no process.` as the first line. The last line is `Move <workspace> to the current image?`.
 6. For processes that are not known, the first line is `processes: not known: <cause>`, and the second one is `A move ends all processes of <workspace>.`. The last line stays.
 7. Export `olderImageLine`: `<workspace> uses an older image. Run "mindhead restart <workspace>" to move it.`
 
@@ -553,7 +553,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `record-examples.ts`, export `exampleProject` and `exampleWorkspace`. Each one gives a record that its schema accepts, with a fixed value for each necessary field, and with the fields of `change` on top. The state of the workspace is `stopped`. The tests write the records with `store.transact`.
 2. In `host-removal.ts`, export `HostUse` and `readHostUse`. `workspaces` has each record of `store.list(WORKSPACE)` whose `hostId` is this host, also with `archived` `true`. `projects` has each record of `store.list(PROJECT)` whose `settings.host` is this host.
-3. `badRecords` has each entry of `store.badRecords()` of the kind `workspace` or `project`. The controller cannot read which host such a record names, thus each one counts as a use of each host.
+3. `badRecords` has each entry of `store.badRecords()` of the kind `workspace` or `project`. The controller cannot read which host such a record names, thus each one counts as a use of each host (addition to the specification).
 4. Export the pure function `mayRemoveHost`. `LOCAL_HOST_ID` gives `failure("local_host", "The local host always stays.")`.
 5. A workspace, or a bad record of the kind `workspace`, gives `has_workspaces` with the message `The host has these workspaces: <names>.`. The names have `, ` between them. An archived one has ` (archived)` after its name, and a bad record has the text `<key> (record not readable)`.
 6. Then a project, or a bad record of the kind `project`, gives `used_by_projects` with the message `These projects use the host: <names>. Run "mindhead project set <project> --host <other host>" for each one.`.
@@ -676,7 +676,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 3. If the state of the host is `online`, call `cleanHost` with the access of its stored engine (`accessOf(host)`, then `programs[engine]`) and the identifiers of all records of `PROJECT`. `stays` has its entries with the result `stays`.
 4. For each other state, send no command. `stays` has one entry for each project, with the object `mindhead-repo-<id>` and the kind `volume`, and one with the object `images of Mindhead` and the kind `image`. The cause of each one is `the host is offline`.
 5. Then stop the checks of this host and call `removeHostRecords`. The record goes away also if objects stay. If this change is not `success`, start the checks again and give `failure("not_saved", <its message>)`.
-6. In `host-removal-view.ts`, export `hostRemovalLines`. Each entry with `stays` gives `stays on <hostName>: <kind> <object>: <cause>`, with the cause through `stripControlCharacters(outsideText(cause, "service"))` and in one line. Without such an entry, the one line is `<hostName> has no object of this controller`.
+6. In `host-removal-view.ts`, export `hostRemovalLines` (texts: addition to the specification). Each entry with `stays` gives `stays on <hostName>: <kind> <object>: <cause>`, with the cause through `stripControlCharacters(outsideText(cause, "service"))` and in one line. Without such an entry, the one line is `<hostName> has no object of this controller`.
 
 **Tests**
 
