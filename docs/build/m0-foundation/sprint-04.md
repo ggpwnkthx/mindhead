@@ -47,14 +47,14 @@ Expected: each exits with 0.
   - `formatLogEntry` in `src/shared/log/log-entry.ts`: `formatLogEntry(entry: LogEntry): string`
   - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void }`
   - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: LogEntry["component"]; clock: Clock }): Logger`
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; stop(): Promise<void> }`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }`
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, "start_failed">>`
 - Uses:
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
   - `makeDirectories` in `src/controller/installation/directories.ts`: `makeDirectories(dirs: MindheadDirectories): Promise<Outcome<MindheadDirectories, "not_a_directory" | "no_permission">>` (M0-S1-T12)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
@@ -67,14 +67,14 @@ Expected: each exits with 0.
 1. In `log-entry.ts`, export the types and `formatLogEntry`. It gives one line of JSON with a final newline and only the fields of table 1, in the sequence of the table. A field that is absent is not written.
 2. In `logger.ts`, export `Logger` and `createLogger`. `log` adds `time` (`new Date(clock.now()).toISOString()`) and `component`, and appends the line synchronously. It makes the file with the mode `0600`, also with an open file mask.
 3. In `start-controller.ts`, export `Controller` and `startController`. It does in sequence: `resolveDirectories(env, os.homedir(), os.tmpdir(), process.getuid())`, `makeDirectories`, `createLogger` with the file `controllerFiles(dirs).logFile("controller.log")`, `openStore` with `ALL_RECORD_KINDS`.
-4. Then it logs the event `controller.start` (level `info`) with `PRODUCT_VERSION` in the message. A step that is not a `success` gives `failure("start_failed", <its message>)`.
+4. Keep the supplied `clock` and `ids` on the returned controller. Log the event `controller.start` (level `info`) with `PRODUCT_VERSION` in the message. A step that is not a `success` gives `failure("start_failed", <its message>)`.
 5. `stop` logs `controller.end` with the version and closes the store.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-1: each log line is one JSON object with the fields of table 1` | `src/controller/components/start-controller.test.ts` | After a start and a `stop`, `controller.log` has two lines. Each parses, and its first five keys are `time`, `level`, `component`, `event` and `message`. `time` matches `/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/`. |
+| `DGN-1: each log line is one JSON object with the fields of table 1` | `src/controller/components/start-controller.test.ts` | A start returns the same `clock` and `ids` objects it received. After `stop`, `controller.log` has two lines. Each parses, and its first five keys are `time`, `level`, `component`, `event` and `message`. `time` matches `/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/`. |
 | `DGN-2: the log is in the state directory with the mode 0600` | same | With `process.umask(0)`, `<directories.state>/controller.log` exists and has the mode `0600`. |
 
 **Acceptance**
@@ -101,7 +101,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `scripts/dev/controller.ts`: `bun scripts/dev/controller.ts [--seed] (prints READY <pid>, stops at SIGTERM)`
 - Uses:
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, "start_failed">>` (M0-S4-T01)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
@@ -194,7 +194,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `LogInput` in `src/shared/log/log-entry.ts`: `type LogInput = { level: "error" | "warn" | "info" | "debug"; event: string; message: string; request?: string; workspace?: string; host?: string; project?: string; result?: "success" | "failure" | "not known"; code?: string; cause?: string; about?: LogSubject }`
   - `LogSubject` in `src/shared/log/log-entry.ts`: `type LogSubject = { kind: "prompt" | "message" | "terminal" | "file"; bytes: number; id?: string }`
   - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: LogEntry["component"]; clock: Clock; registry: SecretRegistry; onLogFailure: (message: string) => void }): Logger`
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; stop(): Promise<void> }`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; stop(): Promise<void> }`
+  - `Controller.registry` in `src/controller/components/start-controller.ts`: `registry: SecretRegistry`
 - Uses:
   - `LogEntry` in `src/shared/log/log-entry.ts`: `type LogEntry = LogInput & { time: string; component: "controller" | "server" | "supervisor" | "gate" }` (M0-S4-T01)
   - `formatLogEntry` in `src/shared/log/log-entry.ts`: `formatLogEntry(entry: LogEntry): string` (M0-S4-T01)
@@ -240,18 +241,20 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Depends on: M0-S4-T03
 - Implements: DGN-3, DGN-13, DGN-14
 - Read: docs/specs/quality/diagnostics.md section 4.2 with table 2
-- Files: create `src/controller/diagnostics/events.ts`; create `src/controller/diagnostics/read-log.ts`; create `src/controller/diagnostics/events.test.ts`; change `src/controller/diagnostics/logger.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/store/store.ts`
+- Files: create `src/controller/diagnostics/events.ts`; create `src/controller/diagnostics/read-log.ts`; create `src/controller/diagnostics/events.test.ts`; change `src/controller/diagnostics/logger.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
-  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function for each row of table 2; each gives a LogInput, for example logEvents.hostState(host: string, from: string, to: string)`
+  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function per row of table 2 returning LogInput; hostState(host: string, from: string, to: string): LogInput; workspaceState has its own member signature`
   - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }`
-  - `Store.migration` in `src/controller/store/store.ts`: `readonly migration?: { from: number; to: number }`
   - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): { entries: LogEntry[]; unreadable: number }`
+  - `src/controller/diagnostics/events.ts`: `makers of LogInput for the controller log events in table 2 of docs/specs/quality/diagnostics.md`
+  - `logEvents.workspaceState` in `src/controller/diagnostics/events.ts`: `workspaceState(workspace: string, from: string, to: string, cause?: string): LogInput`
 - Uses:
+  - `Store.migration` in `src/controller/store/store.ts`: `readonly migration?: { from: number; to: number }` (M0-S2-T08)
   - `LogInput` in `src/shared/log/log-entry.ts`: `type LogInput = { level: "error" | "warn" | "info" | "debug"; event: string; message: string; request?: string; workspace?: string; host?: string; project?: string; result?: "success" | "failure" | "not known"; code?: string; cause?: string; about?: LogSubject }` (M0-S4-T03)
   - `LogEntry` in `src/shared/log/log-entry.ts`: `type LogEntry = LogInput & { time: string; component: "controller" | "server" | "supervisor" | "gate" }` (M0-S4-T01)
   - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: LogEntry["component"]; clock: Clock; registry: SecretRegistry; onLogFailure: (message: string) => void }): Logger` (M0-S4-T03)
   - `createSecretRegistry` in `src/controller/diagnostics/redact.ts`: `createSecretRegistry(): SecretRegistry` (M0-S4-T03)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.badRecords` in `src/controller/store/store.ts`: `badRecords(): readonly BadRecord[]` (M0-S2-T10)
   - `Store.onWriteFailure` in `src/controller/store/store.ts`: `onWriteFailure(listener: (failure: { message: string; requested: boolean }) => void): () => void` (M0-S2-T04)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
@@ -261,20 +264,19 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 **Goal.** Each event of table 2 has one maker with a fixed name and level, and entries can be selected.
 
 **Steps**
-1. In `events.ts`, export `logEvents`. The `info` makers are `controllerStart(version)`, `controllerEnd(version)`, `storeMigration(from, to)`, `workspaceState(workspace, from, to)`, `hostState(host, from, to)`, `linkOpen(workspace, reason)`, `linkClose(workspace, reason)`, `publication(workspace, branch, commit)`, `secretTransfer(workspace, name)` and `permissionGranted(permission, by)`.
+1. In `events.ts`, export `logEvents`. The `info` makers are `controllerStart(version)`, `controllerEnd(version)`, `storeMigration(from, to)`, `workspaceState(workspace, from, to, cause?)`, `hostState(host, from, to)`, `linkOpen(workspace, reason)`, `linkClose(workspace, reason)`, `publication(workspace, branch, commit)`, `secretTransfer(workspace, name)` and `permissionGranted(permission, by)`.
 2. The makers with the level `warn` are `engineFailure(host, command, result, code, cause)`, `serverRefused(request, code, cause)` and `agentRefused(workspace, code, cause)`. Those with the level `error` are `auditFailed(workspace, checks, cause)`, `storeWriteFailed(cause)`, `badRecord(kind, id, cause)` and `errorOutsideRequest(task, request, cause)`.
 3. The event names are, in this sequence: `controller.start`, `controller.end`, `store.migration`, `workspace.state`, `host.state`, `link.open`, `link.close`, `publication`, `secret.transfer`, `permission.granted`, `engine.failure`, `server.refused`, `agent.refused`, `audit.failed`, `store.write_failed`, `store.bad_record`, `error.outside_request`.
-4. The four `error` makers set the codes `audit-failed`, `store-not-writable`, `internal-error` and `internal-error`. The message of each maker is one sentence with the values of its parameters. An identifier goes into its own field too. No maker takes a text of the person.
+4. The four `error` makers set the codes `audit-failed`, `store-not-writable`, `internal-error` and `internal-error`. The message of each maker is one sentence with the values of its parameters. Put each identifier into its own field and the optional workspace state cause into `cause`. No maker takes a text of the person.
 5. Add `setLevel` to the logger. The default is `info`. The sequence is `error`, `warn`, `info`, `debug`: an entry after the set level is not written.
-6. In `store.ts`, add `migration` to the open store. It is there only if this open did a migration.
-7. `startController` uses `logEvents` for the start and the end. After the open it logs `store.migration` if there was one, `store.bad_record` for each bad record, and `store.write_failed` through `store.onWriteFailure`.
-8. In `read-log.ts`, export `readLogEntries`. It reads all files `controller*.log`, the oldest entry first, and gives the entries that agree with each given field. A line that is not a JSON object is counted in `unreadable`.
+6. `startController` uses `logEvents` for the start and the end. After the open it logs `store.migration` if there was one, `store.bad_record` for each bad record, and `store.write_failed` through `store.onWriteFailure`.
+7. In `read-log.ts`, export `readLogEntries`. It reads all files `controller*.log`, the oldest entry first, and gives the entries that agree with each given field. A line that is not a JSON object is counted in `unreadable`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DGN-3: each event of table 2 has its name and level` | `src/controller/diagnostics/events.test.ts` | Log the result of the 17 makers with different values at the level `info`: the file has 17 lines with the names of step 3 and the levels of the steps 1 and 2. Each line contains each value of its call. |
+| `DGN-3: each event of table 2 has its name and level` | `src/controller/diagnostics/events.test.ts` | Log the result of the 17 makers with different values at the level `info`: the file has 17 lines with the names of step 3 and the levels of the steps 1 and 2. Each line contains each value of its call. A workspace state event with cause `user request` also has that value in its `cause` field. |
 | `DGN-3: a start with a bad record logs it` | same | `startController` on a store with one row of the kind `nope` writes one entry `store.bad_record` with `nope` in its message. |
 | `DGN-13: entries are selected by workspace, host and request` | same | With entries of two workspaces, two hosts and two requests in two files, each selection of one value gives only its entries, in the sequence of time. |
 | `DGN-14: the level changes in a running logger` | same | A `debug` entry before `setLevel("debug")` is not in the file, and one after it is there. |
@@ -306,7 +308,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `readExplanation` in `src/controller/diagnostics/failed-starts.ts`: `readExplanation(store: Store, workspaceId: string): Found<{ text: string; at: number }>`
 - Uses:
   - `failedStartKind` in `src/shared/records/runs.ts`: `const failedStartKind: RecordKind<FailedStartRecord>` (M0-S3-T05)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
   - `StoreRefusal` in `src/controller/store/store.ts`: `type StoreRefusal = "invalid" | "not_writable" | "write_timeout" | "bad_record"` (M0-S2-T01b)
   - `Committed` in `src/controller/store/store.ts`: `type Committed = { revision: number; changes: readonly { kind: string; parts: readonly string[]; revision: number; deleted: boolean }[] }` (M0-S2-T03)
@@ -353,7 +355,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/quality/diagnostics.md section 4.5; docs/specs/interfaces/server-interface.md "Table 28: The error codes"
 - Files: create `src/shared/errors/error-codes.ts`; create `src/shared/errors/error-message.ts`; create `src/shared/errors/error-codes.snapshot.json`; create `src/shared/errors/error-message.test.ts`
 - Gives:
-  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES: { readonly "internal-error": 500 } // one entry for each code of table 28 of docs/specs/interfaces/server-interface.md: its HTTP status`
+  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES // an as const object with one property per code in table 28 of docs/specs/interfaces/server-interface.md, valued at its HTTP status`
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES`
   - `ErrorBody` in `src/shared/errors/error-message.ts`: `type ErrorBody = { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: string; next: string; request: string; external?: string }`
   - `ErrorCause` in `src/shared/errors/error-message.ts`: `type ErrorCause = { known: true; text: string } | { known: false }`
@@ -416,7 +418,7 @@ Expected: `5 pass`, `0 fail`; `59`; exit code 0.
   - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
   - `LogInput` in `src/shared/log/log-entry.ts`: `type LogInput = { level: "error" | "warn" | "info" | "debug"; event: string; message: string; request?: string; workspace?: string; host?: string; project?: string; result?: "success" | "failure" | "not known"; code?: string; cause?: string; about?: LogSubject }` (M0-S4-T03)
   - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): { entries: LogEntry[]; unreadable: number }` (M0-S4-T04)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>; close(): Promise<void> }` (M0-S2-T01b)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
@@ -468,7 +470,8 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `Problem` in `src/controller/diagnostics/problems.ts`: `type Problem = { key: string; error: ErrorBody; since: number }`
   - `Problems` in `src/controller/diagnostics/problems.ts`: `interface Problems { raise(key: string, error: ErrorBody): void; end(key: string): void; present(): readonly Problem[]; onChange(listener: (event: { kind: "raised" | "changed" | "ended"; problem: Problem }) => void): () => void }`
   - `createProblems` in `src/controller/diagnostics/problems.ts`: `createProblems(clock: Clock): Problems`
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; stop(): Promise<void> }`
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; stop(): Promise<void> }`
+  - `Controller.problems` in `src/controller/components/start-controller.ts`: `problems: Problems`
 - Uses:
   - `ErrorBody` in `src/shared/errors/error-message.ts`: `type ErrorBody = { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: string; next: string; request: string; external?: string }` (M0-S4-T06)
   - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: Omit<ErrorBody, "cause"> & { cause: ErrorCause }): ErrorBody` (M0-S4-T06)
@@ -520,7 +523,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>`
 - Uses:
   - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
-  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function for each row of table 2; each gives a LogInput, for example logEvents.hostState(host: string, from: string, to: string)` (M0-S4-T04)
+  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function per row of table 2 returning LogInput; hostState(host: string, from: string, to: string): LogInput; workspaceState has its own member signature` (M0-S4-T04)
   - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: LogEntry["component"]; clock: Clock; registry: SecretRegistry; onLogFailure: (message: string) => void }): Logger` (M0-S4-T03)
   - `createSecretRegistry` in `src/controller/diagnostics/redact.ts`: `createSecretRegistry(): SecretRegistry` (M0-S4-T03)
   - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): { entries: LogEntry[]; unreadable: number }` (M0-S4-T04)
@@ -635,7 +638,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `scripts/dev/controller.ts`: `bun scripts/dev/controller.ts [--seed] [--fatal] (prints READY <pid>, stops at SIGTERM)`
 - Uses:
   - `Logger` in `src/controller/diagnostics/logger.ts`: `interface Logger { log(input: LogInput): void; setLevel(level: LogInput["level"]): void }` (M0-S4-T04)
-  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function for each row of table 2; each gives a LogInput, for example logEvents.hostState(host: string, from: string, to: string)` (M0-S4-T04)
+  - `logEvents` in `src/controller/diagnostics/events.ts`: `const logEvents // one function per row of table 2 returning LogInput; hostState(host: string, from: string, to: string): LogInput; workspaceState has its own member signature` (M0-S4-T04)
   - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): { entries: LogEntry[]; unreadable: number }` (M0-S4-T04)
   - `Problems` in `src/controller/diagnostics/problems.ts`: `interface Problems { raise(key: string, error: ErrorBody): void; end(key: string): void; present(): readonly Problem[]; onChange(listener: (event: { kind: "raised" | "changed" | "ended"; problem: Problem }) => void): () => void }` (M0-S4-T08)
   - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: Omit<ErrorBody, "cause"> & { cause: ErrorCause }): ErrorBody` (M0-S4-T06)
@@ -734,7 +737,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, "start_failed">>` (M0-S4-T01)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; stop(): Promise<void> }` (M0-S4-T08)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; stop(): Promise<void> }` (M0-S4-T08)
   - `runBackgroundTask` in `src/controller/diagnostics/background.ts`: `runBackgroundTask(context: { logger: Logger; problems: Problems; ids: IdSource }, name: string, task: () => Promise<Outcome<true>>): Promise<void>` (M0-S4-T09)
   - `scripts/dev/controller.ts`: `bun scripts/dev/controller.ts [--seed] [--fatal] (prints READY <pid>, stops at SIGTERM)` (M0-S4-T11)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
@@ -780,7 +783,7 @@ Expected: `STEP 1 OK` to `STEP 5 OK` and the last line `M0-S4 DEMO PASSED`; exit
 - Uses:
   - `scripts/dev/controller.ts`: `bun scripts/dev/controller.ts [--seed] [--fatal] (prints READY <pid>, stops at SIGTERM)` (M0-S4-T11)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, "start_failed">>` (M0-S4-T01)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; stop(): Promise<void> }` (M0-S4-T08)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; registry: SecretRegistry; problems: Problems; stop(): Promise<void> }` (M0-S4-T08)
   - `Store.badRecords` in `src/controller/store/store.ts`: `badRecords(): readonly BadRecord[]` (M0-S2-T10)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)

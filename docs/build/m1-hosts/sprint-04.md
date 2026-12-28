@@ -144,7 +144,7 @@ bun test tests/e2e/image-upkeep.test.ts
 bun run check
 ```
 
-Expected: `10 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `selectOldImages` reads no clock and sends no command.
@@ -537,14 +537,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `readHostUse` in `src/controller/hosts/host-removal.ts`: `readHostUse(store: Store, hostId: string): HostUse`
   - `mayRemoveHost` in `src/controller/hosts/host-removal.ts`: `mayRemoveHost(hostId: string, use: HostUse): Outcome<true, RemovalRefusal>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get(kind, parts): Found<T>; list(kind): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; badRecords(): readonly BadRecord[]; close(): Promise<void> }` (M0-S2-T10)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `BadRecord` in `src/controller/store/load-records.ts`: `type BadRecord = { kind: string; parts: readonly string[] | null; key: string; cause: string }` (M0-S2-T10)
-  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord>` (M0-S3-T02)
-  - `WORKSPACE` in `src/shared/records/projects.ts`: `const WORKSPACE: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02)
-  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord // the fields of the step 5 of M0-S3-T02: name, projectId, hostId, branch, state, archived and the others` (M0-S3-T02)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspaceSchema> // Workspace in table 3 of docs/specs/interfaces/data-model.md, with id and hostId` (M0-S3-T02b)
   - `LOCAL_HOST_ID` in `src/controller/hosts/host-records.ts`: `const LOCAL_HOST_ID = "local"` (M1-S2-T01)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -552,7 +552,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `record-examples.ts`, export `exampleProject` and `exampleWorkspace`. Each one gives a record that its schema accepts, with a fixed value for each necessary field, and with the fields of `change` on top. The state of the workspace is `stopped`. The tests write the records with `store.transact`.
-2. In `host-removal.ts`, export `HostUse` and `readHostUse`. `workspaces` has each record of `store.list(WORKSPACE)` whose `hostId` is this host, also with `archived` `true`. `projects` has each record of `store.list(PROJECT)` whose `settings.host` is this host.
+2. In `host-removal.ts`, export `HostUse` and `readHostUse`. `workspaces` has each record of `store.list(workspaceKind)` whose `hostId` is this host, also with `archived` `true`. `projects` has each record of `store.list(projectKind)` whose `settings.host` is this host.
 3. `badRecords` has each entry of `store.badRecords()` of the kind `workspace` or `project`. The controller cannot read which host such a record names, thus each one counts as a use of each host (addition to the specification).
 4. Export the pure function `mayRemoveHost`. `LOCAL_HOST_ID` gives `failure("local_host", "The local host always stays.")`.
 5. A workspace, or a bad record of the kind `workspace`, gives `has_workspaces` with the message `The host has these workspaces: <names>.`. The names have `, ` between them. An archived one has ` (archived)` after its name, and a bad record has the text `<key> (record not readable)`.
@@ -654,18 +654,19 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `hostRemovalLines` in `src/shared/host-removal-view.ts`: `hostRemovalLines(hostName: string, ends: readonly HostObjectEnd[]): string[]`
   - `HostServiceDeps.store` in `src/controller/hosts/host-service.ts`: `store: Store`
   - `HostService.remove` in `src/controller/hosts/host-service.ts`: `remove(hostId: string): Promise<Outcome<{ stays: HostObjectEnd[] }, RemovalRefusal | "not_found" | "not_saved">>`
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status, access, startChecks, stopChecks, view and remove have their own member signatures`
 - Uses:
+  - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps & { reconcile: ReconcileHost; problems: Problems; countRunning: (hostId: string) => number }): HostService` (M1-S2-T14)
   - `HostObjectEnd` in `src/shared/host-removal-view.ts`: `type HostObjectEnd = { object: string; kind: "image" | "volume"; result: "removed" | "stays"; cause?: string }` (M1-S4-T10)
   - `cleanHost` in `src/controller/hosts/host-cleanup.ts`: `cleanHost(engine: EngineAccess, projectIds: ReadonlySet<string>, onlyImages?: ReadonlySet<string>): Promise<HostObjectEnd[]>` (M1-S4-T10)
   - `readHostUse` in `src/controller/hosts/host-removal.ts`: `readHostUse(store: Store, hostId: string): HostUse` (M1-S4-T09)
   - `mayRemoveHost` in `src/controller/hosts/host-removal.ts`: `mayRemoveHost(hostId: string, use: HostUse): Outcome<true, RemovalRefusal>` (M1-S4-T09)
   - `RemovalRefusal` in `src/controller/hosts/host-removal.ts`: `type RemovalRefusal = "local_host" | "has_workspaces" | "used_by_projects"` (M1-S4-T09)
-  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | "same_engine">>; status(hostId: string): HostStatus; startChecks(): void; stopChecks(): void }` (M1-S2-T10)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `interface HostService // add, change, status, access, startChecks, stopChecks and view have their own member signatures` (M1-S2-T13)
   - `HostServiceDeps` in `src/controller/hosts/host-service.ts`: `type HostServiceDeps = { records: HostRecords; clock: Clock; ids: IdSource; accessOf: (host: HostRecord) => Outcome<HostAccess, "not_supported">; countWorkspaces: (hostId: string) => number; canRead: (path: string) => boolean }` (M1-S2-T08)
-  - `HostAccess` in `src/controller/hosts/examination.ts`: `type HostAccess = { route: HostRoute; programs: EnginePrograms; clock: Clock }` (M1-S2-T05)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get(kind, parts): Found<T>; list(kind): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; badRecords(): readonly BadRecord[]; close(): Promise<void> }` (M0-S2-T10)
-  - `PROJECT` in `src/shared/records/projects.ts`: `const PROJECT: RecordKind<ProjectRecord>` (M0-S3-T02)
-  - `removeHostRecords` in `src/controller/data-model/remove.ts`: `removeHostRecords(store: Store, hostId: string): Promise<Outcome<Committed, string>>` (M0-S3-T09)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `removeHostRecords` in `src/controller/data-model/remove-others.ts`: `removeHostRecords(store: Store, hostId: string): Promise<Outcome<Committed, StoreRefusal | "absent" | "in_use">>` (M0-S3-T09b)
   - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
 
 **Goal.** The removal of a host ends its checks and its record, and the person gets each object that stays there with the cause.
@@ -673,7 +674,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Steps**
 1. Add the field `store` to `HostServiceDeps`. Give it in `start-controller.ts` at the call of `createHostService`, and in each test of the file. Add the method `remove` to `HostService`. An unknown identifier gives `failure("not_found", "The host is not in the store.")`.
 2. `remove` first calls `readHostUse` and `mayRemoveHost`. A refusal goes back to the caller: it sends no command and changes nothing.
-3. If the state of the host is `online`, call `cleanHost` with the access of its stored engine (`accessOf(host)`, then `programs[engine]`) and the identifiers of all records of `PROJECT`. `stays` has its entries with the result `stays`.
+3. If the state of the host is `online`, call `cleanHost` with the access of its stored engine (`accessOf(host)`, then `programs[engine]`) and the identifiers of all records of `projectKind`. `stays` has its entries with the result `stays`.
 4. For each other state, send no command. `stays` has one entry for each project, with the object `mindhead-repo-<id>` and the kind `volume`, and one with the object `images of Mindhead` and the kind `image`. The cause of each one is `the host is offline`.
 5. Then stop the checks of this host and call `removeHostRecords`. The record goes away also if objects stay. If this change is not `success`, start the checks again and give `failure("not_saved", <its message>)`.
 6. In `host-removal-view.ts`, export `hostRemovalLines` (texts: addition to the specification). Each entry with `stays` gives `stays on <hostName>: <kind> <object>: <cause>`, with the cause through `stripControlCharacters(outsideText(cause, "service"))` and in one line. Without such an entry, the one line is `<hostName> has no object of this controller`.
@@ -694,7 +695,7 @@ bun test src/controller/hosts/host-service.test.ts src/shared/host-removal-view.
 bun run check
 ```
 
-Expected: `9 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] After `remove`, no timer of the host is active: `advance(45000)` sends no command for it.
