@@ -3,7 +3,7 @@
 Milestone: M3 agent
 Sprint: M3-S11
 Depends on: M3-S10
-Requirements: SNP 1-16, 25-30, 38-41, 45-47, 50-52, 61-66, 69
+Requirements: SNP 1-16, 25-29, 38-41, 45-47, 50-52, 61-66, 69
 Specifications: docs/specs/workspaces/snapshot.md
 Tasks: 15
 New dependencies: none
@@ -681,10 +681,11 @@ Expected: `STEP 1 OK` to `STEP 5 OK` and the last line `M3-S11 DEMO PASSED`; exi
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| SNP-26 | `mindhead rm` prints the mirror path, the git reference and the omitted items after a real removal. The controller part has its test here. | M3-S12 |
-| SNP-30 | The removal of a project keeps the saved work of its workspaces. No removal of a project exists before M3-S12. | M3-S12 |
-| SNP-62 | The window shows each saved work with its workspace, its time and its size. | M4-S3 |
-| SNP-63 | The agent command gives no way to delete saved work, and the controller refuses an agent request that tries it. | M5-S1 |
+| SNP-26 | `mindhead rm` prints the mirror path, the git reference and the omitted items after a real removal. The controller part has its test here. | M3-S16 |
+| SNP-62 | The window shows each saved work with its workspace, its time and its size. | M4-S12 |
+| SNP-63 | The agent command gives no way to delete saved work, and the controller refuses an agent request that tries it. | M5-S12 |
+| SNP-27 | The removal of a workspace writes the git reference and the omitted items in the removal record. | M3-S12 |
+| SNP-28 | A removal without saved work writes this fact in the removal record. | M3-S12 |
 
 ## Not by test
 

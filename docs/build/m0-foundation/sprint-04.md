@@ -561,19 +561,19 @@ Expected: `STEP 1 OK` to `STEP 5 OK`; each directory shows `0700`; the last line
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| CMP-2 | For a project on a remote host, the originals of login and secret stay on the machine of the person. | M3-S13 |
+| CMP-2 | For a project on a remote host, the originals of login and secret stay on the machine of the person. | M3-S16 |
 | DGN-3 | Each event of table 2, caused through its subsystem, gives its entry. | M6-S4 |
 | DGN-4 | The server puts the identifier of an error answer into the log entries of the request. | M3-S1 |
-| DGN-12 | The CLI shows a supervisor log as text from outside with its workspace. | M3-S2 |
-| DGN-13 | The command `mindhead logs`. | M3-S2 |
-| DGN-14 | A command changes the level of a running controller. | M3-S2 |
-| DGN-15 | The output of each container of a workspace on request. | M2-S1 |
+| DGN-12 | The CLI shows a supervisor log as text from outside with its workspace. | M3-S15 |
+| DGN-13 | The command `mindhead logs`. | M3-S15 |
+| DGN-14 | A command changes the level of a running controller. | M3-S15 |
+| DGN-15 | The output of each container of a workspace on request. | M2-S11 |
 | DGN-16 | The server answers each error of the list in this form. | M3-S1 |
-| DGN-22 | The window removes the message of an ended problem. | M4-S4 |
-| DGN-39 | The CLI opens the explanation of a workspace in `error` with one command. | M3-S2 |
-| DGN-39 | The window opens the explanation in one action. | M4-S3 |
+| DGN-22 | The window removes the message of an ended problem. | M4-S13 |
+| DGN-39 | The CLI opens the explanation of a workspace in `error` with one command. | M3-S15 |
+| DGN-39 | The window opens the explanation in one action. | M4-S12 |
 | DGN-47 | A stop of a real workspace copies the supervisor log. | M2-S8 |
-| DGN-50 | The real supervisor writes no secret and no work of the person. | M2-S5 |
+| DGN-50 | The real supervisor writes no secret and no work of the person. | M2-S11 |
 
 ## Not by test
 

@@ -658,7 +658,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; four lines `STEP <n> OK` and t
 | GDE-36 | The records of the real trials have the exact model version. | M6-S9 |
 | GDE-37 | The command histories of the real trials are compared with the criteria. | M6-S9 |
 | GDE-38 | The fractions of the real trials are in the release record. | M6-S9 |
-| GDE-39 | The controller gives the skills `find-skills` and `mindhead` to each orchestrator. | M5-S8 |
+| GDE-39 | The controller gives the skills `find-skills` and `mindhead` to each orchestrator. | M5-S12 |
 | GDE-43 | 10 real trials exist for each scenario and model. | M6-S9 |
 | GDE-44 | The release procedure runs `bun scripts/guide/check-evaluation.ts` and stops at `RELEASE REFUSED`. | M6-S9 |
 | GDE-45 | The release procedure examines the origin of each real trial for a publication without a permission. | M6-S9 |

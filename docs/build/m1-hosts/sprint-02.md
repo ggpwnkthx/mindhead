@@ -675,27 +675,27 @@ Expected: `3 pass`, `0 fail`; `STEP 1 OK` to `STEP 5 OK` and the last line `M1-S
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | ENG-28 | `mindhead status` prints the lines of `src/shared/host-view.ts`. | M3-S2 |
-| ENG-28 | The window shows that the containers of a host are not known. | M4-S3 |
-| ENG-29 | The usage values and the blocked connections of a workspace use `showKnown` in each client. | M4-S3 |
-| ENG-30 | The window shows no zero and no empty list for a workspace value that is not known. | M4-S3 |
-| ENG-31 | The cause comes after the words in the window. | M4-S3 |
-| HST-6 | Two real SSH targets with the same port. | M3-S13 |
-| HST-8 | A real remote host without a connection. | M3-S13 |
+| ENG-28 | The window shows that the containers of a host are not known. | M4-S12 |
+| ENG-29 | The usage values and the blocked connections of a workspace use `showKnown` in each client. | M4-S12 |
+| ENG-30 | The window shows no zero and no empty list for a workspace value that is not known. | M4-S12 |
+| ENG-31 | The cause comes after the words in the window. | M4-S12 |
+| HST-6 | Two real SSH targets with the same port. | M3-S16 |
+| HST-8 | A real remote host without a connection. | M3-S16 |
 | HST-9 | The client shows `ssh <target>` for a real unknown SSH host key. | M3-S13 |
-| HST-14 | `mindhead host` prints the cause for each engine. | M3-S2 |
-| HST-22 | The clients print the warning of `HostView`. | M3-S2 |
-| HST-42 | `mindhead host` prints each load value with its time. | M3-S2 |
-| HST-42 | The window shows each load value with its time. | M4-S3 |
-| HST-43 | A start of a workspace continues without a load value. | M2-S7 |
-| HST-44 | The client shows the warning before a start. | M3-S2 |
+| HST-14 | `mindhead host` prints the cause for each engine. | M3-S15 |
+| HST-22 | The clients print the warning of `HostView`. | M3-S15 |
+| HST-42 | `mindhead host` prints each load value with its time. | M3-S15 |
+| HST-42 | The window shows each load value with its time. | M4-S12 |
+| HST-43 | A start of a workspace continues without a load value. | M2-S11 |
+| HST-44 | The client shows the warning before a start. | M3-S15 |
 | HST-45 | A main container that ended outside Mindhead gets the shown state `stopped` after one host check. | M2-S8 |
 | HST-47 | The test with a real workspace in the state `running`. | M2-S8 |
-| HST-48 | `mindhead host` prints the time of the last good check. | M3-S2 |
-| HST-53 | A request for a workspace on such a host makes no object. | M2-S7 |
-| HST-56 | A request for a workspace on such a host makes no container. | M2-S7 |
-| HST-57 | The client shows the cause with the code `seccomp-absent`. | M3-S2 |
-| INS-12 | The window opens without an engine and shows the step that adds a remote host. | M4-S3 |
-| INS-13 | The CLI prints the absent program and its use at its start. | M3-S2 |
+| HST-48 | `mindhead host` prints the time of the last good check. | M3-S15 |
+| HST-53 | A request for a workspace on such a host makes no object. | M2-S11 |
+| HST-56 | A request for a workspace on such a host makes no container. | M2-S11 |
+| HST-57 | The client shows the cause with the code `seccomp-absent`. | M3-S15 |
+| INS-12 | The window opens without an engine and shows the step that adds a remote host. | M4-S12 |
+| INS-13 | The CLI prints the absent program and its use at its start. | M3-S15 |
 
 ## Not by test
 

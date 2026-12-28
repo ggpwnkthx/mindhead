@@ -526,16 +526,16 @@ Expected: the script prints five lines `STEP <n> OK` and `M3-S4 DEMO PASSED`; `b
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| AST-27 | The window shows one notice for the agent run. | M4-S4 |
-| AST-28 | The result of the harness tests of a real version decides. | M3-S6 |
-| AST-30 | An automatic delivery in the state `unknown` writes no text. | M3-S5 |
-| AST-31 | The window shows the question. | M4-S4 |
+| AST-27 | The window shows one notice for the agent run. | M4-S13 |
+| AST-28 | The result of the harness tests of a real version decides. | M3-S16 |
+| AST-30 | An automatic delivery in the state `unknown` writes no text. | M3-S16 |
+| AST-31 | The window shows the question. | M4-S13 |
 | AST-33 | A real orchestrator gets the detail text as a quote. | M5-S3 |
-| AST-36 | The change is in the window in less than 1 second. | M4-S2 |
-| AST-40 | The board of an orchestrator shows the last known state. | M5-S2 |
-| AST-41 | The window shows the three values. | M4-S3 |
-| AST-42 | The board of an orchestrator has the three values for each task. | M5-S2 |
-| AST-43 | The needs list of the window has the agents of table 4. | M4-S4 |
+| AST-36 | The change is in the window in less than 1 second. | M4-S13 |
+| AST-40 | The board of an orchestrator shows the last known state. | M5-S12 |
+| AST-41 | The window shows the three values. | M4-S12 |
+| AST-42 | The board of an orchestrator has the three values for each task. | M5-S12 |
+| AST-43 | The needs list of the window has the agents of table 4. | M4-S13 |
 | AST-44 | The orchestrator of a task gets one message for each state with news. | M5-S3 |
 | AST-45 | The orchestrator gets the notice, and the window shows the notice for an agent without one. | M5-S3 |
 | AST-50 | The release check compares the tested versions with the fixtures in the release. | M6-S9 |

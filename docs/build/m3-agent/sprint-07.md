@@ -3,8 +3,8 @@
 Milestone: M3 agent
 Sprint: M3-S7
 Depends on: M3-S6
-Requirements: LGN 1-5, 8-28, 40, 42-46; HST 39-40, 54-55
-Specifications: docs/specs/agents/logins.md, docs/specs/hosts/hosts.md
+Requirements: LGN 1-5, 8-28, 40, 42-46; HST 39-40, 54-55; LNK 30
+Specifications: docs/specs/agents/logins.md, docs/specs/hosts/hosts.md, docs/specs/interfaces/link-messages.md
 Tasks: 13
 New dependencies: none
 
@@ -582,11 +582,11 @@ Expected: the 3 tests of the table pass, with `0 fail`; the last line is `M3-S7 
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| HST-39 | The window shows the login policy when a person adds a remote host. | M4-S3 |
-| HST-40 | The window tells that keys still go to the host. | M4-S3 |
-| HST-54 | Start one workspace on a real remote host before and after the permission. | M3-S13 |
-| HST-55 | The window asks if account logins can go to the host. | M4-S3 |
-| LGN-45 | The window tells before a sign-in that only a key operates. | M4-S3 |
+| HST-39 | The window shows the login policy when a person adds a remote host. | M4-S12 |
+| HST-40 | The window tells that keys still go to the host. | M4-S12 |
+| HST-54 | Start one workspace on a real remote host before and after the permission. | M3-S16 |
+| HST-55 | The window asks if account logins can go to the host. | M4-S12 |
+| LGN-45 | The window tells before a sign-in that only a key operates. | M4-S12 |
 
 ## Not by test
 

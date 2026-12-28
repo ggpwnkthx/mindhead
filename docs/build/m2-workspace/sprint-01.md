@@ -3,7 +3,7 @@
 Milestone: M2 workspace
 Sprint: M2-S1
 Depends on: M1-S5
-Requirements: DAT 20-29; ISO 1-24, 40, 43-44
+Requirements: DAT 20-23, 25-29; ISO 1-24, 40, 43-44
 Specifications: docs/specs/interfaces/data-model.md, docs/specs/isolation/containers.md
 Tasks: 15
 New dependencies: none
@@ -681,15 +681,14 @@ Expected: five lines `STEP <n> OK` and the last line `M2-S1 DEMO PASSED`; `0`; e
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | DAT-20 | The labels of a room and of an assessment container. The network label is in M2-S3-T01. | M5-S9 |
-| DAT-22 | The procedure with a login and a secret of a project. | M3-S8 |
-| DAT-23 | The message of a removal that a person requested, one time, with the cause and the next step. | M3-S12 |
-| DAT-24 | The refusal of a stop and a removal without an ownership record. The record does not exist before M2-S9. | M2-S9 |
-| DAT-26 | The commits of the origin in the repository volume. | M2-S7 |
+| DAT-22 | The procedure with a login and a secret of a project. | M3-S16 |
+| DAT-23 | The message of a removal that a person requested, one time, with the cause and the next step. | M3-S16 |
+| DAT-26 | The commits of the origin in the repository volume. | M2-S11 |
 | DAT-27 | The files of table 14 that later sprints write: checkpoint, test run and message. | M4-S8 |
-| DAT-28 | The refresh after a new commit in the origin writes through the helper container. | M2-S7 |
+| DAT-28 | The refresh after a new commit in the origin writes through the helper container. | M2-S11 |
 | DAT-29 | The record of the delivered skills with their content revision. No file is delivered before that sprint. | M5-S8 |
 | ISO-22 | The second audit with a real engine container. | M2-S10 |
-| ISO-44 | The command line shows which of the two causes applies. | M3-S2 |
+| ISO-44 | The command line shows which of the two causes applies. | M3-S15 |
 
 ## Not by test
 

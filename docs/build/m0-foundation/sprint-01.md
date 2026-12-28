@@ -41,20 +41,27 @@ Expected: a Bun version of 1.3.5 or newer; a git version; the line `TASK M0-S1-T
 
 ### M0-S1-T01 Initialize the package and pin the runtime
 
-- Size: small
+- Size: medium
 - Depends on: none
 - Implements: none
 - Read: docs/build/conventions.md sections 1, 2 and 3
 - Files: create `package.json`; create `.bun-version`; create `.gitignore`; create `AGENTS.md`; create `bun.lock` (by the install)
+- Gives:
+  - `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check`
+  - `.bun-version`: `one line with the version of Bun`
+  - `AGENTS.md`: `the copy of docs/build/AGENTS.md at the root`
+- Uses: none
 
 **Goal.** The build tree is a Bun package with a pinned runtime, and the session rules are at the root where each session loads them.
 
 **Steps**
 1. Run `bun --version` and write its output as the only line of `.bun-version`.
-2. Create `package.json` with `"name": "mindhead"`, `"version": "0.1.0"`, `"private": true`, `"type": "module"`, and `"scripts"` with exactly these entries: `"typecheck": "tsc --noEmit"`, `"lint": "biome check ."`, `"format": "biome check --write ."`, `"test": "bun test src scripts"`, `"test:e2e": "bun test tests/e2e"`, `"test:browser": "bun test tests/browser"`, `"build": "bun scripts/build.ts"`, `"trace": "bun scripts/trace.ts"`, `"check": "bun run typecheck && bun run lint && bun run test && bun run build"`.
-3. Run `bun add --exact --dev typescript @types/bun @biomejs/biome`.
-4. Create `.gitignore` with the lines `node_modules/`, `dist/` and `*.log`.
-5. Copy `docs/build/AGENTS.md` to `AGENTS.md` at the root, without a change.
+2. Create `package.json` with `"name": "mindhead"`, `"version": "0.1.0"`, `"private": true` and `"type": "module"`.
+3. Add `"scripts"` with exactly these nine entries: `"typecheck": "tsc --noEmit"`, `"lint": "biome check ."`, `"format": "biome check --write ."`, `"test": "bun test src scripts"`, `"test:e2e": "bun test tests/e2e"`, `"test:browser": "bun test tests/browser"`, `"build": "bun scripts/build.ts"`, `"trace": "bun scripts/trace.ts"`.
+   The ninth is `"check": "bun run typecheck && bun run lint && bun run test && bun run build"`.
+4. Run `bun add --exact --dev typescript @types/bun @biomejs/biome`. The command writes `bun.lock`.
+5. Create `.gitignore` with the lines `node_modules/`, `dist/` and `*.log`.
+6. Copy `docs/build/AGENTS.md` to `AGENTS.md` at the root, without a change.
 
 **Tests**
 
@@ -73,13 +80,13 @@ grep -c '"\^\|"~' package.json
 Expected: the install exits with 0; `same`; the count `0` (each version is exact).
 
 **Done when**
-- [ ] `package.json` has the nine scripts of step 2 and no other script.
+- [ ] `package.json` has the nine scripts of step 3 and no other script.
 - [ ] `.bun-version` has one line with a version number.
 - [ ] `git status --short` shows no file below `node_modules/`.
 
 **Out of scope.** `tsconfig.json` (T02), `biome.json` (T03), the build script (T04).
 
-**Common mistakes.** `bun run check` cannot pass before M0-S1-T05. Omit step 7 of the working loop in T01 to T04 and run only the Acceptance commands.
+**Common mistakes.** `bun run check` cannot pass before M0-S1-T05. The Acceptance of T01 to T04 does not have it: run only the commands that the card gives.
 
 ### M0-S1-T02 Add the strict type check
 
@@ -88,12 +95,17 @@ Expected: the install exits with 0; `same`; the count `0` (each version is exact
 - Implements: TST-28, TST-29
 - Read: docs/specs/quality/testing.md section 4 "Strict type check"; docs/build/conventions.md section 2 row "Compiler options"
 - Files: create `tsconfig.json`; create `src/shared/version.ts`; create `src/testing/typecheck.test.ts`; create `src/testing/fixtures/typecheck/{absent,index,fallthrough,override}.ts`
+- Gives:
+  - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string`
+  - `tsconfig.json`: `the compiler options; include is src, tests and scripts`
+- Uses:
+  - `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
 
 **Goal.** `bun run typecheck` examines the source, the tests and the build tools in strict mode with the options of TST-29.
 
 **Steps**
-1. Create `tsconfig.json`: `"strict": true`, `"noUncheckedIndexedAccess": true`, `"noFallthroughCasesInSwitch": true`, `"noImplicitOverride": true`, `"noImplicitReturns": true`, `"exactOptionalPropertyTypes": true`, `"noEmit": true`, `"module": "Preserve"`, `"moduleResolution": "bundler"`, `"target": "ESNext"`, `"jsx": "react-jsx"`, `"resolveJsonModule": true`, `"skipLibCheck": true`, `"types": ["bun"]`.
-2. Set `"include": ["src", "tests", "scripts"]` and `"exclude": ["src/testing/fixtures", "tests/screenreader", "node_modules", "dist"]`.
+1. Create `tsconfig.json` with: `"strict": true`, `"noUncheckedIndexedAccess": true`, `"noFallthroughCasesInSwitch": true`, `"noImplicitOverride": true`, `"noImplicitReturns": true`, `"exactOptionalPropertyTypes": true`, `"noEmit": true`, `"module": "Preserve"`, `"moduleResolution": "bundler"`, `"target": "ESNext"`, `"jsx": "react-jsx"`, `"resolveJsonModule": true`, `"skipLibCheck": true`.
+2. Add `"types": ["bun"]`. Set `"include": ["src", "tests", "scripts"]` and `"exclude": ["src/testing/fixtures", "tests/screenreader", "node_modules", "dist"]`.
 3. Create `src/shared/version.ts` that imports `package.json` and exports `const PRODUCT_VERSION: string` with its `version`.
 4. Create four fixture files, each with exactly one error: `absent.ts` uses a value of type `string | undefined` as a `string`; `index.ts` uses `list[0]` of a `string[]` as a `string`; `fallthrough.ts` has a `case` with a statement and no `break`; `override.ts` has a method that replaces a parent method without `override`.
 5. In the test, for each fixture: write a temporary `tsconfig.json` that has `"extends"` with the absolute path of the root file and `"include"` with the one fixture, then run `bun x tsc --noEmit -p <that file>` with `Bun.spawn` and read the exit code and the output.
@@ -129,15 +141,17 @@ Expected: exit code 0; `5 pass`, `0 fail`.
 - Depends on: M0-S1-T02
 - Implements: none
 - Read: docs/build/conventions.md section 2 row "Lint and format", section 4
-- Files: create `biome.json`; change the files that `bun run format` changes
+- Files: create `biome.json`
+- Gives: none
+- Uses: none
 
 **Goal.** `bun run lint` refuses a format fault, an explicit `any` and a non-null assertion in all files of the build tree.
 
 **Steps**
 1. Create `biome.json` with the formatter set to 2 spaces and line width 100, and the linter with the recommended rules.
 2. Set these rules to `"error"`: `suspicious/noExplicitAny`, `style/noNonNullAssertion`, `style/noDefaultExport`.
-3. Set `files.ignore` (or `files.includes` with negated patterns, as the installed Biome version needs) so that Biome skips `node_modules`, `dist`, `docs`, `bun.lock` and `src/testing/fixtures`.
-4. Run `bun run format`, then `bun run lint`.
+3. Set `files.ignore` (or `files.includes` with negated patterns, as the installed Biome version needs) so that Biome skips the directories `node_modules`, `dist`, `docs` and `src/testing/fixtures`, and the lock file of Bun.
+4. Run `bun run format`, then `bun run lint`. The format run can change files of earlier cards: that is permitted.
 
 **Tests**
 
@@ -169,11 +183,16 @@ Expected: the first command exits with 0; the second prints a finding for `zz-ba
 - Implements: none
 - Read: docs/specs/product/installation.md section 4.1; docs/specs/quality/testing.md section 4 "The build and the automatic run"
 - Files: create `scripts/build.ts`; create `src/cli/main.ts`; create `scripts/build.test.ts`
+- Gives:
+  - `scripts/build.ts`: `bun scripts/build.ts (makes dist/mindhead from src/cli/main.ts)`
+  - `src/cli/main.ts`: `the entry of the program of a person; --version and -v print PRODUCT_VERSION`
+- Uses:
+  - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
 
 **Goal.** `bun run build` makes the one program file `dist/mindhead`, and that file prints the product version.
 
 **Steps**
-1. Create `src/cli/main.ts`. For the single argument `--version` or `-v` it writes `PRODUCT_VERSION` of `src/shared/version.ts` and a newline to standard output and exits with 0.
+1. Create `src/cli/main.ts`. For the single argument `--version` or `-v` it writes `PRODUCT_VERSION` and a newline to standard output and exits with 0.
 2. For each other argument list it writes `mindhead: unknown command` to standard error and exits with 2. Later sprints replace this branch.
 3. Create `scripts/build.ts`. It runs `bun build --compile src/cli/main.ts --outfile dist/mindhead` with `Bun.spawn`, passes the output through, and exits with the exit code of that command.
 4. In the test, run `bun scripts/build.ts` one time in `beforeAll`, then start `dist/mindhead` as a real process for each case.
@@ -209,6 +228,10 @@ Expected: `0.1.0`; `3 pass`, `0 fail`; exit code 0.
 - Implements: TST-1, TST-2, TST-3, TST-5, TST-6, TST-36, TST-37
 - Read: docs/specs/quality/testing.md section 4 "Isolation of a test run"; docs/build/conventions.md section 6.3
 - Files: create `bunfig.toml`; create `src/testing/isolation.ts`; create `src/testing/isolation.test.ts`; create `src/testing/fixtures/isolation/inner.test.ts`
+- Gives:
+  - `setUpIsolation` in `src/testing/isolation.ts`: `setUpIsolation(): string`
+  - `tearDownIsolation` in `src/testing/isolation.ts`: `tearDownIsolation(dir: string): void`
+- Uses: none
 
 **Goal.** Each unit test file runs with temporary Mindhead directories, a temporary home directory, no personal git configuration and no engine.
 
@@ -236,43 +259,59 @@ Expected: `0.1.0`; `3 pass`, `0 fail`; exit code 0.
 
 ```sh
 bun test src/testing/isolation.test.ts
-bun run check
 ls /dev/shm | grep -c mindhead-test-
+bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; `bun run check` exits with 0 for the first time; the count `0`.
+Expected: `5 pass`, `0 fail`; the count `0`; `bun run check` exits with 0 for the first time.
 
 **Done when**
-- [ ] `bun run check` passes. From this task on, each task runs it.
+- [ ] `bun run check` passes. From this card on, it is the last Acceptance command of each card.
 - [ ] No test file sets `MINDHEAD_HOME` or `HOME` by itself.
 
 **Common mistakes.** Do not remove the real `podman` from `PATH`: its directory also has `git`. Put the two scripts first in `PATH`.
 
 ### M0-S1-T06 Add the result type
 
-- Size: small
+- Size: medium
 - Depends on: M0-S1-T05
 - Implements: none
-- Read: docs/specs/README.md "Design rules" 1 and 2; docs/build/conventions.md section 5.1
+- Read: docs/specs/README.md "Design rules" 1 and 2; docs/build/conventions.md sections 5.1 and 5.7
 - Files: create `src/shared/outcome.ts`; create `src/shared/bug.ts`; create `src/shared/outcome.test.ts`
+- Gives:
+  - `Outcome` in `src/shared/outcome.ts`: `type Outcome<T, R extends string = string> // the code block of conventions.md section 5.1`
+  - `UnknownCause` in `src/shared/outcome.ts`: `type UnknownCause // the eight values of conventions.md section 5.1`
+  - `Found` in `src/shared/outcome.ts`: `type Found<T> = { readonly found: true; readonly item: T } | { readonly found: false }`
+  - `success` in `src/shared/outcome.ts`: `success<T>(value: T): Outcome<T, never>`
+  - `failure` in `src/shared/outcome.ts`: `failure<R extends string>(reason: R, message: string, externalText?: string): Outcome<never, R>`
+  - `unknown` in `src/shared/outcome.ts`: `unknown(cause: UnknownCause, message: string, externalText?: string): Outcome<never, never>`
+  - `found` in `src/shared/outcome.ts`: `found<T>(item: T): Found<T>`
+  - `ABSENT` in `src/shared/outcome.ts`: `const ABSENT: Found<never>`
+  - `CAUSE_TEXT` in `src/shared/outcome.ts`: `const CAUSE_TEXT: Record<UnknownCause, string>`
+  - `Bug` in `src/shared/bug.ts`: `class Bug extends Error`
+  - `assertNever` in `src/shared/bug.ts`: `assertNever(value: never): never`
+- Uses: none
 
 **Goal.** One result type with success, failure and not known exists, and no helper can turn a failure into a value.
 
 **Steps**
 1. Create `src/shared/outcome.ts` with the types `Outcome<T, R>`, `UnknownCause` and `Found<T>`, exactly as the code block of conventions.md section 5.1 gives them.
-2. Export the makers `success<T>(value: T)`, `failure<R extends string>(reason: R, message: string)` and `unknown(cause: UnknownCause, message: string)`. Each returns the matching member of `Outcome`.
-3. Export `found<T>(item: T): Found<T>` and the constant `ABSENT: Found<never>` with `found: false`.
-4. Create `src/shared/bug.ts` with `class Bug extends Error` and `assertNever(value: never): never`, which throws `new Bug("unexpected value: " + JSON.stringify(value))`.
-5. Export no other function from `outcome.ts`. There is no `map`, no `unwrap` and no default.
+2. Export the makers `success`, `failure` and `unknown`. Each returns the matching member of `Outcome`. `failure` and `unknown` set `externalText` only if the caller gives it: the field is absent otherwise, not `undefined`.
+3. Export `found`, and the constant `ABSENT` with `found: false`.
+4. Export `CAUSE_TEXT` with the text of a person for each cause, in this sequence of `UnknownCause`: `Time limit`, `Cancelled command`, `No connection to the host`, `No engine program`, `No connection to the engine service`, `Answer not readable`, `Error text not known`, `No answer`.
+5. Create `src/shared/bug.ts` with `class Bug extends Error` and `assertNever`, which throws `new Bug("unexpected value: " + JSON.stringify(value))`.
+6. Export no other name from `outcome.ts`. There is no `map`, no `unwrap` and no default.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `each maker gives its kind` | `src/shared/outcome.test.ts` | `success(1)`, `failure("refused", "m")` and `unknown("timeout", "m")` have the kinds `success`, `failure` and `unknown` and their fields. |
+| `each maker gives its kind` | `src/shared/outcome.test.ts` | `success(1)`, `failure("refused", "m")` and `unknown("timeout", "m")` have the kinds `success`, `failure` and `unknown`, the fields `value: 1`, `reason: "refused"`, `cause: "timeout"`, and the message `m`. |
+| `the external text is kept or absent` | same | `failure("refused", "m", "x").externalText` is `x`. `"externalText" in unknown("timeout", "m")` is `false`. |
+| `each cause has a text` | same | `Object.keys(CAUSE_TEXT)` has the eight values of `UnknownCause`, and `CAUSE_TEXT.bad_answer` is `Answer not readable`. |
 | `a switch on kind with assertNever handles three kinds` | same | A function with `switch (r.kind)` and `default: return assertNever(r)` returns a different text for each kind. |
 | `assertNever throws a Bug` | same | A call with a value forced to `never` throws an instance of `Bug`. |
-| `the module exports only the makers` | same | The export names of the module are exactly `success`, `failure`, `unknown`, `found`, `ABSENT`. |
+| `the module exports only the makers` | same | The export names of the module at run time are exactly `success`, `failure`, `unknown`, `found`, `ABSENT`, `CAUSE_TEXT`. |
 
 **Acceptance**
 
@@ -281,7 +320,7 @@ bun test src/shared/outcome.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The type text is the same as in conventions.md section 5.1.
@@ -296,6 +335,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Read: docs/specs/README.md "Design rules" 3 and 9; docs/build/conventions.md sections 5.2 and 5.3
 - Files: create `src/shared/secret.ts`; create `src/shared/secret.test.ts`; create `src/shared/outside-text.ts`; create `src/shared/outside-text.test.ts`
+- Gives:
+  - `Secret` in `src/shared/secret.ts`: `class Secret { reveal(): string; equals(other: Secret): boolean }`
+  - `parseSecret` in `src/shared/secret.ts`: `parseSecret(text: string | undefined | null): Outcome<Secret, "empty">`
+  - `OutsideSource` in `src/shared/outside-text.ts`: `type OutsideSource = "agent" | "repository" | "skill" | "web_page" | "service"`
+  - `OutsideText` in `src/shared/outside-text.ts`: `class OutsideText { readonly raw: string; readonly source: OutsideSource }`
+  - `outsideText` in `src/shared/outside-text.ts`: `outsideText(raw: string, source: OutsideSource): OutsideText`
+  - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string`
+- Uses: none
 
 **Goal.** A secret and a text from outside have their own types, so that the compiler refuses an empty secret as access and outside text as a command.
 
@@ -338,6 +385,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Read: docs/build/conventions.md section 5.5
 - Files: create `src/shared/clock.ts`; create `src/shared/id-source.ts`; create `src/testing/test-clock.ts`; create `src/testing/test-clock.test.ts`; create `src/shared/id-source.test.ts`
+- Gives:
+  - `Clock` in `src/shared/clock.ts`: `interface Clock { now(): number; after(ms: number, run: () => void): () => void }`
+  - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock`
+  - `IdSource` in `src/shared/id-source.ts`: `interface IdSource { randomId(length: number): string; randomBytes(count: number): Uint8Array }`
+  - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource`
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }`
+  - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource`
+- Uses: none
 
 **Goal.** Code gets the time and random identifiers from objects that a test can replace, so that no test sleeps.
 
@@ -378,15 +433,22 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: TST-4, TST-7, TST-8, TST-9
 - Read: docs/specs/quality/testing.md section 4 "Real components and stand-ins"; docs/build/conventions.md section 6.2
 - Files: create `src/testing/run-program.ts`; create `src/testing/git-repository.ts`; create `src/testing/free-port.ts`; create `src/testing/test-configuration.ts`; create `src/testing/helpers.test.ts`
+- Gives:
+  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>`
+  - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>`
+  - `listenOnFreePort` in `src/testing/free-port.ts`: `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>`
+  - `isPublicAddress` in `src/testing/free-port.ts`: `isPublicAddress(url: string): boolean`
+  - `testConfiguration` in `src/testing/test-configuration.ts`: `const testConfiguration: { modelCatalog: "off"; defaultSkillRepos: false; build: { registry: string } }`
+- Uses: none
 
 **Goal.** Later tests start real processes, real git repositories and real sockets through three helpers, and the test configuration has no public address.
 
 **Steps**
-1. In `run-program.ts`, export `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>`.
+1. In `run-program.ts`, export `runProgram`. It starts `argv` with `Bun.spawn`, writes `stdin` if it is given, and reads the two outputs as text.
 2. `runProgram` gives `success` when the process ends (also with an exit code that is not 0), `failure("not_found", ...)` when the program does not exist, and `unknown("timeout", ...)` after `timeoutMs` (default 30000), after it ends the process.
-3. In `git-repository.ts`, export `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>`. It makes a directory below `os.tmpdir()`, runs `git init -b main`, sets `user.name` and `user.email` in the repository, writes the files and makes one commit.
-4. In `free-port.ts`, export `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>` with `Bun.listen` on `127.0.0.1` and port 0, and `isPublicAddress(url: string): boolean`, which is `false` only for the hosts `127.0.0.1`, `::1` and `localhost`.
-5. In `test-configuration.ts`, export `const testConfiguration` with `modelCatalog: "off"`, `defaultSkillRepositories: []` and `packageRegistry: "http://127.0.0.1:9/"`.
+3. In `git-repository.ts`, export `makeGitRepository`. It makes a directory below `os.tmpdir()`, runs `git init -b main`, sets `user.name` and `user.email` in the repository, writes the files and makes one commit.
+4. In `free-port.ts`, export `listenOnFreePort` with `Bun.listen` on `127.0.0.1` and port 0, and `isPublicAddress`, which is `false` only for the hosts `127.0.0.1`, `::1` and `localhost`.
+5. In `test-configuration.ts`, export `const testConfiguration` with `modelCatalog: "off"`, `defaultSkillRepos: false` and `build: { registry: "http://127.0.0.1:9/" }`. These are the setting names of table 2 of `docs/specs/controller/projects.md`.
 
 **Tests**
 
@@ -396,7 +458,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `TST-7: runProgram gives failure and unknown` | same | An absent program gives `failure` `not_found`. `sleep 5` with `timeoutMs: 100` gives `unknown` `timeout`. |
 | `TST-8: makeGitRepository makes a real repository` | same | `git -C <path> log --format=%H` prints the `head`, and `git status --porcelain` is empty. |
 | `TST-9: listenOnFreePort opens a real socket` | same | `Bun.connect` to the port succeeds, and fails after `close()`. |
-| `TST-4: the test configuration has no public address` | same | Each text value of `testConfiguration` that is a URL gives `isPublicAddress` `false`. |
+| `TST-4: the test configuration has no public address` | same | `isPublicAddress(testConfiguration.build.registry)` is `false`, `testConfiguration.modelCatalog` is `off`, and `isPublicAddress("https://example.com/")` is `true`. |
 
 **Acceptance**
 
@@ -420,11 +482,15 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Read: docs/build/conventions.md section 5.6, rules R1, R2, R3, R6 and R8
 - Files: create `scripts/check-rules.ts`; create `scripts/check-rules.test.ts`; change `package.json` (script `lint`)
+- Gives:
+  - `Finding` in `scripts/check-rules.ts`: `type Finding = { path: string; line: number; rule: string; message: string }`
+  - `checkSource` in `scripts/check-rules.ts`: `checkSource(path: string, text: string): Finding[]`
+- Uses: none
 
 **Goal.** `bun run lint` refuses the code forms that hide a failure, switch off a check or skip a test.
 
 **Steps**
-1. In `scripts/check-rules.ts`, export `type Finding = { path: string; line: number; rule: string; message: string }` and `checkSource(path: string, text: string): Finding[]`. The function is pure.
+1. In `scripts/check-rules.ts`, export the type `Finding` and the function `checkSource`. The function is pure: `path` says which rules apply, `text` is the content.
 2. R1: a `catch` whose block has only white space or comments.
 3. R2: the texts `as any`, `@ts-ignore` and `@ts-expect-error`, in files below `src/`, `tests/` and `scripts/`.
 4. R3: `.skip(`, `.only(`, `.todo(`, `test.if(` and `describe.if(` in a file whose name ends in `.test.ts` or `.test.tsx`, except below `src/testing/`.
@@ -468,6 +534,12 @@ Expected: `5 pass`, `0 fail`; `0 findings`; exit code 0.
 - Implements: none
 - Read: docs/build/conventions.md section 3 (import table) and section 5.6, rules R4, R5, R7 and R9
 - Files: change `scripts/check-rules.ts`; change `scripts/check-rules.test.ts`
+- Gives:
+  - `checkContextFile` in `scripts/check-rules.ts`: `checkContextFile(root: string): Finding[]`
+- Uses:
+  - `Finding` in `scripts/check-rules.ts`: `type Finding = { path: string; line: number; rule: string; message: string }` (M0-S1-T10)
+  - `checkSource` in `scripts/check-rules.ts`: `checkSource(path: string, text: string): Finding[]` (M0-S1-T10)
+  - `AGENTS.md`: `the copy of docs/build/AGENTS.md at the root` (M0-S1-T01)
 
 **Goal.** The rule check refuses an import across a component border, a `switch` on a result without `assertNever`, a direct use of time or random values, and a changed context file.
 
@@ -475,7 +547,7 @@ Expected: `5 pass`, `0 fail`; `0 findings`; exit code 0.
 1. R4: for each `import ... from "<relative path>"`, resolve the path against the file. Find the component of the file and of the target: the first directory below `src/`. Refuse the import if the table of conventions.md section 3 does not permit it. Files below `src/testing/`, `tests/` and `scripts/`, and test files, can import all.
 2. R5: for each `switch (` whose expression ends in `.kind)`, find the end of its block by a count of braces. Refuse it if the block does not contain `assertNever(`.
 3. R7: refuse `Date.now`, `new Date(`, `Math.random` and `crypto.randomUUID` in files below `src/`, except `src/shared/clock.ts`, `src/shared/id-source.ts`, `src/testing/` and test files.
-4. R9: export `checkContextFile(root: string): Finding[]`. It gives one finding if `AGENTS.md` and `docs/build/AGENTS.md` differ or one is absent. The main part calls it with the current directory.
+4. R9: export `checkContextFile`. It gives one finding if `AGENTS.md` and `docs/build/AGENTS.md` differ or one is absent. The main part calls it with the current directory.
 5. Add the four rules to `checkSource` (R4, R5, R7) and to the main part (R9).
 
 **Tests**
@@ -510,17 +582,23 @@ Expected: `10 pass`, `0 fail`; exit code 0 with `0 findings`.
 - Implements: INS-7, INS-8, INS-9, INS-10
 - Read: docs/specs/product/installation.md section 4.2 with table 1
 - Files: create `src/controller/installation/directories.ts`; create `src/controller/installation/directories.test.ts`
+- Gives:
+  - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }`
+  - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories`
+  - `makeDirectories` in `src/controller/installation/directories.ts`: `makeDirectories(dirs: MindheadDirectories): Promise<Outcome<MindheadDirectories, "not_a_directory" | "no_permission">>`
+  - `pathInside` in `src/controller/installation/directories.ts`: `pathInside(base: string, ...parts: string[]): Outcome<string, "outside">`
+- Uses: none
 
 **Goal.** One module gives the paths of the Mindhead directories and makes them with the mode `0700`. Each later file path of the controller comes from it.
 
 **Steps**
-1. Export `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }`.
-2. Export `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories`. The function is pure.
+1. Export the type `MindheadDirectories`.
+2. Export `resolveDirectories`. The function is pure.
 3. If `env.MINDHEAD_HOME` has a value, `config`, `state` and `data` are `config`, `state` and `data` below that path (INS-8).
 4. Else use table 1 (INS-9): `$XDG_CONFIG_HOME/mindhead` or `<homeDir>/.config/mindhead`; `$XDG_STATE_HOME/mindhead` or `<homeDir>/.local/state/mindhead`; `$XDG_DATA_HOME/mindhead` or `<homeDir>/.local/share/mindhead`. An empty variable counts as absent.
 5. `controlSockets` is `$XDG_RUNTIME_DIR/mindhead`, or `<tmpDir>/mindhead-<userId>` if the variable is absent or empty. `MINDHEAD_HOME` does not change it.
-6. Export `makeDirectories(dirs: MindheadDirectories): Promise<Outcome<MindheadDirectories, "not_a_directory" | "no_permission">>`. It makes each of the four directories and each absent parent, and sets the mode `0700` on each directory that it makes (INS-7). A path that exists and is not a directory gives `failure("not_a_directory", ...)`.
-7. Export `pathInside(base: string, ...parts: string[]): Outcome<string, "outside">`. It joins and normalizes, and gives `failure("outside", ...)` if the result is not below `base` (INS-10).
+6. Export `makeDirectories`. It makes each of the four directories and each absent parent, and sets the mode `0700` on each directory that it makes (INS-7). A path that exists and is not a directory gives `failure("not_a_directory", ...)`. A refusal of the system (`EACCES`, `EPERM`) gives `failure("no_permission", ...)`.
+7. Export `pathInside`. It joins and normalizes, and gives `failure("outside", ...)` if the result is not below `base` (INS-10).
 
 **Tests**
 
@@ -556,22 +634,27 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Read: docs/build/templates/sprint.md (the header field `Requirements`, the tables `Carried` and `Not by test`); docs/build/conventions.md section 4 row "Test name"
 - Files: create `scripts/trace.ts`; create `scripts/trace.test.ts`
+- Gives:
+  - `scripts/trace.ts`: `bun run trace <sprint | three capital letters | identifier> (the last line is: <n> requirements without a test)`
+- Uses: none
 
 **Goal.** `bun run trace <sprint or prefix or identifier>` lists the tests of each requirement and fails if a requirement has none.
 
 **Steps**
 1. Export `parseRequirements(text: string): string[]`. `"ISO 1-3, 40; DAT 20"` gives `ISO-1`, `ISO-2`, `ISO-3`, `ISO-40`, `DAT-20`. `"none"` gives an empty list.
 2. Export `findTests(root: string): Map<string, string[]>`. It reads each `.test.ts` and `.test.tsx` file below `src`, `tests` and `scripts`, except `src/testing/fixtures`. For each `test(` or `it(` whose name starts with identifiers and a colon (`"ENG-12 ENG-13: ..."`), it adds `<path>:<line>` to each identifier.
-3. Export `sprintRequirements(root: string, sprint: string): { wanted: string[]; excused: Map<string, string> }`. `M2-S1` is the file `docs/build/m2-workspace/sprint-01.md`; the directories are `m0-foundation`, `m1-hosts`, `m2-workspace`, `m3-agent`, `m4-window`, `m5-orchestration`, `m6-release`. `wanted` comes from the header line `Requirements:`. `excused` has each identifier in the first column of the tables below `## Carried` and `## Not by test`, with the value `carried` or `not by test`.
-4. The main part takes one argument. A sprint identifier uses step 3. Three capital letters (`THR`) mean each requirement with that prefix in `docs/specs/` (lines that start with `- **THR-<n>**`). One identifier (`THR-7`) means that requirement.
-5. Print one line for each requirement: `<identifier>  <n> tests  <first place>`, or `<identifier>  carried`, or `<identifier>  not by test`, or `<identifier>  NO TEST`. An excused requirement with tests shows the tests.
-6. Print `<n> requirements without a test` as the last line, and exit with 1 if `n` is above 0.
+3. Export `sprintFile(sprint: string): string`. `M2-S1` gives `docs/build/m2-workspace/sprint-01.md`, and `M6-S8b` gives `docs/build/m6-release/sprint-08b.md`. The directories are `m0-foundation`, `m1-hosts`, `m2-workspace`, `m3-agent`, `m4-window`, `m5-orchestration`, `m6-release`.
+4. Export `sprintRequirements(root: string, sprint: string): { wanted: string[]; excused: Map<string, string> }`. `wanted` comes from the header line `Requirements:` of the sprint file. `excused` has each identifier in the first column of the tables below `## Carried` and `## Not by test`, with the value `carried` or `not by test`.
+5. The main part takes one argument. A sprint identifier uses step 4. Three capital letters (`THR`) mean each requirement with that prefix in `docs/specs/` (lines that start with `- **THR-<n>**`). One identifier (`THR-7`) means that requirement.
+6. Print one line for each requirement: `<identifier>  <n> tests  <first place>`, or `<identifier>  carried`, or `<identifier>  not by test`, or `<identifier>  NO TEST`. An excused requirement with tests shows the tests.
+7. Print `<n> requirements without a test` as the last line, and exit with 1 if `n` is above 0.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `parseRequirements reads the short form` | `scripts/trace.test.ts` | The example of step 1, a single number, and `none`. |
+| `parseRequirements reads the short form` | `scripts/trace.test.ts` | The example of step 1 gives its five identifiers. `"DAT 20"` gives `DAT-20`. `"none"` gives `[]`. |
+| `sprintFile gives the path of a sprint` | same | `M2-S1` gives `docs/build/m2-workspace/sprint-01.md`, and `M6-S8b` gives `docs/build/m6-release/sprint-08b.md`. |
 | `findTests reads test names` | same | In a temporary root with one test file, a name with two identifiers is found for both, and a name without identifiers for none. |
 | `a sprint with a carried row passes` | same | A temporary sprint file with `Requirements: ISO 1-2`, a test for ISO-1 and a Carried row for ISO-2 gives exit code 0 and the last line `0 requirements without a test`. |
 | `a requirement without a test fails` | same | The same without the Carried row gives exit code 1 and a line `ISO-2  NO TEST`. |
@@ -584,7 +667,7 @@ bun run trace TST-7
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; a line `TST-7  2 tests  src/testing/helpers.test.ts:<line>` and `0 requirements without a test`; exit code 0.
+Expected: `5 pass`, `0 fail`; a line `TST-7  2 tests  src/testing/helpers.test.ts:<line>` and `0 requirements without a test`; exit code 0.
 
 **Done when**
 - [ ] The tool reads the plan files and changes no file.
@@ -597,6 +680,13 @@ Expected: `4 pass`, `0 fail`; a line `TST-7  2 tests  src/testing/helpers.test.t
 - Implements: TST-46
 - Read: docs/specs/quality/testing.md section 4 "The build and the automatic run" with table 1; docs/build/conventions.md sections 8 and 9
 - Files: create `.github/workflows/check.yml`; create `scripts/workflows.test.ts`; create `scripts/dev/demo-m0-s1.ts`
+- Gives: none
+- Uses:
+  - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
+  - `makeDirectories` in `src/controller/installation/directories.ts`: `makeDirectories(dirs: MindheadDirectories): Promise<Outcome<MindheadDirectories, "not_a_directory" | "no_permission">>` (M0-S1-T12)
+  - `checkSource` in `scripts/check-rules.ts`: `checkSource(path: string, text: string): Finding[]` (M0-S1-T10)
+  - `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
+  - `.bun-version`: `one line with the version of Bun` (M0-S1-T01)
 
 **Goal.** The build service runs `bun run check` for each change, and one script shows the deliveries of the sprint.
 
@@ -635,7 +725,7 @@ Expected: `2 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M0-S1 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | TST-4 | The settings schema of Projects accepts `testConfiguration`, with the same names for the model catalog, the default skill repositories and the package registry. | M1-S5 |
-| INS-10 | Record each file write of the controller during the end-to-end suite and show that each path is in a location of table 1 or came from a command. | M6-S5 |
+| INS-10 | Record each file write of the controller during the end-to-end suite and show that each path is in a location of table 1 or came from a command. | M6-S8b |
 
 ## Not by test
 

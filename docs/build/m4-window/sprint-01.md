@@ -2,7 +2,7 @@
 
 Milestone: M4 window
 Sprint: M4-S1
-Depends on: M3-S14
+Depends on: M3-S16
 Requirements: API 19-26, 31-33, 37-57
 Specifications: docs/specs/interfaces/server-interface.md
 Tasks: 15
@@ -688,12 +688,12 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; six lines `STEP <n> OK` and th
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| API-40 | Each method of `LATER_METHODS` has a handler, and the list is empty. Each sprint between that builds a method removes its name, or the first test of M4-S1-T11 fails. `token.replace` is the last one. | M6-S7 |
-| API-43 | `file.list` of a directory with 5001 files tells that items are absent. | M4-S7 |
-| API-42 | The kind `inboxEntry` has each entry of table 2 of Navigation. | M4-S4 |
-| API-42 | The kind `preview` has the address and the condition of each preview. | M4-S9 |
+| API-40 | Each method of `LATER_METHODS` has a handler, and the list is empty. Each sprint between that builds a method removes its name, or the first test of M4-S1-T11 fails. `token.replace` is the last one. | M6-S8b |
+| API-43 | `file.list` of a directory with 5001 files tells that items are absent. | M4-S13 |
+| API-42 | The kind `inboxEntry` has each entry of table 2 of Navigation. | M4-S13 |
+| API-42 | The kind `preview` has the address and the condition of each preview. | M4-S13 |
 | API-42 | The kind `model` has the facts about models. | M5-S7 |
-| API-42 | The kinds `forward` and `device` have their live condition. | M6-S2 |
+| API-42 | The kinds `forward` and `device` have their live condition. | M6-S8b |
 | API-45 | `task.drop`, `orchestrator.reset` and `orchestrator.remove` use `confirmEffect`. | M5-S4 |
 
 ## Not by test

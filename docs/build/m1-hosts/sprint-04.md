@@ -506,27 +506,27 @@ Expected: `9 pass`, `0 fail`; `STEP 1 OK` to `STEP 5 OK` and the last line `M1-S
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | HST-49 | `mindhead host rm` prints the names. | M3-S2 |
-| HST-50 | `mindhead host rm` prints the projects. | M3-S2 |
-| HST-58 | The removal of a real second host. | M3-S13 |
-| HST-60 | `mindhead host rm` prints the lines of `hostRemovalLines`. | M3-S2 |
-| IMG-8 | The supervisor operates in the older system. | M2-S5 |
-| IMG-13 | `mindhead` shows the line of `customImageLine` for a project. | M3-S2 |
-| IMG-13 | The window shows the digest and its time. | M4-S3 |
+| HST-50 | `mindhead host rm` prints the projects. | M3-S15 |
+| HST-58 | The removal of a real second host. | M3-S16 |
+| HST-60 | `mindhead host rm` prints the lines of `hostRemovalLines`. | M3-S15 |
+| IMG-8 | The supervisor operates in the older system. | M2-S11 |
+| IMG-13 | `mindhead` shows the line of `customImageLine` for a project. | M3-S15 |
+| IMG-13 | The window shows the digest and its time. | M4-S12 |
 | IMG-14 | A person requests the update through the project functions. | M1-S5 |
-| IMG-46 | Two workspaces on two hosts have the same contents. | M3-S13 |
-| IMG-47 | A start of a workspace stops, and no container starts. | M2-S7 |
+| IMG-46 | Two workspaces on two hosts have the same contents. | M3-S16 |
+| IMG-47 | A start of a workspace stops, and no container starts. | M2-S11 |
 | IMG-27 | A real workspace gets the current image at its next start. | M2-S8 |
 | IMG-48 | A real workspace keeps its image with the project setting `off`. | M2-S8 |
 | IMG-49 | A real start is refused after the image went away. | M2-S8 |
 | IMG-50 | A first start and a restart command of a real workspace. | M2-S8 |
-| IMG-32 | `mindhead restart` shows the processes and asks. | M3-S2 |
-| IMG-33 | `mindhead status` marks the workspace. | M3-S2 |
-| IMG-33 | The window marks the workspace and offers the move. | M4-S3 |
+| IMG-32 | `mindhead restart` shows the processes and asks. | M3-S15 |
+| IMG-33 | `mindhead status` marks the workspace. | M3-S15 |
+| IMG-33 | The window marks the workspace and offers the move. | M4-S12 |
 | IMG-51 | A new version during a turn of an agent starts no move. | M5-S7 |
 | IMG-52 | An idle workspace of a project with the setting `off` stays. | M5-S7 |
-| IMG-34 | `keptVersions` has the versions of HRN-28. | M3-S6 |
+| IMG-34 | `keptVersions` has the versions of HRN-28. | M3-S16 |
 | IMG-34 | The command `mindhead prune`. | M6-S4 |
-| IMG-36 | The controller sets `lastGood` when an image of a harness starts a workspace. | M3-S6 |
+| IMG-36 | The controller sets `lastGood` when an image of a harness starts a workspace. | M3-S16 |
 | IMG-38 | `mindhead prune` prints the lines of `pruneLines`. | M6-S4 |
 
 ## Not by test

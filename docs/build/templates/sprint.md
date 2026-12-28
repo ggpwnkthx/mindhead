@@ -1,6 +1,6 @@
 # Template of a sprint file
 
-A sprint file is `docs/build/<milestone directory>/sprint-<nn>.md`, with two digits: M2-S1 is `docs/build/m2-workspace/sprint-01.md`.
+A sprint file is `docs/build/<milestone directory>/sprint-<nn>.md`, with two digits: M2-S1 is `docs/build/m2-workspace/sprint-01.md`, and M6-S8b is `docs/build/m6-release/sprint-08b.md`.
 Copy the block below. Keep each field name, each heading and their sequence exactly. `plan.py check` reads them.
 Text in `<...>` is for you to replace.
 Examine your file with `python3 docs/build/tools/plan.py check docs/build/<directory>/sprint-<nn>.md`. It must print `0 errors`.
@@ -91,7 +91,8 @@ Expected: <the lines that a person must see>.
 Header:
 
 - `Requirements` is the same set as in `roadmap.md`, in the same short form. You cannot add or remove a requirement.
-- `Tasks` is the number of cards. A sprint has 8 to 15 cards.
+- `Tasks` is the number of cards. A sprint has 8 to 15 numbered cards (`T01` to `T15`). With the parts of split cards (`T04b`, `T04c`) it has at most 24.
+  A sprint with `Requirements: none` has 3 to 15 numbered cards.
 - `New dependencies` names each package that a card of this sprint adds, with the reason. It must be in the table of `conventions.md` section 2, or have a reason that a function of Bun cannot do it.
 
 Coverage:
@@ -101,19 +102,21 @@ Coverage:
   Use this rarely. Typical cases: "each client must show" before the window exists (the command line shows it now, the window part is carried to the M4 sprint with that page),
   a rule for a remote host before M3-S13, and a rule for the second engine before M3-S14.
 - If a requirement cannot be shown now at all, it has only a `Carried` row and no card.
-- After all sprint files exist, one pass adds a card to each target sprint for its carried rows. Do not write cards for rows that other sprints will carry to you.
+- A sprint has a card for each row of the Carried tables of earlier sprints that names it as the target: `python3 docs/build/tools/plan.py carried` lists them.
+  Such a card comes after the last card of the sprint's own work and before the demonstration card. It has the carried requirement in its line `Secondary` and in a test name. One card can take up to four rows of one subject.
+- A carry sprint (`Requirements: none`) has only such cards and a demonstration card. Its cards have `Implements: none`.
 - `Not by test` is for requirements about the project, a document or the build service. The row says what a person examines.
 
 Sequence of the cards:
 
 - The first card makes the smallest thing that runs end to end for the sprint, even if it is narrow. Later cards make it wider. Depth before breadth.
-- A card depends only on earlier cards of the same sprint, and on all earlier sprints.
+- A card depends only on earlier cards of the same sprint, and on all earlier sprints. A card that uses a name of a card of the same sprint has that card in `Depends on`.
 - Put the end-to-end test of a behavior in the card that completes the behavior, not in a test card at the end.
 - The last card of a sprint makes or extends the demonstration script and, in the last sprint of a milestone, the exit demonstration of `roadmap.md`.
 
 Text:
 
-- Plain technical English. Short sentences. One sentence in one line where a line would pass 120 characters.
+- Plain technical English. Short sentences. Start a new line after a sentence when the line is longer than 120 characters. A table row and a list entry stay in one line.
 - Use the technical names of `docs/specs/glossary.md`. Use the same name for the same thing in each card.
 - Refer to a requirement by its identifier and to a specification by its path. Do not copy requirement text.
 - Do not refer to source code of an older implementation, and do not tell the reader to copy from one.

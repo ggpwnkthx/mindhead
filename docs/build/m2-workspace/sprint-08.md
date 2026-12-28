@@ -516,14 +516,14 @@ Expected: six lines `STEP <n> OK` and the last line `M2-S8 DEMO PASSED`; the tra
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | LFC-25 | A removal command ends a start and records no failed start. | M3-S12 |
-| LFC-27 | A new controller continues an incomplete removal without a command. | M3-S12 |
+| LFC-27 | A new controller continues an incomplete removal without a command. | M3-S16 |
 | LFC-41 | After a real takeover of a workspace whose label data has an old supervisor instance, the agent process stays. | M2-S9 |
 | LFC-50 | After a real takeover without an agent terminal, no agent starts before a command. | M2-S9 |
-| LFC-51 | The removal of an adopted workspace after a takeover makes a snapshot. | M3-S12 |
-| CMP-34 | The adoption of a second orchestrator is tested with a real orchestrator of the project. | M5-S2 |
+| LFC-51 | The removal of an adopted workspace after a takeover makes a snapshot. | M3-S16 |
+| CMP-34 | The adoption of a second orchestrator is tested with a real orchestrator of the project. | M5-S12 |
 | CMP-35 | The first `hello` after a real takeover gives the name. | M2-S9 |
 | CMP-36 | With workspaces of two owners on one host, the controller connects only to its own. | M2-S9 |
-| LFC-53 | The two clients show the state of the container of an adopted workspace after a host check. | M4-S2 |
+| LFC-53 | The two clients show the state of the container of an adopted workspace after a host check. | M4-S13 |
 
 ## Not by test
 

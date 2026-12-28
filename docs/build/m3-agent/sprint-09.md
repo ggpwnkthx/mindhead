@@ -614,12 +614,12 @@ Expected: the test of the table passes, with `0 fail`; six lines `STEP <n> OK` a
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| GIT-11 | Search a real remote host for the login after a start and a publication. | M3-S13 |
-| GIT-16 | The window shows the git host and the command after a refused login. | M4-S3 |
-| GIT-26 | The window tells about changes without a commit with each publication and pull. | M4-S7 |
-| GIT-30 | The window shows a number of commits as not known. | M4-S7 |
-| GIT-33 | The window shows the commits, the changed files, the branch and the title before it accepts an approval. | M4-S4 |
-| GIT-36 | A real orchestrator sends an approval, and the controller refuses it. | M5-S2 |
+| GIT-11 | Search a real remote host for the login after a start and a publication. | M3-S16 |
+| GIT-16 | The window shows the git host and the command after a refused login. | M4-S12 |
+| GIT-26 | The window tells about changes without a commit with each publication and pull. | M4-S13 |
+| GIT-30 | The window shows a number of commits as not known. | M4-S13 |
+| GIT-33 | The window shows the commits, the changed files, the branch and the title before it accepts an approval. | M4-S13 |
+| GIT-36 | A real orchestrator sends an approval, and the controller refuses it. | M5-S12 |
 
 ## Not by test
 

@@ -675,12 +675,12 @@ Expected: the 3 tests of the table pass, with `0 fail`; the test of the table pa
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| HRN-18 | The window shows the time of the last registry answer and the cause of a later failure. | M4-S3 |
-| HRN-23 | The window shows the version, the test and the cause of a failed harness test. | M4-S3 |
-| HRN-26 | The window shows a host that does not use the current version, with its version and the cause. | M4-S3 |
-| HRN-31 | The window shows the pin and the newest version. | M4-S3 |
-| HRN-25 | The same procedure with a real remote host as the second host. | M3-S13 |
-| HRN-58 | The agent command and the orchestrator send an exception, and the controller refuses it. | M5-S1 |
+| HRN-18 | The window shows the time of the last registry answer and the cause of a later failure. | M4-S12 |
+| HRN-23 | The window shows the version, the test and the cause of a failed harness test. | M4-S12 |
+| HRN-26 | The window shows a host that does not use the current version, with its version and the cause. | M4-S12 |
+| HRN-31 | The window shows the pin and the newest version. | M4-S12 |
+| HRN-25 | The same procedure with a real remote host as the second host. | M3-S16 |
+| HRN-58 | The agent command and the orchestrator send an exception, and the controller refuses it. | M5-S12 |
 
 ## Not by test
 

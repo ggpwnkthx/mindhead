@@ -650,15 +650,17 @@ Expected: `1 pass`, `0 fail`; `STEP 1 OK` to `STEP 6 OK` and the last line `M4-S
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | NAV-49 | The touch keys send their bytes to a program in a real terminal, and the bytes are compared. | M4-S5 |
-| NAV-47 | A review note and a commit message use `DraftField` and come back after a reload. | M4-S7 |
-| NAV-9 | The causes of waits come from real tasks that wait for a dependency, a full host and an `offline` host. | M5-S2 |
+| NAV-47 | A review note and a commit message use `DraftField` and come back after a reload. | M4-S13 |
+| NAV-9 | The causes of waits come from real tasks that wait for a dependency, a full host and an `offline` host. | M5-S12 |
 | NAV-34 | The acceptance waits for a real orchestrator, through `task.accept`. | M5-S4 |
-| NAV-44 | The Usage page and the usage preferences have their one place in the window. | M5-S6 |
+| NAV-44 | The Usage page and the usage preferences have their one place in the window. | M5-S12 |
 | NAV-44 | The settings parts for models and custom harnesses exist. | M5-S7 |
-| NAV-44 | The settings part for skills exists. | M5-S8 |
+| NAV-44 | The settings part for skills exists. | M5-S12 |
 | NAV-44 | The settings part for templates and saved commands exists. | M5-S10 |
 | NAV-44 | The settings part for schedules exists. | M5-S11 |
-| NAV-36 | The Environment view shows the network, the isolation, the skills and the devices. | M6-S2 |
+| NAV-36 | The Environment view shows the devices of the workspace (the panel of M6-S2-T14). | M6-S8b |
+| NAV-36 | The Environment view exists and shows the network and the isolation. | M4-S12 |
+| NAV-36 | The Environment view shows the skills of the agent. | M5-S12 |
 
 ## Not by test
 

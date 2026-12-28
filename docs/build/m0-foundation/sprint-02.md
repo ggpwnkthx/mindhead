@@ -517,11 +517,11 @@ Expected: `STEP 1 OK` to `STEP 5 OK` and `M0-S2 DEMO PASSED`; exit code 0.
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | STO-3 | The server sends the error with its cause (`store-not-writable`) to the client. | M3-S1 |
-| STO-4 | The window shows the failure of a change that no client requested (listener of M0-S2-T04). | M4-S4 |
+| STO-4 | The window shows the failure of a change that no client requested (listener of M0-S2-T04). | M4-S13 |
 | STO-13 | No client request is answered before the migration ends. | M3-S1 |
-| STO-22 | A client shows kind, identifier and cause of each bad record. | M3-S2 |
-| STO-23 | A client that connects gets the state of all good records. | M4-S1 |
-| STO-24 | The window shows the workspace and the harness name. | M4-S2 |
+| STO-22 | A client shows kind, identifier and cause of each bad record. | M3-S15 |
+| STO-23 | A client that connects gets the state of all good records. | M4-S13 |
+| STO-24 | The window shows the workspace and the harness name. | M4-S13 |
 | STO-42 | The server serves a second client after an error in one record. | M3-S1 |
 
 ## Not by test

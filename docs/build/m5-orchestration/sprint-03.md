@@ -584,8 +584,8 @@ Expected: `3 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M5-S3 
 | SUP-30 | A limit without an end time ends through limit tries, and the notice has the time of the next one. | M5-S6 |
 | SUP-31 | Do the procedure with the real provider status and a limit without an end time. | M5-S6 |
 | SUP-58 | Do the procedure with a limit without an end time. | M5-S6 |
-| CLI-58 | Before `approve`, the CLI shows the data of SKL-22 for a public skill. | M5-S8 |
-| CLI-60 | An approval of a public skill applies only to the content revision that the CLI showed. | M5-S8 |
+| CLI-58 | Before `approve`, the CLI shows the data of SKL-22 for a public skill. | M5-S12 |
+| CLI-60 | An approval of a public skill applies only to the content revision that the CLI showed. | M5-S12 |
 | CLI-59 | The entries for failed schedule runs and schedules that are off. | M5-S11 |
 
 ## Not by test

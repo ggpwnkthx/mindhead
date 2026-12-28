@@ -568,15 +568,15 @@ Expected: `2 pass`, `0 fail`; `STEP 1 OK` to `STEP 5 OK` and `M0-S3 DEMO PASSED`
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| DAT-41 | The window uses `createClientStorage` only, and a browser test reads the local storage after each view. | M4-S2 |
+| DAT-41 | The window uses `createClientStorage` only, and a browser test reads the local storage after each view. | M4-S13 |
 | DAT-11 | A retry of a task with a renamed workspace gives two correct attempts. | M5-S2 |
-| DAT-16 | A start with a skill in a second project asks for a new approval. | M5-S8 |
-| DAT-17 | A login, a key and a secret with known texts are absent from the store and its copies. | M3-S8 |
-| DAT-31 | A client shows each missing reference as a problem. | M3-S2 |
-| DAT-33 | A client shows load values after a restart as not known. | M3-S2 |
-| DAT-34 | Each file, made by its usual operation, is in its directory and there is no other file. | M6-S5 |
+| DAT-16 | A start with a skill in a second project asks for a new approval. | M5-S12 |
+| DAT-17 | A login, a key and a secret with known texts are absent from the store and its copies. | M3-S16 |
+| DAT-31 | A client shows each missing reference as a problem. | M3-S15 |
+| DAT-33 | A client shows load values after a restart as not known. | M3-S15 |
+| DAT-34 | Each file, made by its usual operation, is in its directory and there is no other file. | M6-S8b |
 | DAT-36 | An agent starts with a custom harness, and the client shows a refused definition. | M5-S7 |
-| DAT-38 | The git reference of the saved work is deleted or kept in the mirror. | M3-S12 |
+| DAT-38 | The git reference of the saved work is deleted or kept in the mirror. | M3-S16 |
 | DAT-43 | `mindhead show --history` tells that older events are absent. | M5-S2 |
 
 ## Not by test

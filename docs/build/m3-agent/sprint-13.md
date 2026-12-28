@@ -610,10 +610,10 @@ Expected: the last line `M3-S13 DEMO PASSED`; `M3 DEMO PASSED` and `exit 0`; exi
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| HST-34 | The window shows the command `mindhead host login <name>` for a refused login. | M4-S3 |
-| HST-63 | The window shows each workspace, its saved work and the possible loss before the confirmation. | M4-S3 |
-| SNP-58 | The window shows the last saved commit and its time for each workspace of a lost host. | M4-S3 |
-| HST-62 | An agent request that tries to confirm a lost host is refused at the agent command. The controller function refuses it now. | M5-S1 |
+| HST-34 | The window shows the command `mindhead host login <name>` for a refused login. | M4-S12 |
+| HST-63 | The window shows each workspace, its saved work and the possible loss before the confirmation. | M4-S12 |
+| SNP-58 | The window shows the last saved commit and its time for each workspace of a lost host. | M4-S12 |
+| HST-62 | An agent request that tries to confirm a lost host is refused at the agent command. The controller function refuses it now. | M5-S12 |
 
 ## Not by test
 

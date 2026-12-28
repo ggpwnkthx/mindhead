@@ -513,10 +513,10 @@ Expected: five lines `STEP <n> OK` and the last line `M2-S4 DEMO PASSED`; exit c
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | EGR-42 | The comparison of the option `isolated` on a real Docker engine. | M3-S14 |
-| EGR-43 | The command line shows the notice with the failure and the rules in effect. | M3-S2 |
-| EGR-43 | The window shows the notice with the failure and the rules in effect. | M4-S4 |
-| EGR-44 | The command line shows `running` and the network fault. | M3-S2 |
-| EGR-44 | The window shows `running` and the network fault. | M4-S3 |
+| EGR-43 | The command line shows the notice with the failure and the rules in effect. | M3-S15 |
+| EGR-43 | The window shows the notice with the failure and the rules in effect. | M4-S13 |
+| EGR-44 | The command line shows `running` and the network fault. | M3-S15 |
+| EGR-44 | The window shows `running` and the network fault. | M4-S12 |
 | TST-14 | The lifecycle tests on a Docker engine. | M3-S14 |
 
 ## Not by test

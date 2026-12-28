@@ -715,9 +715,9 @@ Expected: `1 pass`, `0 fail`; `5 pass`, `0 fail`; the script prints six lines `S
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| SRC-9 | Keep the texts of questions, answers and reports with `keepText`, and find each one with `search`. | M5-S1 |
-| SRC-35 | Show a real question, answer and report of an agent as a step of the kind Mindhead. | M5-S1 |
-| SRC-9 | Keep the texts of tasks with `keepText`, and find one with `search`. | M5-S2 |
+| SRC-9 | Keep the texts of questions, answers and reports with `keepText`, and find each one with `search`. | M5-S12 |
+| SRC-35 | Show a real question, answer and report of an agent as a step of the kind Mindhead. | M5-S12 |
+| SRC-9 | Keep the texts of tasks with `keepText`, and find one with `search`. | M5-S12 |
 
 ## Not by test
 

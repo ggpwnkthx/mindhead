@@ -544,8 +544,8 @@ Expected: the last lines `M2-S10 DEMO PASSED` and `M2 DEMO PASSED`; the trace pr
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| HST-24 | `mindhead host` shows the condition and its repair. | M3-S2 |
-| HST-24 | The window shows the condition and its repair. | M4-S3 |
+| HST-24 | `mindhead host` shows the condition and its repair. | M3-S15 |
+| HST-24 | The window shows the condition and its repair. | M4-S12 |
 | HST-26 | After a deep examination that succeeds, the value is possible. | M6-S4 |
 | NST-16 | A nested container runs on an engine without a user namespace. | M3-S14 |
 | NST-25 | An engine container with `systempaths=unconfined` runs on Docker. | M3-S14 |

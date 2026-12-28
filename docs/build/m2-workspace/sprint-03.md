@@ -516,8 +516,8 @@ Expected: six lines `STEP <n> OK` and the last line `M2-S3 DEMO PASSED`; `0`; ex
 | EGR-9 | The proxy variables in the engine container. | M2-S10 |
 | EGR-10 | The exclusions in the engine container. | M2-S10 |
 | EGR-14 | The domains of a real harness and the hosts of a real login in the list. | M3-S7 |
-| EGR-46 | The command line offers the mode `allowlist` when a person makes a project. | M3-S2 |
-| EGR-46 | The window offers the mode `allowlist` when a person makes a project. | M4-S3 |
+| EGR-46 | The command line offers the mode `allowlist` when a person makes a project. | M3-S15 |
+| EGR-46 | The window offers the mode `allowlist` when a person makes a project. | M4-S12 |
 
 ## Not by test
 

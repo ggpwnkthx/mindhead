@@ -709,24 +709,27 @@ Expected: each test of the table passes with `0 fail`; six lines `STEP <n> OK` a
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | LFC-3 | The store has `stopping` before the first engine command of a stop. | M2-S8 |
-| LFC-3 | The store has `removing` before the first engine command of a removal. | M3-S12 |
+| LFC-3 | The store has `removing` before the first engine command of a removal. | M3-S16 |
 | LFC-5 | A start and a removal at the same moment do not mix their engine commands. | M3-S12 |
 | LFC-13 | An adoption and a reconciliation send no command that stops or removes the containers of an agent that runs. | M2-S8 |
 | LFC-16 | A real harness definition gives the options that continue a conversation. | M3-S3 |
-| LFC-23 | The supervisor types the task prompt for a harness without a prompt argument, and the event `told` sets the mark. | M3-S5 |
+| LFC-23 | The supervisor types the task prompt for a harness without a prompt argument, and the event `told` sets the mark. | M3-S16 |
 | LFC-46 | A task has one attempt after an interrupted start, and the count for the start limit does not change. | M5-S2 |
-| LFC-7 | `mindhead ls` shows `unreachable`. | M3-S2 |
-| LFC-7 | The window shows `unreachable`. | M4-S2 |
-| LFC-8 | The two clients show `unreachable` for a link that is down. | M4-S2 |
-| LFC-9 | The two clients show the stored state, the cause and the time of the last answer. | M4-S2 |
-| LFC-52 | The two clients show the state of the main container and the word "adopted". | M4-S2 |
-| LFC-55 | `mindhead ls` shows the network fault and its cause. | M3-S2 |
-| LFC-55 | The window shows the network fault and its cause. | M4-S2 |
-| LFC-39 | A client shows the error text of the failed step to the person. | M3-S2 |
-| ENG-23 | The two clients show no `stopped` for a list that is not known. | M4-S2 |
-| GIT-17 | A publication request puts no commit of an agent into the repository volume. | M3-S9 |
-| GIT-21 | In a recovery of saved work, the branch starts at the saved commit. | M3-S11 |
+| LFC-7 | `mindhead ls` shows `unreachable`. | M3-S15 |
+| LFC-7 | The window shows `unreachable`. | M4-S13 |
+| LFC-8 | The two clients show `unreachable` for a link that is down. | M4-S13 |
+| LFC-9 | The two clients show the stored state, the cause and the time of the last answer. | M4-S13 |
+| LFC-52 | The two clients show the state of the main container and the word "adopted". | M4-S13 |
+| LFC-55 | `mindhead ls` shows the network fault and its cause. | M3-S15 |
+| LFC-55 | The window shows the network fault and its cause. | M4-S13 |
+| LFC-39 | A client shows the error text of the failed step to the person. | M3-S15 |
+| ENG-23 | The two clients show no `stopped` for a list that is not known. | M4-S13 |
+| GIT-17 | A publication request puts no commit of an agent into the repository volume. | M3-S16 |
+| GIT-21 | In a recovery of saved work, the branch starts at the saved commit. | M3-S16 |
 | GIT-23 | The agent command `mindhead sync` calls the refresh and prints its answer. | M5-S4 |
+| GIT-19 | A handover takes the commits through the mirror (the fetch of M3-S9) and sends them only to the code volume of the receiver. | M3-S9 |
+| GIT-20 | A handover that an agent requests with the agent command is refused unless the agent is the parent agent or the orchestrator of the two workspaces. | M5-S4 |
+| GIT-24 | The answer of the agent command `mindhead sync` for a failed refresh contains the cause and the age of the commits. | M5-S4 |
 
 ## Not by test
 

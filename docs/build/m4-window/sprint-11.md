@@ -678,7 +678,7 @@ Expected: `3 pass`, `0 fail`; the record check prints `0 problems`; the script p
 | --- | --- | --- |
 | ACC-49 | The screen reader suite does each task of table 2. Its package `tests/screenreader/` does not exist before that sprint. | M6-S9 |
 | ACC-1 | A person examines each criterion with the result `not examined`, also on the pages that M5 and M6 add. | M6-S9 |
-| ACC-25 | The charts of the Usage page have a `DataText` with the same values. | M5-S6 |
+| ACC-25 | The charts of the Usage page have a `DataText` with the same values. | M5-S12 |
 | ACC-50 | A person does the tasks with a screen reader and adds the nine rows of the first release. | M6-S9 |
 | ACC-56 | A daily user of a screen reader does the tasks and adds the nine rows. | M6-S9 |
 

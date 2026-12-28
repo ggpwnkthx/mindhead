@@ -646,10 +646,10 @@ Expected: the test of the table passes, with `0 fail`; seven lines `STEP <n> OK`
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| LGN-34 | A renewal in a room on a real remote host. | M3-S13 |
-| PRJ-38 | The window lists the workspaces with the old value after a change of a secret. | M4-S3 |
-| PRJ-61 | The window names the secrets that do not go to the host before a start. | M4-S3 |
-| PRJ-62 | The answer of the agent command `spawn` names these secrets. | M5-S1 |
+| LGN-34 | A renewal in a room on a real remote host. | M3-S16 |
+| PRJ-38 | The window lists the workspaces with the old value after a change of a secret. | M4-S12 |
+| PRJ-61 | The window names the secrets that do not go to the host before a start. | M4-S12 |
+| PRJ-62 | The answer of the agent command `spawn` names these secrets. | M5-S12 |
 
 ## Not by test
 

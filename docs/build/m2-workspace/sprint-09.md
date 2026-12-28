@@ -3,9 +3,9 @@
 Milestone: M2 workspace
 Sprint: M2-S9
 Depends on: M2-S8
-Requirements: STO 30-41, 43-54, 56
-Specifications: docs/specs/controller/store.md
-Tasks: 13
+Requirements: STO 30-41, 43-54, 56; DAT 24
+Specifications: docs/specs/controller/store.md, docs/specs/interfaces/data-model.md
+Tasks: 14
 New dependencies: none
 
 ## Goal
@@ -123,10 +123,54 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 
 **Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller/store src/controller/installation src/controller/components src/shared/records`, use it, and do not make a second one.
 
+### M2-S9-T02b Make the machine identifier
+
+- Size: medium
+- Depends on: M2-S9-T02
+- Implements: none
+- Secondary: STO-46
+- Read: docs/specs/product/installation.md section 4.7; docs/specs/controller/store.md requirements STO-44 to STO-47 and STO-56
+- Files: create `src/controller/installation/machine-id.ts`; create `src/controller/installation/machine-id.test.ts`; change `src/controller/store/controller-identity.ts`; change the start sequence of the controller
+
+**Goal.** The machine identifier is the same after each start on one machine, and different after a copy of the directories to a second machine.
+
+**Steps**
+1. In `machine-id.ts`, export `readMachineValue(env: Record<string, string | undefined>, path = "/etc/machine-id"): Promise<Outcome<Secret, "no_machine_value">>`. Read the file and remove the line end. If the file is absent or empty, take the environment variable `MINDHEAD_MACHINE_VALUE` (for a container; the build container and the tests set it). The value must be 32 hexadecimal digits. With neither source, and for each other text, give `failure`.
+2. Export `machineIdentifier(deps: { stateDir: string; ids: IdSource; readValue: () => Promise<Outcome<Secret, "no_machine_value">> }): Promise<Outcome<string, "no_machine_value" | "random_not_usable">>`.
+3. The random value has 128 bits from the `IdSource`, as 32 hexadecimal digits, in the file `machine-random` of the state directory. If the file is absent, write it with a temporary name, the mode `0600`, a sync and a rename. If it is there and has a different form, give `random_not_usable` and do not replace it.
+4. The identifier is the SHA-256, as 64 hexadecimal digits, of the machine value (32 characters) and then the random value (32 characters), with `Bun.CryptoHasher`.
+5. Use it in the controller identity file of `src/controller/store/controller-identity.ts` as the machine. No release has a different form of this value, thus write no conversion.
+6. Calculate it in the start sequence after the exclusive write access to the store and before the first connection to a host. A failure ends the start with the code 1 and `Mindhead cannot read the machine value in /etc/machine-id. Next step: give this machine a value, for example with "systemd-machine-id-setup", or set MINDHEAD_MACHINE_VALUE to 32 hexadecimal digits.` There is no third source and no default value.
+7. Never store, print, log or send the machine value. The log can have the identifier.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `STO-46: the same machine gives the same identifier` | `src/controller/installation/machine-id.test.ts` | Two calls with one state directory and one machine value give the same 64 digits. The file `machine-random` has the mode `0600`. |
+| `STO-46: a copied state directory on a different machine gives a different identifier` | same | The test copies the state directory and gives a second machine value. The identifiers differ, and the start of a controller from the copy stops with the message of STO-56 before a connection to a host. |
+| `STO-46: an unreadable machine value stops the start` | same | An absent, an unreadable, an empty and a short file each give `no_machine_value`. The start ends with 1 and the cause, `fake-engine` got no command, and no file `machine-random` is there. |
+| `STO-46: the machine value is not in a file or a message` | same | After a start, the value is absent from each file of the Mindhead directories, the output and the log. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/installation/machine-id.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `/etc/machine-id` is named in `machine-id.ts` only, except for the message.
+- [ ] No environment variable or option replaces the machine value.
+
+**Common mistakes.** Tests give `readValue` or a path. Do not add a default for a container without a machine value.
+
 ### M2-S9-T03 Stop a copied controller
 
 - Size: small
-- Depends on: M2-S9-T02
+- Depends on: M2-S9-T02b
 - Implements: STO-46, STO-47, STO-56
 - Read: docs/specs/controller/store.md section 4 "Ownership and recovery"
 - Files: change `src/controller/store/controller-identity.ts`; change `src/controller/store/controller-identity.test.ts`
@@ -134,10 +178,10 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 **Goal.** A copy of the Mindhead directories on a different machine or path cannot act with the identity of the original.
 
 **Steps**
-1. Export `machineIdentifier(readFile): Outcome<string, "not_readable">`. It is the SHA-256 value of the text `mindhead` and the contents of `/etc/machine-id`. The original value of the machine is not in the file.
+1. Get the machine identifier from `machineIdentifier` of `src/controller/installation/machine-id.ts` (M2-S9-T02b). Do not calculate a second form here.
 2. Extend `decideIdentity`: if the file names a different machine or a different state directory, the decision is `{ stop: "copied", fileMachine, fileDirectory, presentDirectory }`. Compare the real path of the directory, so that a symbolic link gives no false stop.
 3. If the store and the file have different identifiers, the decision is `{ stop: "identifiers_differ", storeValue, fileValue }`. This check comes before the check for a copy.
-4. If `/etc/machine-id` is not readable, stop with `machine_not_known`: a check without its data fails.
+4. If `machineIdentifier` gives `failure` with `no_machine_value`, stop with `machine_not_known`: a check without its data fails.
 5. Write the three messages in the error message form of M0-S4. The message for `copied` names the machine move, and the request for a new controller identifier, as its two next steps (STO-56). It tells that the two controllers would give contrary commands to one workspace.
 6. The controller process ends with an exit code other than 0 before it starts a host check, an engine command or the server.
 
@@ -587,14 +631,14 @@ Expected: each test of the table passes with `0 fail`; six lines `STEP <n> OK` a
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| STO-33 | A removal from a controller that is not the owner changes nothing. | M3-S12 |
-| STO-34 | `mindhead ls` shows the name, the host and the owner. | M3-S2 |
-| STO-34 | The window shows the name, the host and the owner. | M4-S3 |
-| STO-35 | Each method that a later sprint adds is refused for a controller that is not the owner. | M6-S7 |
-| STO-36 | A real agent command goes only to the owner. | M5-S1 |
-| STO-48 | The window shows the link of the owner before the confirmation of a takeover. | M4-S3 |
-| STO-51 | The person sees the message in the needs list one time. | M4-S4 |
-| STO-56 | The two repairs that the message names exist as commands. | M6-S5 |
+| STO-33 | A removal from a controller that is not the owner changes nothing. | M3-S16 |
+| STO-34 | `mindhead ls` shows the name, the host and the owner. | M3-S15 |
+| STO-34 | The window shows the name, the host and the owner. | M4-S12 |
+| STO-35 | Each method that a later sprint adds is refused for a controller that is not the owner. | M6-S8b |
+| STO-36 | A real agent command goes only to the owner. | M5-S12 |
+| STO-48 | The window shows the link of the owner before the confirmation of a takeover. | M4-S12 |
+| STO-51 | The person sees the message in the needs list one time. | M4-S13 |
+| STO-56 | The two repairs that the message names exist as commands. | M6-S8b |
 
 ## Not by test
 

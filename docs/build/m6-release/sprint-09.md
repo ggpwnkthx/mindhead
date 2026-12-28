@@ -2,7 +2,7 @@
 
 Milestone: M6 release
 Sprint: M6-S9
-Depends on: M6-S8
+Depends on: M6-S8b
 Requirements: CLI 66-67; INS 36-42, 58-59, 64-67; TST 23-27, 44-45, 53-57, 61-62
 Specifications: docs/specs/interfaces/command-line.md, docs/specs/product/installation.md, docs/specs/quality/testing.md
 Tasks: 14

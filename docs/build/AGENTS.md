@@ -24,19 +24,32 @@ The second command prints one line that starts with one of these words. Do what 
 ## The working loop for one task
 
 1. Show the card: `python3 docs/build/tools/plan.py card <id>`. The card is your complete order.
+   After the card, the command prints "Names from earlier cards": each name of the line `Uses` with its file and its signature. Use them as printed.
 2. Record the start: `python3 docs/build/tools/plan.py start <id>`.
-3. Read the requirements of the line `Implements`: `python3 docs/build/tools/plan.py req <ID> <ID> ...`.
-   Read the sections that the line `Read` names. Read no other part of `docs/specs/`.
-4. Write the tests of the table `Tests` first, with exactly those names. Run them. They must fail.
-5. Do the `Steps` in sequence. Change only the files of the line `Files`.
-6. Run the commands of `Acceptance`. Compare with `Expected`. Correct the code until they agree.
-7. Run `bun run check`. It must exit with 0. Omit this step only if the card says that the command does not exist yet.
-8. Read each line of `Done when`. Each one must be true.
-9. Record the end: `python3 docs/build/tools/plan.py done <id>`.
-10. Commit all: `git add -A && git commit -m "<id>: <card title>"`.
-11. Stop. Write three lines: the task, the result of `bun run check`, the commit.
+3. Read the requirements of the lines `Implements` and `Secondary`: `python3 docs/build/tools/plan.py req <ID> <ID> ...`.
+   If both are `none` or absent, omit this command. Read what the line `Read` names: sections of `docs/specs/` or of `docs/build/conventions.md`.
+4. Write the tests of the table `Tests` first, with exactly those names, and run them. They must fail.
+   Exceptions: if the table is `(none)`, omit this step. If a step says that it comes before the tests (a fixture, a configuration file), do that step first.
+5. Do the `Steps` in sequence.
+6. Run the commands of `Acceptance` in sequence. Compare each one with its part of `Expected`. Correct the code until they agree.
+   The last command is `bun run check`, and it must exit with 0. Only the cards M0-S1-T01 to M0-S1-T04 do not have it: the command does not exist before M0-S1-T05.
+7. Read each line of `Done when`. Each one must be true.
+8. Record the end: `python3 docs/build/tools/plan.py done <id>`.
+9. Commit all: `git add -A && git commit -m "<id>: <card title>"`.
+10. Stop. Write three lines: the task, the result of the last Acceptance command, the commit.
 
 If a command fails three times for the same cause, do not try a fourth variant. Go to "When you cannot continue".
+
+## What you can read and change
+
+| You can | Which files |
+| --- | --- |
+| Change | The files of the line `Files`, and no other. `create` and `change` in that line are the permission, also for `tsconfig.json`, `biome.json`, `package.json` and `scripts/check-rules.ts`. |
+| Change, besides `Files` | `docs/build/progress.md` and `docs/build/questions.md`, only through the commands of this file. `bun.lock`, only through `bun install` or `bun add`. Each file that `bun run format` changes. |
+| Read | The files of the line `Files`, the files that the line `Uses` names, the test files of the table `Tests`, and what the line `Read` names. |
+| Read, when a command fails | The file and the line that the error message names. |
+
+Read no other part of `docs/specs/` and search no other source file. If the card does not give you a name, a path or a signature that you need, the card has a fault: go to "When you cannot continue".
 
 ## Commands
 
@@ -55,47 +68,23 @@ If a command fails three times for the same cause, do not try a fourth variant. 
 | Browser tests (need Chromium) | `bun run test:browser` |
 | Product build to `dist/mindhead` | `bun run build` |
 | Tests of a requirement or a sprint | `bun run trace <ID or sprint>` |
-
-## Stack and layout
-
-TypeScript (strict) on Bun. Tests with `bun test`. Lint with Biome. Store: SQLite (`bun:sqlite`). Window: React.
-`docs/build/conventions.md` has each decision. Read its section when a card names it.
-
-| Directory | Contents |
-| --- | --- |
-| `src/shared/` | types and pure functions for all components. No file, process or network access. |
-| `src/controller/<specification>/` | the controller, one directory for each specification |
-| `src/supervisor/` | the program in the main container |
-| `src/server/` | the HTTP and WebSocket interface |
-| `src/window/<specification>/` | the window in the browser |
-| `src/cli/` | the `mindhead` command of a person |
-| `src/agentcmd/` | the `mindhead` command of an agent |
-| `src/testing/` | test helpers and stand-ins |
-| `tests/e2e/`, `tests/browser/`, `tests/perf/` | tests that need an engine or a browser |
-| `images/`, `scripts/` | image definitions, build and check tools |
+| Where a shared name is | `python3 docs/build/tools/plan.py names <name>` |
 
 ## Code rules
 
-- A function that uses a host, an engine, a container, a supervisor, a service or a child process returns `Promise<Outcome<T>>` from `src/shared/outcome.ts`. It does not throw.
-- Handle `success`, `failure` and `unknown` with `switch (r.kind)` and `default: return assertNever(r)`.
-- A failed or unknown read is never "absent", `[]`, `null`, `0`, `false` or `"stopped"`.
-- A security check continues only on `success`. An empty or absent secret gives no access. Use the type `Secret`.
-- Text from an agent, a repository, a skill, a web page or a service is `OutsideText`. It is never a command, a path or a prompt of Mindhead.
-- Get the time from `Clock` and identifiers from `IdSource`. A test does not sleep.
-- A test name starts with its requirement identifiers: `"ISO-7 ISO-9: unshare fails for the agent"`.
-- Use the technical names of `docs/specs/glossary.md` in code.
-- Each limit is a named constant with its unit and its requirement in a comment.
+`docs/build/conventions.md` has each rule for code, with its reason. `bun run check` enforces most of them and names the rule that failed.
+Read section 4 (names), section 5 (results, fail closed, text from outside, time) and section 6.2 (tests) in your first task of a sprint, and when a check names a rule.
+Section 5.7 lists the names that each card uses without an entry in `Uses`: `Outcome`, `success`, `failure`, `unknown`, `Found`, `Secret`, `OutsideText`, `Clock`, `IdSource`, `assertNever`.
 
 ## Never
 
 - Never do work that the card does not name. Write an idea for later into your last message, not into code.
-- Never change a file below `docs/specs/`. Never change a sprint file, `roadmap.md`, `conventions.md` or this file.
+- Never change a file below `docs/specs/`. Never change a sprint file, `roadmap.md`, `conventions.md`, `names.md` or this file.
 - Never delete or skip a test, weaken an assertion or raise a time limit to make a check pass.
-- Never change `scripts/check-rules.ts`, `tsconfig.json` or `biome.json` to make your code pass, unless the card says so.
 - Never write a real token, key or password into a file. Tests make random values.
 - Never add a dependency that the sprint file does not name in `New dependencies`.
 - Never use `git push`, `git reset --hard`, `git clean`, `git rebase` or `--no-verify`.
-- Never contact a public server from a test.
+- Never contact a public server from a test. A program that needs one says so in the card (conventions section 6.7).
 - Never guess when a requirement or a card is unclear, or when two texts disagree. See the next section.
 - Never read or copy source code of an older Mindhead.
 
@@ -112,7 +101,3 @@ TypeScript (strict) on Bun. Tests with `bun test`. Lint with Biome. Store: SQLit
 Replace the section Handover of `docs/build/progress.md` with at most 10 lines:
 what is done, what is left, and the command that fails now with its first error line.
 Commit with `git add -A && git commit -m "<id>: work in progress"`. Do not run `plan.py done`.
-
-## Last reminder
-
-One card, then stop. Tests first. `bun run check` must pass. No guess: write a question.

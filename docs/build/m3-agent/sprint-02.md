@@ -673,21 +673,21 @@ Expected: each test command prints `0 fail`, and its list has the 3 tests of thi
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| CLI-7 | The address that the browser opens shows the window. | M4-S2 |
+| CLI-7 | The address that the browser opens shows the window. | M4-S13 |
 | CLI-9 | `doctor --deep` starts a test container. | M6-S4 |
-| CLI-10 | `host add` with a real remote host, and a workspace on it that gets no account login. | M3-S13 |
-| CLI-11 | `host login` opens the shared connections. | M3-S13 |
+| CLI-10 | `host add` with a real remote host, and a workspace on it that gets no account login. | M3-S16 |
+| CLI-11 | `host login` opens the shared connections. | M3-S16 |
 | CLI-16 | `model` lists the models and changes the model of an agent. | M5-S7 |
-| CLI-19 | The controller does the removal, and the saved work is in the mirror. | M3-S12 |
+| CLI-19 | The controller does the removal, and the saved work is in the mirror. | M3-S16 |
 | CLI-42 | The field names agree with those of the release before. | M6-S9 |
 | CLI-43 | `send` gives the exit codes 0, 1, 3 and 2. | M3-S5 |
 | CLI-45 | The four conditions of a real message have the words of table 8. | M3-S5 |
 | CLI-49 | `secret set` uses the secret input. | M3-S8 |
-| CLI-50 | `read` shows a report of an agent with visible signs. | M3-S10 |
+| CLI-50 | `read` shows a report of an agent with visible signs. | M3-S16 |
 | CLI-52 | `run` ends with the exit code of the saved command. | M5-S10 |
 | CLI-53 | An approval of the entry does the operation, and a refusal does not. | M5-S3 |
-| CLI-54 | A removal with a failed snapshot removes the workspace and records the loss. | M3-S12 |
-| CLI-55 | A real snapshot with an omitted item keeps the workspace. | M3-S12 |
+| CLI-54 | A removal with a failed snapshot removes the workspace and records the loss. | M3-S16 |
+| CLI-55 | A real snapshot with an omitted item keeps the workspace. | M3-S16 |
 
 ## Not by test
 
