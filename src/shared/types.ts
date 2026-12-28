@@ -387,8 +387,10 @@ export interface Provider {
   /** Claude Code and Codex can work with its models, too. As its own documentation says how. */
   claude?: {
     url: string;
-    /** For everything Claude Code uses a model for. Without one, the service understands Claude's own names. */
+    /** For everything Claude Code uses a model for. Without one, the service understands Claude's own names, or see `any`. */
     model?: string;
+    /** Its documentation says that Claude Code can have any of its models there. One has to be named, since Claude's own names may mean nothing. */
+    any?: boolean;
     /** What the key goes by there; usually ANTHROPIC_AUTH_TOKEN. */
     key?: string;
     env?: Record<string, string>;
@@ -1167,6 +1169,15 @@ export interface ServiceCatalog {
   /** When the catalog was read. */
   at?: number;
   models: CatalogModel[];
+}
+
+/** What an orchestrator finds among those with `mindhead models`. */
+export interface ModelHits {
+  /** How many it could have been, and how many it was. */
+  among: number;
+  found: number;
+  /** The first of them. The descriptions are quoted already. */
+  models: { id: string; harnesses: string[]; facts: string; description?: string }[];
 }
 
 // ── The whole state, as the UI gets it ───────────────────────────────────

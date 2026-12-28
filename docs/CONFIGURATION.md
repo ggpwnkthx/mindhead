@@ -108,6 +108,9 @@ model from MiniMax, and OpenCode a service that it knows and Mindhead doesn't:
    "readers": { "opencode": "UPSTAGE_API_KEY" }, "hosts": ["api.upstage.ai"] }]
 ```
 
+`claude` without a `model` is for a service that knows Claude's own names. With `"any": true`
+it is for one where Claude Code can have any of the service's models, and one has to be named.
+
 What you add under "Another provider" ends up in the same file.
 
 `mindhead --help` has every command. Signing in, and which model an agent gets, is in

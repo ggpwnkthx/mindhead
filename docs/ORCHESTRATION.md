@@ -55,6 +55,17 @@ can start tasks again, with its count of starts back at zero.
 well-described work to a cheap one, a review to another maker's than the one that wrote
 the code. If you want a certain one for something, say so in the goal.
 
+Of a service with hundreds of models, like OpenRouter, `mindhead status` only says how many
+there are. The orchestrator looks for one by its name, maker or description:
+
+```sh
+mindhead models glm flash                      # for every harness it may use
+mindhead models "claude opus" --harness claude
+```
+
+It gets the ten that fit best, with price and context, under the names it can give to a task.
+If you picked models for a harness, it only finds those.
+
 It goes by usage as well. `mindhead status` shows it, for each harness and service it may
 use, how full the plan is, when it starts over, whether the service is turning requests
 away right now, and how many agents are on it. When it plans a task or starts one over

@@ -81,8 +81,57 @@ test("the catalog is only read if there is a reason to, and kept for when it can
 
 test("a service that sells everybody's models isn't listed", () => {
   const models = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`maker/m-${i}`, model("2026-01-01")]));
-  const all = digest({ openrouter: { models } }, 1).services;
-  expect(all.openrouter).toEqual({ many: 80, anthropic: undefined, models: {} });
+  const about = new About({} as any);
+  (about as any).catalog = digest({ openrouter: { models } }, 1);
+  expect([about.of(service("openrouter")), about.many(service("openrouter")), about.note(service("openrouter"), "maker/m-1")]).toEqual([[], 80, undefined]);
+});
+
+test("but all of its models are kept, for whoever looks through them", () => {
+  const about = new About({} as any);
+  const more = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`maker/m-${String(i).padStart(2, "0")}`, model("2026-01-01")]));
+  const read = (models: object, id = "openrouter") => { (about as any).catalog = digest({ [id]: { models: { ...more, ...models } } }, 1); return about.all(service(id === "fireworks-ai" ? "fireworks" : id)); };
+  const all = read({
+    "z-ai/glm-9": model("2027-02-01", { description: 'Good "at"\ncode', modalities: { input: ["text"], output: ["text"] } }),
+    "z-ai/glm-8": model("2027-03-01", { status: "deprecated" }), "plain": model("2027-01", { cost: undefined, limit: undefined }), "z-ai/old": model("someday"),
+  });
+  // The newest first, without the retired one, and one without a date at the end.
+  expect(all.slice(0, 3)).toEqual([
+    { id: "z-ai/glm-9", maker: "z-ai", name: "glm-9", description: "Good 'at' code", price: [1, 2], context: 200_000, textOnly: true, released: "2027-02-01" },
+    { id: "plain", maker: "", name: "plain", released: "2027-01" },
+    { id: "maker/m-00", maker: "maker", name: "m-00", price: [1, 2], context: 200_000, released: "2026-01-01" },
+  ]);
+  expect([all.length, all.at(-1)!.id, about.many(service("openrouter"))]).toEqual([83, "z-ai/old", 84]);
+  // Fireworks says whose account it is in, and that isn't who made it.
+  expect(read({ "accounts/fireworks/models/kimi-k3": model("2027-01-01") }, "fireworks-ai")[0]).toMatchObject({ maker: "", name: "kimi-k3" });
+  // A service with few is listed as ever, and there is nothing to look through.
+  (about as any).catalog = digest({ minimax: { models: { "MiniMax-M4": model("2026-12-03") } } }, 1);
+  expect([about.all(service("minimax")), about.told(service("minimax"), "MiniMax-M4")]).toEqual([[], undefined]);
+});
+
+test("a catalog that an older version wrote still loads, and is read anew", async () => {
+  const models = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`maker/m-${i}`, model("2026-01-01")]));
+  let up = false, asked = 0;
+  const server = Bun.serve({ port: 0, fetch: () => { asked++; return up ? Response.json({ openrouter: { models } }) : new Response("", { status: 503 }); } });
+  try {
+    config({ modelCatalog: server.url.href });
+    writeFileSync(paths.catalogFile(), JSON.stringify({ at: 5, services: { openrouter: { many: 306, models: {} }, minimax: { models: { "MiniMax-M4": { description: "", price: [9, 9], released: "2026-12-03" } } } } }));
+    const about = new About({ changed: () => {}, logins: { services: () => new Set(["openrouter"]) } } as any);
+    about.start();
+    await about.refresh();
+    expect([about.at, about.many(service("openrouter")), about.all(service("openrouter"))]).toEqual([5, 306, []]);
+    expect(about.note(service("minimax"), "MiniMax-M4")).toContain("$9 in");
+    // It couldn't be read at the start, so the next login is a reason to try again.
+    up = true;
+    about.loginsChanged();
+    await about.refresh();
+    expect([asked, about.all(service("openrouter")).length]).toEqual([2, 80]);
+    // From then on it isn't.
+    about.loginsChanged();
+    expect(asked).toBe(2);
+    const next = new About({ changed: () => {}, logins: { services: () => new Set() } } as any);
+    next.start();
+    expect(next.all(service("openrouter"))).toHaveLength(80);
+  } finally { server.stop(true); }
 });
 
 test("the same models at another service, under its own spelling", () => {

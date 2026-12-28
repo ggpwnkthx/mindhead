@@ -31,7 +31,8 @@ One that sat at its sign-in screen starts by itself.
 | GitHub (Copilot) | Copilot CLI, OpenCode, Pi, Crush | Copilot CLI, with a token just for that |
 | MiniMax, Z.AI (GLM), Kimi Code, DeepSeek | | Claude Code, Codex, OpenCode, Pi, Crush |
 | Moonshot AI, OpenRouter, Alibaba (Qwen) | | Claude Code, Codex, OpenCode, Crush, and Pi or Qwen Code |
-| xAI, Mistral, Groq, Cerebras, Fireworks, Together, NVIDIA, Hugging Face, Vercel and others | | whichever of OpenCode, Pi and Crush know them |
+| Hugging Face, Fireworks, Vercel, Deep Infra | | Claude Code, and whichever of OpenCode, Pi and Crush know them |
+| xAI, Mistral, Groq, Cerebras, Together, NVIDIA and others | | whichever of OpenCode, Pi and Crush know them |
 
 Two of these accounts stay with one harness because their owners want it so.
 [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) keeps Claude plans
@@ -143,6 +144,19 @@ starts, if you have a login or a key for any service, and the notes for your ser
 change with it: a new price, a successor in the place of an old model, one that is gone. For
 a new model that Mindhead has no words for, it quotes the catalog and says so. Without a
 network, what was known last stays.
+
+Some services sell hundreds of models of many makers: OpenRouter, Vercel, Hugging Face and
+others. The notes only say how many, and how they are named, like
+`openrouter/<maker>/<model>`. Mindhead keeps the whole list from the catalog, with prices and
+context sizes, for you to look through and for an orchestrator to
+[search](ORCHESTRATION.md). Models that are retired, or can't call tools, aren't in it.
+
+Claude Code is offered all models of Hugging Face, Fireworks, Vercel and Deep Infra, since
+those services document that. Name one, like `huggingface/zai-org/GLM-5.3`: Claude's own names
+may mean nothing there. At OpenRouter it is offered Anthropic's models only.
+[OpenRouter](https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration)
+guarantees no others in Claude Code, but passes them on: `openrouter/z-ai/glm-5.4` works as a
+name, and may not work well. OpenCode and Pi are offered all of them.
 
 With an account instead of a key, the prices don't apply; those plans have limits. The
 orchestrator is told which it is.

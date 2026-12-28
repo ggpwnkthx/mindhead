@@ -65,6 +65,11 @@ Codex on the remote host, and each time the next one got what had been said befo
 addresses and models come from the services' documentation in December 2026. For the
 others in the list, the key's name was read out of the programs and not tried.
 
+Claude Code at Hugging Face, Fireworks, Vercel and Deep Infra goes by those services'
+documentation of December 2026. Their addresses answered a made-up key with a refusal, and
+the real Claude Code sent a stand-in the names of such models as they are. No model of
+theirs has answered it yet, for want of a key.
+
 Timers. The fields of Claude Code's and Codex's records of a conversation were taken from
 the projects that read them for a cache timer (juzser/vam pull 524,
 mileschintw/claude-cache-timer) and from Anthropic's and OpenAI's documentation. No
