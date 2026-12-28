@@ -1,3 +1,4 @@
+.project-settings { height: 100%; }
 .project-settings .page-in { overflow-wrap: anywhere; }
 .project-settings .page-in > .set > h2 { color: var(--text); font-size: var(--size-l); font-weight: 600; }
 
