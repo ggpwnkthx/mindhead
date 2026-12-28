@@ -704,6 +704,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Out of scope.** The other rows of table 4, updates and `/ws/events` (M4-S1). The list of finished agents in the window (M4-S4).
 
+**Common mistakes.** The `kind` of a terminal is the part of its identifier before the first `-`: `agent`, `setup`, `shell` or `command`.
+
 ### M3-S1-T10b Serve the state of the controller
 
 - Size: small

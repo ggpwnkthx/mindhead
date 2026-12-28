@@ -1348,7 +1348,7 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `repeat.ts`, export `withRepeats`. Its `call` makes one identifier with `newOperationId` for each call of a method that is not of the class `read`, and gives it to each try in `options.operation`.
 2. After `unknown` with the cause `connection_lost`, `no_answer` or `timeout` and without an `error` of the server, send the same call again: after 500 ms, and then after 2000 ms on the `Clock`. A call has at most 3 tries. A `failure`, a `success` and an `unknown` with an `error` end the tries.
-3. A method of the class `delivery` has one try only. M3-S5-T09 gives its rule.
+3. A method of the class `delivery` has one try only. M3-S5-T14 gives its rule.
 4. Let `connectToServer` return `withRepeats(client, context.clock, context.ids)`.
 5. Create `demo-m3-s2.ts`. It uses `dist/mindhead` with `runProgram` and a temporary `MINDHEAD_HOME`. Step 1 runs `--help`. Step 2 runs `serve --port 0` in the background and `status`. Step 3 runs `project add` for a repository of `makeGitRepository`. Step 4 runs `new "x" --name demo` and `ls` until `running`.
 6. Step 5 runs `attach demo --shell` in a pseudo terminal with the command `echo $((40+2))` and 0x1C. Step 6 runs `audit demo`. Step 7 runs `stop demo`, `start demo` and `ls --json`. Step 8 runs `rm demo --froce` and prints its exit code 1. Each step prints `STEP <n> OK: <text>`.
