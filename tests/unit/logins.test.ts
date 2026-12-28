@@ -1,5 +1,6 @@
 import { fitted } from "../../src/core/models.ts";
-import { parse } from "jsonc-parser";
+import { parse as tree, valueOf } from "../../src/guest/jsonc.ts";
+
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, utimesSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tempDir } from "../home.ts";
@@ -11,6 +12,9 @@ import { providers } from "../../src/core/providers.ts";
 import { Secrets } from "../../src/core/store.ts";
 import { Logins } from "../../src/guest/logins.ts";
 import { AgentStatus } from "../../src/guest/status.ts";
+
+/** As OpenCode reads its settings: with comments, and commas after the last entry. */
+const parse = (text: string) => valueOf(tree(text, { comments: true, trailingCommas: true }));
 
 const temp = () => tempDir("logins-");
 const b64 = (value: unknown) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64");
