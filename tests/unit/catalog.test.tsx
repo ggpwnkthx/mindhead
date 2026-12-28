@@ -111,6 +111,73 @@ test("allowed models stay open across several picks", async () => {
   expect(page.buttons("Models for Claude Code: Only One +1")).toHaveLength(1);
 });
 
+test("two ticks before the state is back both count, in the dialog and in the menu", async () => {
+  let value: Record<string, string[]> = {};
+  const sent: Record<string, string[]>[] = [];
+  let ok = true;
+  // The page isn't drawn again with what was sent.
+  await page.show(() => <AllowedModels projectId="p_shop" harnesses={["claude"]} value={value} onChange={(v) => { sent.push(v); return Promise.resolve({ ok }); }} />);
+  await page.click(page.button("Models for Claude Code: Any model"));
+  await page.click(page.button("All 84 models of OpenRouter"));
+  const [first, second, third] = page.all(".catalog button");
+  await page.click(first!);
+  await page.click(second!);
+  expect(sent.at(-1)!.claude).toEqual([b.id, a.id]);
+  // The first comes back while the second is still on its way.
+  value = sent[0]!;
+  await page.redraw();
+  await page.click(third!);
+  expect(sent.at(-1)!.claude).toEqual([b.id, a.id, c.id]);
+  // One that didn't work isn't carried along.
+  ok = false;
+  await page.click(third!);
+  ok = true;
+  await page.click(first!);
+  expect(sent.at(-1)!.claude).toEqual([a.id, c.id]);
+  // A change from elsewhere goes before what was sent from here.
+  value = { claude: [c.id] };
+  await page.redraw();
+  await page.click(second!);
+  expect(sent.at(-1)!.claude).toEqual([c.id, a.id]);
+});
+
+test("two ticks in the menu itself", async () => {
+  const sent: Record<string, string[]>[] = [];
+  await page.show(() => <AllowedModels projectId="p_shop" harnesses={["claude"]} value={{}} onChange={(v) => { sent.push(v); }} />);
+  await page.click(page.button("Models for Claude Code: Any model"));
+  const rows = app.models.p_shop!.claude!.list;
+  await page.click(page.button(rows[0]!.name));
+  await page.click(page.button(rows[1]!.name));
+  expect(sent.at(-1)!.claude).toEqual([rows[0]!.id, rows[1]!.id]);
+});
+
+test("Show more reaches every one of 500, with the keyboard where it was", async () => {
+  const lots: CatalogModel[] = Array.from({ length: 500 }, (_, i) => ({ id: `openrouter/m/${i}`, maker: "M", name: `Model ${i}` }));
+  let picked = "";
+  await page.show(() => <CatalogView {...props} models={lots} onPick={(id) => { picked = id; }} />);
+  const shown = () => page.all("[role=option]").length;
+  const input = page.get("input[role=combobox]");
+  expect(shown()).toBe(60);
+  await page.click(page.button("Show more"));
+  expect(shown()).toBe(120);
+  expect(page.document.activeElement === input).toBe(true);
+  const active = () => page.get("[aria-selected=true]");
+  expect(active().textContent).toContain("Model 60");
+  expect(input.getAttribute("aria-activedescendant")).toBe(active().id);
+  expect(page.text()).toContain("120 shown, 380 more");
+  while (page.buttons("Show more").length) await page.click(page.button("Show more"));
+  expect(shown()).toBe(500);
+  expect(active().textContent).toContain("Model 480");
+  await page.press("ArrowUp");
+  await page.press("Enter");
+  expect(picked).toBe("openrouter/m/479");
+  // Another search starts at the top again.
+  await page.show(() => <CatalogView {...props} models={lots} />);
+  await page.click(page.button("Show more"));
+  await page.type(page.get("input[role=combobox]"), "model");
+  expect(shown()).toBe(60);
+});
+
 test("a provider order in the window keeps the order of the ticks", async () => {
   let picked = "";
   await page.show(() => <ModelPick projectId="p_shop" harnesses={["opencode"]} there value={{}} onChange={(_, id) => { picked = id; }} />);

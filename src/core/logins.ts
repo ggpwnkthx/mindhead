@@ -322,7 +322,9 @@ export class Logins {
       for (const name of h.via.without) delete env[name];
       const key = this.keyOf(w.projectId, providers().get(h.via.provider)!);
       if (key) env[h.via.key] = key;
-      // Claude Code takes a model it doesn't know for one of 200,000 tokens, or a million.
+      // For a model it doesn't know, Claude Code assumes a size, and this corrects it. For one it takes for
+      // Claude's own it has no effect unless all compaction is off, which isn't worth it:
+      // https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id
       const { provider, name } = split(w.model && catalogId(w.model));
       const size = h.id === "claude" && provider && name ? this.app.about.context(provider, name) : undefined;
       if (size) env.CLAUDE_CODE_MAX_CONTEXT_TOKENS ??= String(size);
@@ -379,10 +381,12 @@ export class Logins {
           const there = calledIn(h.id, p);
           // Pi has a name of its own for a sign-in with ChatGPT.
           for (const m of about.of(p)) list.push({ id: `${h.id === "pi" && p.id === "openai" && accounts.has(p.id) ? "openai-codex" : there}/${m.id}`, name: m.id, of: p.name, note: m.note });
-          const count = about.many(p);
-          if (count) many.push(`${p.name} has ${count} models of many makers, named ${there}/<maker>/<model>`);
+          // None with a catalog from an older version, which only kept how many there were: nothing to look through.
           const sold = this.sold(h.id, p);
-          if (sold.length) browse.push({ service: p.id, name: p.name, count: sold.length });
+          if (sold.length) {
+            many.push(`${p.name} has ${sold.length} models of many makers, named ${there}/<maker>/<model>`);
+            browse.push({ service: p.id, name: p.name, count: sold.length });
+          }
         }
       }
     }
@@ -505,7 +509,7 @@ export class Logins {
     const all = this.env(w, h);
     // A project may send Claude Code to a gateway of its own.
     const gateway = h.id === "claude" && !h.via ? all.ANTHROPIC_BASE_URL : undefined;
-    const names = new Set([...h.secrets, ...(h.via ? [h.via.key] : []), ...accounts.flatMap((a) => ("env" in a.how ? [a.how.env] : [])), ...(gateway ? ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"] : [])]);
+    const names = new Set([...h.secrets, ...(h.via ? [h.via.key, "CLAUDE_CODE_MAX_CONTEXT_TOKENS"] : []), ...accounts.flatMap((a) => ("env" in a.how ? [a.how.env] : [])), ...(gateway ? ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"] : [])]);
     const env = Object.fromEntries(Object.entries(all).filter(([name]) => names.has(name)));
     // With the port, where it isn't the usual one.
     return { env, logins: this.forModels(w), hosts: gateway ? [new URL(gateway).host] : (h.answer?.hosts ?? []) };

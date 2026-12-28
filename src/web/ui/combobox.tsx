@@ -22,9 +22,11 @@ export function useCombobox<T extends string | object>(list: string, rows: T[], 
   const at = selected === undefined ? -1 : keys.indexOf(selected);
   // If two rows have the same name, only the exact row can keep the choice.
   const picked = selected !== undefined && at >= 0 && at === keys.lastIndexOf(selected) ? at : rows.findIndex((row) => row === selected);
-  const setAt = (i?: number) => {
-    const key = i === undefined ? undefined : keys[i];
-    select(i !== undefined && key !== undefined && keys.indexOf(key) !== keys.lastIndexOf(key) ? rows[i] : key);
+  /** `among` is for a row that is only there from the next time on. */
+  const setAt = (i?: number, among?: T[]) => {
+    const all = among?.map((row) => keyOf?.(row) ?? row) ?? keys;
+    const key = i === undefined ? undefined : all[i];
+    select(i !== undefined && key !== undefined && all.indexOf(key) !== all.lastIndexOf(key) ? (among ?? rows)[i] : key);
   };
   if (!none && selected !== undefined && picked < 0) select(undefined);
   const numbers = useRef({ of: new WeakMap<object, number>(), last: 0 });
