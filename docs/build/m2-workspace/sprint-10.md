@@ -579,7 +579,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 | `NST-6: no second audit before the engine answers` | `src/controller/nested-engine/start-engine.test.ts` | The test supervisor holds the answer to `engine.wait`: `audit` ran 0 times. After the answer, it ran 1 time. |
 | `NST-6: an engine that does not answer starts no agent` | same | `{ ready: false, cause: "no connection" }`, and then `{ silent: true }`. Each start ends with a result other than `success`, and `received()` has no `term.open`. |
 | `ISO-22: a second audit that fails starts no agent` | same | `audit` gives `failure("audit_failed", "devices")` for a list with the role `engine`. The state becomes `error`, and `received()` has no `term.open`. |
-| `ISO-22 ISO-41: the second audit has all containers and a new report` | same | The second call of `audit` has the roles `workspace`, `egress` and `engine`, and it comes after the answer to `engine.wait`. |
+| `ISO-22 ISO-41: the second audit has all containers and a new report` | same | The workspace has the network mode `public`. The second call of `audit` has the roles `workspace`, `egress` and `engine`, and it comes after the answer to `engine.wait`. |
 
 **Acceptance**
 

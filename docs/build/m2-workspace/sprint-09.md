@@ -110,13 +110,14 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
+  - `ControllerIdentity` in `src/shared/records/hosts.ts`: `type ControllerIdentity = { controllerId: string; schemaVersion: number } // const controllerIdentityKind, key ["controller"]` (M0-S3-T02)
 
 **Goal.** The controller has one identifier that stays the same after a restart and after the loss of the store.
 
 **Steps**
 1. In `controller-identity.ts`, export `IdentityFile` with a strict `zod` schema, `readIdentityFile` and `writeIdentityFile`. The path is `controllerFiles(dirs).controllerIdentity`. An absent file is `found: false`; a file that is not readable or not correct gives `not_readable`. The write uses `writePrivateFile`.
 2. Export the pure function `decideIdentity`. Only the store has a value: write the file. Only the file has one: write the store. The two agree: write nothing. None has one: `use` is `newId()`, and write the two. A `failure` of the file gives `stop`, never a new identifier. Two different values throw a `Bug` until M2-S9-T03.
-3. In `startController`, call it after `openStore` and before all other parts. `newId` is `newLongId(ids)` of `src/shared/records/identifiers.ts`. Write the store first, with the kind `controllerIdentity` and the key `["controller"]`, and then the file with `writeIdentityFile`. `stateDirectory` is the real path. `machine` is the text `not_known` until M2-S9-T02b.
+3. In `startController`, call it after `openStore` and before all other parts. `newId` is `newLongId(ids)` of `src/shared/records/identifiers.ts`. Write the store first, with `controllerIdentityKind`, and then the file with `writeIdentityFile`. `stateDirectory` is the real path. `machine` is the text `not_known` until M2-S9-T02b.
 4. A decision `stop` ends the start with `failure("identity", <message>)`. The message has the path of the file and the cause.
 5. Export `ownIdentity`. It reads the identifier from the store; an absent one is a `Bug`. The name is the host name of the machine from `node:os`, at most 100 characters (addition to the specification). The rest of the controller gets the identifier only from this function.
 
@@ -464,7 +465,7 @@ bun run check
 Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `grep -rn 'locks.run' src/controller/lifecycle` shows only `control.ts`, `marks.ts`, `reconcile.ts` and `start.ts` for `continueStart`, or fewer.
+- [ ] `grep -rn 'locks.run' src/controller/lifecycle` shows only `control.ts`, `marks.ts`, `route-check.ts`, `reconcile.ts` and `start.ts` for `continueStart`, or fewer.
 
 **Out of scope.** The removal (M3-S12), which also uses `runControlled`.
 
@@ -495,7 +496,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 **Goal.** A command of a person makes this controller the owner, and of two controllers at the same time only one succeeds.
 
 **Steps**
-1. In `takeover.ts`, export `TakeoverCommand` and `takeOver`. An absent record gives `no_workspace`, and one that is not adopted gives `not_adopted`. It works in the lock with the sequence name `takeover`, inside `runOperation` with `operationId`, the method `workspace.takeover` and the workspace as the object.
+1. In `takeover.ts`, export `TakeoverCommand` and `takeOver`. An absent record gives `no_workspace`, and one that is not adopted gives `not_adopted`. It works in the lock with the sequence name `takeover`, inside `runOperation(deps.store, deps.clock, ...)` with `operationId` as `id`, the method `workspace.takeover`, the workspace as the object, and the SHA-256 of the command as JSON text.
 2. First read the record. An owner or a revision that differs from `expected` gives `failure("owner_changed", <name of the present owner>)`. Then call `writeOwnership` with the revision of `expected`. `changed` gives `owner_changed` too.
 3. After an `unknown` write, read the record again. The own identifier with a revision above the expected one is a `success`. A different owner is `owner_changed`. A read without an answer stays `unknown`, and the workspace stays adopted.
 4. After the `success`, call `links.connect` and then `firstContact` with its `hello` and `hello.name`. If the main container does not run, or gives no `hello`, call `updateWorkspace` with `adopted: false` and no `supervisorInstance`. This is no failure of the takeover.
@@ -650,7 +651,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `workspace-links.ts`, add `onRefusal`. It runs for the event `ownership` of a link and for a `hello` with `access: "none"`. `connectLifecycle` calls `ownershipLost` for it.
 2. In `lost-ownership.ts`, export `ownershipLost`. If the record is already adopted, or the owner is `null` or has the own identifier, do nothing (STO-51). Else set `adopted: true` with `updateWorkspace`, and close the link. It stops no container.
-3. After the change was stored, raise the problem `ownership:<workspaceId>` with `makeError`, the code `not-owner` and the text `The controller <name> took over the workspace <workspace name>.` The next step is `Take over the workspace again, or remove it from the list of your work.`
+3. After the change was stored, raise the problem `ownership:<workspaceId>` with `makeError`, the code `not-owner`, the outcome `failure`, and as `what` the text `The controller <name> took over the workspace <workspace name>.` The cause is `A person gave this command there.` The next step is `Take over the workspace again, or remove it from the list of your work.`
 4. In `runControlled` and `isControlled`, call it for the result `not_owner` of `checkControl`.
 
 **Tests**
@@ -752,8 +753,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `recovery.ts`, export the pure function `publicationAfterRecovery`. Only `deny` gives `deny`; each other value gives `ask` (STO-54). Use it in `limitedProject` of `adoption.ts`, in the place of its own rule.
 2. Export `recoverRecords`. `takeOver` calls it after the write of the ownership record and before `firstContact`. Read the labels of the main container with `inspect`, and check them with `readLabelData`. Write the branch, the base commit, the harness and the role into the workspace record. An absent container or a fault keeps the record and gives `label_data`.
-3. The project has its record from the adoption. If the directory `mirrorPath` is absent, make it with `makeMirror` from the source address, else call `refresher.refresh(projectId)`. Then call `keepBase` for the base commit.
-4. If the origin gives no answer, keep the ownership and the records, and raise the problem `project:<projectId>` with the code `origin-no-answer` and the cause. The next refresh tries again. `takeOver` gives `success` with each result of `recoverRecords`.
+3. The project has its record from the adoption. If the directory `controllerFiles(deps.dirs).mirror(projectId)` is absent, make it with `makeMirror(deps.clock, mirror, source)`, else call `refresher.refresh(projectId)`. Then call `keepBase(deps.clock, mirror, workspaceId, baseCommit)`.
+4. If the origin gives no answer, keep the ownership and the records, and raise the problem `project:<projectId>` with `makeError`, the code `origin-no-answer` and the cause. The next refresh tries again. `takeOver` gives `success` with each result of `recoverRecords`.
 5. A project record that was there before the adoption stays without a change, also its publication setting.
 
 **Tests**
@@ -811,7 +812,7 @@ Expected: `4 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 2. In `legacy-owner.ts`, export `claimLegacyWorkspace`. It claims only if `readOwnership` gave `success` with `found: false`, `made` is `true`, `adopted` is `false`, and the mark is not `none`. It writes the record with `expected: "absent"`. In each other case, it gives `claimed: false` and writes nothing.
 3. A `failure` and an `unknown` of the read give this result and no write. `changed` of the write means that a different controller was faster: read the record and call `ownershipLost` with its owner.
 4. `reconcile` of `connectLifecycle` calls it before `reconcileHost`, for each workspace of the host with `made: true`, one time for each time the host becomes `online`.
-5. If the main container has no mount at `/mindhead/owner`, it keeps running, and its supervisor refuses each request. Raise the problem `owner-mount:<workspaceId>` with the next step `Start the workspace again.`
+5. If the main container has no mount at `/mindhead/owner`, it keeps running, and its supervisor refuses each request. Raise the problem `owner-mount:<workspaceId>` with an error value in the form of `ownershipLost`: the code `not-owner`, the outcome `failure` and the next step `Start the workspace again.`
 
 **Tests**
 

@@ -112,12 +112,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `mayStartProject` in `src/controller/projects/setting-problems.ts`: `mayStartProject(project: ProjectRecord, request: Partial<WorkspaceValues>, known: KnownValues): Outcome<true, "setting_not_correct">` (M1-S5-T07)
   - `KnownValues` in `src/shared/project-settings.ts`: `type KnownValues = { harness: string; hosts: ReadonlySet<string>; branches: ReadonlySet<string>; harnesses: ReadonlySet<string>; modelPermitted(harness: string, model: string): boolean }` (M1-S5-T05)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `networkInputOf` in `src/controller/lifecycle/start.ts`: `networkInputOf(deps: LifecycleDeps, record: WorkspaceRecord): Outcome<WorkspaceNetworkInput, "bad_rule">` (M2-S7-T01c)
 
 **Goal.** No new workspace starts with settings that the person did not write.
 
 **Steps**
 1. Add the function `settings` to `LifecycleDeps` and to `LifecycleParts`. `openLifecycle` passes it on. In `start-controller.ts`, it is `state` of the file that `openSettingsFile` opened there. In `tests/e2e/start-image.test.ts`, it gives the same state with the default settings.
-2. In `makeWorkspaceRecord`, read `settings().mayMakeWorkspace` before each other check. Its `failure` goes back unchanged: the message has the path of the file (PRJ-25). A start of a workspace that has a record does not read it.
+2. In `makeWorkspaceRecord`, read `settings().mayMakeWorkspace` before each other check. Its `failure` goes back unchanged: the message has the path of the file (PRJ-25). A start of a workspace that has a record does not read it. In `networkInputOf` of `start.ts`, `configuration` of the rules is now `settings().settings.allow`.
 3. In the bench, open the real file `<bench directory>/config.json` with `openSettingsFile` and the clock of the bench. An absent file gives the defaults. `stop` closes it.
 4. The file event of PRJ-24 comes in real time, and the delay after it is on the clock of the bench. Thus the test calls `clock.advance(100)` each 20 ms of real time until `settings().errors` has one entry. The limit is 5 seconds of real time.
 
@@ -170,9 +171,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `e2e-lifecycle.ts`, export `openE2eLifecycle`. It starts `startController` with the `home` of the target and the agent command `["bash"]`, and waits until the local host is `online`, with a limit of 60 seconds.
-2. Make the parts from the services of this controller, and `images` with `productBuild` as `start-controller.ts` does. Then put the result of `options.change(parts)` over them. Give `openLifecycle(controller, parts)` as `deps`.
-3. `accessOf` gives the engine access of the host with `options.env` added to `route.env`. Its `observe` adds each command to `commands` and also calls `observe` of `target.engine`. Thus `target.cleanup()` removes the objects.
-4. `addProject` adds a project through the project service of the controller and gives its identifier. A result that is not `success` throws an `Error` with the message.
+2. Make the parts from the services of this controller, with `controller.lifecycle.projects` as `projects`, and `images` with `productBuild` as `start-controller.ts` does. Then put the result of `options.change(parts)` over them. Give `openLifecycle(controller, parts)` as `deps`.
+3. `accessOf` gives the access of the host with `options.env` added to `route.env`, there and in each engine of `programs`. `observe` of these engines adds each command to `commands` and also calls `observe` of `target.engine`. Thus `target.cleanup()` removes the objects.
+4. `addProject` adds a project with `controller.projects.add({ kind: "person" }, { source })` and gives its identifier. A result that is not `success` throws an `Error` with the message.
 5. `close` closes the links and stops the controller. It removes no engine object.
 
 **Tests**
@@ -222,9 +223,9 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `image-set.ts`, add the optional `custom` to `ImageSetRequest`, the request of `ensureWorkspaceImages`.
 2. With `custom`, make the base image and the helper image as before. Then call `getCustomImage`, and make the workspace image from `customWorkspaceImageDefinition` with `customImageReference(custom)` and the name of the base image. A result other than `success` of `getCustomImage` ends the function with this result.
-3. In `start-images.ts`, give `custom` from `image`, `imageDigest` and `imageAt` of the project record, if the project has an image. The rules for the image of the last start stay as they are.
+3. In `start-images.ts`, give `custom` from `settings.image`, `imageDigest` and `imageDigestAt` of the project record as `name`, `digest` and `at`, if the project has the three. The rules for the image of the last start stay as they are.
 4. In `custom-start.test.ts`, use `openE2eLifecycle`. Write the three image fields with `parts.projects.update`. For the test of IMG-47, give `engineEnvironment()` of the registry as `env`, and change no file of the person.
-5. The older system is the value `olderSystem` in the file "pins.json" of `tests/e2e/`. Its text has the form `<name>@<digest>`: the two parts are `image` and `imageDigest`. If its test fails, copy the library that `ldd` names in the stage `bundle` of `bundle-programs.sh`. Install nothing in the custom image.
+5. The older system is the value `olderSystem` in the file "pins.json" of `tests/e2e/`. Its text has the form `<name>@<digest>`: the two parts are `settings.image` and `imageDigest`. If its test fails, copy the library that `ldd` names in the stage `bundle` of `bundle-programs.sh`. Install nothing in the custom image.
 
 **Tests**
 
@@ -318,7 +319,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Goal.** A real workspace has its programs in the one directory of Mindhead, the processor type of its host and the limits of its own values.
 
 **Steps**
-1. Create `started-workspace.test.ts` with `openE2eLifecycle`. Write the memory limit 2048 MiB into the project with `parts.projects.update`. Make workspace A with `values: { memoryMiB: found(1024) }` and workspace B without `values`. Run each command with an engine `exec` in the main container.
+1. Create `started-workspace.test.ts` with `openE2eLifecycle`. Write the setting `memoryMb: 2048` into the project with `parts.projects.update`. Make workspace A with `values: { memoryMb: found(1024) }` and workspace B without `values`. Run each command with an engine `exec` in the main container.
 2. The supervisor is the process whose `/proc/<pid>/cmdline` has the word `supervisor` after the path of its program. Read its program with `readlink /proc/<pid>/exe`.
 3. The `mindhead` command of the agent is the same file as the program of the supervisor. Search all program files with `find / -xdev -type f -name 'mindhead*' -perm /111`.
 4. If an assert fails because of a product file, do not change the assert. This card does not permit a change of that file: write a question with its path and the output.
@@ -374,8 +375,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `project-count.ts`, export `countRunningOfProject`. It counts the workspace records of the project with the state `running`, also an adopted one, as the count of the host does. It reads the store at each call.
 2. In `start-controller.ts`, give this function as `countRunning` to `createRefresher`. Until now, the count was 0.
-3. In `refresh.test.ts`, make an origin with `startGitServer` and a workspace in `openE2eLifecycle`. Then make a second `createRefresher` with a `TestClock`, `parts.projects`, `deps.dirs` and `countRunningOfProject`, and call its `start()`. Thus the test does not wait for 2 minutes.
-4. After `advance(120000)`, wait for the new commit in the mirror with a limit of 20 seconds of real time. Read it with `rev-parse refs/heads/main` at `mirrorPath`.
+3. In `refresh.test.ts`, make an origin with `startGitServer` and a workspace in `openE2eLifecycle`. Then make a second `createRefresher` with a `TestClock` as `clock`, `parts.projects` as `records`, `deps.dirs` as `directories` and `countRunningOfProject` as `countRunning`, and call its `start()`. Thus the test does not wait for 2 minutes.
+4. After `advance(120000)`, wait for the new commit in the mirror with a limit of 20 seconds of real time. Read it with `rev-parse refs/heads/main` in `controllerFiles(deps.dirs).mirror(projectId)`.
 
 **Tests**
 
@@ -478,7 +479,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `HST-43: a start continues without a load value` | `src/controller/lifecycle/start-refusal.test.ts` | `processorLoad`, `freeMemoryBytes` and `freeVolumeBytes` of `load` have `known: false`. `createWorkspace` gives `success`, and the state is `running`. |
-| `HST-53: a host whose mark is not known gets no object` | same | `mark` has `known: false`. `createWorkspace` gives `failure` with `mark_not_known`. The store has 0 workspaces, and `engine.calls()` is empty. |
+| `HST-53: a host whose mark is not known gets no object` | same | `facts.mark` has `known: false`. `createWorkspace` gives `failure` with `mark_not_known`. The store has 0 workspaces, and `engine.calls()` is empty. |
 | `HST-56: a host without seccomp gets no container` | same | `facts.engine.seccomp` has the value `false`, and then `known: false`. The results are `failure` with `seccomp_absent` and `seccomp_not_known`, each message contains `seccomp`, and `engine.calls()` is empty. |
 | `ENG-11: a network that is not known is not made again` | same | The start is not `success`, and no call starts with `network create`. |
 | `ENG-11: an image that is not known is not built` | same | The result is `unknown`, and `calls()` of the fake engine has no `build`. |
