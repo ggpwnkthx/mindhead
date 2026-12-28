@@ -5,7 +5,7 @@ Sprint: M3-S15
 Depends on: M3-S14
 Requirements: none
 Specifications: none
-Tasks: 21
+Tasks: 22
 New dependencies: none
 
 ## Goal
@@ -25,7 +25,7 @@ Expected: exit code 0; `41`.
 ## Deliveries
 
 - D1: `mindhead status`, `mindhead ls`, `mindhead host`, `mindhead project add`, `mindhead project set`, `mindhead host rm` and `mindhead logs` print each line that a carried row for this sprint names, with the text of the function that the row names (M3-S15-T01, M3-S15-T02b, M3-S15-T03, M3-S15-T04, M3-S15-T05b, M3-S15-T06, M3-S15-T08b, M3-S15-T10b, M3-S15-T11, M3-S15-T12b, M3-S15-T13, M3-S15-T14, M3-S15-T15).
-- D2: A value that is not known is printed as not known, never as zero or as an empty list (M3-S15-T02, M3-S15-T05, M3-S15-T07, M3-S15-T08, M3-S15-T09, M3-S15-T09b, M3-S15-T10, M3-S15-T11, M3-S15-T12).
+- D2: A value that is not known is printed as not known, never as zero or as an empty list (M3-S15-T02, M3-S15-T05, M3-S15-T07, M3-S15-T07b, M3-S15-T08, M3-S15-T09, M3-S15-T09b, M3-S15-T10, M3-S15-T11, M3-S15-T12).
 - D3: Each end-to-end test of this sprint passes on the three test targets (M3-S15-T02b, M3-S15-T06, M3-S15-T08b).
 
 ## Tasks
@@ -95,15 +95,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `NestedEngineReport` in `src/shared/host-report.ts`: `type NestedEngineReport = { value: "possible" } | { value: "not_possible"; failed: { condition: string; repair: string }[] } | { value: "not_known"; cause: string }`
   - `hostReportLines` in `src/shared/host-report.ts`: `hostReportLines(report: HostReport, now: number): string[]`
   - `readHostReport` in `src/controller/hosts/host-report.ts`: `readHostReport(hosts: HostService, host: HostRecord): Outcome<HostReport, "not_found">`
+  - `HostService.engineCauses` in `src/controller/hosts/host-service.ts`: `engineCauses(hostId: string): { engine: string; cause: string }[]`
 - Uses:
-  - `HostView` in `src/shared/host-view.ts`: `type HostView = { id: string; name: string; state: string; cause?: string; hint?: string; lastGoodCheck?: number; engine: Known<string>; containerCount: Known<number>; load: HostLoad; warnings: string[] }` (M1-S2-T13)
+  - `HostView` in `src/shared/host-view.ts`: `type HostView = { id: string; name: string; state: string; cause?: string; hint?: string; lastGoodCheck?: number; engine: Known<string>; containerCount: Known<number>; load?: HostViewLoad; warnings: string[] }` (M1-S2-T13)
   - `hostLines` in `src/shared/host-view.ts`: `hostLines(view: HostView, now: number): string[]` (M1-S2-T13)
-  - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps): HostService` (M1-S2-T08)
-  - `engineCauses` in `src/controller/hosts/select-engine.ts`: `engineCauses(attempts: EngineAttempt[]): { engine: "Podman" | "Docker"; cause: string }[]` (M1-S2-T04)
+  - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps & { reconcile: ReconcileHost; problems: Problems; countRunning: (hostId: string) => number }): HostService` (M1-S2-T14)
+  - `engineCauses` in `src/controller/hosts/select-engine.ts`: `engineCauses(attempts: readonly EngineAttempt[]): { engine: "Podman" | "Docker"; cause: string }[]` (M1-S2-T04)
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
-  - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: NestedEngineFacts): NestedEngineAnswer` (M2-S10-T10)
+  - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: HostFacts | undefined): NestedEngineAnswer` (M2-S10-T10)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
 
 **Goal.** The method `state` gives each host with its load values, the cause for each engine, the condition for a nested engine and the permission for a start.
 
@@ -254,10 +255,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
-  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `HostReport` in `src/shared/host-report.ts`: `type HostReport = { view: HostView; engineCauses: { engine: string; cause: string }[]; nested: NestedEngineReport; start: { permitted: true; warnings: string[] } | { permitted: false; cause: string } }` (M3-S15-T02)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** A person sees a warning about little free space before a start, and a refused start tells if the support for seccomp is absent or not known.
@@ -265,7 +266,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `start-refusal.ts`, export `seccompRefusal`. For `seccomp_absent`: the cause `The host "<hostName>" does not support seccomp.` and the next step `Use a host whose kernel and engine support seccomp.`
 2. For `seccomp_not_known`: the cause `It is not known if the host "<hostName>" supports seccomp.` and the next step `Examine the host: mindhead doctor <hostName>`. The code is `seccomp-absent` for the two reasons.
-3. In `calls.ts`, call `mayStartOn` with the record and the status of the host at the beginning of the handlers of `workspace.create` and `workspace.start`, before a record is made or changed. For the two seccomp reasons, return a failure with the three values of `seccompRefusal`. Leave the mapping of each other reason as it is.
+3. In `calls.ts`, call `mayStartOn` with the record and the status (`controller.hosts.status`) of the host at the beginning of the handlers of `workspace.create` and `workspace.start`, before a record is made or changed. For the two seccomp reasons, return a failure with the three values of `seccompRefusal`. Leave the mapping of each other reason as it is.
 4. In `workspaces.ts`, `new` and `start` read the method `state` before their call. If the selected host has `report.start.permitted` with the value `true`, write each entry of `report.start.warnings` as `Warning: <text>` to standard error. Then send the call. A warning asks no question and stops nothing.
 5. If the server refuses the start, print its error in the usual form. Add no text about seccomp in `workspaces.ts`.
 
@@ -308,12 +309,12 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 - Uses:
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): { entries: LogEntry[]; badLines: number }` (M0-S4-T04)
-  - `readSupervisorLog` in `src/controller/diagnostics/supervisor-log.ts`: `readSupervisorLog(stateDirectory: string, workspaceId: string): Outcome<OutsideText>` (M0-S4-T10)
-  - `readExplanation` in `src/controller/diagnostics/failed-starts.ts`: `readExplanation(store: Store, workspaceId: string): Found<{ text: string; time: number }>` (M0-S4-T05)
-  - `recordFailedStart` in `src/controller/diagnostics/failed-starts.ts`: `recordFailedStart(store: Store, clock: Clock, workspaceId: string, explanation: string): Promise<Outcome<true, string>>` (M0-S4-T05)
-  - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: "controller" | "server" | "supervisor" | "gate"; clock: Clock }): Logger` (M0-S4-T01)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `readLogEntries` in `src/controller/diagnostics/read-log.ts`: `readLogEntries(stateDirectory: string, selection: { workspace?: string; host?: string; request?: string }): { entries: LogEntry[]; unreadable: number }` (M0-S4-T04)
+  - `readSupervisorLog` in `src/controller/diagnostics/supervisor-log.ts`: `readSupervisorLog(stateDirectory: string, workspaceId: string): Promise<Outcome<Found<OutsideText>, "not_readable">>` (M0-S4-T10)
+  - `readExplanation` in `src/controller/diagnostics/failed-starts.ts`: `readExplanation(store: Store, workspaceId: string): Found<{ text: string; at: number }>` (M0-S4-T05)
+  - `recordFailedStart` in `src/controller/diagnostics/failed-starts.ts`: `recordFailedStart(store: Store, clock: Clock, workspaceId: string, explanation: string): Promise<Outcome<Committed, StoreRefusal>>` (M0-S4-T05)
+  - `createLogger` in `src/controller/diagnostics/logger.ts`: `createLogger(options: { file: string; component: LogEntry["component"]; clock: Clock; registry: SecretRegistry; onLogFailure: (message: string) => void }): Logger` (M0-S4-T03)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
 
 **Goal.** A client gets the log entries of one workspace, one host or one request, the log of the supervisor and the last explanation, and changes the level of a running controller.
@@ -409,27 +410,28 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: IMG-40, IMG-41, IMG-42, LFC-39
 - Read: docs/specs/hosts/images.md section 4.9 with table 3; docs/specs/workspaces/lifecycle.md section 4.11
-- Files: create `src/controller/lifecycle/build-error.ts`; create `src/controller/lifecycle/build-error.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/lifecycle/failed-start.ts`; create `src/cli/commands/explanation.test.ts`; change `tests/e2e/command-output.test.ts`
+- Files: create `src/controller/lifecycle/build-error.ts`; create `src/controller/lifecycle/build-error.test.ts`; change `src/controller/lifecycle/start-images.ts`; create `src/cli/commands/explanation.test.ts`; change `tests/e2e/command-output.test.ts`
 - Gives:
-  - `buildErrorText` in `src/controller/lifecycle/build-error.ts`: `buildErrorText(build: { type: string; cause: BuildCause; lines: readonly string[] }): string`
+  - `buildErrorText` in `src/controller/lifecycle/build-error.ts`: `buildErrorText(build: BuildReport): string`
 - Uses:
-  - `buildFailureText` in `src/shared/build-failure.ts`: `buildFailureText(type: string, cause: BuildCause, lines: readonly string[]): { what: string; cause: string; nextStep: string; output: string[] }` (M1-S3-T14)
-  - `BuildCause` in `src/shared/build-failure.ts`: `type BuildCause = "no_connection" | "certificate" | "refused" | "registry_sign_in" | "system_not_ubuntu" | "not_found" | "hash_not_correct" | "no_space" | "programs_absent" | "time_limit" | "not_known"` (M1-S3-T14)
-  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
+  - `buildFailureText` in `src/shared/build-failure.ts`: `buildFailureText(report: BuildReport): { what: string; cause: string; nextStep: string; output: string[] }` (M1-S3-T14)
   - `writeExplanation` in `src/controller/lifecycle/explanation.ts`: `writeExplanation(facts: StartFacts): string` (M2-S7-T05)
-  - `recordFailedStart` in `src/controller/diagnostics/failed-starts.ts`: `recordFailedStart(store: Store, clock: Clock, workspaceId: string, explanation: string): Promise<Outcome<true, string>>` (M0-S4-T05)
+  - `recordFailedStart` in `src/controller/diagnostics/failed-starts.ts`: `recordFailedStart(store: Store, clock: Clock, workspaceId: string, explanation: string): Promise<Outcome<Committed, StoreRefusal>>` (M0-S4-T05)
   - `log.read` in `src/shared/api/logs.ts`: `log.read({ workspaceId?: string; hostId?: string; request?: string; since?: number; limit?: number }): { entries: LogEntry[]; more: boolean; supervisorLog?: string; explanation?: { text: string; at: number } }` (M3-S15-T05)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `BuildReport` in `src/shared/build-failure.ts`: `type BuildReport = { type: ImageType; cause: BuildCause; lines: readonly string[] }` (M1-S3-T14)
+  - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: (host: LifecycleHost) => Outcome<ProductBuild, string>): StartImages` (M2-S11-T01)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
 
 **Goal.** The explanation of a start that failed in an image build has the type of the image, the cause, the next step and the last 40 lines, and `mindhead logs <workspace>` prints it.
 
 **Steps**
 1. In `build-error.ts`, export `buildErrorText`. It calls `buildFailureText` and joins its parts with line feeds: `<what>`, `Cause: <cause>`, `Next step: <nextStep>`, `Last output:`, then each line of `output`. Without an output line, leave the line `Last output:` out.
-2. In the step `images` of `makeStartSteps`, use `buildErrorText(result.build)` as the message of the failure or of the unknown result, if the result of the image builder has `build`.
-3. In `failed-start.ts`, when the explanation is stored with the state `error`, call `recordFailedStart` with the same text, so that `log.read` finds it. If the text of `writeExplanation` was not made, this text is the error text of the failed step (LFC-39).
+2. In the function of `productImages`, use `buildErrorText(result.build)` as the message of the failure or of the unknown result, if the result of `ensureWorkspaceImages` has the field `build` of the image builder.
+3. Change nothing in the end of a failed start: it already stores the same text with `recordFailedStart`, or the error text of the failed step if `writeExplanation` throws (M2-S7-T05). The message of step 2 thus gets into the explanation.
 4. In `explanation.test.ts`, start a controller with `startController` on a temporary home, put one workspace record in the state `error`, call `recordFailedStart` with the text of the test, call `serveController` with the port 0, and run `runCli` with this home.
 5. In the end-to-end test, set the global setting `build.registry` to `http://127.0.0.1:9`, where no server listens. Run `mindhead new "x" --name red`, and wait until the stored state is `error`.
 
@@ -440,7 +442,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `IMG-40: the text has the type, the cause and the next step` | `src/controller/lifecycle/build-error.test.ts` | `buildErrorText({ type: "base", cause: "no_space", lines: ["a"] })` contains `base`, one line that starts with `Cause: `, one that starts with `Next step: `, and ends with `Last output:` and `a`. |
 | `IMG-41: the command prints the last 40 lines` | `src/cli/commands/explanation.test.ts` | The explanation is `buildErrorText` of 100 lines `line 1` to `line 100`. `logs red` prints `line 61` and `line 100`, and does not print `line 60`. |
 | `IMG-42: the command prints that the cause is not known` | same | The explanation is `buildErrorText` with the cause `not_known`. The line of `stdout` with `Cause: ` contains `not known`. |
-| `LFC-39: the command prints the error text of the failed step` | same | A start whose step `audit` fails with `step text 7`, with a stand-in for `writeExplanation` that throws. `logs <workspace>` prints `step text 7`. |
+| `LFC-39: the command prints the error text of the failed step` | same | The stored explanation is `step text 7`, the error text of a failed step without the other parts. `logs <workspace>` prints `step text 7`. |
 | `IMG-40: a real failed build has its explanation in one command` | `tests/e2e/command-output.test.ts` | After step 5, `runCli(["logs", "red"])` has `exitCode` 0, and `stdout` contains `Cause: ` and `Next step: `. |
 
 **Acceptance**
@@ -463,27 +465,32 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: IMG-39
 - Read: docs/specs/hosts/images.md section 4.9
-- Files: create `src/controller/images/build-progress.ts`; create `src/controller/images/build-progress.test.ts`; change `src/controller/lifecycle/start-steps.ts`
+- Files: create `src/controller/images/build-progress.ts`; create `src/controller/images/build-progress.test.ts`; change `src/controller/lifecycle/start-images.ts`; change `src/controller/components/start-controller.ts`
 - Gives:
   - `BuildProgress` in `src/controller/images/build-progress.ts`: `class BuildProgress { set(workspaceId: string, progress: ImageProgress): void; end(workspaceId: string): void; get(workspaceId: string): Found<ImageProgress> }`
+  - `Controller.buildProgress` in `src/controller/components/start-controller.ts`: `controller.buildProgress: BuildProgress`
+  - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: (host: LifecycleHost) => Outcome<ProductBuild, string>, progress?: BuildProgress): StartImages`
 - Uses:
   - `ImageProgress` in `src/controller/images/image-set.ts`: `type ImageProgress = { type: ImageType; line: string }` (M1-S3-T15)
-  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
-  - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
+  - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: (host: LifecycleHost) => Outcome<ProductBuild, string>): StartImages` (M2-S11-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; keep: boolean; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T12)
+  - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
 
 **Goal.** The controller knows for each workspace that starts which image it builds and what the build printed last.
 
 **Steps**
 1. In `build-progress.ts`, export `class BuildProgress`. It keeps one value for each workspace in memory. `end` removes the value. Nothing of it goes into the store or the log.
-2. Give the controller one `BuildProgress`, and give it to `makeStartSteps` with the other parts of its `deps` as `buildProgress`.
-3. In the step `images`, give `onProgress` of the image set a function that calls `buildProgress.set(workspaceId, progress)`. After the step, call `buildProgress.end(workspaceId)`, also after a failure, an unknown result or an exception.
+2. In `start-controller.ts`, add the field `buildProgress` to `Controller`, and give it to `productImages` as its optional third parameter.
+3. In the function of `productImages`, let `onProgress` of `ensureWorkspaceImages` also call `set` with `context.workspaceId`. The line in the log stays. After the call of `ensureWorkspaceImages`, call `buildProgress.end(workspaceId)`, also after a failure, an unknown result or an exception.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `IMG-39: the type and the last line change during a build` | `src/controller/images/build-progress.test.ts` | The test engine prints `one`, waits for the test, then prints `two` during the build of the base image. `get` gives `{ type: "base", line: "one" }` and after the continuation `{ type: "base", line: "two" }`. |
-| `IMG-39: the value goes away after the step` | same | After a build that succeeds, and after a build with the exit code 1, `get` gives `found: false`. |
+| `IMG-39: the type and the last line change during a build` | `src/controller/images/build-progress.test.ts` | The function of `productImages` gets a `StartContext` of the bench and a builder of the test. The builder gives `one` to `onOutput`, waits for the test, then gives `two` during the build of the base image. `get` gives `{ type: "base", line: "one" }` and after the continuation `{ type: "base", line: "two" }`. |
+| `IMG-39: the value goes away after the step` | same | After a build that succeeds, after a `failure` of the builder, and after a throw, `get` gives `found: false`. |
 
 **Acceptance**
 
@@ -499,10 +506,64 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 **Out of scope.** The output of `mindhead ls` (M3-S15-T08b).
 
-### M3-S15-T08 Collect what a client must tell about a workspace
+### M3-S15-T07b Calculate the names of the current images
 
 - Size: medium
 - Depends on: M3-S15-T07
+- Implements: none
+- Secondary: IMG-33
+- Read: docs/specs/hosts/images.md sections 4.1, 4.6 and 4.8
+- Files: create `src/controller/images/current-images.ts`; create `src/controller/images/current-images.test.ts`; change `src/controller/images/image-set.ts`; change `src/controller/components/start-controller.ts`
+- Gives:
+  - `CurrentImages` in `src/controller/images/current-images.ts`: `type CurrentImages = { base: string; helper: string; harness?: string; workspace: string }`
+  - `imageSetNames` in `src/controller/images/current-images.ts`: `imageSetNames(build: ProductBuild, harness?: HarnessPackage): CurrentImages`
+  - `Controller.currentImages` in `src/controller/components/start-controller.ts`: `controller.currentImages(hostId: string, harnessId?: string): Known<CurrentImages>`
+- Uses:
+  - `imageName` in `src/controller/images/image-name.ts`: `imageName(definition: ImageDefinition): string` (M1-S3-T03)
+  - `baseImageDefinition` in `src/controller/images/base-image.ts`: `baseImageDefinition(settings: BuildSettings, pins: Pins): ImageDefinition` (M1-S3-T08)
+  - `helperImageDefinition` in `src/controller/images/workspace-image.ts`: `helperImageDefinition(from: string, programs: MindheadFiles, settings: BuildSettings): ImageDefinition` (M1-S3-T12b)
+  - `workspaceImageDefinition` in `src/controller/images/workspace-image.ts`: `workspaceImageDefinition(from: string, programs: MindheadFiles, settings: BuildSettings): ImageDefinition` (M1-S3-T12b)
+  - `harnessImageDefinition` in `src/controller/images/harness-image.ts`: `harnessImageDefinition(from: string, harness: HarnessPackage, settings: BuildSettings): ImageDefinition` (M3-S6-T05b)
+  - `HarnessPackage` in `src/controller/images/harness-image.ts`: `type HarnessPackage = { id: string; version: string; packageName: string; bin: string; lock: string }` (M3-S6-T05b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
+  - `productBuild` in `src/controller/images/product-build.ts`: `productBuild(settings: GlobalSettings, programs: MindheadFiles, processor: BuildSettings["processor"]): Outcome<ProductBuild, "file_not_readable" | "no_certificate">` (M2-S11-T01)
+  - `readCurrentVersion` in `src/controller/harnesses/version-store.ts`: `readCurrentVersion(store: Store, harnessId: string): Found<{ version: string; record: HarnessVersionRecord }>` (M3-S6-T04)
+  - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `notKnown` in `src/shared/known.ts`: `notKnown(cause: string): Known<never>` (M1-S2-T02)
+
+**Goal.** The controller knows the name that a new workspace image would have now, without a build and without an engine command.
+
+**Steps**
+1. In `current-images.ts`, export `imageSetNames`, a pure function. The base name is `imageName(baseImageDefinition(settings, PINS))`. The harness name comes from `harnessImageDefinition` with the base name. The workspace name comes from `workspaceImageDefinition` with the harness name, or with the base name without a harness. The helper name comes from `helperImageDefinition`.
+2. In `image-set.ts`, let `ensureWorkspaceImages` use the same definitions as step 1, so that the two give the same names. Change nothing in its result.
+3. In `start-controller.ts`, add `currentImages` to `Controller`. It calls `productBuild` with the present settings, the same programs as the start, and the architecture of the host facts of `hosts.status(hostId)`. For `harnessId`, it takes the version and the `lock` of `readCurrentVersion`.
+4. Without host facts, without a current version of a harness with `npm`, or after a `failure` of `productBuild`, give `notKnown(<cause>)`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `IMG-33: the calculated names are those of a build` | `src/controller/images/current-images.test.ts` | `ensureWorkspaceImages` with an `ImageBuilder` of the test and `imageSetNames` for the same values give the same `base`, `helper`, `harness` and `workspace`. |
+| `IMG-33: a changed setting gives a new name` | same | The two values `baseImage` `registry.example/ubuntu:1` and `registry.example/ubuntu:2` give two different names for `workspace`. |
+| `IMG-33: a host without facts has no known name` | same | On `startTestController`, before a host check, `currentImages("local")` has `known: false` and a cause that is not empty. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/images/current-images.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `currentImages` sends no engine command and starts no build.
+
+### M3-S15-T08 Collect what a client must tell about a workspace
+
+- Size: medium
+- Depends on: M3-S15-T07b
 - Implements: none
 - Secondary: EGR-44, IMG-33, LFC-55, STO-34, TRN-65
 - Read: docs/specs/workspaces/lifecycle.md section 4.4; docs/specs/controller/store.md section 4 "Ownership"; docs/specs/hosts/transport.md requirements TRN-30 and TRN-65
@@ -512,13 +573,14 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `noteLines` in `src/shared/workspace-notes.ts`: `noteLines(workspace: { name: string; host: string; shown: string; cause?: string }, notes: WorkspaceNotes): string[]`
   - `readWorkspaceNotes` in `src/controller/lifecycle/workspace-notes.ts`: `readWorkspaceNotes(controller: Controller): Map<string, WorkspaceNotes>`
 - Uses:
-  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps): WorkspaceView[]` (M2-S7-T14)
-  - `BuildProgress` in `src/controller/images/build-progress.ts`: `class BuildProgress { set(workspaceId: string, progress: ImageProgress): void; end(workspaceId: string): void; get(workspaceId: string): Found<ImageProgress> }` (M3-S15-T07)
-  - `imageAge` in `src/controller/images/move.ts`: `imageAge(usedName: string | undefined, currentName: string): Known<"current" | "older">` (M1-S4-T08)
+  - `imageAge` in `src/controller/images/move.ts`: `imageAge(usedName: string | undefined, currentName: string, at: number): Known<"current" | "older">` (M1-S4-T08)
   - `olderImageLine` in `src/shared/move-view.ts`: `olderImageLine(workspace: string): string` (M1-S4-T08)
-  - `updateNetworkFault` in `src/controller/network-access/network-fault.ts`: `updateNetworkFault(store: Store, workspaceId: string, result: Outcome<{ fault: false } | { fault: true; cause: string }>): void` (M2-S4-T10)
+  - `updateNetworkFault` in `src/controller/network-access/network-fault.ts`: `updateNetworkFault(store: Store, workspaceId: string, route: Outcome<RouteState, never>): Promise<Outcome<true, string>>` (M2-S4-T10)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `viewsOf` in `src/controller/components/workspace-access.ts`: `viewsOf(controller: Controller): WorkspaceView[]` (M3-S1-T08b)
+  - `Controller.buildProgress` in `src/controller/components/start-controller.ts`: `controller.buildProgress: BuildProgress` (M3-S15-T07)
+  - `Controller.currentImages` in `src/controller/components/start-controller.ts`: `controller.currentImages(hostId: string, harnessId?: string): Known<CurrentImages>` (M3-S15-T07b)
 
 **Goal.** The method `state` gives for each workspace the network fault, the owner, a refused link, an older image and the progress of a build.
 
@@ -526,8 +588,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 1. In `src/shared/workspace-notes.ts`, export `WorkspaceNotes` and `noteLines`. Its lines, in this sequence and only if they apply: `<name>: unreachable: <cause>` for the shown state `unreachable`; `<name>: network fault: <networkFault>`; the text of step 2; the owner of step 3; `<name>: image <type>: <line>` for `building`; `olderImageLine(name)`.
 2. For `linkRefused`: `<name>: The supervisor of this workspace is too old or too new. Start the workspace again: mindhead restart <name>`. For the shown state `error`: `<name>: the start failed. Read the explanation: mindhead logs <name>`.
 3. For the owner: `<name> on <host> belongs to the controller <owner name> (<owner id>)`, `<name> on <host> has no owner` for `"none"`, and `<name> on <host>: the owner is not known: <ownerCause>` if only `ownerCause` is there.
-4. In `src/controller/lifecycle/workspace-notes.ts`, export `readWorkspaceNotes`: one entry for each view of `readWorkspaceViews`. `networkFault` is the cause of the network fault. `linkRefused` is `true` if the link has the state `refused`. `building` comes from `BuildProgress`.
-5. Set `owner` or `ownerCause` only for an adopted workspace: `success` gives the owner or `"none"`, each other result gives its cause. `olderImage` is `true` only if `imageAge` gives a known `older`.
+4. In `src/controller/lifecycle/workspace-notes.ts`, export `readWorkspaceNotes`: one entry for each view that `viewsOf(controller)` gives. `networkFault` is the cause of the network fault. `linkRefused` is `true` if the link has the state `refused`. `building` comes from `controller.buildProgress`.
+5. Set `owner` or `ownerCause` only for an adopted workspace: `success` gives the owner or `"none"`, each other result gives its cause. For `olderImage`, call `imageAge` with the stored workspace name of `lifecycle.images`, and `workspace` of `controller.currentImages` for the host and the harness. It is `true` only for a known `older`.
 6. In the schema of the objects `workspace` of the method `state`, add the optional field `notes` with the form of `WorkspaceNotes` (addition to the specification), and fill it in `stateHandlers`.
 
 **Tests**
@@ -538,7 +600,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | `STO-34: the line has the name, the host and the owner` | same | For `red` on `one` with the owner `{ id: "c2", name: "laptop" }`, the line is `red on one belongs to the controller laptop (c2)`. With only `ownerCause: "time limit"`, it is `red on one: the owner is not known: time limit`. |
 | `LFC-55: a network fault does not change the shown state` | `src/controller/lifecycle/workspace-notes.test.ts` | `updateNetworkFault` writes a fault with the cause `no gate` for a workspace that runs. The handler `state` gives `shown: "running"` and `notes.networkFault` `no gate`. |
 | `EGR-44: the fault goes away after a good check` | same | After `updateNetworkFault` with `{ fault: false }`, `notes.networkFault` is absent. After an `unknown` result, it keeps its earlier value. |
-| `IMG-33: only a known older image is marked` | same | A workspace with a different image name has `olderImage: true`. One with the current name and one without a stored name have `olderImage: false`. |
+| `IMG-33: only a known older image is marked` | same | With known `currentImages`, a workspace with a different image name has `olderImage: true`. One with the current name and one without a stored name have `olderImage: false`. |
 | `STO-34: an owner without an answer is not known` | same | An adopted workspace whose ownership read gives `unknown` with `time limit` has `ownerCause` `time limit` and no `owner`. |
 
 **Acceptance**
@@ -566,7 +628,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Uses:
   - `noteLines` in `src/shared/workspace-notes.ts`: `noteLines(workspace: { name: string; host: string; shown: string; cause?: string }, notes: WorkspaceNotes): string[]` (M3-S15-T08)
   - `WorkspaceNotes` in `src/shared/workspace-notes.ts`: `type WorkspaceNotes = { networkFault?: string; owner?: { id: string; name: string } | "none"; ownerCause?: string; linkRefused: boolean; olderImage: boolean; building?: { type: string; line: string } }` (M3-S15-T08)
-  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
@@ -619,24 +681,25 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/controller/store.md section 4 "Bad records"; docs/specs/interfaces/data-model.md section 4 "References"; docs/specs/controller/projects.md section 4.5
 - Files: create `src/controller/diagnostics/start-problems.ts`; create `src/controller/diagnostics/start-problems.test.ts`; change `src/controller/components/start-controller.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`
 - Gives:
-  - `raiseStoreProblems` in `src/controller/diagnostics/start-problems.ts`: `raiseStoreProblems(store: Store, problems: Problems): void`
   - `ProblemRow` in `src/shared/api/state.ts`: `type ProblemRow = { kind: string; workspaceId?: string; what?: string; cause: string; next?: string; at: number }`
+  - `raiseStoreProblems` in `src/controller/diagnostics/start-problems.ts`: `raiseStoreProblems(store: Store, problems: Problems, ids: IdSource): void`
 - Uses:
   - `findMissingReferences` in `src/controller/data-model/missing-references.ts`: `findMissingReferences(store: Store, kinds: readonly RecordKind<unknown>[]): readonly BadRecord[]` (M0-S3-T11)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
   - `createProblems` in `src/controller/diagnostics/problems.ts`: `createProblems(clock: Clock): Problems` (M0-S4-T08)
   - `openSettingsFile` in `src/controller/settings/settings-file.ts`: `openSettingsFile(deps: { path: string; clock: Clock; onChange(state: SettingsState): void }): SettingsFile` (M1-S5-T12)
   - `ErrorBody` in `src/shared/errors/error-message.ts`: `type ErrorBody = { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: string; next: string; request: string; external?: string }` (M0-S4-T06)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `ProblemObject` in `src/shared/api/state.ts`: `type ProblemObject = { kind: "agent-status"; workspaceId: string; cause: string; at: number }` (M3-S4-T05)
 
 **Goal.** The method `state` has one entry for each bad record, each missing reference and each fault of the settings file.
 
 **Steps**
 1. In `start-problems.ts`, export `raiseStoreProblems`. For each entry of `store.badRecords()`, call `problems.raise("record:<kind>:<key>", <error>)`. The error has `what` `The record <kind> <key> cannot be read.`, the cause of the entry, and `next` `The record stays in the store. All other records are in use.`
-2. For each entry of `findMissingReferences(store, ALL_RECORD_KINDS)`, call `problems.raise("reference:<kind>:<key>", <error>)` with `what` `The record <kind> <key> names a record that is absent.` and the cause of the entry. The code of the two errors is `internal-error`, and the outcome is `failure`.
+2. For each entry of `findMissingReferences(store, ALL_RECORD_KINDS)`, call `problems.raise("reference:<kind>:<key>", <error>)` with `what` `The record <kind> <key> names a record that is absent.` and the cause of the entry. The code of the two errors is `internal-error`, the outcome is `failure`, and `request` is a new identifier of `ids`.
 3. In `startController`, call `raiseStoreProblems` one time after the store is open and `problems` exists.
-4. In `src/shared/api/state.ts`, export `ProblemRow`, and use it for the list `problem` that M3-S4-T05 added. The kind `agent-status` stays as it is. The new kind is `controller` (addition to the specification).
+4. In `src/shared/api/state.ts`, export `ProblemRow`, and use it in the place of `ProblemObject` for the list `problem`. The kind `agent-status` stays as it is. The new kind is `controller` (addition to the specification).
 5. In `stateHandlers`, add one row of the kind `controller` for each entry of `controller.problems.present()`, with `what`, `cause` and `next` of its error and `since` as `at`. Leave out an entry that has the same cause and the same time as a row of the kind `agent-status`.
 
 **Tests**
@@ -670,22 +733,27 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: EGR-43
 - Read: docs/specs/isolation/network-access.md section 4 "Replacement of the gate"
-- Files: create `src/controller/network-access/gate-notice.ts`; create `src/controller/network-access/gate-notice.test.ts`; change `src/controller/network-access/gate-replacement.ts`
+- Files: create `src/controller/network-access/gate-notice.ts`; create `src/controller/network-access/gate-notice.test.ts`; change `src/controller/lifecycle/host-events.ts`
 - Gives:
-  - `rulesText` in `src/controller/network-access/gate-notice.ts`: `rulesText(rules: { mode: "public" | "allowlist"; allow: readonly string[] }): string`
-  - `gateNotice` in `src/controller/network-access/gate-notice.ts`: `gateNotice(problems: Problems, workspaceName: string): (notice: GateNotice) => Promise<Outcome<true>>`
+  - `rulesText` in `src/controller/network-access/gate-notice.ts`: `rulesText(rules: GateRules | undefined): string`
+  - `gateNotice` in `src/controller/network-access/gate-notice.ts`: `gateNotice(problems: Problems, ids: IdSource, workspaceName: string): (notice: GateNotice) => Promise<Outcome<true, string>>`
 - Uses:
-  - `replaceGate` in `src/controller/network-access/gate-replacement.ts`: `replaceGate(deps: ReplacementDeps & { notify: (n: GateNotice) => Promise<Outcome<true>> }, input: ReplacementInput): Promise<Outcome<true, ReplacementReason>>` (M2-S4-T08)
+  - `replaceGate` in `src/controller/network-access/gate-replacement.ts`: `replaceGate(deps: ReplacementDeps, input: ReplacementInput): Promise<Outcome<true, ReplacementReason>>` (M2-S4-T08)
   - `createProblems` in `src/controller/diagnostics/problems.ts`: `createProblems(clock: Clock): Problems` (M0-S4-T08)
   - `ErrorBody` in `src/shared/errors/error-message.ts`: `type ErrorBody = { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: string; next: string; request: string; external?: string }` (M0-S4-T06)
+  - `GateNotice` in `src/controller/network-access/gate-replacement.ts`: `type GateNotice = { workspaceId: string; cause: string; rulesInEffect: GateRules | undefined }` (M2-S4-T08)
+  - `GateRules` in `src/shared/gate-rules.ts`: `type GateRules = { mode: "public" } | { mode: "allowlist"; allow: string[] }` (M2-S3-T03)
+  - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T06b)
+  - `resumeReplacement` in `src/controller/network-access/resume-replacement.ts`: `resumeReplacement(store: Store, deps: ReplacementDeps, workspaceId: string): Promise<Outcome<true, string>>` (M2-S4-T09b)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** A person gets one notice with the failure of a replacement and the rules that the gate still applies.
 
 **Steps**
-1. In `gate-notice.ts`, export `rulesText`: `public destinations` for the mode `public`, and `only <name>, <name>` with the destinations in their sequence for `allowlist`. An empty list gives `no destination`.
-2. Export `gateNotice`. The function that it returns calls `problems.raise("gate:<workspaceId>", <error>)` and gives `success(true)`. The error has `what` `The network rules of <workspaceName> did not change.`, the cause of the notice, and `next` `Rules in effect: <rulesText>. Change the rules again: mindhead allow <workspaceName>`.
-3. In `replaceGate`, make the product use `gateNotice` for `notify`: give `ReplacementDeps` the default from the problems of the controller and the name of the workspace. A test still gives its own function.
-4. After a replacement that succeeds, call `problems.end("gate:<workspaceId>")`. An earlier notice then is no longer present.
+1. In `gate-notice.ts`, export `rulesText`: `public destinations` for the mode `public`, and `only <name>, <name>` with the destinations in their sequence for `allowlist`. An empty list gives `no destination`, and `undefined` gives `not known`.
+2. Export `gateNotice`. The function that it returns calls `problems.raise("gate-replacement:<workspaceId>", <error>)` and gives `success(true)`. The error has `what` `The network rules of <workspaceName> did not change.`, the cause of the notice, and `next` `Rules in effect: <rulesText>. Change the network rules of the workspace again.` `request` is a new identifier of `ids`.
+3. In `onHostOnline`, use `gateNotice` with `deps.problems`, `deps.ids` and the name of the workspace as `notify`, in the place of the function of M2-S8-T06b that raises the same key. Each later caller of `replaceGate` does the same.
+4. In `onHostOnline`, a `resumeReplacement` with `success` that called `notify` zero times ends the notice: call `problems.end("gate-replacement:<workspaceId>")`.
 
 **Tests**
 
@@ -693,7 +761,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `EGR-43: the notice has the failure and the rules in effect` | `src/controller/network-access/gate-notice.test.ts` | A notice for `red` with the cause `time limit` and the rules `allowlist` with `a.example`. `present()` has one entry. Its cause is `time limit`, and `next` starts with `Rules in effect: only a.example.` |
 | `EGR-43: the same failure two times gives one notice` | same | Two equal calls give one entry and one call of the listener of `onChange`. |
-| `EGR-43: a good replacement ends the notice` | same | A replacement that fails at its first `connect`, then one that succeeds, on the recording engine. After the first, `present()` has the key `gate:<id>`, and after the second, it has no such key. |
+| `EGR-43: a good replacement ends the notice` | same | On the bench, the key `gate-replacement:<id>` is present, and the store has a record `gateReplacement` whose `gate` answers with the new rules. After `onHostOnline`, `present()` has no such key. |
 
 **Acceptance**
 
@@ -716,16 +784,17 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/hosts/images.md section 4.3; docs/specs/workspaces/git-flow.md section 4.1
 - Files: create `src/controller/projects/project-notes.ts`; create `src/controller/projects/project-notes.test.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`
 - Gives:
-  - `projectNotes` in `src/controller/projects/project-notes.ts`: `projectNotes(project: { image?: string; imageDigest?: string; imageAt?: number; refreshedAt?: number; refreshFailure?: string }, now: number): string[]`
+  - `projectNotes` in `src/controller/projects/project-notes.ts`: `projectNotes(project: ProjectRecord, now: number): string[]`
 - Uses:
-  - `customImageLine` in `src/controller/images/custom-image.ts`: `customImageLine(image: StoredCustomImage): string` (M1-S4-T04)
+  - `customImageLine` in `src/shared/custom-image.ts`: `customImageLine(image: StoredCustomImage): string` (M1-S4-T04)
   - `refreshLines` in `src/shared/refresh-view.ts`: `refreshLines(view: { refreshedAt: number; failure?: string }, now: number): string[]` (M1-S5-T09)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
 
 **Goal.** The method `state` gives for each project the custom image with its digest and time, and a failed refresh with its cause and the time of the last good one.
 
 **Steps**
-1. In `project-notes.ts`, export `projectNotes`. If `image`, `imageDigest` and `imageAt` are there, the first line is that of `customImageLine`.
+1. In `project-notes.ts`, export `projectNotes`. If `settings.image`, `imageDigest` and `imageDigestAt` are there, the first line is that of `customImageLine` with these three values as `name`, `digest` and `at`.
 2. If `refreshFailure` is there and `refreshedAt` is there, add the lines of `refreshLines({ refreshedAt, failure: refreshFailure }, now)`. Without `refreshFailure`, add nothing.
 3. If `refreshFailure` is there and `refreshedAt` is absent, add `last refresh failed: <refreshFailure>` and `last successful refresh: not known`.
 4. In the schema of the objects `project` of the method `state`, add the optional field `notes`, a list of texts (addition to the specification). Fill it in `stateHandlers` with the time of the clock of the controller.
@@ -734,7 +803,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `IMG-13: the line has the digest and the time` | `src/controller/projects/project-notes.test.ts` | A project with the image `shop:1`, a digest `sha256:ab12` and `imageAt` 1767225600000 gives one line that contains `sha256:ab12` and `2026-01-01`. |
+| `IMG-13: the line has the digest and the time` | `src/controller/projects/project-notes.test.ts` | A project with the setting `image` `shop:1`, a digest `sha256:ab12` and `imageDigestAt` 1767225600000 gives one line that contains `sha256:ab12` and `2026-01-01`. |
 | `GIT-4: a failed refresh has its cause and the last good time` | same | With `refreshFailure: "no connection"` and `refreshedAt` 1767225600000, the lines contain `last refresh failed: no connection` and `last successful refresh: ` with `2026-01-01`. |
 | `GIT-4: a time that is absent is not known` | same | With only `refreshFailure`, one line is `last successful refresh: not known`. |
 
@@ -807,7 +876,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `moveQuestion` in `src/shared/move-view.ts`: `moveQuestion(view: MoveView): string[]` (M1-S4-T08)
-  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** `mindhead restart` names each process that ends, asks, and restarts only after a `y`.
@@ -850,21 +919,25 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `project.preview` in `src/shared/api/projects.ts`: `project.preview({ source: string; harness?: string }): { name: string; branches: string[]; defaultBranch: string | null; fromDirectory: boolean; allowlist: string[] }`
   - `project.add` in `src/shared/api/projects.ts`: `project.add({ source: string; name?: string; host?: string; harness?: string; egress?: Egress; mainBranch?: string }): Project`
+  - `ProjectPreview` in `src/controller/projects/project-service.ts`: `type ProjectPreview = { name: string; branches: string[]; defaultBranch: string | null; fromDirectory: boolean; allowlist: string[] }`
 - Uses:
-  - `createProjectService` in `src/controller/projects/project-service.ts`: `createProjectService(deps: ProjectServiceDeps): ProjectService` (M1-S5-T04)
   - `projectHandlers` in `src/controller/projects/calls.ts`: `projectHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T07)
   - `offerAllowlist` in `src/controller/network-access/network-mode.ts`: `offerAllowlist(input: { harnessDomains: string[]; registry: string | undefined }): { mode: "allowlist"; destinations: string[] }` (M2-S3-T11)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(): Promise<GitServer>` (M1-S5-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
+  - `ProjectService.preview` in `src/controller/projects/project-service.ts`: `preview(source: string, signal?: AbortSignal): Promise<Outcome<ProjectPreview, AddRefusal>>` (M1-S5-T14c)
+  - `Controller.harnesses` in `src/controller/components/start-controller.ts`: `controller.harnesses: HarnessSet` (M3-S3-T01)
+  - `Controller.settings` in `src/controller/components/start-controller.ts`: `settings: SettingsFile` (M1-S5-T12c)
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** A client gets the branches, the default branch and the destinations of the network mode `allowlist` before it adds a project, and can name the main branch.
 
 **Steps**
 1. In `projects.ts`, define `project.preview` with the class `read` (addition to the specification: table 19 of Server interface has no such method). Add the optional parameter `mainBranch` to `project.add` (addition to the specification).
-2. In `project-service.ts`, give `preview` the second parameter `harness?: string` and the result field `defaultBranch: string | null`. It is `null` only if the origin answered without a default branch. An origin without an answer gives `unknown`.
-3. Make `allowlist` with `offerAllowlist`: `harnessDomains` are the `domains` of the definition of the harness, or of the default harness of the settings, and `registry` is the global setting `build.registry`.
+2. In `project-service.ts`, add the field `defaultBranch: string | null` to `ProjectPreview`. The parameters of `ProjectService.preview` stay. It is `null` only if the origin answered without a default branch. An origin without an answer gives `unknown`.
+3. The handler replaces `allowlist` of the preview by the `destinations` of `offerAllowlist`: `harnessDomains` are the `domains` of the definition of the harness, or of the first one of `controller.harnesses.list()`, and `registry` is `build.registry` of `controller.settings`.
 4. In `projectHandlers`, add the handler of `project.preview`. Map its failures as `project.add` does it. Pass `mainBranch` from `project.add` to `ProjectService.add`.
 5. Map `main_branch_needed` and `main_branch_absent` to `parameter-not-valid`, with the names of the branches in the cause and the next step `Give the name of the main branch.`
 
@@ -873,10 +946,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-51: a directory gives its branches and stores nothing` | `src/controller/projects/preview.test.ts` | A repository of `makeGitRepository` with the branches `main`, `dev` and `old`: `project.preview` gives the three names and `fromDirectory: true`, and the store has 0 projects. |
-| `PRJ-6: an origin without a default branch gives null` | same | An origin with a detached `HEAD` and the branches `main` and `dev` gives `defaultBranch: null`. With `mainBranch: "dev"`, `project.add` stores a project whose `defaultBranch` is `dev`. |
+| `PRJ-6: an origin without a default branch gives null` | same | An origin with a detached `HEAD` and the branches `main` and `dev` gives `defaultBranch: null`. With `mainBranch: "dev"`, `project.add` stores a project whose `settings.mainBranch` is `dev`. |
 | `PRJ-6: an addition without the main branch is refused with the names` | same | For the same origin, `project.add` without `mainBranch` gives `failure` with `parameter-not-valid`, a cause with `main` and `dev`, and 0 projects in the store. |
 | `EGR-46: the preview has the destinations of the harness and the registry` | same | A test definition with `domains: ["api.example"]` and `build.registry` `https://npm.example` give an `allowlist` that contains `api.example` and `npm.example`, each one time. |
-| `PRJ-6: an origin without an answer is not an origin without a branch` | same | `startGitServer` in the mode that gives no answer: `project.preview` gives `unknown`, and no value `null` for `defaultBranch`. |
+| `PRJ-6: an origin without an answer is not an origin without a branch` | same | `startGitServer` in the mode `hang`, with a `TestClock` at the limit: `project.preview` gives `unknown`, and no value `null` for `defaultBranch`. |
 
 **Acceptance**
 
@@ -904,7 +977,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `project.preview` in `src/shared/api/projects.ts`: `project.preview({ source: string; harness?: string }): { name: string; branches: string[]; defaultBranch: string | null; fromDirectory: boolean; allowlist: string[] }` (M3-S15-T12)
   - `project.add` in `src/shared/api/projects.ts`: `project.add({ source: string; name?: string; host?: string; harness?: string; egress?: Egress; mainBranch?: string }): Project` (M3-S15-T12)
   - `directoryLines` in `src/shared/project-view.ts`: `directoryLines(branches: readonly string[]): string[]` (M1-S5-T14)
-  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): { mode: "public" | "allowlist"; text: string; destinations: string[]; selected: boolean }[]` (M1-S5-T14)
+  - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): NetworkOffer[]` (M1-S5-T14)
   - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** `mindhead project add` shows the branches of a directory, asks for an absent main branch, and offers the network mode `allowlist`.
@@ -950,11 +1023,11 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/projects/calls.ts`; change `src/cli/commands/project.ts`; create `src/cli/commands/project-set.test.ts`
 - Gives: none
 - Uses:
-  - `checkSettings` in `src/shared/project-settings.ts`: `checkSettings(values: Record<string, unknown>, known: KnownValues): Outcome<Record<string, unknown>, "not_permitted">` (M1-S5-T05)
+  - `checkSettings` in `src/shared/project-settings.ts`: `checkSettings(values: Record<string, unknown>, known: KnownValues): Outcome<CheckedSettings, "not_permitted">` (M1-S5-T05)
   - `publishWarning` in `src/shared/project-view.ts`: `publishWarning(setting: "ask" | "allow" | "deny"): Found<string>` (M1-S5-T14)
   - `projectHandlers` in `src/controller/projects/calls.ts`: `projectHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T07)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
@@ -997,10 +1070,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `hostHandlers` in `src/controller/hosts/calls.ts`: `hostHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T06)
-  - `hostRemovalLines` in `src/shared/host-removal-view.ts`: `hostRemovalLines(hostName: string, stays: readonly HostObjectEnd[]): string[]` (M1-S4-T11)
-  - `HostObjectEnd` in `src/shared/host-removal-view.ts`: `type HostObjectEnd = { object: string; kind: "image" | "volume"; result: "removed" | "stays"; cause?: string }` (M1-S4-T11)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `hostRemovalLines` in `src/shared/host-removal-view.ts`: `hostRemovalLines(hostName: string, ends: readonly HostObjectEnd[]): string[]` (M1-S4-T11)
+  - `HostObjectEnd` in `src/shared/host-removal-view.ts`: `type HostObjectEnd = { object: string; kind: "image" | "volume"; result: "removed" | "stays"; cause?: string }` (M1-S4-T10)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
@@ -1042,8 +1115,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `scripts/dev/demo-m3-s15.ts`
 - Gives: none
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)

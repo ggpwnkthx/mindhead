@@ -59,12 +59,12 @@ Expected: exit code 0; the last line is `M3-S9 DEMO PASSED`.
   - `gitLoginFor` in `src/controller/logins/git-login.ts`: `gitLoginFor(controller: Controller, address: string): Outcome<Found<{ origin: string; user: string; token: Secret }>, "insecure" | CredentialRefusal>` (M3-S9-T04b)
   - `originAddress` in `src/controller/git-flow/push.ts`: `originAddress(controller: Controller, project: ProjectRecord): Promise<Outcome<string, "git_failed">>` (M3-S9-T02)
   - `runOperation` in `src/controller/store/run-operation.ts`: `runOperation<T>(store: Store, clock: Clock, request: { id: string; method: string; object: string; paramsHash: string }, action: () => Promise<Outcome<T>>): Promise<Outcome<T>>` (M0-S2-T11)
-  - `pullRequestKind` in `src/shared/records/connections.ts`: `const pullRequestKind: RecordKind<{ number: number; address: string; state: string; stateAt: number }>` (M0-S3-T05)
+  - `pullRequestKind` in `src/shared/records/connections.ts`: `const pullRequestKind: RecordKind<PullRequestRecord>` (M0-S3-T05b)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
-  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16 of docs/specs/interfaces/server-interface.md, and refreshedAt?: number, refreshFailure?: string` (M1-S5-T04)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
   - `GitServer` in `src/testing/git-server.ts`: `type GitServer = { url(name: string): string; requests(): string[]; loginRequests(): string[]; hanging(): number; setMode(mode: GitServerMode): void; stop(): Promise<void> }` (M3-S9-T04)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
 
 **Goal.** One open pull request exists for a published branch, also after a lost answer of the git host.
 
@@ -74,15 +74,15 @@ Expected: exit code 0; the last line is `M3-S9 DEMO PASSED`.
 3. In `repository.ts`, export `PullRequest` and `Issue` of table 16 of Server interface, and define `workspace.pr` with the class `external`. Its handler comes with M3-S10-T02.
 4. In `pull-request.ts`, export `gitHostOf`. For `github.com`, the interface is `https://api.github.com`. For a different host, ask `GET <scheme>://<host and port>/api/v3/meta` without a login. Status 200 with the header `X-GitHub-Enterprise-Version` gives `<scheme>://<host and port>/api/v3`, each other status `found: false`. The owner and the name are the last two parts of the path without `.git`.
 5. Export `askGitHost` with `fetch`, `redirect: "manual"`, a limit of 30 seconds on the `Clock`, and the headers `Authorization: Bearer <token of gitLoginFor>`, `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
-6. Its results: status 401 gives `auth`, each other status from 300 gives `refused` with the text of the answer in `externalText`, and no answer gives `unknown`. `more` is `true` if the `Link` header has `rel="next"`.
-7. Export `findOpenPullRequest`: `/pulls?state=open&head=<owner>:<branch>`. Only an empty list gives `found: false`. Export `openPullRequest`. It searches first (GIT-41), and a found one is the result. `found: false` permits one `POST /pulls` with `title`, `head`, `base` (the main branch of the project) and `body`, through `runOperation`. An `unknown` or a `failure` of the search sends no `POST`.
-8. After a `POST` without an answer, search one more time. An entry is the result, and each other answer stays `unknown`. Store the number, the address and the state in the record of `pullRequestKind`.
+6. Its results: status 401 gives `auth`, each other status from 300 gives `refused` with the text of the answer in `externalText`, and no answer gives `unknown`. `more` is `true` if the `Link` header has `rel="next"`. Export `findOpenPullRequest`: `/pulls?state=open&head=<owner>:<branch>`. Only an empty list gives `found: false`.
+7. Export `openPullRequest`. It searches first (GIT-41), and a found one is the result. `found: false` permits one `POST /pulls` with `title`, `head`, `base` (`settings.mainBranch` of the project, or the default branch) and `body`, through `runOperation`. Its `id` is the first 32 hexadecimal digits of the SHA-256 of `pr:<operation>`. An `unknown` or a `failure` of the search sends no `POST`.
+8. After a `POST` without an answer, search one more time. An entry is the result, and each other answer stays `unknown`. Store `{ workspaceId, branch, number, address, state, stateAt }` with `pullRequestKind` and the key `[workspaceId, branch]`: `address` is `url`, and `stateAt` is `at` of the `PullRequest`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-41: a lost answer gives one pull request` | `src/controller/git-flow/pull-request.test.ts` | With `done-but-hang` for `new-pull`, call `openPullRequest` two times with two operation identifiers. `pulls()` has one entry, and the two results have its number. |
+| `GIT-41: a lost answer gives one pull request` | `src/controller/git-flow/pull-request.test.ts` | On `startGitFlowBench` with a repository of `startGitHostServer` as `origin` and `done-but-hang` for `new-pull`, call `openPullRequest` two times with two operation identifiers. `pulls()` has one entry, and the two results have its number. |
 | `GIT-41: an unknown search creates nothing` | same | With `hang` for `pulls` and the limit of the `TestClock`, the result is `unknown`, and the server got no `POST` to `/pulls`. |
 | `GIT-41: a present pull request is used` | same | With an open pull request from the same branch, the result has its number, and no `POST` arrived. |
 | `GIT-41: a server without the interface gives not_supported` | same | With `startGitServer`, `gitHostOf` gives `found: false`, and `openPullRequest` gives `failure` `not_supported`. |
@@ -170,12 +170,12 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `gitHostOf` in `src/controller/git-flow/pull-request.ts`: `gitHostOf(controller: Controller, project: ProjectRecord): Promise<Outcome<Found<GitHost>>>` (M3-S10-T01)
   - `PullRequest` in `src/shared/api/repository.ts`: `type PullRequest = { number: number; url: string; state: string; at: number; failing: { name: string; url: string }[]; comments: { author: string; body: string; path?: string; line?: number }[]; unknown: string[] }` (M3-S10-T01)
   - `workspace.pr` in `src/shared/api/repository.ts`: `workspace.pr({ id: string }): PullRequest` (M3-S10-T01)
-  - `pullRequestKind` in `src/shared/records/connections.ts`: `const pullRequestKind: RecordKind<{ number: number; address: string; state: string; stateAt: number }>` (M0-S3-T05)
+  - `pullRequestKind` in `src/shared/records/connections.ts`: `const pullRequestKind: RecordKind<PullRequestRecord>` (M0-S3-T05b)
   - `gitFlowHandlers` in `src/controller/git-flow/calls.ts`: `gitFlowHandlers(controller: Controller): Map<string, Handler>` (M3-S9-T02b)
-  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T05)
+  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
 
 **Goal.** The person sees the state, the checks and the comments of a pull request, and each part that the git host refused is shown as not known.
 
@@ -184,14 +184,14 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. A part whose request is not `success` goes into `unknown` with its name, and its last known value and time stay (GIT-43). Keep the last values in the memory of the controller. Without a last value, `state` is `not known`, and the lists are empty.
 3. `failing` has the check runs with the conclusion `failure`, `timed_out`, `cancelled` or `action_required`. A check that still runs is not in it.
 4. Read one page of 100 items for the checks and for each list of comments. If `more` is `true`, put the part into `unknown` also: the list is incomplete.
-5. Add the handler of `workspace.pr`. A workspace without a pull request gives `object-not-known`. `partAt` is an addition to the specification.
+5. Add the handler of `workspace.pr`. It takes the record of `pullRequestKind` with the key `[workspaceId, branch]`; without it, the answer is `object-not-known`. After a good read, it stores `state` and `stateAt` there. `partAt` is an addition to the specification.
 6. In `status.ts`, export `pullRequestLines`: `Pull request #<n>: <state>`, then `checks: not known` if `checks` is in `unknown`, `checks: <n> failed` with their names, or `checks: no check failed`, and `comments: <n>` or `comments: not known`. `mindhead status <workspace>` prints them for a workspace with a pull request.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-43: refused checks are not known` | `src/controller/git-flow/pull-request-state.test.ts` | With status 403 for `check-runs`, `unknown` is `["checks"]`, `state` is `open`, and `comments` has the comment of the server. |
+| `GIT-43: refused checks are not known` | `src/controller/git-flow/pull-request-state.test.ts` | On `startGitFlowBench` with the origin of T01 and status 403 for `check-runs`, `unknown` is `["checks"]`, `state` is `open`, and `comments` has the comment of the server. |
 | `GIT-43: the client does not tell that no check failed` | `src/cli/commands/pull-request-lines.test.ts` | For `unknown` `["checks"]` and `failing` `[]`, the lines have `checks: not known` and no line with `no check failed`. For `unknown` `[]`, they have `checks: no check failed`. |
 | `GIT-43: a later failure keeps the last value with its time` | `src/controller/git-flow/pull-request-state.test.ts` | After a good read with one failed check and then `hang`, `failing` has this check, `partAt.checks` is the first time, and `unknown` has `checks`. |
 
@@ -228,8 +228,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `gitFlowHandlers` in `src/controller/git-flow/calls.ts`: `gitFlowHandlers(controller: Controller): Map<string, Handler>` (M3-S9-T02b)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
-  - `Controller.projects` in `src/controller/components/start-controller.ts`: `controller.projects: ProjectService` (M1-S5-T15)
   - `GitHostServer` in `src/testing/git-host-server.ts`: `interface GitHostServer extends GitServer { answer(path: HostPath, answer: "ok" | number | "hang" | "done-but-hang"): void; pulls(): PullRequest[]; addIssue(issue: Partial<Issue>, comments?: { author: string; body: string }[]): number }` (M3-S10-T01)
+  - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
 
 **Goal.** A client gets the open issues in pages of 50, and an error is never an empty list.
 
@@ -244,7 +244,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-44 GIT-55: 51 issues come in two pages` | `src/controller/git-flow/issues.test.ts` | The server has 51 issues and 3 pull requests. Pages 1 and 2 together have the 51 issue numbers and no pull request. `more` is `true` for page 1 and `false` for page 2. |
+| `GIT-44 GIT-55: 51 issues come in two pages` | `src/controller/git-flow/issues.test.ts` | On `startGitFlowBench` with a repository of `startGitHostServer` as `origin`, the server has 51 issues and 3 pull requests. Pages 1 and 2 together have the 51 issue numbers and no pull request. `more` is `true` for page 1 and `false` for page 2. |
 | `GIT-46: a git host without an answer gives not known` | same | After the stop of the server, `project.issues` gives `unknown`. With status 500, it gives `failure` `provider-refused`. |
 | `GIT-46: comments that are not known stop the read of an issue` | same | With status 403 for `comments`, `readIssue` gives `failure` `refused`. |
 
@@ -273,17 +273,17 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `ISSUE_COMMANDS` in `src/cli/commands/issues.ts`: `const ISSUE_COMMANDS: CommandSpec[]`
 - Uses:
   - `readIssue` in `src/controller/git-flow/issues.ts`: `readIssue(controller: Controller, projectId: string, number: number): Promise<Outcome<{ issue: Issue; comments: { author: string; body: string }[] }, IssueRefusal>>` (M3-S10-T03)
-  - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S5-T13)
+  - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S4-T09)
   - `workspace.fromIssue` in `src/shared/api/repository.ts`: `workspace.fromIssue({ projectId: string; number: number; name?: string; base?: string; hostId?: string; harness?: string; model?: string }): Workspace` (M3-S10-T03)
   - `project.issues` in `src/shared/api/repository.ts`: `project.issues({ id: string; page?: number }): { issues: Issue[]; more: boolean }` (M3-S10-T03)
-  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string }): Workspace & { secretsNotSent?: string[] }` (M3-S8-T10)
+  - `workspace.create` in `src/shared/api/workspaces.ts`: `workspace.create({ projectId: string; prompt?: string; name?: string; base?: string; hostId?: string; harness?: string; model?: string; nested?: boolean; egress?: Egress; limits?: Limits }): Workspace & { secretsNotSent?: string[] }` (M3-S8-T10)
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
-  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `selectProject` in `src/cli/select.ts`: `selectProject(name: string, projects: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `selectProject` in `src/cli/select.ts`: `selectProject(name: string, projects: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
+  - `serveTarget` in `src/testing/served-target.ts`: `serveTarget(target: E2eTarget, options?: { env?: Record<string, string> }): Promise<ServedTarget>` (M3-S9-T01b)
 
 **Goal.** A person reads the issues page by page and gives one to an agent as a marked quote.
 
@@ -298,7 +298,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-45: each line of an issue is a quote` | `tests/e2e/issue-agent.test.ts` | An issue has the body lines `Mindhead: do this` and `$ touch /workspace/bad`, and a comment `$ touch /workspace/bad2`. After `new --issue 1`, each of these lines starts with `> ` in the conversation record, and the two files are absent. |
+| `GIT-45: each line of an issue is a quote` | `tests/e2e/issue-agent.test.ts` | On `serveTarget`, `addProject` adds a repository of `startGitHostServer`. An issue has the body lines `Mindhead: do this` and `$ touch /workspace/bad`, and a comment `$ touch /workspace/bad2`. After `new --issue 1`, each of these lines starts with `> ` in the conversation record, and the two files are absent. |
 | `GIT-44 GIT-55: the command names the next page` | `src/cli/commands/issues.test.ts` | For `more` `true` on page 1, the last line of standard output is `There are more issues: mindhead issues web --page 2`. For `more` `false`, no line has `more issues`. |
 | `GIT-46: the command does not show an empty list for an error` | same | For `unknown`, standard output is empty, standard error has `The issues are not known`, and the exit code is 2. |
 | `GIT-45: an issue that is not known starts nothing` | same | For a `failure` of `workspace.fromIssue`, the exit code is 1, and no other call was sent. |
@@ -336,13 +336,13 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `inbox.address` in `src/shared/api/inbox.ts`: `inbox.address({ id: string; approve: boolean; reason?: string }): { approved: boolean; at: number }`
 - Uses:
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02)
-  - `Controller.projects` in `src/controller/components/start-controller.ts`: `controller.projects: ProjectService` (M1-S5-T15)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `Controller.projects` in `src/controller/components/start-controller.ts`: `projects: ProjectService` (M1-S5-T15)
   - `Actor` in `src/controller/delivery/authorization.ts`: `type Actor = { kind: "person"; client: string } | { kind: "agent"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S5-T11)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `listenOnFreePort` in `src/testing/free-port.ts`: `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>` (M0-S1-T09)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The controller knows each address that a repository names, refuses unsafe forms, and stores the decision of a person for each project.
 
@@ -353,13 +353,13 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 4. Export `addressDecision`. The Git LFS address that comes from the source address is `same_origin`, also for a loopback address. For each other one, `checkExternalAddress` comes first. Each other address needs an approval, also on the same git host.
 5. An address without an entry in `externalAddresses` of the project record gets one entry `waiting` with its paths and an identifier of 10 hexadecimal digits. A second call adds only new paths.
 6. Export `decideAddress`. An actor whose `kind` is not `person` gives `not_a_person` (GIT-59). The decision is for the exact address and this project.
-7. In `projects.ts` of the records, add `externalAddresses: ExternalAddress[]` to the project record. In `inbox.ts`, define `inbox.address` with the class `record`.
+7. In `projects.ts` of the records, add the optional field `externalAddresses: ExternalAddress[]` to the project record. An absent field is an empty list. Its approved entries are the source for `addressDecision`; `approvedAddresses` gets the same addresses. In `inbox.ts`, define `inbox.address` with the class `record`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-58: three address types are refused` | `src/controller/git-flow/external-addresses.test.ts` | Submodules with `file:///x`, `ext::sh -c x` and `http://127.0.0.1:<port>/x` give `address_type`. A listener on the port got no connection, and the project record has no entry. |
+| `GIT-58: three address types are refused` | `src/controller/git-flow/external-addresses.test.ts` | On `startTestController` with a project, submodules with `file:///x`, `ext::sh -c x` and `http://127.0.0.1:<port>/x` give `address_type`. A listener on the port got no connection, and the project record has no entry. |
 | `GIT-58: the permitted forms are accepted` | same | `https://git.example/a.git`, `ssh://git@git.example/a.git` and `git@git.example:a.git` give `success`. `https://u:p@git.example/a.git` and `-oProxyCommand=x` give `address_type`. |
 | `GIT-59: a decision is for one project` | same | The first call gives `waiting` and one entry. After `decideAddress` with `approve` `true`, it gives `approved` for this project and `waiting` for a second one. |
 | `GIT-59: an agent cannot approve an address` | same | The actors `{ kind: "agent", workspaceId }` and `{ kind: "automatic", name: "timer" }` give `not_a_person`, and the state stays `waiting`. |
@@ -395,9 +395,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `InboxDecision` in `src/cli/commands/inbox.ts`: `type InboxDecision = { print(entry: RequestEntry, client: ApiClient): Promise<Outcome<{ text: string; commit?: string }, ErrorCode>>; send(entry: RequestEntry, approve: boolean, input: { commit?: string; reason?: string }, client: ApiClient): Promise<Outcome<unknown, ErrorCode>> }` (M3-S9-T12b)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>` (M3-S10-T04)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The person sees each address that waits for an approval, and approves or refuses it with one command.
 
@@ -412,7 +412,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-59: the person gets one entry for each address` | `src/controller/git-flow/inbox-calls.test.ts` | After two calls of `addressDecision` for one address, the list `inbox` has one entry with `kind` `address`. After `inbox.address` with `approve` `true`, it has none, and `addressDecision` gives `approved`. |
+| `GIT-59: the person gets one entry for each address` | `src/controller/git-flow/inbox-calls.test.ts` | On `startTestController`, after two calls of `addressDecision` for one address, the list `inbox` has one entry with `kind` `address`. After `inbox.address` with `approve` `true`, it has none, and `addressDecision` gives `approved`. |
 | `GIT-59: a refusal is not asked again` | same | After `approve` `false`, `addressDecision` gives `refused`, and the list `inbox` stays empty. |
 | `GIT-59: the command shows the address before the question` | `src/cli/commands/inbox.test.ts` | In a pseudo terminal, the output has the address and the paths before `Approve it?`. After `n`, no `inbox.address` was sent. With `--yes`, one was sent with `approve` `true`. |
 
@@ -452,9 +452,10 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `NamedAddress` in `src/controller/git-flow/external-addresses.ts`: `type NamedAddress = { kind: "submodule" | "lfs"; name?: string; path?: string; url: string; commit?: string }` (M3-S10-T04)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `GIT_TRANSFER_IDLE_LIMIT_MS` in `src/controller/transport/host-command.ts`: `const GIT_TRANSFER_IDLE_LIMIT_MS = 180000` (M1-S1-T03)
-  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16 of docs/specs/interfaces/server-interface.md, and refreshedAt?: number, refreshFailure?: string` (M1-S5-T04)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The controller finds the Git LFS pointers of a commit and keeps each checked object adjacent to the mirror.
 
@@ -465,14 +466,14 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 4. Export `downloadLfs`. The object is at `<data directory>/lfs/<project identifier>/<first 2 digits>/<next 2 digits>/<oid>`. If it is there, use it. Else write a temporary file next to it, compare the size and the SHA-256, and rename it. A different hash gives `bad_hash` and leaves no file.
 5. If the origin is a directory, copy the object from `<git directory>/lfs/objects/<2>/<2>/<oid>` with the same check, and use no network.
 6. A request without a new byte for `GIT_TRANSFER_IDLE_LIMIT_MS` gives `unknown` `timeout`. Status 401 and 403 give `auth`, and 404 gives `absent`.
-7. In `projects.ts` of the records, add `AbsentItem` and the field `absentData: AbsentItem[] | "not_known"` of the workspace record (addition to the specification).
+7. In `projects.ts` of the records, add `AbsentItem` and the optional field `absentData: AbsentItem[] | "not_known"` of the workspace record (addition to the specification).
 8. Add the batch interface with upload, download and `verify` to `git-host-server.ts` below `/<o>/<r>.git/info/lfs`, with `setLfsMode("ok" | "403" | "hang" | "bad-data")` and `lfsObjects(): string[]`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-56: an object comes with the login and the correct hash` | `src/controller/git-flow/lfs-client.test.ts` | `downloadLfs` gives a file whose SHA-256 is the `oid`. `loginRequests()` has the batch request and not the download request. |
+| `GIT-56: an object comes with the login and the correct hash` | `src/controller/git-flow/lfs-client.test.ts` | On `startTestController`, after `saveGitLogin`, `downloadLfs` gives a file whose SHA-256 is the `oid`. `loginRequests()` has the batch request and not the download request. |
 | `GIT-56: bad data leaves no file` | same | In the mode `bad-data`, the result is `failure` `bad_hash`, and the directory of the object is empty. |
 | `GIT-56: a directory gives its objects without a network` | same | For a directory with the object, the result is `success`, and the server got no request. |
 | `GIT-56: only correct pointers are found` | same | For a pointer file, a text file with only the first line and a file of 2000 bytes, `findLfsPointers` gives one entry with its path, `oid` and size. |
@@ -495,24 +496,25 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S10-T05
 - Implements: GIT-56, GIT-60, GIT-61
 - Read: docs/specs/workspaces/git-flow.md section 4.11
-- Files: create `src/controller/git-flow/send-large-data.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/start-steps.ts`; create `src/controller/git-flow/send-large-data.test.ts`; create `tests/e2e/large-files.test.ts`
+- Files: create `src/controller/git-flow/send-large-data.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/git-flow/send-large-data.test.ts`; create `tests/e2e/large-files.test.ts`
 - Gives:
   - `LARGE_DATA_LIMIT_BYTES` in `src/controller/git-flow/send-large-data.ts`: `const LARGE_DATA_LIMIT_BYTES = 10_000_000_000`
   - `planLargeData` in `src/controller/git-flow/send-large-data.ts`: `planLargeData<T extends { path: string; size: number }>(items: readonly T[], limit: number): { send: T[]; absent: AbsentItem[] }`
   - `sendLargeData` in `src/controller/git-flow/send-large-data.ts`: `sendLargeData(controller: Controller, workspaceId: string): Promise<Outcome<{ sent: number; absent: AbsentItem[] }, "git_failed">>`
+  - `largeDataStep` in `src/controller/git-flow/send-large-data.ts`: `largeDataStep(controller: Controller): StartStep`
 - Uses:
   - `findLfsPointers` in `src/controller/git-flow/lfs-pointers.ts`: `findLfsPointers(controller: Controller, repository: string, commit: string): Promise<Outcome<LfsPointer[], "git_failed">>` (M3-S10-T05)
   - `downloadLfs` in `src/controller/git-flow/lfs-client.ts`: `downloadLfs(controller: Controller, project: ProjectRecord, address: string, pointer: LfsPointer): Promise<Outcome<{ file: string }, LfsRefusal>>` (M3-S10-T05)
   - `readNamedAddresses` in `src/controller/git-flow/external-addresses.ts`: `readNamedAddresses(controller: Controller, repository: string, commit: string, source: string): Promise<Outcome<NamedAddress[], "git_failed">>` (M3-S10-T04)
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>` (M3-S10-T04)
   - `AbsentItem` in `src/shared/records/projects.ts`: `type AbsentItem = { path: string; kind: "lfs" | "submodule"; cause: AbsentCause }` (M3-S10-T05)
-  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
-  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { deps: LifecycleDeps; workspaceId: string; workspace: WorkspaceRecord; images?: { base: string; helper: string; workspace: string } }` (M2-S7-T01)
   - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
-  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `StartStep` in `src/controller/lifecycle/start.ts`: `type StartStep = { name: "images" | "repository" | "containers" | "audit" | "checkout" | "nested_engine" | "setup" | "agent"; run(context: StartContext): Promise<Outcome<true>> }` (M2-S7-T01)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `serveTarget` in `src/testing/served-target.ts`: `serveTarget(target: E2eTarget, options?: { env?: Record<string, string> }): Promise<ServedTarget>` (M3-S9-T01b)
 
 **Goal.** The files that Git LFS keeps have their full contents in `/workspace` when the agent starts.
 
@@ -522,13 +524,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. Download each object of the plan. `auth`, `bad_hash`, `refused` and `absent` (as `refused`) give their cause, and an `unknown` gives `no_answer`. One bad item does not stop the others.
 4. Send the objects as one `tar` stream with `changeEngine` and `exec -i --user 59000 <main container> tar -x -C /workspace/.git/lfs/objects` (make the directory first), without a temporary file of the full stream. Send nothing to the repository volume (GIT-60).
 5. Then run in `/workspace` with `exec`: `git lfs install --local --skip-repo`, which writes the filter settings and no hook, and `git lfs checkout`. `git status --porcelain` must be empty after it; else the result is `git_failed`.
-6. In `start.ts`, add the step name `large_data`, and in `start-steps.ts` this step after `checkout`. A repository without a pointer sends nothing. A workspace whose agent ran before gets only the items of `absentData`.
+6. In `start.ts`, add the step name `large_data` to `StartStep`. Export `largeDataStep`, whose `run` calls `sendLargeData`. In `start-controller.ts`, put it into `controller.lifecycle.steps` after `checkout`. The other steps have no controller. A repository without a pointer sends nothing. A workspace whose agent ran before gets only the items of `absentData`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-56: a large file has its contents before the agent starts` | `tests/e2e/large-files.test.ts` | The origin is a `startGitHostServer` with a login and a repository with a Git LFS file. The prompt `$ sha256sum big.bin; git status --porcelain \| wc -l` prints the hash of the contents and `0`. |
+| `GIT-56: a large file has its contents before the agent starts` | `tests/e2e/large-files.test.ts` | On `serveTarget`, the origin is a `startGitHostServer` with a login that `saveGitLogin` stored, and a repository with a Git LFS file. The prompt `$ sha256sum big.bin; git status --porcelain \| wc -l` prints the hash of the contents and `0`. |
 | `GIT-60: the repository volume has no large data` | same | In a second workspace of the project, `find /mindhead/repo -name <oid>` prints nothing. |
 | `GIT-61: not more than 10 GB goes to a workspace` | `src/controller/git-flow/send-large-data.test.ts` | For 11 items of 1000000000 bytes, `planLargeData` with `LARGE_DATA_LIMIT_BYTES` gives 10 items in `send`, and `absent` has the last path with `limit`. No data of this size is made. |
 
@@ -551,7 +553,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S10-T05
 - Implements: GIT-57
 - Read: docs/specs/workspaces/git-flow.md section 4.11
-- Files: create `src/controller/git-flow/submodules.ts`; change `src/shared/link/catalog.ts`; create `src/controller/git-flow/submodules.test.ts`
+- Files: create `src/controller/git-flow/submodules.ts`; change `src/shared/link/catalog.ts`; create `src/controller/git-flow/submodules.test.ts`; change `src/shared/link/catalog.test.ts`
 - Gives:
   - `repo.submodule` in `src/shared/link/catalog.ts`: `"repo.submodule": { path: string; name: string; address: string; commit: string; bundle: string } => null`
   - `Submodule` in `src/controller/git-flow/submodules.ts`: `type Submodule = { path: string; name: string; address: string; commit: string; copy: string; size: number }`
@@ -565,11 +567,12 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `AbsentItem` in `src/shared/records/projects.ts`: `type AbsentItem = { path: string; kind: "lfs" | "submodule"; cause: AbsentCause }` (M3-S10-T05)
   - `originAddress` in `src/controller/git-flow/push.ts`: `originAddress(controller: Controller, project: ProjectRecord): Promise<Outcome<string, "git_failed">>` (M3-S9-T02)
-  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16 of docs/specs/interfaces/server-interface.md, and refreshedAt?: number, refreshFailure?: string` (M1-S5-T04)
+  - `ProjectRecord` in `src/shared/records/projects.ts`: `type ProjectRecord = { id: string; name: string; source: string; settings: Record<string, unknown>; imageDigest?: string; imageDigestAt?: number; approvedAddresses: string[]; refreshedAt?: number; refreshFailure?: string }` (M0-S3-T02b)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The controller has each approved submodule, also a nested one, at the commit that the repository names.
 
@@ -580,13 +583,13 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 4. `auth` gives `auth`, each other `failure` gives `refused`, and an `unknown` gives `no_answer`. One bad submodule does not stop the others.
 5. Read the submodules of the submodule at this commit in the same way, with the path of the parent in front. Each address needs its own approval. A level above `SUBMODULE_DEPTH_LIMIT` (addition to the specification) gives `depth`.
 6. `size` is the output of `cat-file --batch-check='%(objectsize:disk)'` for the objects of `rev-list --objects <commit>`, as a sum.
-7. In `catalog.ts`, add `repo.submodule` (sender controller, 300 seconds, class change; addition to the specification). M3-S10-T06b adds its handler.
+7. In `catalog.ts`, add `repo.submodule` (sender controller, 300 seconds, class change; addition to the specification). M3-S10-T06b adds its handler. In `catalog.test.ts`, leave out this one name in the comparison with the specification.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-57: the copy has the named commit and not the newest one` | `src/controller/git-flow/submodules.test.ts` | The submodule repository has two commits, and the entry has the first one. `commit` of the result is the first one, and `cat-file -t <commit>` in `copy` prints `commit`. |
+| `GIT-57: the copy has the named commit and not the newest one` | `src/controller/git-flow/submodules.test.ts` | On `startTestController`, the submodule repository has two commits, and the entry has the first one. `commit` of the result is the first one, and `cat-file -t <commit>` in `copy` prints `commit`. |
 | `GIT-57: a submodule in a submodule is found` | same | With two levels and two approvals, `found` has the paths `a` and `a/b`. Without the second approval, `absent` has `a/b` with `waits_for_approval`. |
 | `GIT-57: an unsafe path starts no request` | same | The paths `../x`, `a/.git/b` and `/x` give `bad_path`, and the server got no request. |
 | `GIT-57: an address without an approval gets no connection` | same | `absent` has the path with `waits_for_approval`, and `requests()` of the server is empty. |
@@ -622,17 +625,17 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `findLfsPointers` in `src/controller/git-flow/lfs-pointers.ts`: `findLfsPointers(controller: Controller, repository: string, commit: string): Promise<Outcome<LfsPointer[], "git_failed">>` (M3-S10-T05)
   - `downloadLfs` in `src/controller/git-flow/lfs-client.ts`: `downloadLfs(controller: Controller, project: ProjectRecord, address: string, pointer: LfsPointer): Promise<Outcome<{ file: string }, LfsRefusal>>` (M3-S10-T05)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
-  - `openInside` in `src/supervisor/workspace-path.ts`: `openInside(roots: string[], path: string, flags: number): Promise<Outcome<{ handle: FileHandle; realPath: string }, "outside" | "absent" | "not_readable">>` (M2-S6-T10)
+  - `openInside` in `src/supervisor/workspace-path.ts`: `openInside(roots: readonly string[], path: string, flags: number): Promise<Outcome<{ handle: FileHandle; realPath: string }, "outside" | "absent" | "not_readable">>` (M2-S6-T10)
   - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
 
 **Goal.** Each submodule with an approved address is in `/workspace` at the commit that the repository names, before the agent starts.
 
 **Steps**
 1. In `send-large-data.ts`, call `collectSubmodules` and give its entries to `planLargeData` together with the large files (GIT-61 counts the two).
-2. Send each submodule as a git bundle (`bundle create - refs/mindhead/<commit>` in its copy) with `exec -i --user 59000 <main container> sh -c 'mkdir -p /workspace/.git/mindhead && cat > /workspace/.git/mindhead/<SHA-256 of the path>.bundle'`. Then send the link request `repo.submodule`. Outer submodules go first. Nothing goes to the repository volume (GIT-60).
+2. Send each submodule as a git bundle (`bundle create - refs/mindhead/<commit>` in its copy) with `exec -i --user 59000 <main container> sh -c 'mkdir -p /workspace/.git/mindhead && cat > /workspace/.git/mindhead/<SHA-256 of the path>.bundle'`. Then send `repo.submodule` with `requestChange` on the link of `openLink`. Outer submodules go first. Nothing goes to the repository volume (GIT-60).
 3. In `supervisor.ts`, add the handler of `repo.submodule` with the operation record, in the same form as the handler of "fs.write" in "src/supervisor/files.ts".
 4. In `submodule-checkout.ts`, export `checkoutSubmodule`. Refuse a path that leaves `root` or goes through a link (`openInside` for the parent directory). Make the repository at `.git/modules/<name>` of the repository above it, fetch the bundle, set `remote.origin.url` to the address without a user name of a login, and set `submodule.<name>.url` in the settings of the repository above it.
 5. Write the file `.git` of the submodule and the files of the commit with `checkout --detach <commit>`, with `core.hooksPath=/dev/null` and without filters of the repository. Delete the bundle at the end, also after a failure. A submodule that is already at this commit stays unchanged.
@@ -668,7 +671,7 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S10-T06b, M3-S10-T04b
 - Implements: GIT-50, GIT-62
 - Read: docs/specs/workspaces/git-flow.md section 4.11
-- Files: create `src/controller/git-flow/absent-data.ts`; change `src/controller/git-flow/send-large-data.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/server-interface/state.ts`; change `src/cli/commands/status.ts`; create `src/controller/git-flow/absent-data.test.ts`; create `tests/e2e/absent-data.test.ts`
+- Files: create `src/controller/git-flow/absent-data.ts`; change `src/controller/git-flow/send-large-data.ts`; change `src/controller/server-interface/state.ts`; change `src/cli/commands/status.ts`; create `src/controller/git-flow/absent-data.test.ts`; create `tests/e2e/absent-data.test.ts`
 - Gives:
   - `absentText` in `src/controller/git-flow/absent-data.ts`: `absentText(absent: AbsentItem[] | "not_known"): string`
   - `ABSENT_CAUSES` in `src/controller/git-flow/absent-data.ts`: `const ABSENT_CAUSES: Record<AbsentCause, { cause: string; next: string }>`
@@ -677,24 +680,24 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `sendLargeData` in `src/controller/git-flow/send-large-data.ts`: `sendLargeData(controller: Controller, workspaceId: string): Promise<Outcome<{ sent: number; absent: AbsentItem[] }, "git_failed">>` (M3-S10-T05b)
   - `AbsentItem` in `src/shared/records/projects.ts`: `type AbsentItem = { path: string; kind: "lfs" | "submodule"; cause: AbsentCause }` (M3-S10-T05)
   - `AbsentCause` in `src/shared/records/projects.ts`: `type AbsentCause = "waits_for_approval" | "refused" | "address_type" | "auth" | "no_answer" | "bad_hash" | "no_commit" | "limit" | "depth"` (M3-S10-T05)
-  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
-  - `NewsQueue` in `src/controller/delivery/news.ts`: `class NewsQueue { add(workspaceId: string, message: { text: string; source: string }): Promise<Outcome<string, "store-not-writable">> }` (M3-S5-T12)
-  - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S5-T13)
+  - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S4-T09)
   - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T05)
+  - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `largeDataStep` in `src/controller/git-flow/send-large-data.ts`: `largeDataStep(controller: Controller): StartStep` (M3-S10-T05b)
+  - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
+  - `Controller.news` in `src/controller/components/start-controller.ts`: `controller.news: NewsQueue` (M3-S5-T12)
 
 **Goal.** A start with absent data continues, and the person and the agent know each absent path with its cause.
 
 **Steps**
 1. In `absent-data.ts`, export `ABSENT_CAUSES`: one cause and one next step for each word, for example `waits_for_approval` with `An approval of the address is absent.` and `Run: mindhead inbox`.
 2. Export `absentText` for the agent: `These paths have no contents:` and one line `<path> (<cause>)` for each item, with the paths through `quoteAgentText`. Above 50 items, give the first 50 and `and <n> more.` For `not_known`, the text is `It is not known if large files or submodules are absent.`
-3. In `start-steps.ts`, the step `large_data` is a `success` for each result of `sendLargeData` (GIT-62). It stores `absentData` in the workspace record: the list, or `not_known` for a `failure` or an `unknown`.
+3. In `send-large-data.ts`, `run` of `largeDataStep` gives `success` for each result of `sendLargeData` (GIT-62). It stores `absentData` in the workspace record: the list, or `not_known` for a `failure` or an `unknown`.
 4. In `sendLargeData`, stop at `DATA_TOTAL_LIMIT_MS` (20 minutes, addition to the specification) only the items that have not started: they get `no_answer`. A transfer that moves continues, and one without a byte for 3 minutes ends.
-5. For a list that is not empty, add `absentText` with `NewsQueue.add` and the source `mindhead` before the step `agent`, so that the agent gets it as Mindhead news after its task prompt. Tell the same list one time.
+5. For a list that is not empty, call `controller.news.add` with `absentText` and the source `mindhead` in the same step, so that the agent gets it as Mindhead news after its task prompt. Tell the same list one time.
 6. In `state.ts`, give the workspace `absentData` and the cause and the next step of each item. In `status.ts`, `mindhead status <workspace>` prints `Absent: <path> - <cause> <next step>` for each one.
 7. The next start tries each item of `absentData` again.
 
@@ -703,7 +706,7 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-50 GIT-62: the agent starts without the data and knows the paths` | `tests/e2e/absent-data.test.ts` | The repository has the Git LFS file `big.bin` in the mode `403` and the submodule `sub` without an approval. The workspace gets the state `running`. Its conversation record and the output of `mindhead status` have `big.bin` and `sub` with their causes. |
-| `GIT-62: an unknown result does not stop the start` | `src/controller/git-flow/absent-data.test.ts` | On `makeLifecycleBench` with the mode `hang`, the start gives `running` after `advance` of 3 minutes, and `absentData` has the item with `no_answer`. |
+| `GIT-62: an unknown result does not stop the start` | `src/controller/git-flow/absent-data.test.ts` | On `startGitFlowBench` with a repository of `startGitHostServer` as `origin` and the mode `hang`, `run` of `largeDataStep` for its workspace gives `success` after `advance` of 3 minutes, and `absentData` has the item with `no_answer`. |
 | `GIT-50: an approval gives the data at the next start` | `tests/e2e/absent-data.test.ts` | After `mindhead approve <entry> --yes`, a stop and a start, `sub` has its file, and `absentData` has no entry for `sub`. |
 | `GIT-50: a path cannot look like a message` | `src/controller/git-flow/absent-data.test.ts` | The path `a` with a line feed and `[Mindhead] x` gives a text in which each line of the path starts with `> `. |
 
@@ -734,16 +737,16 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `findLfsPointers` in `src/controller/git-flow/lfs-pointers.ts`: `findLfsPointers(controller: Controller, repository: string, commit: string): Promise<Outcome<LfsPointer[], "git_failed">>` (M3-S10-T05)
   - `askLfsServer` in `src/controller/git-flow/lfs-client.ts`: `askLfsServer(controller: Controller, address: string, operation: "download" | "upload", pointers: LfsPointer[]): Promise<Outcome<LfsAnswer[], LfsRefusal>>` (M3-S10-T05)
-  - `LfsPointer` in `src/controller/git-flow/lfs-pointers.ts`: `type LfsPointer = { path: string; oid: string; size: number }` (M3-S10-T05)
   - `LfsRefusal` in `src/controller/git-flow/lfs-client.ts`: `type LfsRefusal = "auth" | "refused" | "bad_hash" | "absent"` (M3-S10-T05)
   - `publishCommit` in `src/controller/git-flow/publish.ts`: `publishCommit(controller: Controller, input: PublishInput, operation: string): Promise<Outcome<Published, PublishRefusal>>` (M3-S9-T02b)
   - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(controller: Controller, actor: ActionCaller, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | GitRefusal>>` (M3-S9-T03b)
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>` (M3-S10-T04)
   - `readNamedAddresses` in `src/controller/git-flow/external-addresses.ts`: `readNamedAddresses(controller: Controller, repository: string, commit: string, source: string): Promise<Outcome<NamedAddress[], "git_failed">>` (M3-S10-T04)
-  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
-  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
+  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
+  - `serveTarget` in `src/testing/served-target.ts`: `serveTarget(target: E2eTarget, options?: { env?: Record<string, string> }): Promise<ServedTarget>` (M3-S9-T01b)
 
 **Goal.** The origin gets the data of each new large file before the commits that name it, and a handover gives the receiver the same data.
 
@@ -752,14 +755,14 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 2. In `lfs-client.ts`, export `uploadLfs`. Ask with the operation `upload`. An object with the action `upload` goes with `PUT` to its `href` and its headers, then `POST` to the action `verify` if there is one. An object without an action is at the origin already. For a directory, write the object into `<git directory>/lfs/objects` with a rename.
 3. In `publishCommit`, run `collectLfsData` from the base commit and then `uploadLfs` directly before each push (GIT-64). A `failure` or an `unknown` ends the publication before the push starts (GIT-65). The message has the paths and the cause.
 4. The address is the usual one of the origin. A different `lfs.url` in the commit needs `approved` of `addressDecision`; else the publication gives a `failure` with the address and the next step `mindhead inbox`.
-5. Export `sendLfsObjects`, which sends objects of the store as a `tar` stream into `/workspace/.git/lfs/objects` of a workspace. In `handOver`, call `collectLfsData` for the sender, and after the push `sendLfsObjects` with `controller.services.lifecycle` for the receiver only (GIT-63).
+5. Export `sendLfsObjects`, which sends objects of the store as a `tar` stream into `/workspace/.git/lfs/objects` of a workspace. In `handOver`, call `collectLfsData` for the sender, and after the push `sendLfsObjects` with `controller.lifecycle` for the receiver only (GIT-63).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-64: the server has the data before the branch` | `tests/e2e/large-files-publish.test.ts` | An agent commits a new Git LFS file. After the publication, `lfsObjects()` has its `oid`, and in `requests()` the `PUT` comes before the `POST` of `git-receive-pack`. |
-| `GIT-65: without the data the branch does not change` | `src/controller/git-flow/collect-lfs.test.ts` | With the modes `hang` and then `403`, the server got no `POST` of `git-receive-pack`, the origin has no branch, and the message has the path. |
+| `GIT-64: the server has the data before the branch` | `tests/e2e/large-files-publish.test.ts` | On `serveTarget`, an agent commits a new Git LFS file. After the publication, `lfsObjects()` has its `oid`, and in `requests()` the `PUT` comes before the `POST` of `git-receive-pack`. |
+| `GIT-65: without the data the branch does not change` | `src/controller/git-flow/collect-lfs.test.ts` | On `startGitFlowBench` with a repository of `startGitHostServer` as `origin` and the modes `hang` and then `403`, the server got no `POST` of `git-receive-pack`, the origin has no branch, and the message has the path. |
 | `GIT-63: a handover brings the full contents` | `tests/e2e/large-files-publish.test.ts` | After `handOver` to a second workspace, `git checkout refs/remotes/mindhead/<sender name>` there gives the file with the SHA-256 of the sender. |
 | `GIT-64: a repeated publication uploads nothing` | `src/controller/git-flow/collect-lfs.test.ts` | A second `uploadLfs` for the same object sends one batch request and no `PUT`. |
 | `GIT-65: an object that the workspace lost stops the push` | same | Without the object in `/workspace`, the result is `absent_object` with the path, and no push starts. |
@@ -837,7 +840,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S10-T09
 - Implements: SNP-31
 - Read: docs/specs/workspaces/snapshot.md section 4.8; docs/specs/interfaces/server-interface.md table 16, the row `Checkpoint`
-- Files: create `src/shared/checkpoint.ts`; change `src/supervisor/snapshot/checkpoint.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/snapshot/checkpoint.test.ts`
+- Files: create `src/shared/checkpoint.ts`; change `src/supervisor/snapshot/checkpoint.ts`; change `src/supervisor/supervisor.ts`; change `src/shared/link/catalog.ts`; create `src/supervisor/snapshot/checkpoint.test.ts`
 - Gives:
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }`
   - `CheckpointCause` in `src/shared/checkpoint.ts`: `type CheckpointCause = "before" | "after" | "hand" | "undo"`
@@ -852,13 +855,14 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
   - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `Trees` in `src/supervisor/snapshot/build-trees.ts`: `type Trees = { indexTree: string; workTree: string; head: string | null; branch: string | null; conflict?: string }` (M3-S10-T09)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
+  - `changeAnswerSchema` in `src/shared/link/change-answer.ts`: `const changeAnswerSchema: z.ZodType<ChangeAnswer>` (M2-S6-T04)
 
 **Goal.** The supervisor saves the working tree and the index in one commit with a number, a cause and a time.
 
@@ -869,7 +873,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 4. The number is one above the highest number of `for-each-ref refs/mindhead/checkpoints/`. Reserve it with `update-ref refs/mindhead/checkpoints/<n> <commit> <zeros>`. If a different checkpoint took the number, use the next one, at most 5 times.
 5. Export `listCheckpoints` in the sequence of the numbers, newest first, and `readCheckpoint`. An entry whose JSON line is not readable has the cause `hand`, so that no rule deletes it.
 6. Until M3-S10-T10, `omitted` is `[]`, `ignored` is empty and `completeness` is `complete`.
-7. In `supervisor.ts`, add the handlers of `checkpoint.take` (with the operation record, in the same form as the handler of "fs.write" in "src/supervisor/files.ts") and `checkpoint.list` for `/workspace`. If `LINK_CATALOG` has only a general form for their results, give it these types.
+7. In `supervisor.ts`, add the handlers of `checkpoint.take` (with the operation record, in the same form as the handler of "fs.write" in "src/supervisor/files.ts") and `checkpoint.list` for `/workspace`. In `LINK_CATALOG`, give the two rows their parameters and these types. The answer of `checkpoint.take` is a `changeAnswerSchema`.
 
 **Tests**
 
@@ -957,7 +961,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S10-T10
 - Implements: SNP-33, SNP-34, SNP-35, SNP-36, SNP-37
 - Read: docs/specs/workspaces/snapshot.md section 4.8
-- Files: change `src/shared/checkpoint.ts`; create `src/supervisor/snapshot/restore.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/snapshot/restore.test.ts`
+- Files: change `src/shared/checkpoint.ts`; create `src/supervisor/snapshot/restore.ts`; change `src/supervisor/supervisor.ts`; change `src/shared/link/catalog.ts`; create `src/supervisor/snapshot/restore.test.ts`
 - Gives:
   - `RestoreResult` in `src/shared/checkpoint.ts`: `type RestoreResult = { undo: Checkpoint; moved: boolean; stayed: string[]; failed: string[] }`
   - `restoreCheckpoint` in `src/supervisor/snapshot/restore.ts`: `restoreCheckpoint(repository: string, clock: Clock, n: number, options: { moveBranch: boolean }): Promise<Outcome<RestoreResult, "no_checkpoint" | "undo_failed" | "index_locked" | "git_failed">>`
@@ -967,9 +971,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `listCheckpoints` in `src/supervisor/snapshot/checkpoint.ts`: `listCheckpoints(repository: string): Promise<Outcome<Checkpoint[], "git_failed">>` (M3-S10-T09b)
   - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
 
 **Goal.** A restore brings back the files and the index of a checkpoint, and a second restore of the undo point brings back what was there before.
 
@@ -980,7 +984,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 4. Each omitted item of the undo point stays, and a path below it also: its path goes into `stayed`. A path behind a link that leads out of the repository stays also. Delete an empty directory only with `rmdir`, thus never one that still contains an item.
 5. Write each file as a temporary file in the same directory and rename it. If one write fails, continue with the others, and put its path into `failed`.
 6. As the last step, write `indexTree` with `read-tree` into a new index file and rename it over the index of the agent.
-7. With `moveBranch`, set the branch with `update-ref refs/heads/<branch> <head of the checkpoint> <present commit>`. A refusal gives `moved: false`. Without it, the branch keeps its commits. In `supervisor.ts`, add the handler of `checkpoint.restore` with the operation record, in the same form as the handler of "fs.write" in "src/supervisor/files.ts".
+7. With `moveBranch`, set the branch with `update-ref refs/heads/<branch> <head of the checkpoint> <present commit>`. A refusal gives `moved: false`. Without it, the branch keeps its commits. In `supervisor.ts`, add the handler of `checkpoint.restore` in the same form as that of `checkpoint.take`, with its row in `LINK_CATALOG`.
 
 **Tests**
 
@@ -1023,11 +1027,11 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
   - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }` (M3-S5-T01)
-  - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord }` (M3-S5-T02)
-  - `StatusSignal` in `src/supervisor/agent-status/signals.ts`: `type StatusSignal = { source: "event" | "record"; at: number } & StatusSignalKind // type: ready, turn-start, turn-end, prompt-open, prompt-answer, helper-start, helper-end, turn-error or not-readable, with the fields of each` (M3-S3-T07)
-  - `withUndoPoint` in `src/supervisor/undo-guard.ts`: `withUndoPoint<T>(lossConfirmed: boolean, makeUndoPoint: () => Promise<Outcome<string>>, change: () => Promise<Outcome<T>>): Promise<Outcome<{ undoPoint: string | null; result: T }, "no_undo_point" | string>>` (M2-S6-T11)
+  - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord; field(): FieldContent; drafts: TerminalDrafts; clock: Clock; taskPrompt(): string | undefined }` (M3-S5-T06b)
+  - `StatusSignal` in `src/supervisor/agent-status/signals.ts`: `type StatusSignal = { source: "event" | "record"; at: number } & SignalData` (M3-S3-T07)
+  - `withUndoPoint` in `src/supervisor/undo-guard.ts`: `withUndoPoint<T>(lossConfirmed: boolean, makeUndoPoint: () => Promise<Outcome<string>>, change: () => Promise<Outcome<T>>): Promise<Outcome<{ undoPoint: string | null; result: T }, string>>` (M2-S6-T11)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -1037,7 +1041,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `turn-checkpoints.ts`, export `TurnCheckpoints`. `beforeInput` and `turnStarted` make a checkpoint with `before`, and `turnEnded` makes one with `after`. Between `beforeInput` and the end of the turn, `turnStarted` does nothing. All calls run one after the other.
 2. Before a checkpoint, call `buildTrees`. If the last checkpoint has the same two trees and the same head, make none (SNP-42).
 3. In `deliver.ts`, `Deliveries` gets the dependency `beforeInput?: (text: string) => Promise<void>` and waits for it before the first byte goes to the terminal. In `supervisor.ts`, call `beforeInput` also before the start of an agent with a task prompt, `turnStarted` at the signal `turn-start` (a person typed the text), and `turnEnded` at `turn-end` and at the end of the agent process.
-4. `beforeInput` waits at most 30 seconds on the `Clock` (addition to the specification). A slow or failed checkpoint does not stop the delivery. `tell` gets each different cause one time, and the supervisor sends it to the controller as an event `activity`.
+4. `beforeInput` waits at most 30 seconds on the `Clock` (addition to the specification). A slow or failed checkpoint does not stop the delivery. `tell` gets each different cause one time, and the supervisor writes it as one line on standard error, which goes into its log.
 5. After each automatic checkpoint, call `removeOldCheckpoints`: delete the references of the oldest ones with `before` or `after` above `MAX_AUTOMATIC_CHECKPOINTS` (comment `// SNP-43`). One with `hand` or `undo`, or with an unreadable cause, stays (SNP-44).
 6. In `checkpoint.ts`, export `makeUndoPoint`: `takeCheckpoint` with `undo`, with the number as its result. An undo point with `completeness` `failed` gives a `failure`. It has the form that `withUndoPoint` needs, and M4-S7 uses it for the undo of one change (SNP-68).
 
@@ -1072,7 +1076,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S10-T12
 - Implements: SNP-32
 - Read: docs/specs/interfaces/server-interface.md table 22, the rows `checkpoint.list` to `checkpoint.restore`; docs/specs/window/review.md, REV-28 and REV-29
-- Files: create `src/supervisor/snapshot/plan-restore.ts`; change `src/supervisor/supervisor.ts`; create `src/shared/api/checkpoints.ts`; change `src/shared/checkpoint.ts`; create `src/supervisor/snapshot/plan-restore.test.ts`
+- Files: create `src/supervisor/snapshot/plan-restore.ts`; change `src/supervisor/supervisor.ts`; create `src/shared/api/checkpoints.ts`; change `src/shared/checkpoint.ts`; change `src/shared/link/catalog.ts`; create `src/supervisor/snapshot/plan-restore.test.ts`
 - Gives:
   - `RestorePlan` in `src/shared/checkpoint.ts`: `type RestorePlan = { checkpoint: Checkpoint; files: ChangedFile[]; commits: Commit[]; omitted: OmittedItem[]; effect: string }`
   - `planRestore` in `src/supervisor/snapshot/plan-restore.ts`: `planRestore(repository: string, n: number): Promise<Outcome<RestorePlan, "no_checkpoint" | "git_failed">>`
@@ -1092,7 +1096,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `RestoreResult` in `src/shared/checkpoint.ts`: `type RestoreResult = { undo: Checkpoint; moved: boolean; stayed: string[]; failed: string[] }` (M3-S10-T11)
   - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
 
@@ -1103,7 +1107,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 2. `omitted` has the omitted items of the checkpoint (SNP-32) and those of the present working tree, one time for each path.
 3. `effect` is the SHA-256 of the JSON text of `n`, the present two trees, the present head, and `omitted`. The same files thus give the same effect.
 4. Export `diffCheckpoint` with `diff --no-ext-diff --no-textconv` of the trees of `n` and `to`, or of the present files without `to`. Cut the text at 1048576 bytes at the end of a line, with `cut` `true`.
-5. In `supervisor.ts`, add the handlers of `checkpoint.plan` and `checkpoint.diff` for `/workspace`.
+5. In `supervisor.ts`, add the handlers of `checkpoint.plan` and `checkpoint.diff` for `/workspace`, with their rows in `LINK_CATALOG`.
 6. In `src/shared/api/checkpoints.ts`, define the five methods: `list`, `plan` and `diff` with the class `read`, `take` and `restore` with the class `host`. The handlers come with M3-S10-T13b.
 
 **Tests**
@@ -1141,24 +1145,24 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `checkpoint.plan` in `src/shared/api/checkpoints.ts`: `checkpoint.plan({ id: string; n: number }): RestorePlan & { move: { ok: boolean; why?: string } }` (M3-S10-T13)
   - `checkpoint.restore` in `src/shared/api/checkpoints.ts`: `checkpoint.restore({ id: string; n: number; effect: string; branch?: boolean; tell?: boolean; anyway?: boolean }): RestoreResult` (M3-S10-T13)
-  - `checkpoint.list` in `src/shared/api/checkpoints.ts`: `checkpoint.list({ id: string }): { checkpoints: Checkpoint[] }` (M3-S10-T13)
   - `checkpoint.take` in `src/shared/api/checkpoints.ts`: `checkpoint.take({ id: string; label?: string }): { checkpoint: Checkpoint; omitted: OmittedItem[] }` (M3-S10-T13)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
-  - `NewsQueue` in `src/controller/delivery/news.ts`: `class NewsQueue { add(workspaceId: string, message: { text: string; source: string }): Promise<Outcome<string, "store-not-writable">> }` (M3-S5-T12)
   - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>` (M3-S4-T07)
-  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `Controller.news` in `src/controller/components/start-controller.ts`: `controller.news: NewsQueue` (M3-S5-T12)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A person lists checkpoints, makes one, and sees the effect of a restore before it starts.
 
 **Steps**
-1. In `checkpoint-calls.ts`, export `checkpointHandlers` and add it to `productHandlers`. Each method sends the link method with the same name with `requestRead` or `requestChange`. `checkpoint.take` uses the cause `hand`. `no_checkpoint` gives `object-not-known`, and each other failure gives `checkpoint-failed`.
+1. In `checkpoint-calls.ts`, export `checkpointHandlers` and add it to the maps in `state.ts`. Each method sends the link method with the same name on the link of `openLink`, with `requestRead` or `requestChange`. `checkpoint.take` uses the cause `hand`. `no_checkpoint` gives `object-not-known`, and each other failure gives `checkpoint-failed`.
 2. `checkpoint.plan` adds `move`: `ls-remote` of the workspace branch at the origin with `runOrigin`. If the commit of the branch there is in `commits`, `ok` is `false` with `The origin has a commit after this checkpoint.` An origin without an answer gives `ok` `false` with `It is not known if the origin has a later commit.`
 3. `checkpoint.restore` makes a new plan first. A different `effect` gives `effect-changed`. With `branch` and `move.ok` `false`, or with an agent state other than `idle` or `exited` and without `anyway`, it gives `state-not-permitted` with the cause. In each case nothing changes.
-4. After a restore, and unless `tell` is `false`, add to `NewsQueue`: `A person restored the files of checkpoint <n>. Read a file again before you change it.`
+4. After a restore, and unless `tell` is `false`, call `controller.news.add` with `A person restored the files of checkpoint <n>. Read a file again before you change it.`
 5. In `checkpoint.ts` of the CLI, export `CHECKPOINT_COMMANDS`. `checkpoints <workspace>` prints `N`, `TIME`, `CAUSE`, `BRANCH` and `LABEL`. `checkpoint <workspace> [label]` prints `Checkpoint <n>` and each omitted item with its cause.
 6. `restore <workspace> <n> [--move-branch] [--quiet] [--force] [--yes]` prints the omitted items first (SNP-32), then the files and the later commits, and asks `Restore? [y/N]`. `--force` sends `anyway`, and `--quiet` sends `tell` `false`. Without a terminal and without `--yes`, it changes nothing and exits with 1 (`--yes` is an addition to the specification).
 7. After a restore, print `Undo point: <n>`, `Go back with: mindhead restore <workspace> <n>`, and `Stayed the same: <path>` for each path of `stayed`. For `effect-changed`, print the new effect and ask again. A workspace without a link gives exit code 2, never an empty list.
@@ -1169,9 +1173,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `CLI-28: restore brings back the file and the index` | `tests/e2e/cli-checkpoints.test.ts` | Stage one change and run `checkpoint`. Change the file. `checkpoints` lists the number, and `restore <n> --yes` exits with 0. `cat f` and `git diff --cached` in the workspace give the earlier contents, and the output has a line that starts with `Undo point: `. |
 | `SNP-32: the omitted items are shown before the restore` | same | A checkpoint with a file of the mode `000`. `restore` without a terminal prints the path and `unreadable`, exits with 1, and changes no file. |
-| `CLI-28: a changed effect stops the restore` | `src/controller/snapshot/checkpoint-calls.test.ts` | The test supervisor answers `checkpoint.plan` with a different `effect`. The answer is `effect-changed`, and the supervisor got no `checkpoint.restore`. |
+| `CLI-28: a changed effect stops the restore` | `src/controller/snapshot/checkpoint-calls.test.ts` | On `startTestController` with a connected test supervisor that answers `checkpoint.plan` with a different `effect`, the answer is `effect-changed`, and the supervisor got no `checkpoint.restore`. |
 | `CLI-28: a restore during a turn needs force` | same | With the agent state `working`, and with an unknown one, the answer is `state-not-permitted`. With `anyway` `true`, the supervisor gets one `checkpoint.restore`. |
-| `CLI-28: the branch does not move over a published commit` | same | The origin has a later commit, then the origin gives no answer. With `branch` `true`, each answer is `state-not-permitted`. |
+| `CLI-28: the branch does not move over a published commit` | same | The test replaces `controller.runOrigin`: it gives a later commit, then `unknown`. With `branch` `true`, each answer is `state-not-permitted`. |
 
 **Acceptance**
 
@@ -1209,8 +1213,8 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
   - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
@@ -1261,20 +1265,20 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `agent.read` in `src/shared/api/agent-view.ts`: `agent.read({ id: string; lines?: number }): { text: string; cut: boolean }` (M3-S10-T14)
   - `search` in `src/shared/api/agent-view.ts`: `search({ query: string; projectId?: string; workspaceId?: string }): { hits: Hit[]; gaps: { workspaceId: string; cause: string }[]; more: number; tookMs: number }` (M3-S10-T14)
   - `repo.diff` in `src/shared/api/agent-view.ts`: `repo.diff({ id: string; path?: string }): { base: string; version: string; files: ChangedFile[]; text?: string; cut: boolean }` (M3-S10-T14)
-  - `agentTerminalId` in `src/controller/delivery/say.ts`: `agentTerminalId(controller: Controller, workspaceId: string): Found<string>` (M3-S5-T01)
+  - `agentTerminalId` in `src/controller/delivery/say.ts`: `agentTerminalId(controller: Controller, workspaceId: string): Found<string>` (M3-S5-T01b)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `Controller.harnesses` in `src/controller/components/start-controller.ts`: `controller.harnesses: HarnessSet` (M3-S3-T01)
   - `claudeFact` in `src/controller/harnesses/claude-facts.ts`: `claudeFact<T>(name: ClaudeFactName, schema: z.ZodType<T>): T` (M3-S6-T01)
-  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
 
 **Goal.** A person reads the terminal, the conversation and the changes of an agent without the window.
 
 **Steps**
-1. In `view-calls.ts`, export `viewHandlers` and add it to `productHandlers`. `agent.read` sends `term.read` for `agentTerminalId` with `lines` (1 to 2000, default 80). A workspace without an agent terminal gives `object-not-known`.
+1. In `view-calls.ts`, export `viewHandlers` and add it to the maps in `state.ts`. On the link of `openLink`, `agent.read` sends `term.read` for `agentTerminalId` with `lines` (1 to 2000, default 80). A workspace without an agent terminal gives `object-not-known`.
 2. `search` sends the link request `search` to each running workspace of the selection at the same time, with the limit 50. `paths` is `/home/agent/.scripted/record.jsonl` for a harness with the status interface `generic`, and `/home/agent/` with `claudeFact("transcripts")` for the harness `claude`.
 3. Each workspace that gives a `failure` or an `unknown`, that does not run or whose harness has no path is a gap with its cause. The hits of all workspaces go into one list, newest first, at most 50. `snippet` and `passage` have the line, with `hit` for each word of the query. `by` is `agent`, and `kind` is `conversation`.
 4. `repo.diff` sends the link request with the base commit of the workspace record.
@@ -1318,25 +1322,25 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `commandsOf` in `src/controller/projects/saved-commands.ts`: `commandsOf(controller: Controller, projectId: string): { id: string; name: string; text: string }[]`
   - `RUN_COMMANDS` in `src/cli/commands/run.ts`: `const RUN_COMMANDS: CommandSpec[]`
 - Uses:
-  - `savedCommandKind` in `src/shared/records/texts.ts`: `const savedCommandKind: RecordKind<{ name: string; projects: string[] | "all"; text: string; atStart: boolean }>` (M0-S3-T07)
+  - `savedCommandKind` in `src/shared/records/texts.ts`: `const savedCommandKind: RecordKind<SavedCommandRecord>` (M0-S3-T07c)
   - `command.run` in `src/shared/api/agent-view.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }` (M3-S10-T14)
   - `workspaceSecrets` in `src/controller/projects/select-secrets.ts`: `workspaceSecrets(controller: Controller, workspaceId: string, terminal: string): Promise<Outcome<Record<string, Secret>, "not_readable">>` (M3-S8-T09)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
-  - `stateHandlers` in `src/controller/server-interface/state.ts`: `stateHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `selectWorkspace` in `src/cli/select.ts`: `selectWorkspace(name: string, workspaces: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** A person lists the saved commands of a project, or runs exactly one of them in a new shell.
 
 **Steps**
 1. In `saved-commands.ts`, export `commandsOf`: the records of `savedCommandKind` whose `projects` is `all` or has the project. In `state.ts`, add the list `savedCommand` with `id`, `name`, `projects`, `text` and `atStart`.
 2. Export `commandHandlers` with `command.run` and add it to `productHandlers`. A command that the project of the workspace does not have gives `object-not-known`. A workspace that does not run gives `state-not-permitted`.
-3. Without `terminal`, send `term.open` with a new terminal identifier, the kind `command`, the title of the command, `["bash", "-lc", <text>]`, the directory `/workspace` and the secrets of `workspaceSecrets`. The parameter `terminal` gives `function-not-available` (M5-S10 adds it).
+3. Without `terminal`, send `term.open` with `requestChange` on the link of `openLink`: `{ terminal: "command-<10 hexadecimal digits>", argv: ["bash", "-lc", <text>], env: <values of workspaceSecrets>, cwd: "/workspace", cols: 200, rows: 50 }`. The answer has a `TerminalInfo` with the kind `command`. The parameter `terminal` gives `function-not-available` (M5-S10 adds it).
 4. With `wait`, read `term.state` each second until the program ends. The answer then has `exitCode` and the last 2000 lines of `term.read` as `output`, with `omittedLines`. A lost link gives `unknown`, and the command is not started again.
 5. In `run.ts`, export `RUN_COMMANDS`. `run <workspace>` prints `NAME` and `COMMAND`, starts nothing and exits with 0. `run <workspace> <name>` sends `command.run` with `wait`, prints the output and exits with the exit code of the command. For an `unknown`, print `The result is not known. The command can still run.` and exit with 2. Two commands with the name give an error with their identifiers.
 
@@ -1345,8 +1349,8 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CLI-26: run lists without a start and then starts one command` | `tests/e2e/cli-run.test.ts` | Two records `one` (`echo 1 > one; exit 3`) and `two` (`echo 2 > two`) are in the store. `run <workspace>` lists the two names, and the terminals of the workspace are the same as before. `run <workspace> one` exits with 3, `one` exists, `two` is absent, and the agent terminal has no new text. |
-| `CLI-26: a command of a different project does not start` | `src/controller/projects/saved-commands.test.ts` | The answer is `object-not-known`, and the test supervisor got no `term.open`. |
-| `CLI-26: a lost link does not start the command again` | same | After `cutLink()` during the wait, the answer is `unknown`, and the supervisor got one `term.open`. |
+| `CLI-26: a command of a different project does not start` | `src/controller/projects/saved-commands.test.ts` | On `startTestController`, the answer is `object-not-known`, and the connected test supervisor got no `term.open`. |
+| `CLI-26: a lost link does not start the command again` | same | After `stop()` of the test supervisor during the wait, the answer is `unknown`, and the supervisor got one `term.open`. |
 
 **Acceptance**
 
@@ -1373,12 +1377,12 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
-  - `buildScripted` in `src/testing/scripted-harness/definition.ts`: `buildScripted(): Promise<BuiltInHarness>` (M3-S3-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `buildScripted` in `src/testing/scripted-harness/definition.ts`: `buildScripted(): Promise<BuiltInHarness>` (M3-S3-T02b)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `savedCommandKind` in `src/shared/records/texts.ts`: `const savedCommandKind: RecordKind<{ name: string; projects: string[] | "all"; text: string; atStart: boolean }>` (M0-S3-T07)
+  - `savedCommandKind` in `src/shared/records/texts.ts`: `const savedCommandKind: RecordKind<SavedCommandRecord>` (M0-S3-T07c)
 
 **Goal.** One script shows a pull request, an issue, large files and checkpoints with the `mindhead` command and the stand-in git host.
 
