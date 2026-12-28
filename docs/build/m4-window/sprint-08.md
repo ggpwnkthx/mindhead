@@ -52,7 +52,6 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
   - `checkpointWord` in `src/window/review/checkpoint-list.tsx`: `checkpointWord(why: Checkpoint["why"]): string`
 - Uses:
   - `ChangesView` in `src/window/review/changes-view.tsx`: `ChangesView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S7-T03)
-  - `FileDiff` in `src/window/review/file-diff.tsx`: `FileDiff(props: { workspace: Workspace; base: string; file: ChangedFile; text: string; size: number; cut: boolean; onChanged: () => void }): ReactNode` (M4-S7-T07)
   - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
   - `ReadView` in `src/window/client-state/use-read.tsx`: `ReadView<T>(props: { read: { state: ReadState<T>; again(): void }; children: (value: T) => ReactNode }): ReactElement` (M4-S3-T06)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
@@ -62,17 +61,17 @@ Expected: the first two commands exit with 0; each `grep` prints a count above 0
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
 
 **Goal.** The Changes view lists the checkpoints of a real workspace, and the person sees the diff of one or between two.
 
 **Steps**
-1. In `checkpoint-list.tsx`, export `CheckpointList` and draw it in `ChangesView` below the list of the files. It calls `useRead("checkpoint.list", { id: workspace.id })` and shows the checkpoint with the highest number first. The methods `checkpoint.*` have their handlers since M3-S10-T13.
+1. In `checkpoint-list.tsx`, export `CheckpointList` and draw it in `ChangesView` below the list of the files. It calls `useRead("checkpoint.list", { id: workspace.id })` and shows the checkpoint with the highest number first. The methods `checkpoint.*` have their handlers since M3-S10-T13b.
 2. Export `checkpointWord`: `before` gives "Before a turn", `after` "After a turn", `hand` "Made by a person" and `undo` "Undo point". Each row has the number, the time, this word, and `label` or the first line of `prompt` as text.
 3. `ReadView` shows a read that failed or is not known with its cause and "Try again". Show "No checkpoints" only for a value with an empty list.
 4. Each row has the button "Compare with the files", which reads `checkpoint.diff` with `{ id, n }`. Each row has a check box. With exactly two selected rows, the button "Compare the two" reads it with `n`, the lower number, and `to`, the higher one.
 5. Split `text` of the answer before each line that starts with `diff --git`, and draw each part in a `<pre>` through `VisibleText`. If `cut` is `true`, show "This diff is cut." above it.
-6. In the end-to-end test, use `forEachTarget("checkpoint-review", ...)`. The scripted agent changes `a.txt` in one turn. Call the methods through `createApiClient`.
+6. In the end-to-end test, use `forEachTarget("checkpoint-review", ...)`. The scripted agent changes `a.txt` in one turn. Call the methods through the field `client` of the workspace.
 
 **Tests**
 
@@ -103,7 +102,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S8-T01
 - Implements: REV-29, REV-30
 - Read: docs/specs/window/review.md section 4.6 "Checkpoints in the window"; docs/specs/interfaces/server-interface.md table 22 rows `checkpoint.plan` and `checkpoint.restore`, and section "Effects and confirmations"
-- Files: create `src/controller/review/restore.ts`; create `src/window/review/restore-dialog.tsx`; change `src/controller/snapshot/checkpoint-calls.ts`; change `src/window/review/checkpoint-list.tsx`; change `src/window/review/undo-controls.tsx`; create `src/window/review/restore-dialog.test.tsx`; create `src/controller/review/restore.test.ts`
+- Files: create `src/controller/review/restore.ts`; create `src/window/review/restore-dialog.tsx`; change `src/controller/snapshot/checkpoint-calls.ts`; change `src/window/review/checkpoint-list.tsx`; change `src/window/review/undo-controls.tsx`; create `src/window/review/restore-dialog.test.tsx`; create `src/controller/review/restore.test.ts`; change `src/controller/snapshot/checkpoint-calls.test.ts`
 - Gives:
   - `RestoreInput` in `src/controller/review/restore.ts`: `type RestoreInput = { id: string; n: number; effect: string; branch?: boolean; tell?: boolean; anyway?: boolean }`
   - `RestoreAnswer` in `src/controller/review/restore.ts`: `type RestoreAnswer = { undo: Checkpoint; moved: boolean; stayed: string[]; told?: { ok: boolean; why?: string } }`
@@ -113,35 +112,35 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `changeWorkspace` in `src/controller/review/calls.ts`: `changeWorkspace(controller: Controller, workspaceId: string, method: string, params: object, op: string, codes: Record<string, ErrorCode>): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T06c)
   - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>` (M3-S4-T07)
-  - `UndoControls` in `src/window/review/undo-controls.tsx`: `UndoControls(props: { workspace: Workspace; file: ChangedFile; hunk?: DiffHunk; base: string; onChanged: () => void }): ReactNode` (M4-S7-T07)
-  - `CheckpointList` in `src/window/review/checkpoint-list.tsx`: `CheckpointList(props: { workspace: Workspace }): ReactNode` (M4-S8-T01)
   - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
   - `useRead` in `src/window/client-state/use-read.tsx`: `useRead<T = unknown>(method: string, params: object): { state: ReadState<T>; again(): void }` (M4-S3-T06)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
-  - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `checkpointHandlers` in `src/controller/snapshot/checkpoint-calls.ts`: `checkpointHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T13b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The person sees which files and commits a restore concerns, and a restore during a turn needs one more confirmation.
 
 **Steps**
 1. In `restore.ts`, export `restoreForPerson`. First ask for a new plan with `askWorkspace` and `checkpoint.plan`. If its `effect` is not `input.effect`, give `failure("effect-changed", "The files changed after you saw the plan.")`.
 2. Read the agent state with `lastAgentStatus`. For `working`, `starting`, `unknown` and an absent status, without `anyway: true`, give `failure("confirmation-necessary", "The agent is at work.")`. Send no change to the supervisor.
-3. Then send `checkpoint.restore` one time with `changeWorkspace`. In `checkpoint-calls.ts`, replace the thin `checkpoint.restore` handler with a call to `restoreForPerson`, using the operation identifier of the handler context. Keep this one registration for the window and CLI.
-4. In `restore-dialog.tsx`, export `RestoreDialog` with `Dialog`. It reads `checkpoint.plan` and shows the number and the time, the path and status of each file, the subject of each commit after "These commits come after the checkpoint", and each omitted item with its cause.
-5. "Restore" sends `checkpoint.restore` with the `effect` of the plan. It is disabled until the plan is there. On the code `effect-changed`, read the plan again and show "The files changed. Look at the new list."
-6. On the code `confirmation-necessary`, show "The agent is at work. A restore changes files under it." with "Restore now" and "Stop". Only "Restore now" sends the call with `anyway: true`. "Stop" closes the dialog.
-7. On `done`, show "Restored. Undo point <undo.n> has the files from before." and each path of `stayed` below "These files stayed the same". On `not-known`, show "It is not known if the restore occurred." and read the list of the checkpoints again.
-8. Each row of `CheckpointList` has "Restore", which opens this dialog. In `UndoControls`, "Restore undo point <n>" opens it also. Remove the dialog that M4-S7-T07 made there.
+3. Then send `checkpoint.restore` one time with `changeWorkspace`. In `checkpoint-calls.ts`, let the handler `checkpoint.restore` of `checkpointHandlers` call `restoreForPerson` with the operation identifier of its context. Move its check of the branch and its message to the agent into `restoreForPerson` without a change. Keep this one registration for the window and the CLI.
+4. In `checkpoint-calls.test.ts`, the test `CLI-28: a restore during a turn needs force` now expects the code `confirmation-necessary` in place of `state-not-permitted`. The other tests stay as they are.
+5. In `restore-dialog.tsx`, export `RestoreDialog` with `Dialog`. It reads `checkpoint.plan` and shows the number and the time, the path and status of each file, the subject of each commit after "These commits come after the checkpoint", and each omitted item with its cause.
+6. "Restore" sends `checkpoint.restore` with the `effect` of the plan. It is disabled until the plan is there. On the code `effect-changed`, read the plan again and show "The files changed. Look at the new list."
+7. On the code `confirmation-necessary`, show "The agent is at work. A restore changes files under it." with "Restore now" and "Stop". Only "Restore now" sends the call with `anyway: true`. "Stop" closes the dialog.
+8. On `done`, show "Restored. Undo point <undo.n> has the files from before." and each path of `stayed` below "These files stayed the same". On `not-known`, show "It is not known if the restore occurred." and read the list again. Each row of the list has "Restore", which opens this dialog. In `undo-controls.tsx`, "Restore undo point <n>" opens it also: remove the dialog of M4-S7-T07.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `REV-29: the dialog shows the files and the later commits` | `src/window/review/restore-dialog.test.tsx` | A plan with two files, one commit and one omitted item shows the two paths, the subject and the cause. "Restore" is disabled before the answer of the plan. |
-| `REV-30: no restore during a turn without a confirmation` | `src/controller/review/restore.test.ts` | With the state `working` and with `unknown`, the result is `failure` with `confirmation-necessary`, and the link got 0 requests `checkpoint.restore`. With `anyway: true` it got 1. |
+| `REV-30: no restore during a turn without a confirmation` | `src/controller/review/restore.test.ts` | On `startTestController`, with a connected supervisor of `startTestSupervisor`: with the state `working` and with `unknown`, the result is `failure` with `confirmation-necessary`, and `received()` has 0 `checkpoint.restore`. With `anyway: true` it has 1. |
 | `REV-30: the window asks before it restores during a turn` | `src/window/review/restore-dialog.test.tsx` | After the code `confirmation-necessary`, `requests` has one `checkpoint.restore`. After "Restore now" it has two, and the second has `anyway: true`. |
-| `REV-29: a changed effect stops the restore` | `src/controller/review/restore.test.ts` | The plan has the effect `e2` and the input `e1`: the result is `failure` with `effect-changed`, and the link got 0 requests `checkpoint.restore`. |
+| `REV-29: a changed effect stops the restore` | `src/controller/review/restore.test.ts` | The plan has the effect `e2` and the input `e1`: the result is `failure` with `effect-changed`, and `received()` has 0 `checkpoint.restore`. |
 
 **Acceptance**
 
@@ -164,37 +163,39 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S8-T02
 - Implements: REV-31, REV-32, REV-57
 - Read: docs/specs/window/review.md section 4.6 "Checkpoints in the window"
-- Files: create `src/controller/review/move-check.ts`; change `src/controller/review/restore.ts`; change `src/window/review/restore-dialog.tsx`; change `src/controller/review/calls.ts`; create `src/controller/review/move-check.test.ts`; change `src/window/review/restore-dialog.test.tsx`; change `tests/e2e/checkpoint-review.test.ts`
+- Files: create `src/controller/review/move-check.ts`; change `src/controller/review/restore.ts`; change `src/window/review/restore-dialog.tsx`; change `src/controller/snapshot/checkpoint-calls.ts`; create `src/controller/review/move-check.test.ts`; change `src/window/review/restore-dialog.test.tsx`; change `src/controller/snapshot/checkpoint-calls.test.ts`; change `tests/e2e/checkpoint-review.test.ts`
 - Gives:
   - `checkMove` in `src/controller/review/move-check.ts`: `checkMove(controller: Controller, workspaceId: string, commits: string[]): Promise<Outcome<"can_move" | "published", "git-failed">>`
 - Uses:
-  - `fetchOrigin` in `src/controller/git-flow/mirror.ts`: `fetchOrigin(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>` (M3-S9-T05b)
   - `restoreForPerson` in `src/controller/review/restore.ts`: `restoreForPerson(controller: Controller, input: RestoreInput, op: string): Promise<Outcome<RestoreAnswer, ErrorCode>>` (M4-S8-T02)
-  - `RestoreInput` in `src/controller/review/restore.ts`: `type RestoreInput = { id: string; n: number; effect: string; branch?: boolean; tell?: boolean; anyway?: boolean }` (M4-S8-T02)
   - `RestoreDialog` in `src/window/review/restore-dialog.tsx`: `RestoreDialog(props: { workspace: Workspace; n: number; onClose: () => void }): ReactNode` (M4-S8-T02)
-  - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `Refresher` in `src/controller/git-flow/refresh.ts`: `interface Refresher { refresh(projectId: string): Promise<Outcome<true, GitRefusal | "not_found">>; baseForStart(projectId: string, branch: string): Promise<Outcome<StartBase, "no_base_commit" | "not_found">>; start(): void; stop(): Promise<void> }` (M1-S5-T09)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `checkpointHandlers` in `src/controller/snapshot/checkpoint-calls.ts`: `checkpointHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T13b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The branch moves back only if the origin does not have the later commits, or if the person decides without an answer of the origin.
 
 **Steps**
-1. In `move-check.ts`, export `checkMove`. Call `fetchOrigin` for the project. Then run `git branch --contains <commit>` in the mirror for each commit. One commit in a branch of the origin gives `success("published")`. No such commit after a successful fetch gives `success("can_move")`.
-2. A fetch that is not `success` gives `unknown("no_answer", <cause>)`, also if the old mirror has none of the commits.
-3. In `reviewHandlers`, the handler `checkpoint.plan` adds `move` to the answer: `{ ok: true }` for `can_move`, `{ ok: false, why }` for `published`, and `{ ok: false, why, unknown: true }` for `unknown` (addition to the specification: `unknown`).
-4. With `branch: true`, `restoreForPerson` calls `checkMove` again before it sends the change. `published` gives `failure("branch-protected", "The origin already has a commit after this checkpoint.")`, also with `anyway: true`. `unknown` without `anyway: true` gives `failure("origin-no-answer", <cause>)`.
+1. In `move-check.ts`, export `checkMove`. Call `controller.refresher.refresh(<project identifier>)`. Then run `git cat-file --batch-check` with `runGit` in the mirror `controllerFiles(controller.directories).mirror(<project identifier>)`, with one commit in each line of `stdin`. For each commit that is not `missing`, run `git for-each-ref --contains <commit> refs/heads/`.
+2. One `for-each-ref` with an output gives `success("published")`. All without an output give `success("can_move")`. A refresh that is not `success` gives `unknown("no_answer", <cause>)`, also if the old mirror has none of the commits. A git command that fails gives `git-failed`.
+3. In `checkpointHandlers`, the handler `checkpoint.plan` takes `move` from `checkMove` in place of its own request to the origin: `{ ok: true }` for `can_move`, `{ ok: false, why }` for `published`, and `{ ok: false, why, unknown: true }` for `unknown` (addition to the specification: `unknown`).
+4. With `branch: true`, `restoreForPerson` calls `checkMove` in place of the earlier branch check, before it sends the change. `published` gives `failure("branch-protected", "The origin already has a commit after this checkpoint.")`, also with `anyway: true`. `unknown` without `anyway: true` gives `failure("origin-no-answer", <cause>)`.
 5. In `RestoreDialog`, add the check box "Also move the branch back". For `ok: false` without `unknown`, it is off and disabled, with the text "The origin already has a commit after this checkpoint."
 6. For `unknown: true`, show "The origin did not answer. It can already have these commits." With the check box on, "Restore" is replaced by the button "Move the branch without an answer", which sends `branch: true` and `anyway: true`.
+7. In `checkpoint-calls.test.ts`, the test `CLI-28: the branch does not move over a published commit` now expects `branch-protected` for the later commit and `origin-no-answer` for the origin without an answer.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-31: a published commit refuses the move` | `src/controller/review/move-check.test.ts` | With real repositories and a commit of the workspace in the origin, `checkMove` gives `published`. `restoreForPerson` with `branch: true` and `anyway: true` gives `failure` with `branch-protected`, and the link got 0 requests `checkpoint.restore`. |
-| `REV-32: an origin without an answer is not a permission` | same | An origin address that refuses the connection gives `kind: "unknown"`, and the answer of `checkpoint.plan` has `move.ok` `false` and `move.unknown` `true`. |
+| `REV-31: a published commit refuses the move` | `src/controller/review/move-check.test.ts` | With real repositories and a commit of the workspace in the origin, `checkMove` gives `published`. `restoreForPerson` with `branch: true` and `anyway: true` gives `failure` with `branch-protected`, and `received()` of the connected test supervisor has 0 `checkpoint.restore`. |
+| `REV-32: an origin without an answer is not a permission` | same | On `startTestController`, a project whose source refuses the connection gives `kind: "unknown"`, and the answer of `checkpoint.plan` has `move.ok` `false` and `move.unknown` `true`. |
 | `REV-32: the dialog shows the condition before the move` | `src/window/review/restore-dialog.test.tsx` | With `unknown: true`, the page has "The origin did not answer. It can already have these commits." With the check box on, the button "Restore" is absent. |
 | `REV-57: the branch moves only after the confirmation` | `tests/e2e/checkpoint-review.test.ts` | With the origin directory renamed, a call with `branch: true` gives `origin-no-answer`, and `git rev-parse HEAD` is the same. With `anyway: true`, `HEAD` is the commit of the checkpoint, and the undo point contains the later commit. |
 
@@ -223,19 +224,19 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `restoreMessage` in `src/controller/review/restore.ts`: `restoreMessage(n: number, result: "done" | "not_known", at: number, head?: string): string`
 - Uses:
-  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { constructor(store: Store, clock: Clock, ids: IdSource); list(workspaceId: string): StoredEntry[]; status(workspaceId: string): { paused: boolean; revision: number }; onChange(listener: (workspaceId: string) => void): void } // and the functions of QueueChanges and QueueRemovals` (M3-S5-T07)
   - `restoreForPerson` in `src/controller/review/restore.ts`: `restoreForPerson(controller: Controller, input: RestoreInput, op: string): Promise<Outcome<RestoreAnswer, ErrorCode>>` (M4-S8-T02)
   - `RestoreAnswer` in `src/controller/review/restore.ts`: `type RestoreAnswer = { undo: Checkpoint; moved: boolean; stayed: string[]; told?: { ok: boolean; why?: string } }` (M4-S8-T02)
   - `RestoreDialog` in `src/window/review/restore-dialog.tsx`: `RestoreDialog(props: { workspace: Workspace; n: number; onClose: () => void }): ReactNode` (M4-S8-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `Controller.news` in `src/controller/components/start-controller.ts`: `controller.news: NewsQueue` (M3-S5-T12)
+  - `NewsQueue` in `src/controller/delivery/news.ts`: `class NewsQueue { add(workspaceId: string, news: News): Promise<Outcome<string, "store-not-writable">>; nextBatch(workspaceId: string): Promise<Outcome<Found<NewsBatch>>>; sent(batch: NewsBatch): Promise<Outcome<true>>; markMaybe(batch: NewsBatch): Promise<Outcome<true>> } // new NewsQueue(deps)` (M3-S5-T12)
 
 **Goal.** After a restore, the agent knows that its files are different, unless the person switched this off.
 
 **Steps**
-1. In `restore.ts`, export `restoreMessage`. For `done` it gives "Mindhead: a person restored checkpoint <n>. The files in /workspace are as they were at <time in UTC>. Read a file again before you change it." With `head`, add " The branch is at commit <12 characters>."
-2. For `not_known` it gives "Mindhead: a person asked for a restore of checkpoint <n>, and its result is not known. Read a file again before you change it."
-3. In `restoreForPerson`, after a `success` and after an `unknown` of the change, and if `tell` is not `false`, call `MessageQueue.add(workspaceId, { text, by: "mindhead" })` one time. The queue sends it at the end of the turn. `head` is given only if `moved` is `true`.
+1. In `restore.ts`, export `restoreMessage`. For `done` it gives "A person restored checkpoint <n>. The files in /workspace are as they were at <time in UTC>. Read a file again before you change it." With `head`, add " The branch is at commit <12 characters>."
+2. For `not_known` it gives "A person asked for a restore of checkpoint <n>, and its result is not known. Read a file again before you change it."
+3. In `restoreForPerson`, after a `success` and after an `unknown` of the change, and if `tell` is not `false`, call `controller.news.add(workspaceId, { text, source: "restore" })` one time, in place of the earlier message. The controller sends it when the agent is idle. `head` is given only if `moved` is `true`.
 4. If `add` gives no `success`, the restore stays a `success`. Give the cause in `told: { ok: false, why }` (addition to the specification). Else give `told: { ok: true }`. A `failure` of the change adds no message.
 5. Put the check box "Tell the agent" into `RestoreDialog`. It is on each time the dialog opens, and its value goes into `tell`. For `told.ok` `false`, show "The agent did not get the message: <why>".
 
@@ -243,9 +244,9 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-33: the agent gets the message unless it is off` | `src/controller/review/restore.test.ts` | `tell` absent and `tell: true` each give one queue entry that contains `restored checkpoint 4`. `tell: false` and a refused restore give none. |
-| `REV-33: a full queue does not make the restore a failure` | same | `add` gives `failure` with `resource-limit`: the result is `success` with `told: { ok: false, why: <the message> }`. |
-| `REV-33: the message is in the conversation of the agent` | `tests/e2e/checkpoint-review.test.ts` | After a restore, `activity.list` has exactly one prompt that contains "a person restored checkpoint". |
+| `REV-33: the agent gets the message unless it is off` | `src/controller/review/restore.test.ts` | `tell` absent and `tell: true` each give one message in `controller.news.nextBatch` whose text contains `restored checkpoint 4`. `tell: false` and a refused restore give `found: false`. |
+| `REV-33: a message that cannot be stored does not make the restore a failure` | same | A store that refuses the write of the message (`faults` of `startTestController`): the result is `success` with `told: { ok: false, why: <the message> }`. |
+| `REV-33: the message is in the conversation of the agent` | `tests/e2e/checkpoint-review.test.ts` | After a restore, `activity.list` has exactly one prompt that contains "A person restored checkpoint". |
 
 **Acceptance**
 
@@ -283,6 +284,8 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `TestRun` in `src/shared/api/types.ts`: `type TestRun = z.infer<typeof testRunSchema>` (M4-S1-T07)
   - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `runRecordedChange` in `src/supervisor/run-recorded-change.ts`: `runRecordedChange(record: OperationRecord, request: { op: string; method: string; params: unknown }, examine: () => Promise<Outcome<Found<unknown>>>, act: () => Promise<Outcome<unknown>>): Promise<Outcome<ChangeAnswer>>` (M2-S6-T05)
+  - `changeAnswerSchema` in `src/shared/link/change-answer.ts`: `const changeAnswerSchema: z.ZodType<ChangeAnswer>` (M2-S6-T04)
 
 **Goal.** The supervisor starts the test command as the user of the agent, and each run ends with one state and a record of what it tested.
 
@@ -293,7 +296,8 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 4. Keep the last 32768 bytes of the standard output and the standard error together, in the sequence of their arrival. Call `deps.send` at the start, at most one time in 1000 ms of `clock` during the run, and at the end.
 5. The exit code 0 gives `passed`, each other code `failed`, `cancel` gives `cancelled`. `stopAll` gives `not completed` with the cause `The workspace stopped during the test run.` A program that does not start gives `not completed` with the cause of the system.
 6. Only the first end of a run counts. A `cancel` after the end gives the run as it is. `cancel` and `stopAll` send `SIGTERM` to the process group.
-7. Replace the placeholder schemas of `tests.run` (`{ op, command, by }`, answer `LinkTestRun`) and `tests.cancel` (`{ op, id }`) in `LINK_CATALOG`. Set the two handlers in `startSupervisor`, send each run with `StateEvents.publish("tests", new Map([[run.id, run]]))`, and call `stopAll` at `SIGTERM`.
+7. In `LINK_CATALOG`, replace the placeholder schemas of `tests.run` (`{ op, command, by }`) and `tests.cancel` (`{ op, id }`). The answer of the two is `changeAnswerSchema`, and its `result` is a `LinkTestRun`. Set the two handlers in `startSupervisor` through `runRecordedChange`; `examine` gives `success(ABSENT)`. `list` uses the base that the handler `repo.diff` keeps; without one it gives `git_failed`.
+8. Keep one map of the newest 20 runs by their identifiers. `send` puts the run into it and calls `StateEvents.publish("tests", <a copy of the complete map>)`: `publish` tells each absent item as removed. Call `stopAll` at `SIGTERM`.
 
 **Tests**
 
@@ -337,7 +341,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The calls `tests.run` and `tests.cancel` control a test run in a real workspace.
 
@@ -345,15 +350,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `reviewHandlers`, add `tests.run`. Without `command`, take the setting `testCommand` of the project. If the project has none, give `failure("parameter-not-valid", "The project has no test command.")`.
 2. Send `tests.run` with `changeWorkspace`, the command and `by: "person"`. The error `in_progress` gives the code `state-not-permitted`, and `git_failed` gives `git-failed`.
 3. Add `tests.cancel`. It sends `{ id: run }`. The error `no_run` gives `object-not-known`.
-4. In the end-to-end test, use `forEachTarget("test-run", ...)`. Start the command `id; hostname; grep Cap /proc/self/status`, and run the same line in a shell of the agent with the prompt of the scripted agent.
+4. In the end-to-end test, use `forEachTarget("test-run", ...)`. The scripted agent runs `$ { id; hostname; grep Cap /proc/self/status; } > /tmp/agent.txt`. Start the same command with `tests.run` of the field `client`, with the output file `/tmp/run.txt` and `; touch /tmp/run.done` at its end. Look for `/tmp/run.done` with `exec` each 200 ms, at most 30000 ms.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-35: the command has the permissions of the agent` | `tests/e2e/test-run.test.ts` | The output of the test run and the output of the same line in the shell of the agent are equal. |
-| `REV-37: a stop of the workspace ends the run as not completed` | same | A run of `sleep 600` and `workspace.stop`: the last event `tests` of this run has the state `not completed`. |
-| `REV-37: a second run during a run is refused` | `src/controller/review/calls.test.ts` | The recording link answers with the error `in_progress: `. The result is `failure` with `state-not-permitted`. |
+| `REV-35: the command has the permissions of the agent` | `tests/e2e/test-run.test.ts` | `exec(["cat", "/tmp/run.txt"])` and `exec(["cat", "/tmp/agent.txt"])` give the same text. |
+| `REV-37: a second run during a run is refused` | `src/controller/review/calls.test.ts` | On `startTestController`, the connected supervisor of `startTestSupervisor` answers `tests.run` with the error `in_progress: A test run is active.` The result is `failure` with `state-not-permitted`. |
 
 **Acceptance**
 
@@ -363,7 +367,7 @@ bun test tests/e2e/test-run.test.ts
 bun run check
 ```
 
-Expected: `6 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `tests.run` never starts a command that no person or project setting gave.
@@ -416,35 +420,35 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 
 ### M4-S8-T06b Send the time limit of the project
 
-- Size: medium
+- Size: small
 - Depends on: M4-S8-T05b, M4-S8-T06
 - Implements: none
 - Secondary: REV-36, REV-53
 - Read: docs/specs/window/review.md section 4.7 "The test run"
-- Files: change `src/controller/review/calls.ts`; change `src/shared/project-settings.ts` (only if step 2 finds no check); change `src/controller/review/calls.test.ts`; change `tests/e2e/test-run.test.ts`
+- Files: change `src/controller/review/calls.ts`; change `src/controller/review/calls.test.ts`; change `tests/e2e/test-run.test.ts`
 - Gives: none
 - Uses:
-  - `checkSettings` in `src/shared/project-settings.ts`: `checkSettings(values: Record<string, unknown>, known: KnownValues): Outcome<CheckedSettings, "not_permitted">` (M1-S5-T05)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
   - `endRunProcesses` in `src/supervisor/review/run-processes.ts`: `endRunProcesses(run: { id: string; session: number }, clock: Clock): Promise<Outcome<true, "still_running">>` (M4-S8-T06)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** A person sets the time limit of a project, and each test run gets it.
 
 **Steps**
 1. In `calls.ts`, set `TEST_LIMIT_DEFAULT_MINUTES = 10 // REV-53`. The handler `tests.run` sends `limitMinutes` with the setting `testMinutes` of the project from `projectKind`, or this default.
-2. The check of `testMinutes` (an integer from 1 to 60) is in the project settings since M1-S5. If the first test of this card shows that it is absent, add it to `checkSettings` in `src/shared/project-settings.ts`.
-3. In the end-to-end test, start `sleep 4711` with `tests.run`, wait until the state is `in progress`, call `tests.cancel`, and list the processes of the workspace with the scripted agent.
+2. The check of `testMinutes` (an integer from 1 to 60) is in the project settings since M1-S5-T05. The first test of this card shows it. Add no second check.
+3. In the end-to-end test, start `sleep 4711` with `tests.run` of the field `client`. Its answer has the state `in progress` and the identifier. Call `tests.cancel` with it, and list the processes with `exec(["ps", "-eo", "args"])`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-53: a project stores 1 and 60 minutes and sends 10 without a value` | `src/controller/review/calls.test.ts` | `project.update` with `testMinutes` 0 and 61 gives `parameter-not-valid`, and 1 and 60 give `success`. For a project without a value, the recording link gets `limitMinutes: 10`. |
+| `REV-53: a project stores 1 and 60 minutes and sends 10 without a value` | `src/controller/review/calls.test.ts` | `project.update` with `testMinutes` 0 and 61 gives `parameter-not-valid`, and 1 and 60 give `success`. For a project without a value, the connected supervisor of `startTestSupervisor` gets `tests.run` with `limitMinutes: 10`. |
 | `REV-36: no process stays in a real workspace after a cancel` | `tests/e2e/test-run.test.ts` | After `tests.cancel` of `sleep 4711`, the output of `ps -eo args` in the workspace has no line with `sleep 4711`. |
 
 **Acceptance**
@@ -455,7 +459,7 @@ bun test tests/e2e/test-run.test.ts
 bun run check
 ```
 
-Expected: `7 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
+Expected: `7 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The number 10 as the default limit is only in `src/controller/review/calls.ts`.
@@ -518,17 +522,17 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S8-T07
 - Implements: REV-42, REV-43
 - Read: docs/specs/window/review.md section 4.8 "Comparable test runs"
-- Files: change `src/shared/test-runs.ts`; create `src/supervisor/review/run-record.ts`; change `src/supervisor/review/test-run.ts`; change `src/supervisor/supervisor.ts`; change `src/shared/test-runs.test.ts`; change `src/supervisor/review/test-run.test.ts`; create `src/supervisor/review/run-record.test.ts`
+- Files: change `src/shared/test-runs.ts`; create `src/supervisor/review/run-record.ts`; change `src/supervisor/review/test-run.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/supervisor.test.ts`; change `src/shared/test-runs.test.ts`; change `src/supervisor/review/test-run.test.ts`; create `src/supervisor/review/run-record.test.ts`
 - Gives:
   - `isComparable` in `src/shared/test-runs.ts`: `isComparable(now: LinkTestRun, earlier: LinkTestRun): boolean`
   - `groupFailures` in `src/shared/test-runs.ts`: `groupFailures(now: LinkTestRun, earlier: LinkTestRun | undefined): { newlyFailed: TestCase[]; failedBefore: TestCase[]; noEarlierResult: TestCase[] }`
   - `RunRecord` in `src/supervisor/review/run-record.ts`: `class RunRecord { constructor(file: string); load(): Promise<LinkTestRun[]>; save(runs: LinkTestRun[]): Promise<Outcome<true, "not_saved">> }`
+  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string; noEarlierResult?: TestCase[]; comparedWith?: string }`
 - Uses:
   - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
   - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
   - `TestCase` in `src/shared/api/types.ts`: `type TestCase = z.infer<typeof testCaseSchema>` (M4-S1-T07)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
 
 **Goal.** The person sees which tests the work of the agent broke, and no wrong claim about it.
 
@@ -538,7 +542,7 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 3. If a report has a key more than one time and the states are not all equal, put the test into `noEarlierResult`.
 4. In `run-record.ts`, export `RunRecord` for the file `/home/agent/.mindhead/test-runs.json` with the last 20 runs. Write a new file and rename it, with the mode `0600`. `load` gives an empty list for an absent file and for a damaged one, and renames the damaged file to "test-runs.bad".
 5. At the end of a run, `TestRuns` looks back through the record for the newest comparable run. It fills `newlyFailed`, adds `noEarlierResult` and the identifier `comparedWith` (additions to the specification), and saves the record.
-6. At its start, `startSupervisor` loads the record and publishes each run with the event `tests`. A loaded run with `in progress` becomes `not completed` with the cause `The workspace stopped during the test run.`
+6. At its start, `startSupervisor` loads the record into its map of runs. A loaded run with `in progress` becomes `not completed` with the cause `The workspace stopped during the test run.` The answer to `hello` has the runs of the map in the field `tests`, as a list. In `supervisor.test.ts`, the field `tests` of a new supervisor is now `[]` and not `not_known`.
 
 **Tests**
 
@@ -569,34 +573,35 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 - Implements: REV-40, REV-41
 - Secondary: REV-54
 - Read: docs/specs/interfaces/data-model.md table 4 row "Test run"; docs/specs/interfaces/server-interface.md table 23
-- Files: create `src/controller/review/test-runs.ts`; change `src/controller/review/calls.ts`; change `src/controller/server-interface/state.ts`; change `src/shared/records/messages.ts`; create `src/controller/review/test-runs.test.ts`
+- Files: create `src/controller/review/test-runs.ts`; change `src/controller/review/calls.ts`; change `src/controller/server-interface/state.ts`; change `src/shared/records/kept.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/review/test-runs.test.ts`
 - Gives:
   - `TestRunStore` in `src/controller/review/test-runs.ts`: `class TestRunStore { constructor(store: Store, clock: Clock); record(workspaceId: string, run: unknown): Promise<Outcome<true, "not_valid" | "no_workspace">>; list(workspaceId: string): LinkTestRun[]; endLost(workspaceId: string, active: string[]): Promise<number> }`
   - `isForOlderFiles` in `src/controller/review/test-runs.ts`: `isForOlderFiles(run: LinkTestRun, changes: ChangeSummary | undefined): "same" | "older" | "not known"`
   - `startTestRun` in `src/controller/review/test-runs.ts`: `startTestRun(controller: Controller, workspaceId: string, command: string, operationId: string): Promise<Outcome<{ run: string }, ErrorCode>>`
+  - `TestRunRecord` in `src/shared/records/kept.ts`: `type TestRunRecord = { workspaceId: string; id: string; command: string; commit: string; uncommitted: boolean; state: string; startedAt: number; endedAt?: number; failedTests: string[]; output: string; run?: Record<string, unknown> }`
 - Uses:
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `testRunKind` in `src/shared/records/kept.ts`: `const testRunKind: RecordKind<TestRunRecord>` (M0-S3-T06c)
-  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
+  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string; noEarlierResult?: TestCase[]; comparedWith?: string }` (M4-S8-T08)
   - `limitCases` in `src/shared/test-runs.ts`: `limitCases(cases: TestCase[]): { cases: TestCase[]; cut: boolean }` (M4-S8-T07)
   - `limitOutput` in `src/shared/test-runs.ts`: `limitOutput(output: Uint8Array): { text: string; cut: boolean }` (M4-S8-T07)
   - `ChangeSummary` in `src/shared/api/types.ts`: `type ChangeSummary = { version: string; files: number; additions: number; deletions: number; touched?: string[] }` (M4-S7-T05)
-  - `changeSummary` in `src/controller/review/change-summary.ts`: `changeSummary(controller: Controller, workspaceId: string): Found<ChangeSummary>` (M4-S7-T05b)
   - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
-  - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `RunRecord` in `src/supervisor/review/run-record.ts`: `class RunRecord { constructor(file: string); load(): Promise<LinkTestRun[]>; save(runs: LinkTestRun[]): Promise<Outcome<true, "not_saved">> }` (M4-S8-T08)
+  - `onLinkOpen` in `src/controller/lifecycle/control.ts`: `onLinkOpen(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The 20 newest test runs of a workspace are available also when it does not run, and each one tells if the files changed after it.
 
 **Steps**
-1. In `test-runs.ts`, export `TestRunStore`. `record` checks the run with the schema of `LinkTestRun`, applies `limitCases` and `limitOutput` again, because the supervisor is not a trusted source, and writes it with `testRunKind`. Extend the schema of `testRunKind` to the fields of `LinkTestRun`.
+1. In `test-runs.ts`, export `TestRunStore`. `record` checks the run with the schema of `LinkTestRun`, applies `limitCases` and `limitOutput` again (the supervisor is not trusted), and writes it with `testRunKind`. In `kept.ts`, add the optional field `run` to its record: the complete `LinkTestRun`. The other fields get the values of the same meaning, and `failedTests` the names of the failed tests.
 2. Keep `TEST_RUNS_LIMIT = 20 // REV-41` for each workspace. In the same transaction, delete the oldest ended run above the limit, and never one with `in progress`.
-3. Call `record` for each value of the event `tests` through `onStateEvent("tests", ...)`. Export `startTestRun` in `test-runs.ts`: move the link request of the existing `tests.run` handler into it, retaining the deadline, initiator and operation identifier. Record the successful answer, then return its run identifier. The handler and orchestration call this function.
-4. At its start, the supervisor publishes each run of its `RunRecord` (M4-S8-T08). After the first event of a new link, call `endLost`. Each stored run `in progress` that is not in `active` gets `not completed` with the cause `The workspace stopped during the test run.`
+3. Export `startTestRun`: move the link request of the handler `tests.run` into it, and keep the time limit, `by` and the operation identifier. Record the successful answer, then return its run identifier. The handler and the orchestration call this function.
+4. In `start-controller.ts`, call `record` for each value of `set` of the event `tests` with `onStateEvent`. At each `onLinkOpen(controller, ...)`, read the list `link.status().hello?.tests`: call `record` for each run, then `endLost` with the identifiers in progress. Each other stored run `in progress` gets `not completed` with the cause `The workspace stopped during the test run.`
 5. Export `isForOlderFiles`. It compares `run.tree` with `changes.version`. Without a summary, for example in a stopped workspace, it gives `not known`.
-6. In `reviewHandlers`, add `tests.list`: the runs from the store, newest first, without `cases` and `output`, each with the field `files` of `isForOlderFiles` (addition to the specification). Add `tests.get`: the full run. Neither sends a link request.
-7. In `STATE_READERS.workspace`, add the field `lastTestRun` with the newest run without `cases` and `output`.
+6. In `reviewHandlers`, add `tests.list`: the runs from the store, newest first, without `cases` and `output`, each with the field `files` of `isForOlderFiles` for the summary of "change-summary.ts" (addition to the specification). Add `tests.get`: the full run. Neither sends a link request.
+7. In `state.ts`, the reader of the workspaces adds the field `lastTestRun` with the newest run without `cases` and `output`.
 
 **Tests**
 
@@ -605,8 +610,8 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 | `REV-41: the 20 newest runs stay without a running workspace` | `src/controller/review/test-runs.test.ts` | 21 runs of a stopped workspace: `list` gives 20 without the oldest one. After a new open of the store, the list is equal. |
 | `REV-40: a change after the run makes its result older` | same | An equal version gives `same`, a different one `older`, and an absent summary `not known`. |
 | `REV-54: the controller applies the limits again` | same | A run with 600 tests and 40000 bytes of output is stored with 500 tests, 32768 bytes and `cut: true`. An object without `state` gives `failure` with `not_valid`, and the list is the same. |
-| `REV-41: a run of a lost workspace does not stay in progress` | same | `endLost(id, [])` gives the stored run the state `not completed` and the cause of step 4. A run in `active` stays `in progress`. |
-| `REV-41: starting through the shared operation records the run` | same | A recording link answers with a run `r1` in progress. `startTestRun` sends one `tests.run` with the supplied operation identifier, returns `{ run: "r1" }` and stores `r1` for the workspace. |
+| `REV-41: a run of a lost workspace does not stay in progress` | same | `endLost(id, [])` gives the stored run the state `not completed` and the cause of step 4. A run in `active` stays `in progress`. After `connect` with a supervisor whose `hello` has `tests: []`, a stored run `in progress` has the state `not completed`. |
+| `REV-41: starting through the shared operation records the run` | same | On `startTestController`, the connected supervisor of `startTestSupervisor` answers with a run `r1` in progress. `startTestRun` sends one `tests.run` with the supplied operation identifier, returns `{ run: "r1" }` and stores `r1` for the workspace. |
 
 **Acceptance**
 
@@ -736,7 +741,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `buildFailureMessage` in `src/window/review/failure-message.ts`: `buildFailureMessage(run: LinkTestRun, selected: TestCase[]): { text: string; absent: number }`
 - Uses:
   - `quoteBlock` in `src/shared/quote.ts`: `quoteBlock(text: OutsideText): string` (M4-S7-T10)
-  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
+  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string; noEarlierResult?: TestCase[]; comparedWith?: string }` (M4-S8-T08)
   - `TestCase` in `src/shared/api/types.ts`: `type TestCase = z.infer<typeof testCaseSchema>` (M4-S1-T07)
   - `TestsView` in `src/window/review/tests-view.tsx`: `TestsView(props: { workspace: Workspace; item: Record<string, string> }): ReactNode` (M4-S8-T10b)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
@@ -832,14 +837,17 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
   - `fileErrorDetails` in `src/controller/review/file-errors.ts`: `fileErrorDetails(message: string): { reason: "absent" | "not_readable" | "outside" | "too_large"; size?: number }` (M4-S7-T12)
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
-  - `listCommits` in `src/supervisor/review/changes.ts`: `listCommits(repo: string, base: string): Promise<Outcome<{ commits: { id: string; subject: string; at: number }[]; more: boolean }, "git_failed">>` (M4-S8-T12)
+  - `readChanges` in `src/controller/review/calls.ts`: `readChanges(controller: Controller, workspaceId: string, path?: string): Promise<Outcome<ChangeList & { text?: string; size?: number }, ErrorCode>>` (M4-S7-T01b)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>` (M4-S1-T01)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
 
 **Goal.** The call `repo.against` gives the versions of one file in two workspaces, and `repo.log` the commits of an agent.
 
 **Steps**
-1. In `against.ts`, export `readAgainst`. Ask each of the two workspaces, at the same time, for `repo.diff` without a path, which gives the present `base`, and for `fs.read` with the path below /workspace.
+1. In `against.ts`, export `readAgainst`. Ask each of the two workspaces, at the same time, with `readChanges`, which gives the present `base`, and with `askWorkspace` for `fs.read` with the path below /workspace.
 2. A failure of `fs.read` with the reason `absent` of `fileErrorDetails` gives a `Side` without `data`.
 3. Each other failure of one side is the `failure` of the call. An `unknown` of one side is the `unknown` of the call. Never give a `Side` without `data` for the two.
 4. Add the handlers `repo.against` and `repo.log` to `reviewHandlers`. `repo.log` sends the base and the main branch, as `repo.diff` does.
@@ -848,9 +856,9 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `REV-48: the answer has the base of each side` | `src/controller/review/against.test.ts` | Two recording links with the bases `b1` and `b2` give `first.base` `b1` and `second.base` `b2`. |
-| `REV-47: an absent file and a failed read are different` | same | The error `absent` of one link gives a `Side` without the field `data`. The error `not_readable` gives `failure`, and a closed link gives `kind: "unknown"`. |
-| `REV-46: repo.log gives the commits of the supervisor` | `src/controller/review/calls.test.ts` | The recording link gets `repo.log` with the base of the record. The result has the two commits of its answer. |
+| `REV-48: the answer has the base of each side` | `src/controller/review/against.test.ts` | `startTestServer`, `seedWorkspaces` with two names, and `connectSupervisor` with a supervisor of `startTestSupervisor` for each. Two answers to `repo.diff` with the bases `b1` and `b2` give `first.base` `b1` and `second.base` `b2`. |
+| `REV-47: an absent file and a failed read are different` | same | The error `absent: /workspace/a` of one supervisor gives a `Side` without the field `data`. The error `not_readable` gives `failure`, and a supervisor that ends after the request gives `kind: "unknown"`. |
+| `REV-46: repo.log gives the commits of the supervisor` | `src/controller/review/calls.test.ts` | The connected test supervisor gets `repo.log` with the base of the record. The result has the two commits of its answer. |
 
 **Acceptance**
 
@@ -883,10 +891,10 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `workspaceSign` in `src/window/client-state/signs.ts`: `workspaceSign(shown: string): Sign` (M4-S2-T08)
   - `agentSign` in `src/window/client-state/signs.ts`: `agentSign(agent: { state: string; waitsFor?: "person" | "agent" }, unseenResult: boolean): Sign` (M4-S2-T08)
   - `TEST_SOURCE_TEXT` in `src/window/review/tests-view.tsx`: `const TEST_SOURCE_TEXT = "This result comes from the workspace of the agent. The agent can change the tests and their result."` (M4-S8-T10b)
-  - `readAgainst` in `src/controller/review/against.ts`: `readAgainst(controller: Controller, input: { id: string; other: string; path: string }): Promise<Outcome<{ first: Side; second: Side }, ErrorCode>>` (M4-S8-T12b)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
 
 **Goal.** One page shows two to four agents of a project next to each other, with unknown values shown as unknown.
 
@@ -944,7 +952,6 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
 **Goal.** One control gives comparable test results, and one selection puts the other agents out of use after a confirmation.
@@ -955,7 +962,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 3. Each column has the button "Keep this agent". It opens a `Dialog` with the title "Archive the other agents?". It names each other agent, with its state, the number of its entries `InboxEntry` in the state, and "Its volumes stay. You can bring it back."
 4. The button "Archive <n> agents" sends `workspace.archive` with `archived: true` for each other agent. Nothing goes out before this press. The focus is on the button "Stop" when the dialog opens.
 5. Show one line for each agent: "Archived" for a success, the cause for a failure, or "Not known if it is archived" with the cause. "Try again" sends only the calls that gave no success. The dialog stays until the person closes it.
-6. In the end-to-end test, use `forEachTarget("comparison", ...)` with two workspaces and the project command `true`. List the volumes with `runProgram` and the engine program of the target.
+6. In the end-to-end test, use `forEachTarget("comparison", ...)` with two workspaces and the project command `true`. Make each call through the field `client` of a workspace. List the volumes with `runProgram` and the engine program of the target.
 
 **Tests**
 
@@ -985,7 +992,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Size: small
 - Depends on: M4-S8-T13
 - Implements: none
-- Secondary: DAT-27, CMP-7
+- Secondary: DAT-27, CMP-7, REV-37
 - Read: docs/specs/interfaces/data-model.md table 14; docs/specs/controller/components.md, the line of CMP-7
 - Files: create `tests/e2e/records.test.ts`
 - Gives: none
@@ -993,10 +1000,6 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
-  - `RunRecord` in `src/supervisor/review/run-record.ts`: `class RunRecord { constructor(file: string); load(): Promise<LinkTestRun[]>; save(runs: LinkTestRun[]): Promise<Outcome<true, "not_saved">> }` (M4-S8-T08)
-  - `TestRuns` in `src/supervisor/review/test-run.ts`: `class TestRuns { constructor(deps: TestRunDeps); start(request: { command: string; by: string; limitMinutes: number }): Promise<Outcome<LinkTestRun, "in_progress" | "git_failed" | "limit">>; cancel(id: string): Promise<Outcome<LinkTestRun, "no_run">>; stopAll(): Promise<void> }` (M4-S8-T06)
-  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
 
 **Goal.** The files of a checkpoint, a test run and a message are there after a restart of a workspace, and each step of a test run reaches the controller.
 
@@ -1004,8 +1007,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 1. In `tests/e2e/records.test.ts`, use `forEachTarget("records", ...)` and one scripted workspace. Take a checkpoint with `checkpoint.take`, do a test run with the command `true`, and send a text with `agent.say`.
 2. Read with the scripted agent: the output of `git show-ref`, and the SHA-256 of "/home/agent/.mindhead/test-runs.json" and "/home/agent/.mindhead/deliveries.json".
 3. Restart the workspace with `workspace.stop` and `workspace.start`, which replaces its containers. Read the three values again. The references `refs/mindhead/checkpoints/` of the first list must be in the second list with the same commits. The start can add new ones.
-4. For CMP-7, record each value of `lastTestRun` of the workspace from the state connection, while a test run with the command `sleep 2` starts and ends, and while a second one is cancelled.
-5. If a test shows a defect, correct it in the file that the failure names, and name this file in the message of the commit.
+4. For CMP-7, read the field `lastTestRun` of `workspace()` each 100 ms and record each new state, while a test run with the command `sleep 2` starts and ends, and while a second one is cancelled.
+5. For REV-37, start `sleep 600` with `tests.run`, call `workspace.stop`, and read `tests.list` until the run is not `in progress`, at most 30000 ms. If a test shows a defect in a file of an earlier card, write a question that names the file.
 
 **Tests**
 
@@ -1013,6 +1016,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `DAT-27: the files of a checkpoint, a test run and a message stay` | `tests/e2e/records.test.ts` | After the restart, the checkpoint references are there with equal commits. `tests.list` and the list of the delivery record have the entries from before. |
 | `CMP-7: each change of a test run reaches the controller` | same | The recorded states are `in progress` and `passed` for the first run, and `in progress` and `cancelled` for the second. |
+| `REV-37: a stop of the workspace ends the run as not completed` | same | The run of `sleep 600` has the state `not completed` and the cause `The workspace stopped during the test run.` |
 
 **Acceptance**
 
@@ -1021,7 +1025,7 @@ bun test tests/e2e/records.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The container identifiers before and after the restart are different, and the test compares them.

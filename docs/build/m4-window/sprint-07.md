@@ -132,7 +132,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `src/controller/review/calls.ts`, export `askWorkspace`. Take the link with `linkToWorkspace`. A failure of it goes back as it is. Send the request with `requestRead(link, method, params, 2)`. A `failure` becomes `failure(refused, <message>)`. An `unknown` stays `unknown` with its cause. Import the types of the signatures from the same files as `state.ts` does.
-2. Export `readChanges`. It reads `baseCommit` and `projectId` from the record `workspaceKind`, and the setting `defaultBranch` of the project from `projectKind`. It calls `askWorkspace` with `repo.diff`, `{ base, mainBranch, path }` and the code `git-failed`. Export `reviewHandlers` with the handler `repo.diff`, which gives the result of `readChanges`.
+2. Export `readChanges`. It reads `baseCommit` and `projectId` from the record `workspaceKind`, and the setting `mainBranch` of the project from `projectKind`. It calls `askWorkspace` with `repo.diff`, `{ base, mainBranch, path }` and the code `git-failed`. Export `reviewHandlers` with the handler `repo.diff`, which gives the result of `readChanges`.
 3. A workspace that is not in the store gives `failure("object-not-known", "The workspace is not known.")`.
 4. In `productHandlers` of `state.ts`, join `reviewHandlers(controller)`. Omit the thin entry `repo.diff` of `viewHandlers` when joining its map. Preserve the duplicate-name check for the other entries.
 5. In the end-to-end test, use `forEachTarget("review", ...)` and start one workspace with `startScriptedWorkspace`. Its prompt commits `a.txt`, stages `b.txt`, changes the tracked file `c.txt`, makes `d.txt`, adds the pattern "e.log" to the ignore file in the first commit and makes `e.log`. Wait for marker 1, then call `repo.diff` through the field `client` of the workspace.
@@ -409,7 +409,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** The person sees when the shown diff is old, and a viewed mark applies only to the changes that the person saw.
 
 **Steps**
-1. In `change-summary.ts`, export `connectChangeSummaries`. It calls `onStateEvent(controller, "changes", ...)` and keeps `set.summary` of each event for its workspace, in one map for each controller. For each `onLinkOpen(controller, ...)` it calls `readChanges` and makes the summary from the answer: an unchanged tree sends no event. In `start-controller.ts`, call it one time, before the first host check.
+1. In `change-summary.ts`, export `connectChangeSummaries`. It calls `onStateEvent(controller, "changes", ...)` and keeps `set.summary` of each event for its workspace in one map. For each `onLinkOpen(controller, ...)` it calls `readChanges` and makes the summary from the answer: an unchanged tree sends no event. In `start-controller.ts`, call it one time, before the first host check.
 2. Export `changeSummary`. It checks the value with the schema of `ChangeSummary`. A value that does not agree, and a workspace without a value, give `ABSENT`.
 3. In `state.ts`, the reader `STATE_READERS.workspace` puts a found summary into the field `changes` of the `Workspace`. If it is absent, the field is absent. Never write a summary with 0 files for it.
 4. In `ChangesView`, compare `workspace.changes.version` with the `version` of the shown list. If the two differ, draw a `<p role="status">` (the stale mark) with "The files changed. This list is old." above the list, and call `again()` of `useRead` one time for this version.

@@ -968,7 +968,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `AgentTestDeps` in `src/supervisor/review/agent-test-runs.ts`: `type AgentTestDeps = { testCommand: () => Promise<Found<string>>; tree: () => Promise<{ commit: string; uncommitted: boolean; tree: string }>; send: (run: LinkTestRun) => void }`
   - `AgentTestRuns` in `src/supervisor/review/agent-test-runs.ts`: `class AgentTestRuns { constructor(deps: AgentTestDeps); seen(event: ActivityEvent): Promise<void>; turnEnded(at: number): void }`
 - Uses:
-  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
+  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string; noEarlierResult?: TestCase[]; comparedWith?: string }` (M4-S8-T08)
   - `TestRunState` in `src/shared/test-runs.ts`: `type TestRunState = "in progress" | "passed" | "failed" | "cancelled" | "not completed"` (M4-S8-T05)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
