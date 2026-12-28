@@ -106,6 +106,7 @@ Expected: `3 pass`, `0 fail`; one line that starts with `podman@ssh://`; exit co
   - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = ({ kind: "local" } | { kind: "shell"; prefix: readonly string[] }) & { env?: Readonly<Record<string, string>>; withoutEnv?: readonly string[] }` (M1-S5-T01)
   - `quoteCommand` in `src/controller/transport/quote.ts`: `quoteCommand(argv: readonly string[]): string` (M1-S1-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `openHostStream` in `src/controller/transport/host-command.ts`: `openHostStream(route: HostRoute, argv: readonly string[]): ByteProcess` (M2-S5-T06b)
 
 **Goal.** `runHostCommand` has a route `ssh`, which starts the `ssh` program with the correct options.
 
@@ -113,7 +114,7 @@ Expected: `3 pass`, `0 fail`; one line that starts with `podman@ssh://`; exit co
 1. In `ssh-arguments.ts`, export `sshArguments`. It is pure and gives in this sequence: `-T`, `-o BatchMode=yes` (only for `batch`), `-o ConnectTimeout=10`, `-o ServerAliveInterval=15`, `-o ServerAliveCountMax=3`, `-o ForwardAgent=no`, `-o ForwardX11=no`, `-o ClearAllForwardings=yes`, `-o PermitLocalCommand=no`.
 2. Then come `-o ControlMaster=auto`, `-o ControlPersist=600`, `-o ControlPath=` with the parameter `controlPath`, `-p <port>` and `-i <identityFile>`, if they have values, `--` and `<target>`.
 3. In `ssh-route.ts`, export `makeSshRoute`. `directory` is the directory of the control sockets. The control path is `<directory>/0` until T05.
-4. In `host-command.ts`, export `routeCommand`. It gives the words of the local process: `argv` for the route `local`, `[...prefix, quoteCommand(argv)]` for `shell`, and `["ssh", ...sshArguments(...), quoteCommand(argv)]` for `ssh`. Let `runHostCommand` use it.
+4. In `host-command.ts`, export `routeCommand`. It gives the words of the local process: `argv` for the route `local`, `[...prefix, quoteCommand(argv)]` for `shell`, and `["ssh", ...sshArguments(...), quoteCommand(argv)]` for `ssh`. Let `runHostCommand` and `openHostStream` use it. A `failure` of it gives a stream that ends at once with the message as the cause.
 5. For the route `ssh`, the exit codes 255 and 127 have the same meaning as for `shell`: `unknown` with the cause `connection_lost` or `no_engine_program`, and standard error as `externalText`.
 6. In `fake-ssh.ts`, export `makeFakeSsh`. It makes a temporary directory with a program `ssh`, which writes its arguments as one JSON line to a log file and does the action of a rule file. `ask` prints the question on `/dev/tty`, reads one line from it and exits with 0. The program is a Bun script with a line `#!`.
 7. A test puts `directory` first into the `PATH` of `env` of the route.
@@ -149,29 +150,30 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: TRN-3
 - Secondary: TST-10
 - Read: docs/specs/hosts/transport.md section 4 "The route to a host"; docs/build/conventions.md section 6.4
-- Files: change `src/controller/hosts/host-service.ts`; change `src/controller/hosts/host-service.test.ts`; change `src/controller/containers/host-engine.ts`; change `src/testing/e2e-target.ts`; change `src/testing/e2e-target.test.ts`; create `tests/e2e/ssh.test.ts`
+- Files: change `src/controller/hosts/host-service.ts`; change `src/controller/hosts/host-service.test.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/git-flow/engine-address.ts`; change `src/controller/git-flow/engine-push.ts`; change `src/testing/e2e-target.ts`; change `src/testing/e2e-target.test.ts`; create `tests/e2e/ssh.test.ts`
 - Gives:
-  - `sshAccess` in `src/controller/hosts/host-service.ts`: `sshAccess(host: HostRecord, options: { directory: string; clock: Clock; env?: Record<string, string> }): HostAccess`
+  - `sshAccess` in `src/controller/hosts/host-service.ts`: `sshAccess(host: HostRecord, options: { directory: string; clock: Clock; ids: IdSource; env?: Record<string, string> }): HostAccess`
+  - `productAccess` in `src/controller/hosts/host-service.ts`: `productAccess(programs: EnginePrograms, options: { directory: string; clock: Clock; ids: IdSource }): HostServiceDeps["accessOf"]`
 - Uses:
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
   - `routeCommand` in `src/controller/transport/host-command.ts`: `routeCommand(route: HostRoute, argv: readonly string[]): Outcome<string[], string>` (M3-S13-T02)
-  - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps & { reconcile: ReconcileHost; problems: Problems; countRunning: (hostId: string) => number }): HostService` (M1-S2-T14)
-  - `HostAccess` in `src/controller/hosts/examination.ts`: `type HostAccess = { route: HostRoute; programs: EnginePrograms; clock: Clock; ids: IdSource }` (M1-S2-T06)
   - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M0-S3-T02)
-  - `openStream` in `src/controller/containers/host-engine.ts`: `HostEngine.openStream(args: string[]): Outcome<ByteProcess>` (M2-S5-T07)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
-  - `parseTestTargets` in `src/testing/e2e-target.ts`: `parseTestTargets(text: string | undefined): Outcome<TestTarget[], "not_valid">` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
   - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
   - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
+  - `localAccess` in `src/controller/hosts/host-service.ts`: `localAccess(programs: EnginePrograms, clock: Clock, ids: IdSource): HostServiceDeps["accessOf"]` (M1-S2-T08)
+  - `enginePrograms` in `src/controller/hosts/select-engine.ts`: `enginePrograms(route: HostRoute, clock: Clock): EnginePrograms` (M1-S2-T04)
+  - `engineAddress` in `src/controller/git-flow/engine-address.ts`: `engineAddress(engine: EngineAccess, args: readonly string[]): { address: string; env: Record<string, string> }` (M3-S9-T01)
+  - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
 
 **Goal.** A host record with SSH settings gets its engine commands through `ssh`, and the end-to-end tests accept the SSH test target.
 
 **Steps**
-1. In `host-service.ts`, export `sshAccess`. It gives the programs `podman` and `docker` with the route of `makeSshRoute`. `directory` is `controlSockets` of the directories of the controller.
-2. Let the default `accessOf` use it for a host with `ssh`, in the place of the refusal `remote hosts come with M3-S13`. Keep one route object for each host identifier, so that all commands of a host share it. Make a new one only if the SSH settings differ.
-3. In `host-engine.ts`, let `openStream` take the words of its process from `routeCommand`. A link to a remote workspace thus goes through `ssh` also.
+1. In `host-service.ts`, export `sshAccess`. `route` is that of `makeSshRoute`, and `programs` are those of `enginePrograms` for this route.
+2. Export `productAccess`: `localAccess` for a host without `ssh`, and `sshAccess` for one with it. `start-controller.ts` uses it in each place of `localAccess`, one time for all parts. `directory` is `controlSockets` of the directories. Keep one route object for each host identifier, so that all commands of a host share it. Make a new one only if the SSH settings differ.
+3. In `engineAddress`, take the words from `routeCommand` for a route `ssh`. A `failure` of it gives the address `ext::false`, thus git fails and no `ssh` starts. Let `enginePush` make its address with `engineAddress` for each route.
 4. In `e2e-target.ts`, delete the error `the SSH test target needs M3-S13`. For a target with `ssh://`, `engine.route` comes from `makeSshRoute` with the user, the host and the port of the entry.
 5. For such a target, put `bin` of the directory of `sshd-start.sh` first into `PATH` of the route and of `process.env`. The product code thus has no option for tests.
 
@@ -191,7 +193,7 @@ bun test tests/e2e/ssh.test.ts
 bun run check
 ```
 
-Expected: `15 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `17 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `tests/e2e/ssh.test.ts` starts and stops its own server with `MINDHEAD_E2E_SSHD_DIR` and `MINDHEAD_E2E_SSHD_PORT`, so that it passes alone and beside the SSH test target.
@@ -293,14 +295,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S13-T04
 - Implements: TRN-16, TRN-17, TRN-18
 - Read: docs/specs/hosts/transport.md section 4 "Shared SSH connections" with the table of slots
-- Files: create `src/controller/transport/slots.ts`; create `src/controller/transport/slots.test.ts`; change `src/controller/transport/ssh-route.ts`; change `src/controller/transport/host-command.ts`; change `src/controller/containers/host-engine.ts`; change `src/controller/transport/workspace-link.ts`; change `tests/e2e/ssh.test.ts`
+- Files: create `src/controller/transport/slots.ts`; create `src/controller/transport/slots.test.ts`; change `src/controller/transport/ssh-route.ts`; change `src/controller/transport/host-command.ts`; change `src/controller/containers/host-engine.ts`; change `src/controller/lifecycle/open-lifecycle.ts`; change `tests/e2e/ssh.test.ts`
 - Gives:
   - `slotForSession` in `src/controller/transport/slots.ts`: `slotForSession(session: number | null): number`
   - `controlPath` in `src/controller/transport/slots.ts`: `controlPath(directory: string, ssh: SshSettings, slot: number): Outcome<string, "path_too_long">`
   - `SessionNumbers` in `src/controller/transport/slots.ts`: `class SessionNumbers { take(): number; release(session: number): void }`
   - `SshRoute` in `src/controller/transport/ssh-route.ts`: `type SshRoute = { kind: "ssh"; ssh: SshSettings; directory: string; sessions: SessionNumbers; env?: Record<string, string>; withoutEnv?: readonly string[] }`
   - `routeCommand` in `src/controller/transport/host-command.ts`: `routeCommand(route: HostRoute, argv: readonly string[], session?: number): Outcome<string[], string>`
-  - `openStream` in `src/controller/containers/host-engine.ts`: `HostEngine.openStream(args: string[], options?: { link?: boolean }): Outcome<ByteProcess>`
+  - `HostEngine.openStream` in `src/controller/containers/host-engine.ts`: `openStream(args: string[], options?: { link?: boolean }): ByteProcess`
+  - `openHostStream` in `src/controller/transport/host-command.ts`: `openHostStream(route: HostRoute, argv: readonly string[], session?: number): ByteProcess`
 - Uses:
   - `SshSettings` in `src/controller/transport/ssh-arguments.ts`: `type SshSettings = { target: string; port?: number; identityFile?: string }` (M3-S13-T02)
   - `SshRoute` in `src/controller/transport/ssh-route.ts`: `type SshRoute = { kind: "ssh"; ssh: SshSettings; directory: string; env?: Record<string, string>; withoutEnv?: readonly string[] }` (M3-S13-T02)
@@ -309,6 +312,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `ByteProcess` in `src/controller/transport/host-command.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(run: (bytes: Uint8Array) => void): void; onEnd(run: (cause: string) => void): void; kill(): void }` (M2-S5-T06b)
   - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
+  - `openHostStream` in `src/controller/transport/host-command.ts`: `openHostStream(route: HostRoute, argv: readonly string[]): ByteProcess` (M2-S5-T06b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
 
 **Goal.** Commands use slot 0, links use the slots from 1 on, and each combination of target, port, identity file and slot has its own control socket.
 
@@ -317,8 +322,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 2. Export `controlPath`. The file name is the first 32 hexadecimal digits of the SHA-256 of the JSON array `[target, port ?? null, identityFile ?? null, slot]`. A path above 90 bytes gives `path_too_long`: `ssh` adds up to 17 characters while it makes the socket, and the system permits 108 bytes.
 3. Export `SessionNumbers`. `take()` gives the lowest free number from 0, `release` makes it free again. A `release` of a free number is a `Bug`.
 4. `makeSshRoute` makes one `SessionNumbers` for its host. `routeCommand` uses `controlPath` with the slot of `session`, in the place of `<directory>/0`.
-5. In `openStream` with `link: true` and a route `ssh`, take a number before the start and release it one time when the process ended, also if the start failed. Without `link`, the stream uses slot 0.
-6. In `workspace-link.ts`, open the stream of a link with `{ link: true }`.
+5. `openHostStream` gets the optional session number and gives it to `routeCommand`. In `openStream` with `link: true` and a route `ssh`, take a number before the start and release it one time when the process ended, also if the start failed. Without `link`, the stream uses slot 0.
+6. In `open-lifecycle.ts`, open the stream of each link with `{ link: true }`.
 
 **Tests**
 
@@ -362,7 +367,7 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `examineHost` in `src/controller/hosts/examination.ts`: `examineHost(access: HostAccess, records: HostRecords, hostId: string): Promise<Outcome<HostFacts, ExaminationFailure>>` (M1-S2-T05)
-  - `sshAccess` in `src/controller/hosts/host-service.ts`: `sshAccess(host: HostRecord, options: { directory: string; clock: Clock; env?: Record<string, string> }): HostAccess` (M3-S13-T02b)
+  - `sshAccess` in `src/controller/hosts/host-service.ts`: `sshAccess(host: HostRecord, options: { directory: string; clock: Clock; ids: IdSource; env?: Record<string, string> }): HostAccess` (M3-S13-T02b)
 
 **Goal.** A maximum of 7 collected commands runs on slot 0 of a host, and a command that waits has a known end.
 
@@ -402,50 +407,53 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S13-T06
 - Implements: TRN-62, TRN-63
 - Read: docs/specs/hosts/transport.md section 4 "Shared SSH connections", the paragraphs about git transfers
-- Files: change `src/controller/transport/ssh-route.ts`; change `src/controller/containers/host-engine.ts`; create `src/controller/containers/git-transfer.test.ts`; change `src/controller/git-flow/fetch-workspace.ts`; change `src/controller/git-flow/engine-push.ts`; change `src/controller/git-flow/collect-lfs.ts`
+- Files: change `src/controller/transport/ssh-route.ts`; change `src/controller/transport/host-command.ts`; create `src/controller/transport/git-transfer.test.ts`; change `src/controller/git-flow/workspace-refs.ts`; change `src/controller/git-flow/engine-push.ts`; change `src/controller/git-flow/collect-lfs.ts`
 - Gives:
   - `SshRoute` in `src/controller/transport/ssh-route.ts`: `type SshRoute = { kind: "ssh"; ssh: SshSettings; directory: string; sessions: SessionNumbers; collected: WaitQueue; transfers: WaitQueue; env?: Record<string, string>; withoutEnv?: readonly string[] }`
-  - `transfer` in `src/controller/containers/host-engine.ts`: `HostEngine.transfer<T>(work: (engine: HostEngine) => Promise<Outcome<T>>, signal?: AbortSignal): Promise<Outcome<T>>`
+  - `runTransfer` in `src/controller/transport/host-command.ts`: `runTransfer<T, R extends string>(route: HostRoute, work: () => Promise<Outcome<T, R>>, signal?: AbortSignal): Promise<Outcome<T, R>>`
 - Uses:
   - `WaitQueue` in `src/controller/transport/wait-queue.ts`: `class WaitQueue { constructor(limit: number, waitLimitMs: number, clock: Clock); run<T>(work: () => Promise<Outcome<T>>, signal?: AbortSignal): Promise<Outcome<T>> }` (M3-S13-T06)
   - `SshRoute` in `src/controller/transport/ssh-route.ts`: `type SshRoute = { kind: "ssh"; ssh: SshSettings; directory: string; sessions: SessionNumbers; collected: WaitQueue; env?: Record<string, string>; withoutEnv?: readonly string[] }` (M3-S13-T06)
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
   - `openHostEngine` in `src/controller/containers/host-engine.ts`: `openHostEngine(access: EngineAccess, facts: HostEngineFacts): HostEngine` (M2-S1-T01)
   - `fetchFromWorkspace` in `src/controller/git-flow/fetch-workspace.ts`: `fetchFromWorkspace(deps: LifecycleDeps, workspaceId: string, call: { directory: string; refs: { from: string; to: string }[] }): Promise<Outcome<true, "no_ref" | "bad_object" | "git_failed">>` (M3-S11-T02b)
-  - `pushToWorkspace` in `src/controller/git-flow/engine-push.ts`: `pushToWorkspace(deps: LifecycleDeps, workspaceId: string, refs: { commit: string; target: string }[]): Promise<Outcome<true, "refused">>` (M2-S7-T08)
   - `copyLfsObjects` in `src/controller/git-flow/collect-lfs.ts`: `copyLfsObjects(deps: LifecycleDeps, workspaceId: string, directory: string, objects: LfsData[]): Promise<Outcome<true, "absent_object" | "bad_hash">>` (M3-S11-T08b)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
+  - `takeCommits` in `src/controller/git-flow/workspace-refs.ts`: `takeCommits(clock: Clock, mirror: string, workspaceId: string, source: CommitSource, branch: string): Promise<Outcome<{ commit: string }, GitRefusal>>` (M1-S5-T10)
+  - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = { kind: "local"; env?: Record<string, string>; withoutEnv?: readonly string[] } | { kind: "shell"; prefix: readonly string[]; env?: Record<string, string>; withoutEnv?: readonly string[] } | SshRoute` (M3-S13-T02)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
 
 **Goal.** A maximum of 3 git transfers uses slot 0 of a host, and long transfers do not delay the short commands.
 
 **Steps**
 1. In `ssh-route.ts`, export `GIT_TRANSFER_LIMIT = 3 // TRN-62` and `GIT_TRANSFER_WAIT_MS = 1800000 // TRN-63`. `makeSshRoute` makes the queue `transfers` with them. The two queues are independent: slot 0 has a maximum of 10 sessions.
-2. In `host-engine.ts`, add the method `transfer`. For the route `ssh`, it runs `work` in `route.transfers`. For each other route, it runs `work` at once.
-3. The engine that `work` gets sends its commands and streams without the queue `collected`, because a git transfer is not a collected command.
-4. In `fetchFromWorkspace`, `pushToWorkspace` and `copyLfsObjects`, do the commands that move data with `deps.engine(hostId).transfer(...)`. Give the abort signal of the caller to it.
-5. A `transfer` in a `transfer` uses a second place and can block. Thus no function of step 4 calls a different one of them in its `work`.
+2. In `host-command.ts`, export `runTransfer`. For the route `ssh`, it runs `work` in `route.transfers`. For each other route, it runs `work` at once.
+3. `work` sends its data with git or with a stream, and not with `runHostCommand`: a git transfer is not a collected command and takes no place in `collected`.
+4. In `enginePush`, in `copyLfsObjects` and in the one function of `workspace-refs.ts` that fetches for `takeCommits` and `fetchFromWorkspace`, do the command that moves data in `runTransfer` with the route of the engine.
+5. A `runTransfer` in a `runTransfer` uses a second place and can block. Thus no function of step 4 calls a different one of them in its `work`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TRN-62: a fourth transfer waits and a short command passes` | `src/controller/containers/git-transfer.test.ts` | The `ssh` stand-in hangs for each line with `upload-pack`. Four transfers give 3 entries in `lines()`. Then `read(["version"])` gives `success`. |
+| `TRN-62: a fourth transfer waits and a short command passes` | `src/controller/transport/git-transfer.test.ts` | The `ssh` stand-in hangs three times and then answers. Four calls of `enginePush` give 3 entries in `lines()`, each with `receive-pack`. Then `read(["version"])` of `openHostEngine` gives `success`. |
 | `TRN-63: transfer 4 ends its wait after 30 minutes` | same | The test clock moves 1800000 ms. Transfer 4 gives `unknown` with the cause `timeout`. When transfer 1 ends, `lines()` has no new entry. |
-| `TRN-62: a cancelled transfer frees no place that it did not have` | same | The abort of transfer 4 gives `unknown` with the cause `interrupted` at once. Transfer 5 still waits: `lines()` has 3 entries. |
+| `TRN-62: a cancelled transfer frees no place that it did not have` | same | Four calls of `runTransfer` with the same route, each with a promise that stays open. The abort of transfer 4 gives `unknown` with the cause `interrupted` at once. Transfer 5 still waits: its work did not start. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/containers/git-transfer.test.ts
+bun test src/controller/transport/git-transfer.test.ts
 bun test src/controller/git-flow/fetch-workspace.test.ts src/controller/git-flow/collect-lfs.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `grep -rln 'upload-pack\|receive-pack' src/controller` shows only files that call `transfer`.
+- [ ] `grep -rln 'upload-pack\|receive-pack' src/controller` shows only files that call `runTransfer`.
 - [ ] The two limits are separate constants, each with its requirement.
 
 ### M3-S13-T08 Open the shared connections of a host
@@ -604,7 +612,7 @@ bun test tests/e2e/ssh.test.ts
 bun run check
 ```
 
-Expected: `15 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+Expected: `16 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The text of the command is made in `sshHint` only.
@@ -621,8 +629,6 @@ Expected: `15 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>`
 - Uses:
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, by: ActionCaller, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved">>` (M3-S12-T08)
-  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
   - `RemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `type RemovalEffect = { items: EffectItem[]; losses: OmittedItem[]; failure?: string }` (M3-S12-T03)
   - `stableEffect` in `src/controller/server-interface/effects.ts`: `stableEffect(effect: RemovalEffect): RemovalEffect // each item has an empty name` (M3-S12-T04)
   - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(content: EffectContent): string` (M3-S2-T09)
@@ -631,12 +637,14 @@ Expected: `15 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `readRef` in `src/controller/git-flow/workspace-refs.ts`: `readRef(clock: Clock, mirror: string, ref: string): Promise<Outcome<Found<string>, GitRefusal>>` (M1-S5-T10)
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
+  - `LifecycleDeps.hostState` in `src/controller/lifecycle/start.ts`: `hostState(hostId: string): HostState` (M3-S12-T07c)
+  - `LifecycleBench.setHostState` in `src/testing/lifecycle-bench.ts`: `setHostState(hostId: string, state: HostState): void` (M3-S12-T07c)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
 
 **Goal.** The confirmation of a lost host replaces its workspaces by removal records with the saved work and the loss, and only for the list that the person saw.
 
 **Steps**
-1. For each workspace, find its last saved commit in the mirror: the reference `refs/mindhead/<id>/snapshot`, else `refs/mindhead/<id>/head`, which a fetch or a publication set. Its time is `git show -s --format=%ct <commit>`.
+1. For each workspace, find its last saved commit in `controllerFiles(deps.dirs).mirror(<project>)`: the reference `refs/mindhead/<id>/snapshot`, else `refs/mindhead/<id>/head`, which a fetch or a publication set. Its time is `git show -s --format=%ct <commit>`.
 2. Export `lostHostEffect`. It has one item `{ kind: "workspace", id, name, action: "delete" }` and one loss for each workspace. The `path` of the loss is the workspace name, and its type is `other`.
 3. The `cause` of the loss is `Saved: commit <12 digits> of <time in the ISO form in UTC>, reference <reference>. All later work is lost.`, or `Saved: none. All work is lost.` If git gives `failure` or `unknown`, it is `Saved: not known. Work can be lost.`
 4. `id` is `effectIdentifier(stableEffect(effect))`. In `forgetWorkspacesOfLostHost`, compare it with `command.effect` after the checks of the person and of the host state. A difference gives `effect_changed`.
@@ -648,7 +656,7 @@ Expected: `15 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-61: a host that is online or connecting is refused` | `src/controller/hosts/lost-host.test.ts` | The two functions give `not_offline` for the two states, and no record changes. |
+| `HST-61: a host that is online or connecting is refused` | `src/controller/hosts/lost-host.test.ts` | After `setHostState` with each of the two states, the two functions give `not_offline`, and no record changes. |
 | `HST-62: a confirmation of an agent is refused` | same | The kinds `agent`, `orchestrator` and `automatic` give `person_only`, and no record changes. |
 | `HST-64 HST-65: each workspace gets a removal record with its data` | same | A host with two workspaces, one with a snapshot. The store has two removal records with `hostLost: true` and no workspace record of the host. The first one has `saved`, and each `confirmedLoss` is equal to the `cause` of the effect. |
 | `SNP-59: the references in the mirror stay` | same | `git for-each-ref refs/mindhead/` prints the same lines as before, and one new `snapshot` for the workspace that had only `head`. After `git gc --prune=now`, `git cat-file -t <commit>` prints `commit`. |
@@ -686,23 +694,23 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<EffectContent, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
   - `lostHostEffect` in `src/controller/hosts/lost-host.ts`: `lostHostEffect(deps: LifecycleDeps, hostId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "not_offline">>` (M3-S13-T10)
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
 
 **Goal.** A client confirms a lost host after it saw the effect.
 
 **Steps**
 1. In `src/shared/api/hosts.ts`, define `host.lost` with the class `record`. `loss` is `z.literal(true)`: a call without it gives `parameter-not-valid`.
 2. In `src/controller/hosts/calls.ts`, register the effect of `host.lost` with `controller.effects.register`. Its function calls `lostHostEffect`.
-3. In `hostHandlers`, add `host.lost`. It calls `forgetWorkspacesOfLostHost` with `by: { kind: "person" }` and the effect of the call.
+3. In `hostHandlers`, add `host.lost`. It calls `forgetWorkspacesOfLostHost` with `by: { kind: "person" }` and the effect of the call. The operation identifier is the first 32 hexadecimal digits of the SHA-256 of `host-lost:<operation>`.
 4. Map the reasons: `not_found` to `object-not-known`, `not_offline` to `state-not-permitted`, `effect_changed` to `effect-changed`, `not_saved` to `store-not-writable`, `person_only` to `internal-error`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-61: host.lost of an online host is refused` | `src/controller/hosts/calls.test.ts` | The effect and the call give `failure` with the reason `state-not-permitted`. |
-| `HST-64: host.lost with the present effect gives the removal records` | same | An `offline` host with two workspaces. `removed` has two entries with `hostLost: true`, and a later `host.remove` gives `success`. |
+| `HST-61: host.lost of an online host is refused` | `src/controller/hosts/calls.test.ts` | On `startTestController` with an engine that answers, the effect and the call give `failure` with the reason `state-not-permitted`. |
+| `HST-64: host.lost with the present effect gives the removal records` | same | On `startTestController`, the engine of `makeFakeEngine` stops to answer, thus one host check gives `offline`. The host has two workspace records. `removed` has two entries with `hostLost: true`, and a later `host.remove` gives `success`. |
 
 **Acceptance**
 
@@ -736,6 +744,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `mindhead removed` in `src/cli/commands/removed.ts`: `mindhead removed` (M3-S11-T12c)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** `mindhead host lost <host>` shows each workspace with its last saved commit and its possible loss, and then asks the person.
 
@@ -750,7 +759,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HST-63 SNP-58: the command shows each workspace before the question` | `src/cli/commands/host-lost.test.ts` | `runWithAnswer` for an `offline` host with the workspaces `red` (with a snapshot) and `blue` (without). The output before `Continue? [y/N]` contains `red`, `blue`, the first 12 digits of the commit, its time, its reference and `Saved: none`. |
+| `HST-63 SNP-58: the command shows each workspace before the question` | `src/cli/commands/host-lost.test.ts` | `runWithAnswer` against `serveController` of a `startTestController` whose engine gives no answer. Its `offline` host has the workspaces `red` (with a snapshot) and `blue` (without) in the store. The output before `Continue? [y/N]` contains `red`, `blue`, the first 12 digits of the commit, its time, its reference and `Saved: none`. |
 | `HST-63: the answer no changes nothing` | same | After `n`, the exit code is 1, and the two workspace records and the host record are the same as before. |
 | `HST-63: the answer yes writes the removal records` | same | After `y`, the exit code is 0, `mindhead removed` prints `red` and `blue`, and `mindhead host rm <host>` exits with 0. |
 
@@ -777,7 +786,6 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
-  - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T06b)
   - `endStart` in `src/controller/lifecycle/start.ts`: `endStart(deps: LifecycleDeps, workspaceId: string, cause: "stop_command" | "removal_command"): Promise<void>` (M2-S8-T03)
   - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
@@ -785,17 +793,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `mindhead host lost` in `src/cli/commands/host.ts`: `mindhead host lost <host>` (M3-S13-T11)
   - `mindhead ls` in `src/cli/commands/workspaces.ts`: `mindhead ls [--archived] [--json]` (M3-S2-T08b)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
   - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
+  - `connectLifecycle` in `src/controller/lifecycle/host-events.ts`: `connectLifecycle(deps: LifecycleDeps, continueRemoval?: ContinueRemoval): { reconcile: ReconcileHost; settled(): Promise<void>; stop(): void }` (M2-S8-T05)
+  - `serveTarget` in `src/testing/served-target.ts`: `serveTarget(target: E2eTarget, options?: { env?: Record<string, string> }): Promise<ServedTarget>` (M3-S9-T01b)
 
 **Goal.** If a lost host answers again, its containers and volumes stay, and the clients show its workspaces as adopted.
 
 **Steps**
-1. After `forgetWorkspacesOfLostHost`, the host record stays with the state `offline`, and the host checks continue. When the host answers, `onHostOnline` adopts each workspace that has no record. A takeover then gives control (LFC-59).
+1. After `forgetWorkspacesOfLostHost`, the host record stays with the state `offline`, and the host checks continue. When the host answers, `reconcile` of `connectLifecycle` adopts each workspace that has no record (M2-S8-T08). A takeover then gives control (LFC-59).
 2. In `forgetWorkspacesOfLostHost`, run the store write in the lock of each workspace of the host, in the sequence of the identifiers. A stop, a start or a removal in progress ends first: its engine command gets the abort signal of `WorkspaceLocks` and gives `unknown`.
 3. After the write, no sequence for these workspaces is in the lock, thus none continues when the host answers.
-4. In the end-to-end test, start a test server with its own directory and port, add it as a host and make two workspaces on it. Then end the server and its connections: the next host check gives `offline`.
+4. In the end-to-end test, call `serveTarget`, start a test server with its own directory and port, add it as a host and make two workspaces on it. Then end the server and its connections: the next host check gives `offline`.
 5. Confirm the loss with `mindhead host lost`, start the server again with the same directory, and wait for the state `online`. After the test, remove the engine objects of the two workspaces with the cleanup of the target.
 
 **Tests**
@@ -803,7 +812,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `HST-66: a lost host that answers again gives adopted workspaces` | `tests/e2e/lost-host.test.ts` | `ps --all` and `volume ls` of the engine print the same names before the loss and after the return. `mindhead ls` prints the two workspaces with the word `adopted`. |
-| `HST-66: a removal that was in progress does not continue` | `src/controller/hosts/lost-host.test.ts` | A bench workspace in `removing` whose `volume rm` hangs. After the loss and `onHostOnline`, `commands()` has no new `rm`, and the workspace record has `adopted: true`. |
+| `HST-66: a removal that was in progress does not continue` | `src/controller/hosts/lost-host.test.ts` | The bench holds `volume rm` of a workspace in `removing` with `engine.hold`. After the loss, `setHostState` with `online` and one `reconcile` with its container, `commands()` has no new `rm`, and the workspace record has `adopted: true`. |
 
 **Acceptance**
 
@@ -832,18 +841,18 @@ Expected: `10 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
   - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
-  - `mindhead host` in `src/cli/commands/host.ts`: `mindhead host add <SSH target> [--name <name>] [--port <n>] [--identity <file>] [--engine <engine>] [--logins on|off]` (M3-S2-T06)
   - `mindhead new` in `src/cli/commands/workspaces.ts`: `mindhead new "<task>" [--project <name>] [--host <name>] [--harness <name>] [--model <name>] [--name <name>] [--base <branch>]` (M3-S2-T08b)
   - `mindhead rm` in `src/cli/commands/remove.ts`: `mindhead rm <workspace> [--force]` (M3-S2-T11)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `mindhead host add` in `src/cli/commands/host.ts`: `mindhead host add <SSH target> [--name <name>] [--port <n>] [--identity <file>] [--engine <engine>] [--logins on|off]` (M3-S2-T06b)
+  - `serveTarget` in `src/testing/served-target.ts`: `serveTarget(target: E2eTarget, options?: { env?: Record<string, string> }): Promise<ServedTarget>` (M3-S9-T01b)
 
 **Goal.** Each end-to-end test passes with the remote host in the place of the local one, and Mindhead leaves no program outside the engine there.
 
 **Steps**
-1. In `remote-host.test.ts`, add the host with `mindhead host add <user>@127.0.0.1 --port <port> --logins off`, start a workspace on it with the scripted harness, and remove it with `mindhead rm`.
+1. In `remote-host.test.ts`, call `serveTarget`, add the host with `mindhead host add <user>@127.0.0.1 --port <port> --logins off`, start a workspace on it with the scripted harness, and remove it with `mindhead rm`.
 2. Before the start and after the removal, record the files below the home directory of the user, outside the storage of the engine, and the processes of the user whose command contains `mindhead`.
 3. Run the complete suite one time with `podman@local` and one time with the SSH target, as `Acceptance` shows.
 4. This card changes no product code and no other test. If a test fails only on the SSH target, write a question into `docs/build/questions.md` with the name of the test, its output and the cause. Look for: a path of the local machine in an engine command; a file that must go through standard input (TRN-6); a word that is not quoted (TRN-7); a time limit that includes a wait.
@@ -883,11 +892,11 @@ Expected: `1 pass`, `0 fail`; `0 fail`; `0 fail` and `exit 0`; exit code 0; exit
   - `scripts/demo/m3.sh`: `sh scripts/demo/m3.sh [<test target>]` (M3-S12-T13)
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
   - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
-  - `mindhead host` in `src/cli/commands/host.ts`: `mindhead host add <SSH target> [--name <name>] [--port <n>] [--identity <file>] [--engine <engine>] [--logins on|off]` (M3-S2-T06)
   - `mindhead host login` in `src/cli/commands/host.ts`: `mindhead host login <host> [--workspaces <n>]` (M3-S13-T08b)
   - `mindhead host lost` in `src/cli/commands/host.ts`: `mindhead host lost <host>` (M3-S13-T11)
   - `mindhead ls` in `src/cli/commands/workspaces.ts`: `mindhead ls [--archived] [--json]` (M3-S2-T08b)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
+  - `mindhead host add` in `src/cli/commands/host.ts`: `mindhead host add <SSH target> [--name <name>] [--port <n>] [--identity <file>] [--engine <engine>] [--logins on|off]` (M3-S2-T06b)
 
 **Goal.** The exit demonstration of M3 passes on the SSH test target, and one script shows the parts of this sprint.
 
