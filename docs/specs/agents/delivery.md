@@ -1,4 +1,4 @@
-# Delivery of text to an agent
+# Delivery
 
 Domain: Agents
 Identifier: DLV
@@ -38,11 +38,14 @@ For requests that get no answer, refer to TRN-40 of Transport.
 | previous text | Text from a delivery that waits for `Enter`. |
 | Mindhead news | Messages from the controller about tasks and workspaces. |
 | terminal | The text interface that gives input to a program and shows its output. |
-| home volume | The volume that holds the home directory of a workspace. |
+| home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
 | idle | The agent state between turns when the harness is ready for a message. |
 | working | The agent state during a turn when the agent does its work. |
 | control character | A character that can change how a terminal or display shows text. |
 | `maybe` | The mark for a delivery that needs a person to check the terminal before a retry. |
+| model | The software that selects actions from instructions and observations. |
+| report | The message in which an agent gives its result. |
+| volume | A file system that the engine manages and keeps when a container stops. |
 
 ## 4. Concepts
 
@@ -167,45 +170,61 @@ Line feed is `U+000A` and tab is `U+0009`.
 - **DLV-37** The controller must put `> ` before each line of agent text in a Mindhead news quote.
 - **DLV-38** The controller must remove control characters other than line feeds and tabs from the agent status message.
 - **DLV-39** For a result of `maybe`, the CLI must tell the person to look in the terminal before a new try.
-- **DLV-40** For an agent command quote, the controller must use delimiters with more backticks than any sequence in the command.
+- **DLV-40** In a command quote, the controller must use delimiters with more backticks than any sequence in the command.
 
 ## 6. Verification
 
 ### Delivery identifiers
 
-- DLV-1, DLV-2. Add two messages to the message queue. Read their delivery identifiers. Expect different values. Edit the first message. Expect a new delivery identifier for that message.
-- DLV-3, DLV-5, DLV-7, DLV-44. Submit a message with a record write check. Expect an attempt in the record before `Enter`. Expect a submission confirmation in the record after `Enter` and before the supervisor confirms delivery. Start the supervisor again with the same home volume. Repeat the request. Expect confirmation without another terminal write.
-- DLV-4. Make the terminal refuse `Enter` after the record write. Send a message. Compare the record in memory with its state before the attempt. Expect the previous data.
-- DLV-6. Hold the first request before it ends. Repeat its identifier on a second request. Expect the second request to wait for the first request to end.
-- DLV-8. Submit more than 500 deliveries that the controller does not ask about. Include an older identifier that the controller still asks about. Read the record. Expect that identifier and the newest 500 other identifiers.
-- DLV-9. Make the home volume refuse a record write. Send a first request. Expect no `Enter`.
-- DLV-10. Discard the supervisor's answer to a request. Observe the retry. Expect the original delivery identifier.
-- DLV-11, DLV-12, DLV-39. Make the first record write fail. Discard the answer to the retry without the record write check. Expect a `maybe` entry. Expect the CLI to tell the person to look in the terminal before a new try. Leave the agent idle. Expect no automatic retry. Select Send now. Expect a retry when the terminal can accept it.
-- DLV-41, DLV-43. Stop the supervisor after the record write and before `Enter`. Start the supervisor again with the same home volume. Repeat the request. Expect a report of uncertainty without terminal input. Expect a `maybe` entry in the message queue.
+- **DLV-1, DLV-2** Add two messages to the message queue. Read their delivery identifiers. Expect different values. Edit the first message. Expect a new delivery identifier for that message.
+- **DLV-3, DLV-5, DLV-7, DLV-44** Submit a message with a record write check. Expect an attempt in the record before `Enter`. Expect a submission confirmation in the record after `Enter` and before the supervisor confirms delivery.
+
+  Start the supervisor again with the same home volume. Repeat the request. Expect confirmation without another terminal write.
+- **DLV-4** Make the terminal refuse `Enter` after the record write. Send a message. Compare the record in memory with its state before the attempt. Expect the previous data.
+- **DLV-6** Hold the first request before it ends. Repeat its identifier on a second request. Expect the second request to wait for the first request to end.
+- **DLV-8** Submit more than 500 deliveries that the controller does not ask about. Include an older identifier that the controller still asks about. Read the record. Expect that identifier and the newest 500 other identifiers.
+- **DLV-9** Make the home volume refuse a record write. Send a first request. Expect no `Enter`.
+- **DLV-10** Discard the supervisor's answer to a request. Observe the retry. Expect the original delivery identifier.
+- **DLV-11, DLV-12, DLV-39** Make the first record write fail. Discard the answer to the retry without the record write check. Expect a `maybe` entry. Expect the CLI to tell the person to look in the terminal before a new try.
+
+  Leave the agent idle. Expect no automatic retry. Select Send now. Expect a retry when the terminal can accept it.
+- **DLV-41, DLV-43** Stop the supervisor after the record write and before `Enter`. Start the supervisor again with the same home volume. Repeat the request. Expect a report of uncertainty without terminal input. Expect a `maybe` entry in the message queue.
 
 ### Terminal input
 
-- DLV-13, DLV-14. Request automatic delivery to a `working` agent. Expect no terminal input. Type a draft without `Enter`. Set the agent to `idle`. Expect no automatic input for 3 minutes after the last terminal activity. Expect delivery after the 3 minutes if no other condition prevents it.
-- DLV-15. Hold the task prompt before terminal submission. Request delivery of another message. Expect the other message to wait.
-- DLV-16, DLV-17. Show a harness prompt. Send a message without input authorization. Expect no text. Authorize input to that terminal. Replace the terminal with one that also shows a harness prompt. Repeat the delivery with the original authorization. Expect no text in the replacement terminal.
-- DLV-18. Request delivery without input authorization. Open a harness prompt after the first prompt check and before the supervisor writes the text. Expect no text.
-- DLV-19. Request delivery without input authorization. Open a harness prompt after the supervisor writes the text and before it writes `Enter`. Expect no `Enter`.
-- DLV-20, DLV-21, DLV-22, DLV-42. Open a harness prompt after the text to stop delivery before `Enter`. Remove the harness prompt. Retry without input authorization with the previous text still in the input field. Expect only `Enter`. Repeat with an empty input field and a copy of the previous text in old output. Expect a new paste before `Enter`. Repeat with an input field that cannot show whether the previous text is present. Expect no text or `Enter`.
+- **DLV-13, DLV-14** Request automatic delivery to a `working` agent. Expect no terminal input.
+
+  Type a draft without `Enter`. Set the agent to `idle`. Expect no automatic input for 3 minutes after the last terminal activity. Expect delivery after the 3 minutes if no other condition prevents it.
+- **DLV-15** Hold the task prompt before terminal submission. Request delivery of another message. Expect the other message to wait.
+- **DLV-16, DLV-17** Show a harness prompt. Send a message without input authorization. Expect no text.
+
+  Authorize input to that terminal. Replace the terminal with one that also shows a harness prompt. Repeat the delivery with the original authorization. Expect no text in the replacement terminal.
+- **DLV-18** Request delivery without input authorization. Open a harness prompt after the first prompt check and before the supervisor writes the text. Expect no text.
+- **DLV-19** Request delivery without input authorization. Open a harness prompt after the supervisor writes the text and before it writes `Enter`. Expect no `Enter`.
+- **DLV-20, DLV-21, DLV-22, DLV-42** Open a harness prompt after the text to stop delivery before `Enter`. Remove the harness prompt. Retry without input authorization with the previous text still in the input field. Expect only `Enter`.
+
+  Repeat with an empty input field and a copy of the previous text in old output. Expect a new paste before `Enter`.
+
+  Repeat with an input field that cannot show if the previous text is present. Expect no text or `Enter`.
 
 ### Message queue
 
-- DLV-23, DLV-24. Keep the agent busy. Add two ordinary messages in sequence. Start the controller again. Expect both entries in the original order.
-- DLV-25, DLV-26. Create an earlier deferred Send now entry and two ordinary entries. Select Send now for the second ordinary entry. Hold it at a harness prompt. Expect the try before any ordinary entry. Expect the deferred entry after the earlier deferred entry and before the first ordinary entry.
-- DLV-27. Hold one automatic request open. Make another message and Mindhead news eligible for the same workspace. Expect no second automatic request before the first one ends.
-- DLV-28, DLV-35. Make Mindhead news and the head of the message queue eligible at the same time. Give them different times of entry. Expect the older item first. Repeat with the same time of entry for both items. Expect Mindhead news first.
-- DLV-29, DLV-30. Make several news messages wait for one workspace. Observe the first request. Expect one delivery with all the messages. Discard the answer. Add another news message. Expect the retry to contain the original group only.
-- DLV-31, DLV-32, DLV-33. Confirm an automatic delivery and mark the agent `working` for that turn. Expect removal of the confirmed entry. Expect no new automatic delivery during the turn. Set the agent to `idle`. Expect no new automatic delivery for at least 3 seconds.
-- DLV-34. Confirm a submission with another message in the message queue. Keep the agent `idle` after submission. Expect no new automatic delivery for at least 120 seconds after submission.
+- **DLV-23, DLV-24** Keep the agent busy. Add two ordinary messages in sequence. Start the controller again. Expect both entries in the original order.
+- **DLV-25, DLV-26** Create an earlier deferred Send now entry and two ordinary entries. Select Send now for the second ordinary entry. Hold it at a harness prompt. Expect the try before any ordinary entry. Expect the deferred entry after the earlier deferred entry and before the first ordinary entry.
+- **DLV-27** Hold one automatic request open. Make another message and Mindhead news eligible for the same workspace. Expect no second automatic request before the first one ends.
+- **DLV-28, DLV-35** Make Mindhead news and the head of the message queue eligible at the same time. Give them different times of entry. Expect the older item first. Repeat with the same time of entry for both items. Expect Mindhead news first.
+- **DLV-29, DLV-30** Make several news messages wait for one workspace. Observe the first request. Expect one delivery with all the messages.
+
+  Discard the answer. Add another news message. Expect the retry to contain the original group only.
+- **DLV-31, DLV-32, DLV-33** Confirm an automatic delivery and mark the agent `working` for that turn. Expect removal of the confirmed entry. Expect no new automatic delivery during the turn. Set the agent to `idle`. Expect no new automatic delivery for at least 3 seconds.
+- **DLV-34** Confirm a submission with another message in the message queue. Keep the agent `idle` after submission. Expect no new automatic delivery for at least 120 seconds after submission.
 
 ### Quotes
 
-- DLV-36, DLV-37, DLV-38. Use agent text with a tab and a line feed. Add a character from each control character group. Send the text in a report and an agent status message. Examine the news quote and the status message. Expect only the line feed and the tab to remain from the control character groups. Expect `> ` before each line of the quote.
-- DLV-40. Make a harness prompt show a command with a sequence of three backticks. Examine the command quote. Expect a delimiter of at least four backticks on each side.
+- **DLV-36, DLV-37, DLV-38** Use agent text with a tab and a line feed. Add a character from each control character group. Send the text in a report and an agent status message.
+
+  Examine the news quote and the status message. Expect only the line feed and the tab to remain from the control character groups. Expect `> ` before each line of the quote.
+- **DLV-40** Make a harness prompt show a command with a sequence of three backticks. Examine the command quote. Expect a delimiter of at least four backticks on each side.
 
 ## 7. Open items
 
@@ -217,4 +236,4 @@ A change to the screen text or layout can hide the prompt from this check.
 
 - Option A. Keep the screen check and hold delivery when the screen does not give a clear answer.
 - Option B. Use explicit prompt events from the harness if those events cover all its prompts.
-- Recommendation. Choose option A until explicit events cover all prompts.
+- Recommendation. Select option A until explicit events cover all prompts.

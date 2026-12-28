@@ -1,4 +1,4 @@
-# State in the window and the connection
+# Client state
 
 Domain: Window
 Identifier: CLS
@@ -21,9 +21,6 @@ This specification includes these subjects:
 - error messages
 - demo mode.
 
-The server does not send the full state after each state change.
-It sends one full state, and then it sends updates that have only the changes.
-
 It does not include these subjects:
 
 - The chat view. Chat includes it.
@@ -38,7 +35,7 @@ It does not include these subjects:
 | --- | --- |
 | window | The Mindhead user interface in a browser tab. |
 | server | The HTTP server in the controller process. It serves the window and the CLI. |
-| server token | The secret value that a window sends to the server with each request. |
+| server token | A secret value that gives a client access to the server. The client sends it with each request. |
 | controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
 | host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
 | workspace | The containers, the volumes and the network of one agent. |
@@ -68,6 +65,15 @@ It does not include these subjects:
 | demo mode | The mode that uses sample data for the product. |
 | reference workload | The approved conditions for the performance tests. |
 | unit test | A test of a component with controlled replacements for its external dependencies. |
+| terminal | The text interface that gives input to a program and shows its output. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| WebSocket | A connection that carries messages in both directions after the initial HTTP request. |
+| sign-in code | A temporary value that a client exchanges for the server token. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
+| stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. |
+| MiB | A mebibyte, or 1048576 bytes. |
+| engine | Podman or Docker on a host. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 
 ## 4. Concepts
 
@@ -87,7 +93,7 @@ Such a connection stays open, and each side can send messages at any time.
 
 ### Full state, update and revision
 
-The state changes often, for example when an agent finishes a step.
+The state changes frequently, for example when an agent finishes a step.
 A new window has no data, so the server first sends it the full state.
 After that, the server sends only updates.
 An update has the additions, changes and removals between two revisions.
@@ -130,12 +136,12 @@ The shown state is the stored state, or `unreachable` when the controller cannot
 | State | Definition |
 | --- | --- |
 | `creating` | A start is in progress. |
-| `running` | The main container runs and the start is complete. |
+| `running` | The main container runs, the supervisor answers, and the start is complete. |
 | `stopping` | A stop is in progress. |
-| `stopped` | No container of the workspace runs. |
-| `error` | A start or a removal failed. |
+| `stopped` | An engine answer showed that no container of the workspace runs. |
+| `error` | A start or a removal failed. After a failed removal, a container can still run. |
 | `removing` | A removal is in progress. |
-| `unreachable` | The controller cannot tell if the workspace operates. |
+| `unreachable` | The controller cannot tell if the workspace operates. The stored state does not change. |
 
 In a `running` workspace, the agent also has a state.
 Examples are an agent that does work, an agent that waits for the person and an agent that ended.
@@ -144,6 +150,14 @@ A host has the state `online`, `connecting` or `offline`.
 An `online` host can answer the controller but give no list of its containers.
 Engine results calls this a container list that is not known.
 
+### The Agents page
+
+The Agents page is a table with one row for each agent.
+The person can filter the rows and select the value that sets their order. This value is the sort key.
+When many agents work, updates arrive continuously, and most of them change only one row.
+If the window sorts and renders the full table after each update, it answers the input of the person late.
+Thus the window can keep the order and the rows that an update does not change.
+
 ### Terminal connection and input
 
 A terminal in a workspace is a text screen of a program, for example a shell or a harness.
@@ -151,17 +165,17 @@ The terminal view shows a copy of that screen.
 The person types in the view, and the terminal connection carries the bytes to the program.
 
 When a terminal connection opens, the server first sends the terminal screen.
-It then sends the output as it occurs.
+It then sends the output when it occurs.
 The view cannot know the current screen before it has the terminal screen.
 
-The window must not keep input to send it later.
+It is not safe to keep input and send it later.
 The terminal can change during an interruption.
 A kept key press can answer a different question, or run a command that the person no longer wants.
-An interruption can also leave only part of a command in the terminal, and the person must check it.
+An interruption can also leave only part of a command in the terminal, and only the person can examine it.
 
 A dropped or pasted file is also input.
 The window saves the file in `/home/agent/drops` in the workspace and types the path into the terminal.
-Git does not track this folder.
+Git does not track this directory.
 
 ### Output that is faster than the display
 
@@ -174,13 +188,15 @@ When the window omits output, the screen copy is wrong until it gets a new termi
 
 The person can open a file of a workspace and edit it.
 The agent can change the same file at the same time.
+The server can tell the window about such a change with a message, the file change notice.
+The window can also examine an open file again and again.
 
 The window keeps two versions.
-The base version is the file content when the person started the draft.
+The base version is the file content when the person started the file draft.
 The file draft is the text that the person has and did not save.
 
-A conflict occurs when the file changes away from the base version and the new content differs from the draft.
-The person must then choose the file draft or the file version.
+A conflict occurs when the file changes away from the base version and the new content differs from the file draft.
+Only the person can then select the file draft or the file version.
 The server refuses a write if the file differs from the save version.
 Thus a change of the agent is not lost without a decision of the person.
 
@@ -293,7 +309,7 @@ The window uses the same paths to read and to change data as in normal mode.
 | CLS-12 | Delay the first full state. Look for the connection status before it arrives. |
 | CLS-13 | Disconnect a window that has state. Open each screen with server state and look for the stale mark. Repeat with an update gap. |
 | CLS-14 | Open a new connection and delay the recovery data. Make sure that the stale mark stays until the window reaches the recovery point. |
-| CLS-15 | Stop all server messages without a close event. Measure the time to detect the failure. Repeat with a lost final update. Make sure that a healthy idle connection stays current. |
+| CLS-15 | Stop all server messages, but keep the connection open. Measure the time to detect the failure. Repeat with a lost final update. Make sure that a healthy idle connection stays current. |
 
 ### States of workspaces and hosts
 
@@ -359,12 +375,12 @@ Use these state connection cases for CLS-40:
 - a new connection before recovery completes
 - an event or a probe result from an obsolete connection
 - an access refusal
-- a silent connection with no close event.
+- a silent connection that stays open.
 
 Use these terminal connection cases for CLS-40:
 
 - an interruption before the first terminal screen
-- a close event after the terminal screen
+- the end of the connection after the terminal screen
 - a new terminal connection before the terminal screen
 - input during the interruption
 - a late event from an obsolete connection.

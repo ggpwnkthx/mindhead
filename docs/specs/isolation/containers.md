@@ -45,6 +45,11 @@ No specification covers assessment containers.
 | proxy | The service in the gate that examines requests and connects to destinations. |
 | bind mount | A mount that gives a container access to a path on the host. |
 | MiB | A mebibyte, or 1048576 bytes. |
+| home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
+| code volume | The volume of a workspace that contains its repository. The main container has it at `/workspace`. |
+| assessment container | A temporary container for the assessment of a skill. |
+| destination | A host name or an address, together with a port. |
+| git reference | A name in a git repository that leads to one commit. A branch is a git reference. |
 
 ## 4. Concepts
 
@@ -102,7 +107,7 @@ The Mindhead engine profile adds the operations in NST-31 of Nested engine for n
 A volume keeps data separate from the read-only root file system.
 The code volume holds the project files.
 The home volume keeps the files of the agent.
-A bind mount can expose arbitrary host files, such as a socket that gives control of the host engine.
+A bind mount can expose arbitrary host files, such as a socket that gives control of the engine of the host.
 A slash can turn a volume name into a path.
 A colon separates mount arguments.
 
@@ -120,7 +125,7 @@ Without the latter field, `ALL` in `CapDrop` indicates removal of all initial ca
 For the engine container, NST-20 and NST-23 of Nested engine give the exceptions.
 
 The first audit precedes checkout of project files.
-If the workspace uses a nested engine, a second audit covers all containers that exist after engine startup.
+If the workspace uses a nested engine, a second audit covers all containers of the workspace after engine startup.
 A failure at either stage prevents agent startup.
 
 The supervisor reads its own kernel status inside the main container.
@@ -140,10 +145,12 @@ The controller can compare the actual profile contents with the Mindhead profile
 - **ISO-3** The controller must specify a read-only root file system for each container.
 - **ISO-4** The controller must not request privileged mode for any container.
 - **ISO-5** The controller must set `no-new-privileges` for the main container and the gate.
-- **ISO-6** The controller must send the Mindhead workspace profile through standard input for the main container and the gate.
+- **ISO-6** The controller must apply the Mindhead workspace profile to the main container and the gate.
 - **ISO-7** The Mindhead workspace profile must block `unshare` for the agent.
 - **ISO-8** The controller must not give host devices to the main container or the gate.
 - **ISO-9** The main container must start the supervisor under `tini`.
+
+TRN-6 of Transport tells how the profile of ISO-6 gets to the engine.
 
 ### Files and limits
 
@@ -213,25 +220,25 @@ The kernel status has these fields.
 
 ### Profile identity
 
-- **ISO-40** The controller must fail the audit unless it verifies the exact Mindhead seccomp profile for each container role.
+- **ISO-40** The controller must fail the audit unless each container has the exact Mindhead seccomp profile for its role.
 
 ## 6. Verification
 
 ### Container creation
 
 - **ISO-1 to ISO-6, ISO-8** Start a workspace with a gate and nested engine.
-  Record the creation options and standard input for each role.
+  Record the creation options and the seccomp profile for each role.
   Expect `59000:59000` and a read-only root without privileged mode for all roles.
   For the main container and gate, expect no capabilities or host devices.
   Expect `no-new-privileges` and the complete Mindhead workspace profile for both.
-- **ISO-7, ISO-9** Inspect the process tree in the main container.
+- **ISO-7, ISO-9** Examine the process tree in the main container.
   Expect `tini` as the parent of the supervisor.
   Run `unshare -U true` as the agent.
   Expect a permission error.
 - **ISO-10, ISO-11** Request a volume with the name `a/b`.
   Repeat with a valid name and the mount path `/a:b`.
   Expect refusal before container creation in each case.
-- **ISO-12 to ISO-17** Inspect the mounts of the main container.
+- **ISO-12 to ISO-17** Examine the mounts of the main container.
   Expect the code volume at `/workspace` and the home volume at `/home/agent`.
   Expect `tmpfs` at each temporary path in ISO-14 and ISO-15 with a 64 MiB limit at `/run`.
   Check each `tmpfs` mount for `nosuid,nodev`.
@@ -268,6 +275,7 @@ The kernel status has these fields.
   Expect acceptance for zero capability sets with `NoNewPrivs=1` and `Seccomp=2`.
   Change each field in turn to a value outside these limits in the report alone.
   Expect audit failure each time.
+
   Repeat without host support for seccomp and with only `Seccomp=0` different.
   Expect the kernel checks to pass.
 - **ISO-40** For each role, audit a container with the correct profile.
@@ -278,9 +286,13 @@ The kernel status has these fields.
 
 ## 7. Open items
 
-- Which git references can a workspace read from the read-only volume that workspaces of one project share on a host?
-  Options are all project references or only references necessary for checkout.
-  The recommendation is to limit access to the necessary references to protect other branches.
-- Can the second audit use the first supervisor report?
-  Options are reuse or a new report.
-  The recommendation is to get a new report to detect a change of supervisor.
+1. **Git references in the shared volume.**
+   Which git references can a workspace read from the read-only volume that workspaces of one project share on a host?
+   - Option A: all references of the project.
+   - Option B: only the references that the checkout needs.
+   - Recommendation: option B, because it protects the other branches.
+2. **The supervisor report for the second audit.**
+   Can the second audit use the first supervisor report?
+   - Option A: use the first report again.
+   - Option B: get a new report.
+   - Recommendation: option B, because a new report shows a change of the supervisor.

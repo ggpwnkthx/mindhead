@@ -69,6 +69,15 @@ No specification includes the serial devices that use `device.open`.
 | busy connection | A forwarded connection with more than 16 KiB of unconfirmed data. |
 | share | The unconfirmed data that one connection can have: 1 MiB divided by the number of busy connections, but at least 32 KiB. |
 | preview | The part of the window that shows a port of a workspace. |
+| terminal | The text interface that gives input to a program and shows its output. |
+| image | The initial files for a container. |
+| MiB | A mebibyte, or 1048576 bytes. |
+| volume | A file system that the engine manages and keeps when a container stops. |
+| removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
+| test supervisor | A program for tests that gives set answers in the place of the supervisor. |
+| result | What the controller knows after one engine command. It is a success, a failure or not known. |
+| not known | The result when the controller cannot tell if the engine did the command. |
+| socket | A communication endpoint for a service. |
 
 ## 4. Concepts
 
@@ -90,7 +99,7 @@ Thus a remote host needs only an SSH server and an engine.
 Mindhead puts containers, volumes, networks and images on the host, but no program outside the engine.
 
 Some engine commands need the contents of a file, for example a seccomp profile or a build context.
-The engine can read this data from its standard input, stdin, thus the controller writes no file on the host.
+The engine can read this data from its standard input, thus the controller writes no file on the host.
 
 ### The route to a host
 
@@ -135,7 +144,7 @@ The pattern for the target and the word `--` prevent this.
 An SSH host key identifies the remote machine.
 A new or changed key can show an attack, thus only the person decides to accept a key.
 
-### Why forwarding is off
+### SSH functions that are off
 
 SSH can carry more than one command.
 It can give the remote machine access to the SSH agent, the display and the ports of the person.
@@ -170,8 +179,8 @@ On slot 0, some sessions stay free for git, which moves commits through `exec -i
 If 7 collected commands run, the next one waits until one of them ends.
 
 A person who can open the control socket can send commands to the host without a login.
-Thus the folder of the control sockets needs the same protection as a private key.
-The controller keeps this folder with the temporary runtime data of the user account, where other accounts can possibly make files.
+Thus the directory of the control sockets needs the same protection as a private key.
+The controller keeps this directory with the temporary runtime data of the user account, where other accounts can possibly make files.
 
 ### How the controller stops a command
 
@@ -194,7 +203,7 @@ Engine results gives the result of such a command and the action that follows.
 
 ### The link
 
-The controller and the supervisor must exchange data during the full time that a workspace runs.
+The controller and the supervisor exchange data during the full time that a workspace runs.
 A port on the host or in the workspace lets other programs connect.
 Thus the link uses the command that each engine already has for a process in a container: `exec`.
 
@@ -288,7 +297,7 @@ A request that starts with `agent.` carries a `mindhead` command of the agent.
 An error response and an unanswered request are different.
 An error response shows that the other end refused the request or that the work failed.
 For an unanswered request, the other end possibly did the work, or can do it later.
-Thus the caller must not send such a request again without a check.
+Thus it is not safe to send such a request again without a check.
 
 The usual time limit of a request is 60 seconds, and a caller can set a different value.
 The value 0 means that the request has no time limit.
@@ -308,7 +317,7 @@ Thus the two ends do not use the same number for two connections.
 
 A TCP connection has two directions, and each direction can end alone.
 A client can send its last byte and then wait for the answer.
-A connection can also break. The program at the other end must then see an error.
+A connection can also break. The program at the other end then needs an error.
 If not, a part of a download looks like the full file.
 
 All connections and terminals of a workspace use one link.
@@ -330,7 +339,7 @@ A supervisor from an old version does not have this field and does not confirm d
 - **TRN-3** If a host has SSH settings, the controller must run engine commands there through `ssh`.
 - **TRN-4** If a host has no SSH settings, the controller must run engine commands directly on this machine.
 - **TRN-5** For local Podman on macOS, the controller must run the `podman` program through `podman machine ssh`.
-- **TRN-6** The controller must send the seccomp profile and the build context to the engine through stdin.
+- **TRN-6** The controller must send each seccomp profile and the build context to the engine through standard input.
 - **TRN-7** For a remote shell, the controller must quote each word so that the shell receives it unchanged.
 
 ### SSH targets and SSH options
@@ -347,8 +356,8 @@ A supervisor from an old version does not have this field and does not confirm d
 
 - **TRN-15** The controller must set `ControlMaster=auto` and `ControlPersist=600`.
 - **TRN-16** The controller must use a different control socket for each target, port, identity file and slot.
-- **TRN-54** The controller must keep the control sockets in a folder that only its own user account can open.
-- **TRN-55** If that folder is a symbolic link or has a different owner, the controller must not start `ssh`.
+- **TRN-54** The controller must keep the control sockets in a directory that only its own user account can open.
+- **TRN-55** If that directory is a symbolic link or has a different owner, the controller must not start `ssh`.
 - **TRN-17** For a command without a session number, the controller must use slot 0.
 - **TRN-18** For session number `n`, the controller must use slot `1 + floor(n / 8)`.
 - **TRN-19** The controller must run a maximum of 7 collected commands at the same time on slot 0 of a host.
@@ -409,12 +418,13 @@ TRN-61 also applies to a command that does not call the engine, for example a co
 
 TRN-46 and TRN-48 apply only if the other end confirms data.
 
-The numbers TRN-21 and TRN-26 are out of use. Engine results has the results of a command.
+The numbers TRN-21 and TRN-26 are out of use. ENG-1 to ENG-6 of Engine results give the results of a command.
 
 ## 6. Verification
 
 Some procedures use a test `ssh`: a program that takes the place of `ssh`, records its arguments and gives a set answer.
-Some procedures use a test supervisor or a test controller: a program that obeys tables 1 to 3 and gives a set answer to each request.
+Some procedures use a test supervisor or a test controller.
+Such a program obeys tables 1 to 3 and gives a set answer to each request.
 
 | Requirement | Procedure |
 | --- | --- |
@@ -456,31 +466,31 @@ Some procedures use a test supervisor or a test controller: a program that obeys
 | TRN-50 | Run a command that takes longer than its time limit. Make sure that its local process ends. |
 | TRN-51, TRN-53 | Do the procedure for TRN-19. Let the wait limit end. Make sure that command 8 gives a result, and that no process starts for it later. |
 | TRN-52, TRN-53 | Do the procedure for TRN-19. Cancel command 8. Make sure that the caller gets a result immediately, and that no process starts for the command later. |
-| TRN-54 | Open a shared connection. Use a different user account. Make sure that it cannot list the folder of the control sockets or connect to a socket in it. |
-| TRN-55 | Before the controller starts, make the folder with a different user account. Do this again with a symbolic link in the place of the folder. Make sure that each command gives an error and that no `ssh` process starts. |
+| TRN-54 | Open a shared connection. Use a different user account. Make sure that it cannot list the directory of the control sockets or connect to a socket in it. |
+| TRN-55 | Before the controller starts, make the directory with a different user account. Do this again with a symbolic link in the place of the directory. Make sure that each command gives an error and that no `ssh` process starts. |
 | TRN-56 | Do the procedure for TRN-34. Let one `hello` succeed, then end the link. Make sure that the next pause is 0.5 seconds. |
 | TRN-57 | Open a terminal of a workspace. Close the link when it is open, and again during a pause. Make sure that the terminal client gets the message each time. |
 | TRN-58, TRN-59 | Record the bytes of a link with a request, a response, an event, terminal data and a forwarded connection. Make sure that each byte agrees with tables 1 to 3. |
 | TRN-60 | Send a frame of kind 0 with the payload `{`. Make sure that the receiver drops the link. |
-| TRN-61 | Do the procedures for ENG-3 to ENG-6 with a command that does not call the engine. Make sure that each result is not known. |
+| TRN-61 | Do the procedures for ENG-3 to ENG-6 of Engine results with a command that does not call the engine. Make sure that each result is not known. |
 
 ## 7. Open items
 
 1. **The value of the wait limit.**
    TRN-51 needs a value.
-   Option A: 30 seconds for each command.
-   Option B: the time limit of the command also includes the wait.
-   With option B, a command with a short time limit fails quickly on a busy host, and a build can wait for a long time.
-   Recommendation: option A. The caller then knows the maximum total time, and the time limit measures only the host.
+   - Option A: 30 seconds for each command.
+   - Option B: the time limit of the command also includes the wait.
+     With option B, a command with a short time limit fails quickly on a busy host, and a build can wait for a long time.
+   - Recommendation: option A. The caller then knows the maximum total time, and the time limit measures only the host.
 2. **The git commands on slot 0.**
    TRN-19 counts only collected commands. Git commands to a workspace also use slot 0 and can take many minutes.
    With more than 3 git commands at the same time, an SSH server with a limit of 10 sessions refuses the next session.
-   Option A: the limit of 7 includes the git commands.
-   Option B: git gets its own slot with its own limit, and the host login also opens that slot.
-   Option C: git stays on slot 0, with a limit of 3 git commands for each host.
-   Recommendation: option C. Long git commands then do not delay short commands, and no new connection is necessary.
+   - Option A: the limit of 7 includes the git commands.
+   - Option B: git gets its own slot with its own limit, and the host login also opens that slot.
+   - Option C: git stays on slot 0, with a limit of 3 git commands for each host.
+   - Recommendation: option C. Long git commands then do not delay short commands, and no new connection is necessary.
 3. **A stopped command that continues on the host.**
    The controller stops only the process on its own machine.
-   Option A: the controller accepts this, and reads the object before the next command. ENG-17 and ENG-19 of Engine results tell this.
-   Option B: the controller also sets a time limit on the host, for example with the program `timeout`.
-   Recommendation: option A. Option B needs a program that some hosts do not have, and it does not help after a broken connection.
+   - Option A: the controller accepts this, and reads the object before the next command. ENG-17 and ENG-19 of Engine results tell this.
+   - Option B: the controller also sets a time limit on the host, for example with the program `timeout`.
+   - Recommendation: option A. Option B needs a program that some hosts do not have, and it does not help after a broken connection.

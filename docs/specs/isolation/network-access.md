@@ -47,6 +47,7 @@ For access to the nested engine, see NST-2 to NST-6 of Nested engine.
 | namespace | A Linux function that separates a set of kernel resources from other processes. |
 | DNS | The Domain Name System, which maps host names to addresses. |
 | DNS rebinding | A change in the address for a name between a security check and a connection. |
+| label | A name and a value that the engine keeps on a container. |
 
 ## 4. Concepts
 
@@ -231,7 +232,7 @@ The controller gets rules from four sources.
 ### Networks
 
 - **EGR-1 to EGR-3, EGR-6 to EGR-11** Create a workspace with a nested engine in each mode.
-  Inspect the networks and record the order of gate operations.
+  Examine the networks and record the order of gate operations.
   Expect separate bridges with subnets from EGR-1 and the main container at offset 3.
   In `open` mode, expect direct access without a gate or gate proxy variables.
 
@@ -320,20 +321,26 @@ Expect refusal for `api.example.org:443` and `a.api.example.org:8443`.
   Send encrypted data in each direction.
   Expect identical bytes at the opposite end without keys at the proxy.
 - **EGR-38 to EGR-40** Send `GET http://example.org/page` with a different `Host` and a `Proxy-Authorization` header.
-  Inspect the request at the destination.
+  Examine the request at the destination.
   Expect `Host: example.org` and `Connection: close`.
   Expect no `Proxy-Authorization`.
 
 ## 7. Open items
 
-Which IPv6 ranges qualify after conversion to numeric form?
-One option excludes only the explicit ranges in EGR-30 and EGR-31.
-The recommended option applies the IPv4 checks to all mapped forms.
-It limits other addresses to `2000::/3` with three exclusions.
-
-- `2001::/32` for the Teredo transition mechanism
-- `2001:db8::/32` for documentation
-- `2002::/16` for the 6to4 transition mechanism
-
-Numeric comparison distinguishes `2001:db80::1` from the documentation range.
-The recommended option refuses `2001:0db8::1` and `2::1`.
+1. **The IPv6 ranges that the proxy refuses.**
+   Which IPv6 ranges must the proxy refuse after it converts an address to a number?
+   - Option A: only the ranges in EGR-30 and EGR-31.
+   - Option B: the proxy applies the IPv4 checks to all mapped forms, and accepts other addresses only in `2000::/3`.
+     It also refuses these ranges:
+     - `2001::/32` for the Teredo transition mechanism
+     - `2001:db8::/32` for documentation
+     - `2002::/16` for the 6to4 transition mechanism.
+   - Recommendation: option B. It refuses `2001:0db8::1` and `2::1`.
+     The comparison of numbers also shows that `2001:db80::1` is not in the documentation range.
+2. **The state after a failed gate replacement.**
+   EGR-44 does not permit `running` without a functional route through a gate.
+   Table 3 of Lifecycle has no transition from `running` for this failure, and LFC-7 and LFC-8 give no other shown state.
+   - Option A: a gate replacement is a restart, and a failure gives `error`. Each change of the allowlist then stops the agent.
+   - Option B: table 3 of Lifecycle gets a transition from `running` to `error`. LFC-32 of Lifecycle then stops the main container.
+   - Option C: the state stays `running`, and the clients show the network failure separately. EGR-44 then needs a change.
+   - Recommendation: option C. The agent keeps its work, and EGR-43 tells the person about the failure.

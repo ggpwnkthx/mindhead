@@ -67,6 +67,8 @@ These subjects are in other specifications:
 | takeover | The operation that makes a controller the owner of a workspace that it did not own. |
 | write block limit | The maximum time for which one write can stop all other work of the controller. |
 | write time limit | The maximum time between the start of a write and its result. |
+| engine command | One call of the engine program on a host. |
+| saved work | A snapshot that is in the mirror. |
 
 ## 4. Concepts
 
@@ -116,7 +118,8 @@ The supervisor uses ownership to distinguish authorized commands and to route ag
 
 The engine retains the labels of the main container even if the controller loses its store.
 The controller reads the workspace identifier and the workspace and project data from those labels.
-It uses the identifiers and the checks in CMP-32 of Components to identify candidates for adoption.
+It uses the identifiers and the checks in CMP-32 of Components to find the workspaces that it can adopt.
+
 Adoption makes a local workspace record for discovery and leaves the ownership record unchanged.
 A takeover is a separate operation that assigns ownership and recovers the workspace and project data from the host.
 A workspace from before the use of ownership records can still have a local record.
@@ -197,48 +200,48 @@ Use a temporary store for each procedure. Use separate stores for controllers th
 
 | Requirement | Procedure |
 | --- | --- |
-| STO-1 | Pause a write before it completes. Read the state through a client. Confirm that the state has the old value. Release the write. Confirm that the new value appears after the write succeeds. |
-| STO-2 | Make the disk refuse a write. Read the state before and after a restart. Confirm that it has the old value in each case. |
-| STO-3 | Make the disk refuse a change that a client requests. Confirm that the client receives the error and its cause. |
-| STO-4 | Make the disk refuse a change that a timer starts. Confirm that the window shows the failure. |
-| STO-5 | Change several different records. Note each confirmation. Stop the process with `SIGKILL`. Restart the controller. Confirm that all confirmed changes remain. |
-| STO-6 | Make the second write in a change of three records fail. Confirm that all three records keep their old values. |
-| STO-7 | Stop the process with `SIGKILL` at each write of a change in separate trials. Restart the controller after each trial. Confirm that the store has all the old values or all the new values. |
-| STO-8 | Put ten messages in the message queue. Move a message. Confirm that all positions change to the new sequence. Repeat with a failure on the fifth write. Confirm that the old sequence stays. |
-| STO-9 | Remove a workspace with more than one record. Confirm that the store has no records of that workspace. Repeat with a failure on a different delete in each trial. Confirm that all the old records stay after each failure. |
-| STO-10 | Stop the process at each write of a removal in separate trials. After each trial, open the store. Confirm that the store has all workspace records or the removal record, and never both. |
-| STO-11 | Send two concurrent requests that change different values of one record. Confirm that the store has both changes. |
-| STO-12 | Make a new store. Read the schema version with a database tool. Confirm that the value agrees with the controller version. |
-| STO-13 | Open a store from each older schema version. Send a client request during the migration. Confirm that the controller first answers after the migration and uses the converted records. |
-| STO-14 | Pause a migration before its first conversion. Open the copy of the store. Confirm that the copy contains all old records and the old schema version. |
-| STO-15 | Make a different step of a migration fail in each trial. After each trial, compare the store with its copy. Confirm that the records and schema version agree. |
-| STO-16 | Make a migration fail. Confirm that the controller stops and its message gives the cause and the location of the copy. |
-| STO-17, STO-18 | Start a controller with a store from a newer schema version. Confirm that the controller stops and reports both versions. Compare the contents of the store before and after the attempt. Confirm that the contents do not change. |
-| STO-19 | Open a store with records from release `0.10.0` and no schema version. Confirm that migration adds a version and retains the data of all records. |
-| STO-20 | For each record kind, put one record with unreadable data in a store that also has good records. Start the controller. Confirm that all good records are available. |
-| STO-21 | Start and stop the controller with a bad record in the store. Compare the record bytes before and after. Confirm that the bytes do not change. |
-| STO-22 | Add two bad records with different causes to the store. Start the controller. Confirm that a client shows the kind, identifier and cause of each. |
-| STO-23 | Connect a client to a controller with a bad record and several good records. Confirm that the client receives the state of all good records. |
-| STO-24 | Open a store with a workspace record that refers to a harness the controller does not know. Confirm that the window shows the workspace and the name of the harness. |
-| STO-25 | Start two controllers at the same time on one store with different ports. Record the order of access and reads. Confirm that only the controller with exclusive write access reads records. |
-| STO-26 | Start a second controller on the same store with a different port. Confirm that it stops and that its message identifies the first process. |
-| STO-27 | Stop the process with write access with `SIGKILL`. Start a second controller. Confirm that it gets write access without manual intervention. |
-| STO-28 | Set a disk delay to twice the approved write block limit. Do 1,000 writes. Measure the longest time that one write blocks unrelated controller work. Confirm that it does not exceed the approved write block limit. |
-| STO-29 | Pause a write past the approved write time limit. Confirm that the controller reports a failure at the limit. Release the write. Confirm that the store still has the old value. |
-| STO-30 | Start two controllers with different stores. Record their controller identifiers. Restart each controller. Confirm that the identifiers differ from each other and stay the same across restarts. |
-| STO-31 | Make a workspace. Read the ownership record on the host. Confirm that it contains the controller identifier of the controller that made the workspace. |
-| STO-32 | Try to change the ownership record from the agent's shell in the workspace. Confirm that the write fails and the ownership record does not change. |
+| STO-1 | Pause a write before it completes. Read the state through a client. Make sure that the state has the old value. Release the write. Make sure that the new value appears after the write succeeds. |
+| STO-2 | Make the disk refuse a write. Read the state before and after a restart. Make sure that it has the old value in each case. |
+| STO-3 | Make the disk refuse a change that a client requests. Make sure that the client receives the error and its cause. |
+| STO-4 | Make the disk refuse a change that a timer starts. Make sure that the window shows the failure. |
+| STO-5 | Change several different records. Note each confirmation. Stop the process with `SIGKILL`. Restart the controller. Make sure that all confirmed changes remain. |
+| STO-6 | Make the second write in a change of three records fail. Make sure that all three records keep their old values. |
+| STO-7 | Stop the process with `SIGKILL` at each write of a change in separate trials. Restart the controller after each trial. Make sure that the store has all the old values or all the new values. |
+| STO-8 | Put ten messages in the message queue. Move a message. Make sure that all positions change to the new sequence. Repeat with a failure on the fifth write. Make sure that the old sequence stays. |
+| STO-9 | Remove a workspace with more than one record. Make sure that the store has no records of that workspace. Repeat with a failure on a different delete in each trial. Make sure that all the old records stay after each failure. |
+| STO-10 | Stop the process at each write of a removal in separate trials. After each trial, open the store. Make sure that the store has all workspace records or the removal record, and never both. |
+| STO-11 | Send two concurrent requests that change different values of one record. Make sure that the store has both changes. |
+| STO-12 | Make a new store. Read the schema version with a database tool. Make sure that the value agrees with the controller version. |
+| STO-13 | Open a store from each older schema version. Send a client request during the migration. Make sure that the controller first answers after the migration and uses the converted records. |
+| STO-14 | Pause a migration before its first conversion. Open the copy of the store. Make sure that the copy contains all old records and the old schema version. |
+| STO-15 | Make a different step of a migration fail in each trial. After each trial, compare the store with its copy. Make sure that the records and schema version agree. |
+| STO-16 | Make a migration fail. Make sure that the controller stops and its message gives the cause and the location of the copy. |
+| STO-17, STO-18 | Start a controller with a store from a newer schema version. Make sure that the controller stops and reports both versions. Compare the contents of the store before and after the attempt. Make sure that the contents do not change. |
+| STO-19 | Open a store with records from release `0.10.0` and no schema version. Make sure that migration adds a version and retains the data of all records. |
+| STO-20 | For each record kind, put one record with unreadable data in a store that also has good records. Start the controller. Make sure that all good records are available. |
+| STO-21 | Start and stop the controller with a bad record in the store. Compare the record bytes before and after. Make sure that the bytes do not change. |
+| STO-22 | Add two bad records with different causes to the store. Start the controller. Make sure that a client shows the kind, identifier and cause of each. |
+| STO-23 | Connect a client to a controller with a bad record and several good records. Make sure that the client receives the state of all good records. |
+| STO-24 | Open a store with a workspace record that refers to a harness the controller does not know. Make sure that the window shows the workspace and the name of the harness. |
+| STO-25 | Start two controllers at the same time on one store with different ports. Record the order of access and reads. Make sure that only the controller with exclusive write access reads records. |
+| STO-26 | Start a second controller on the same store with a different port. Make sure that it stops and that its message identifies the first process. |
+| STO-27 | Stop the process with write access with `SIGKILL`. Start a second controller. Make sure that it gets write access without manual intervention. |
+| STO-28 | Set a disk delay to twice the approved write block limit. Do 1,000 writes. Measure the longest time that one write blocks unrelated controller work. Make sure that it does not exceed the approved write block limit. |
+| STO-29 | Pause a write past the approved write time limit. Make sure that the controller reports a failure at the limit. Release the write. Make sure that the store still has the old value. |
+| STO-30 | Start two controllers with different stores. Record their controller identifiers. Restart each controller. Make sure that the identifiers differ from each other and stay the same across restarts. |
+| STO-31 | Make a workspace. Read the ownership record on the host. Make sure that it contains the controller identifier of the controller that made the workspace. |
+| STO-32 | Try to change the ownership record from the agent's shell in the workspace. Make sure that the write fails and the ownership record does not change. |
 | STO-33 | Start a second controller on a host with a workspace of the first controller. Request a start, change, stop and removal from the second controller. Confirm after each request that the workspace does not change. |
-| STO-34 | Start a controller with an empty store on a host with a workspace of a different owner. Confirm that the window shows the workspace name, host and owner. |
-| STO-35 | Send each supervisor command from a controller that is not the owner. Confirm that the supervisor refuses each command. |
-| STO-36 | Keep the owner connection open. Attempt a second connection from a different controller. Send an agent request. Confirm that only the owner receives it. |
-| STO-37 | Start a controller with an empty store on a host with a workspace of a different owner. Confirm that the ownership record stays the same after discovery. Request a takeover from the second controller. Confirm that ownership transfers only after the command from a person. |
-| STO-38 | Use a different workspace with a disconnected owner for each trial. Start two takeover attempts at the same time. Do 100 trials. Confirm that each pair produces one owner and one refusal. |
-| STO-39 | Save the workspace and project data from the host. Remove the local store. Start the controller. Request a takeover. Confirm that the workspace and project records recover the host data, subject to LFC-36 of Lifecycle. |
-| STO-40 | Start with a legacy workspace that has no ownership record and has a local record. Start its controller. Confirm that it becomes the owner. Repeat with no local record. Confirm that discovery makes a record but grants no ownership. Restart that controller. Confirm that it still does not take ownership. |
-| STO-41 | Start with valid labels for a workspace with no local record. Bring the host online. Confirm that the controller creates a workspace record without a change of ownership. Confirm that it sends no control commands to the workspace. |
-| STO-43 | Adopt a workspace whose ownership record contains the same controller identifier. Request a stop without a takeover. Confirm that the workspace continues. Give the takeover command. Request a stop again. Confirm that the workspace stops. |
-| STO-42 | Cause an error in one record when a client connects. Repeat when the controller prepares a state change. After each error, request state from a second client. Confirm that the same server process serves the good records. |
+| STO-34 | Start a controller with an empty store on a host with a workspace of a different owner. Make sure that the window shows the workspace name, host and owner. |
+| STO-35 | Send each supervisor command from a controller that is not the owner. Make sure that the supervisor refuses each command. |
+| STO-36 | Keep the owner connection open. Attempt a second connection from a different controller. Send an agent request. Make sure that only the owner receives it. |
+| STO-37 | Start a controller with an empty store on a host with a workspace of a different owner. Make sure that the ownership record stays the same after discovery. Request a takeover from the second controller. Make sure that ownership transfers only after the command from a person. |
+| STO-38 | Use a different workspace with a disconnected owner for each trial. Start two takeover attempts at the same time. Do 100 trials. Make sure that each pair produces one owner and one refusal. |
+| STO-39 | Save the workspace and project data from the host. Remove the local store. Start the controller. Request a takeover. Make sure that the workspace and project records recover the host data, subject to LFC-36 of Lifecycle. |
+| STO-40 | Start with a legacy workspace that has no ownership record and has a local record. Start its controller. Make sure that it becomes the owner. Repeat with no local record. Make sure that discovery makes a record but grants no ownership. Restart that controller. Make sure that it still does not take ownership. |
+| STO-41 | Start with valid labels for a workspace with no local record. Bring the host online. Make sure that the controller creates a workspace record without a change of ownership. Make sure that it sends no control commands to the workspace. |
+| STO-43 | Adopt a workspace whose ownership record contains the same controller identifier. Request a stop without a takeover. Make sure that the workspace continues. Give the takeover command. Request a stop again. Make sure that the workspace stops. |
+| STO-42 | Cause an error in one record when a client connects. Repeat when the controller prepares a state change. After each error, request state from a second client. Make sure that the same server process serves the good records. |
 
 ## 7. Open items
 

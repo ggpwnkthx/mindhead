@@ -1,4 +1,4 @@
-# Snapshot before removal, and checkpoints
+# Snapshot
 
 Domain: Workspaces
 Identifier: SNP
@@ -26,7 +26,7 @@ This specification does not include:
 - the store, and the write of the removal record in one change. Refer to Store.
 - the automatic start of tasks in new workspaces. Refer to Supervision.
 - the transport of the data between a host and the controller. Refer to Transport.
-- the publication of a branch to the origin of the project. No specification includes it.
+- the permission of a person to publish a branch. No specification includes it. CMP-3 of Components gives the route of the push.
 
 ## 3. Terms
 
@@ -68,8 +68,8 @@ This specification does not include:
 | automatic checkpoint | A checkpoint that the supervisor makes before or after a turn, without a command from a person. |
 | undo point | The checkpoint that the supervisor makes immediately before a restore. |
 | restore | The operation that makes the working tree and the index the same as in a checkpoint. |
-| nested repository | A git repository in a folder of the working tree. A submodule is also a nested repository. |
-| unreadable file | A file or a folder that the supervisor cannot read. |
+| nested repository | A git repository in a directory of the working tree. A submodule is also a nested repository. |
+| unreadable file | A file or a directory that the supervisor cannot read. |
 | large file | A file that is larger than the large-file limit. |
 | large-file limit | The maximum size of a file that the supervisor must save. Open item 3 of Snapshot gives the options. |
 | omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. |
@@ -77,12 +77,15 @@ This specification does not include:
 | incomplete snapshot | A snapshot with one omitted item or more. |
 | failed snapshot | An operation that did not give a snapshot. |
 | loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
+| origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
+| record | One item in the store, with a kind and an identifier. |
+| audit | The set of checks that the controller does on the containers of a workspace. |
 
 ## 4. Concepts
 
 ### 4.1 Where the work of an agent is
 
-An agent works in the git repository at `/workspace`. This folder is the code volume of the workspace.
+An agent works in the git repository at `/workspace`. This directory is the code volume of the workspace.
 The work is in these locations:
 
 - the commits on the current branch
@@ -154,7 +157,7 @@ The method of section 4.3 does not save each item, and git does not always repor
   This failure can stop the addition of all other files.
 - **Unreadable file.** A program with a different user identifier or a changed permission can make a file unreadable.
   The command fails for this file, and this failure can also stop the addition of all other files.
-- **Unreadable folder.** Git writes a message about the folder and ends with exit code 0. The files in the folder are not in the tree.
+- **Unreadable directory.** Git writes a message about the directory and ends with exit code 0. The files in the directory are not in the tree.
 - **Commits on other branches and stashes.** They are not parents of the snapshot. Thus a copy of the snapshot does not contain them.
 - **Large file.** Git can save it, but the file stays in the mirror and uses space there.
 
@@ -165,7 +168,7 @@ A comparison of the snapshot with the repository finds the two conditions. The e
 
 ### 4.5 The mirror and the saved work
 
-The controller has one mirror for each project, in its data folder on the machine of the person.
+The controller has one mirror for each project, in its data directory on the machine of the person.
 The mirror is a git repository without a working tree. It contains the commits of the origin of the project.
 The volumes of a workspace are on the host. Thus the mirror stays available after a removal or after the loss of a host.
 
@@ -313,7 +316,7 @@ If SNP-23 needs a new snapshot in that state and the snapshot fails, transition 
 
 ## 6. Verification
 
-Each procedure uses a real git repository in a temporary folder.
+Each procedure uses a real git repository in a temporary directory.
 The procedures for the removal and for the saved work also use a controller, an engine and a mirror.
 The user of the procedures must not be `root`, because `root` can read each file.
 
@@ -321,7 +324,7 @@ The user of the procedures must not be `root`, because `root` can read each file
 | --- | --- |
 | SNP-1 | Make three commits. Make a snapshot. Make sure that the snapshot leads to the three commit identifiers. |
 | SNP-2 | Change, rename and delete tracked files. Make a snapshot. Make sure that its files are the same as the working tree. |
-| SNP-3 | Make new files in new folders. Make a snapshot. Make sure that it contains each new file with the same contents. |
+| SNP-3 | Make new files in new directories. Make a snapshot. Make sure that it contains each new file with the same contents. |
 | SNP-4 | Stage a file, then change the file. Make a snapshot. Make sure that you can read the two versions from it. |
 | SNP-5 | Change a file and the index at the same moment, and keep the size of the file. Make a snapshot. Make sure that it has the new contents. |
 | SNP-6 | Calculate a checksum of the branch, the index and all files before and after a snapshot. Make sure that the checksums are the same. |
@@ -331,7 +334,7 @@ The user of the procedures must not be `root`, because `root` can read each file
 | SNP-10 | Change a file. Make a different git command fail in each of many snapshots. Make sure that no report says that the repository has no changes. |
 | SNP-11 | Make a snapshot with a nested repository without a commit, one with commits, and a submodule. Make sure that the snapshot contains each one, or that the report names it. |
 | SNP-12 | Make a nested repository with one commit. Make a snapshot. If the snapshot has only the commit identifier, make sure that the report names the nested repository. |
-| SNP-13 | Remove the read permission from a file and from a folder. Make a snapshot. Make sure that the report names the two items. |
+| SNP-13 | Remove the read permission from a file and from a directory. Make a snapshot. Make sure that the report names the two items. |
 | SNP-14 | Make a file that is one byte larger than the large-file limit. Make a snapshot. Make sure that it contains the file, or that the report gives the file and its size. |
 | SNP-15 | Make ignored files with a known total size. Make a snapshot. Make sure that the report gives their paths and this size, and does not name them as omitted items. |
 | SNP-16 | Make a commit on a second branch and a stash. Make a snapshot. Make sure that the saved work contains the two, or that the report names them. |
@@ -365,60 +368,60 @@ The user of the procedures must not be `root`, because `root` can read each file
 
 ## 7. Open items
 
-1. **Nested repositories (SNP-11).**
-   Option A: the snapshot contains the files and the commits of each nested repository.
-   Option B: the snapshot contains only the files.
-   Option C: the report names the nested repository, and the person decides.
-   Recommendation: option A, with option C if the supervisor cannot read the nested repository.
-2. **Ignored files (SNP-15).**
-   Option A: the report names them, and the removal continues.
-   Option B: the snapshot contains the ignored files below a size limit.
-   Option C: the removal waits for a loss confirmation.
-   Recommendation: option A, because most ignored files are the output of a build.
-   A file such as `.env` is an exception, and the report makes it visible.
-3. **The large-file limit (SNP-14).**
-   Option A: there is no limit, and the snapshot contains each file.
-   Option B: the limit is 100 megabytes, and a larger file is an omitted item.
-   Option C: the limit is 1 gigabyte, and a larger file is an omitted item.
-   Recommendation: option C, because a lost file is worse than a large mirror.
-4. **Unreadable files (SNP-13).**
-   Option A: the supervisor only reports the file.
-   Option B: the supervisor first tries to get the read permission, if the agent owns the file.
-   Recommendation: option A, because option B changes the working tree.
-5. **Other branches and stashes (SNP-16).**
-   Option A: the snapshot contains them.
-   Option B: the report names them as omitted items.
-   Recommendation: option A, because git can copy them at a low cost.
-6. **A failed snapshot when a task needs a new workspace (SNP-18, SNP-21).**
+1. **Nested repositories, for SNP-11.**
+   - Option A: the snapshot contains the files and the commits of each nested repository.
+   - Option B: the snapshot contains only the files.
+   - Option C: the report names the nested repository, and the person decides.
+   - Recommendation: option A, with option C if the supervisor cannot read the nested repository.
+2. **Ignored files, for SNP-15.**
+   - Option A: the report names them, and the removal continues.
+   - Option B: the snapshot contains the ignored files below a size limit.
+   - Option C: the removal waits for a loss confirmation.
+   - Recommendation: option A, because most ignored files are the output of a build.
+     A file such as `.env` is an exception, and the report makes it visible.
+3. **The large-file limit, for SNP-14.**
+   - Option A: there is no limit, and the snapshot contains each file.
+   - Option B: the limit is 100 megabytes, and a larger file is an omitted item.
+   - Option C: the limit is 1 gigabyte, and a larger file is an omitted item.
+   - Recommendation: option C, because a lost file is worse than a large mirror.
+4. **Unreadable files, for SNP-13.**
+   - Option A: the supervisor only reports the file.
+   - Option B: the supervisor first tries to get the read permission, if the agent owns the file.
+   - Recommendation: option A, because option B changes the working tree.
+5. **Other branches and stashes, for SNP-16.**
+   - Option A: the snapshot contains them.
+   - Option B: the report names them as omitted items.
+   - Recommendation: option A, because git can copy them at a low cost.
+6. **A failed snapshot when a task needs a new workspace, for SNP-18 and SNP-21.**
    SUP-14 of Supervision completes the removal of the old workspace before the replacement starts.
    If the snapshot fails, the old workspace stays until a person answers. The two requirements then stop the task.
-   Option A: SUP-14 applies always, and the task waits for the person.
-   Option B: the task continues in a new workspace, and the old workspace stays. SUP-14 then needs an exception for a failed snapshot.
-   Recommendation: option B, because one failure then does not stop the other work.
-7. **The time for which the mirror keeps saved work (SNP-25).**
-   Option A: the mirror keeps it until a person deletes it.
-   Option B: the controller deletes it after 90 days.
-   Recommendation: option A, with a list that shows the size of the saved work.
+   - Option A: SUP-14 applies always, and the task waits for the person.
+   - Option B: the task continues in a new workspace, and the old workspace stays. SUP-14 then needs an exception for a failed snapshot.
+   - Recommendation: option B, because one failure then does not stop the other work.
+7. **The time for which the mirror keeps saved work, for SNP-25.**
+   - Option A: the mirror keeps it until a person deletes it.
+   - Option B: the controller deletes it after 90 days.
+   - Recommendation: option A, with a list that shows the size of the saved work.
 8. **Work in other volumes.**
-   The home folder and the nested engine have their own volumes, and a removal deletes them also.
-   Option A: the snapshot does not include them, and the documentation says this.
-   Option B: the report gives the size of these volumes before a removal.
-   Recommendation: option B.
+   The home directory and the nested engine have their own volumes, and a removal deletes them also.
+   - Option A: the snapshot does not include them, and the documentation says this.
+   - Option B: the report gives the size of these volumes before a removal.
+   - Recommendation: option B.
 9. **Recovery of saved work.**
-   Option A: a person uses git with the path and the git reference from SNP-26.
-   Option B: a command makes a new workspace from the saved work.
-   Recommendation: option B, because it does not need knowledge of git.
-10. **Force and the loss confirmation (SNP-18, SNP-19, SNP-21).**
+   - Option A: a person uses git with the path and the git reference from SNP-26.
+   - Option B: a command makes a new workspace from the saved work.
+   - Recommendation: option B, because it does not need knowledge of git.
+10. **Force and the loss confirmation, for SNP-18, SNP-19 and SNP-21.**
     A person can request a removal with force, for example with `mindhead rm <workspace> --force`.
     ENG-20 of Engine results has an exception for a removal with force. T16 of Lifecycle has no exception.
     The requirements of this specification know only a loss confirmation.
-    Option A: force is a loss confirmation, and only a person can give it.
-    The controller must then show the omitted items before it accepts force. Refer to SNP-20.
-    Option B: force is a different permission, and T16 and SNP-18 get an exception.
-    Recommendation: option A. One permission is easier to understand, and an automatic operation cannot use it.
-11. **A snapshot of a workspace in the state `error` (SNP-24, SNP-39).**
+    - Option A: force is a loss confirmation, and only a person can give it.
+      The controller must then show the omitted items before it accepts force. Refer to SNP-20.
+    - Option B: force is a different permission, and T16 and SNP-18 get an exception.
+    - Recommendation: option A. One permission is easier to understand, and an automatic operation cannot use it.
+11. **A snapshot of a workspace in the state `error`, for SNP-24 and SNP-39.**
     SNP-39 starts the main container only for a `stopped` workspace.
     A workspace in `error` can also have work in its volumes, for example when a later start failed.
-    Option A: the controller also starts the main container of this workspace for the snapshot, unless the audit failed.
-    Option B: the snapshot fails, and the person starts the workspace again or gives a loss confirmation.
-    Recommendation: option A, because the person then loses no work through a failed start.
+    - Option A: the controller also starts the main container of this workspace for the snapshot, unless the audit failed.
+    - Option B: the snapshot fails, and the person starts the workspace again or gives a loss confirmation.
+    - Recommendation: option A, because the person then loses no work through a failed start.
