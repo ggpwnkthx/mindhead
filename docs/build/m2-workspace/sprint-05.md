@@ -359,6 +359,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `src/supervisor/guest-socket.ts`; create `src/supervisor/guest-socket.test.ts`; change `src/supervisor/supervisor.ts`; change `src/controller/containers/main-container.ts`; change `tests/e2e/containers.test.ts`; create `tests/e2e/supervisor.test.ts`
 - Gives:
   - `startGuestSocket` in `src/supervisor/guest-socket.ts`: `startGuestSocket(path: string): Promise<Outcome<{ stop(): Promise<void> }, "cannot_listen">>`
+  - `SUPERVISOR_COMMAND` in `src/controller/containers/main-container.ts`: `const SUPERVISOR_COMMAND: readonly string[] = ["tini", "--", "/opt/mindhead/bin/mindhead", "supervisor"]`
 - Uses:
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `SUPERVISOR_COMMAND` in `src/controller/containers/main-container.ts`: `const SUPERVISOR_COMMAND: readonly string[]` (M2-S1-T03)
@@ -822,6 +823,8 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `supervisorHandlers` in `src/controller/transport/supervisor-requests.ts`: `supervisorHandlers(workspaceId: string, handle: SupervisorRequestHandler): LinkHandlers`
   - `notAvailable` in `src/controller/transport/supervisor-requests.ts`: `const notAvailable: SupervisorRequestHandler`
   - `workspaceLink` in `src/controller/transport/workspace-link.ts`: `workspaceLink(engine: HostEngine, container: string, workspaceId: string, deps: Omit<LinkDeps, "open" | "handlers"> & { handle?: SupervisorRequestHandler }): WorkspaceLink`
+  - `registerSupervisorRequests` in `src/controller/transport/supervisor-requests.ts`: `registerSupervisorRequests(controller: object, prefix: string, handler: SupervisorRequestHandler): void`
+  - `requestHandlerOf` in `src/controller/transport/supervisor-requests.ts`: `requestHandlerOf(controller: object): SupervisorRequestHandler`
 - Uses:
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
@@ -837,12 +840,12 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Goal.** Requests go in both directions on one link, and the controller refuses each supervisor request that is not permitted.
 
 **Steps**
-
 1. In `supervisor-requests.ts`, export `supervisorHandlers`. It has one handler for `device.open` and for each name of `LINK_CATALOG` that starts with `agent.` and has the sender `supervisor`. Each calls `handle(workspaceId, <method>, <params>)`.
 2. There is no handler for a different method. `LinkSession` thus answers it with `not permitted: <method>` before a handler runs (TRN-36).
 3. `workspaceId` is that of the link, never a value of the parameters: a workspace cannot name a different one.
 4. Export `notAvailable`. It gives `failure("not_ready", "This operation is not available.")` for each method. It is the stand-in until M5-S1 (`agent.*`) and M6-S2 (`device.open`).
 5. In `workspace-link.ts`, give `workspaceLink` the parameters `workspaceId` and `handle`. It sets `handlers` with `supervisorHandlers`. The default of `handle` is `notAvailable`. Change the call in "tests/e2e/link.test.ts".
+6. Export `registerSupervisorRequests`. It keeps the handler for this controller object and this prefix of a method. A second handler for the same prefix throws a `Bug`. Export `requestHandlerOf`: its handler calls the registered handler with the longest prefix that the method starts with, at the time of the request, else `notAvailable`. M2-S8-T10 gives it to the links.
 
 **Tests**
 
@@ -851,6 +854,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | `CMP-19: each end answers a request of the other end` | `src/controller/transport/supervisor-requests.test.ts` | A `WorkspaceLink` over the socket of a real `startSupervisor`, and a `catalog` at the two ends with schemas for `agent.status`. `ping` and `requestController(supervisor, "agent.status", {})` are open at the same time. They give `pong` and the value of `handle`. |
 | `TRN-36: other supervisor requests are refused` | same | The test supervisor sends `workspace.remove`, `ping`, `agent.` and `agent.nothing`. `answers()` has four responses with `ok: false` and `not permitted: <method>`, and `handle` has 0 calls. |
 | `TRN-36: a workspace cannot name a different workspace` | same | `agent.status` with `{ workspaceId: "b" }` on the link of `a`: `handle` gets `a` as its first argument. |
+| `CMP-19: the handler with the longest prefix answers` | same | For one controller object, `agent.` and `agent.publish` have their own handlers. `requestHandlerOf` gives `agent.publish` to the second and `agent.status` to the first. `device.open`, and each method for a different object, gives `not_ready`. A second `agent.` throws. |
 
 **Acceptance**
 
@@ -859,7 +863,7 @@ bun test src/controller/transport/supervisor-requests.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] There is a list of permitted methods and no list of refused ones.
@@ -1029,11 +1033,11 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Implements: CMP-10
 - Secondary: CMP-7
 - Read: docs/specs/controller/components.md section 4 "Link and agent requests", last two paragraphs; docs/specs/agents/agent-status.md table 1
-- Files: create `src/controller/transport/workspace-status.ts`; create `src/controller/transport/workspace-status.test.ts`; change `tests/e2e/link.test.ts`
+- Files: create `src/shared/agent-status.ts`; create `src/controller/transport/workspace-status.ts`; create `src/controller/transport/workspace-status.test.ts`; change `tests/e2e/link.test.ts`
 - Gives:
-  - `AGENT_STATES` in `src/controller/transport/workspace-status.ts`: `const AGENT_STATES = ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"] as const`
-  - `WorkspaceView` in `src/controller/transport/workspace-status.ts`: `type WorkspaceView = { instance: string; revision: number; agent: { state: (typeof AGENT_STATES)[number]; message?: OutsideText }; terminals: TerminalDetails[]; ports: Found<number[]>; cut: boolean }`
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, data: unknown): void; view(): WorkspaceView | undefined }`
+  - `AGENT_STATES` in `src/shared/agent-status.ts`: `const AGENT_STATES: readonly ["starting", "working", "idle", "waiting", "signed-out", "limited", "failed", "exited", "unknown"]`
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, data: unknown): void; view(): LinkStatusView | undefined }`
+  - `LinkStatusView` in `src/controller/transport/workspace-status.ts`: `type LinkStatusView = { instance: string; revision: number; agent: { state: (typeof AGENT_STATES)[number]; message?: OutsideText }; terminals: TerminalDetails[]; ports: Found<number[]>; cut: boolean }`
 - Uses:
   - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { protocol: unknown; instance: string; revision: number; supports: string[]; needs: string[]; name?: unknown; kernel?: unknown; limits?: unknown; agent?: unknown; terminals?: unknown; ports?: unknown; engine?: unknown; tests?: unknown; repository?: unknown; prompted?: unknown }` (M2-S5-T02b)
   - `TerminalDetails` in `src/shared/link/schemas.ts`: `type TerminalDetails = { terminal: string; cols: number; rows: number; state: "running" | "ended"; exitCode: number | null }` (M2-S5-T02b)
@@ -1048,7 +1052,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 1. In `workspace-status.ts`, export the class `WorkspaceStatus`. `baseline` replaces all data. `apply` changes the data with `set` and `removed` of the events `terminals`, `ports` and `agent`. Before the first `baseline`, `view()` is `undefined` and `apply` does nothing.
 2. Check each value (CMP-10). A port is a whole number from 1 to 65535. A terminal must match the schema of `TerminalDetails`, with an identifier of `^[a-z0-9-]{1,64}$` and a size from 1 to 1000. Drop an entry that is not correct and keep the others.
-3. An agent state that is not in `AGENT_STATES` becomes `unknown`. A status without an agent also has `unknown`. In `set` of the event `agent`, the keys are `state` and `message`.
+3. In `src/shared/agent-status.ts`, export `AGENT_STATES`. An agent state that is not in it becomes `unknown`. A status without an agent also has `unknown`. In `set` of the event `agent`, the keys are `state` and `message`.
 4. Remove the control characters from `message` with `stripControlCharacters`, cut it at 4096 characters (addition to the specification), and make it an `OutsideText` with the source `agent`.
 5. The value `not_known` for the ports gives `found: false`, and not an empty list.
 6. Limit the lists to 256 terminals and 1024 ports (addition to the specification). Drop the entries above the limit and set `cut: true`.

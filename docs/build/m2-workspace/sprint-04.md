@@ -530,7 +530,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 4. If `newGate` has offset 2 and `probeGate` gives `success`, complete the replacement: remove the old gate if it is there, and rename the new one.
 5. If only the name `gate` is there and answers at offset 2, compare its `rules` with `newRules` and `oldRules` of the record. Equal to one of them is a `success`. In each other condition, call `rollBack`.
 6. After a `success`, delete the record. After a `rollBack`, call `deps.notify` with the cause `the controller ended during the replacement`.
-7. M2-S8-T10 calls `resumeReplacement` for each record when a host comes `online`. In `src/testing/replacement-child.ts`, write a program that opens the store and the engine of its arguments, calls `startReplacement`, and prints each engine command before it sends it.
+7. M2-S8-T06b calls `resumeReplacement` for each record when a host comes `online`. In `src/testing/replacement-child.ts`, write a program that opens the store and the engine of its arguments, calls `startReplacement`, and prints each engine command before it sends it.
 
 **Tests**
 

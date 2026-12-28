@@ -53,6 +53,7 @@ Expected: exit code 0; `0 requirements without a test`; a number above 0; `devic
   - `createImageBuilder` in `src/controller/images/image-builder.ts`: `createImageBuilder(): ImageBuilder` (M1-S3-T04)
   - `imageName` in `src/controller/images/image-name.ts`: `imageName(definition: ImageDefinition): string` (M1-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `baseImageDefinition` in `src/controller/images/base-image.ts`: `baseImageDefinition(settings: BuildSettings, pins: Pins): ImageDefinition` (M1-S3-T08)
 
 **Goal.** The engine image starts a rootless Podman service that answers on the loopback address only.
 
@@ -192,12 +193,12 @@ Expected: `3 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
   - `engineContainerSpec` in `src/controller/nested-engine/engine-container.ts`: `engineContainerSpec(input: { workspaceId: string; projectId: string; image: string; processLimit: number; gateAddress: string | undefined }): ContainerSpec`
   - `MINIMUM_ENGINE_PROCESSES` in `src/controller/nested-engine/engine-container.ts`: `const MINIMUM_ENGINE_PROCESSES = 2048`
 - Uses:
-  - `ContainerSpec` in `src/controller/containers/container-spec.ts`: `type ContainerSpec = { name: string; role: ContainerRole; image: string; command: string[]; network: ContainerNetwork; volumes: { name: string; at: string; readOnly: boolean }[]; tmpfs: { at: string }[]; limits: { processes: number }; labels: Record<string, string>; env: Record<string, string> }` (M2-S1-T02)
+  - `ContainerSpec` in `src/controller/containers/container-spec.ts`: `type ContainerSpec = { name: string; role: ContainerRole; image: string; command: string[]; network: ContainerNetwork; volumes: VolumeMount[]; tmpfs: TmpfsMount[]; limits: ResourceLimits; labels: Record<string, string>; env: Record<string, string>; interactive?: true }` (M2-S3-T03)
   - `ContainerRole` in `src/controller/containers/container-spec.ts`: `type ContainerRole = "workspace" | "egress" | "engine" | "helper" | "room"` (M2-S1-T02)
-  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec, facts: EngineFacts): Outcome<string[], "bad_name" | "role_not_ready" | "bad_volume" | "bad_path" | "bad_limit">` (M2-S1-T02)
+  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec): Outcome<string[], SpecReason>` (M2-S1-T02)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
-  - `workspaceLabels` in `src/controller/data-model/object-labels.ts`: `workspaceLabels(input: { workspaceId: string; projectId: string; role?: "workspace" | "engine" | "egress" }): Record<string, string>` (M2-S1-T08)
-  - `proxyVariables` in `src/controller/network-access/proxy-variables.ts`: `proxyVariables(gateAddress: string | undefined): Record<string, string>` (M2-S3-T10)
+  - `workspaceLabels` in `src/controller/data-model/object-labels.ts`: `workspaceLabels(input: { workspaceId: string; projectId: string; role?: "workspace" | "engine" | "egress" | "helper" }): Record<string, string>` (M2-S1-T08)
+  - `proxyVariables` in `src/controller/network-access/workspace-access.ts`: `proxyVariables(gateAddress: string | undefined): Record<string, string>` (M2-S3-T10)
 
 **Goal.** The description of the engine container shares the network and the code of the main container, and nothing else of it.
 
@@ -225,7 +226,7 @@ bun test src/controller/nested-engine/engine-container.test.ts src/controller/co
 bun run check
 ```
 
-Expected: `11 pass`, `0 fail`; exit code 0.
+Expected: `13 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `engineContainerSpec` is the one place that describes this container, also for the deep examination later.
@@ -242,12 +243,13 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 - Gives:
   - `ENGINE_CAPABILITIES` in `src/controller/containers/container-spec.ts`: `const ENGINE_CAPABILITIES: readonly ["SETUID", "SETGID"]`
   - `ENGINE_DEVICES` in `src/controller/containers/container-spec.ts`: `const ENGINE_DEVICES: readonly ["/dev/net/tun", "/dev/fuse"]`
-  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec, facts: EngineFacts): Outcome<string[], "bad_name" | "role_not_ready" | "bad_volume" | "bad_path" | "bad_limit" | "fact_not_known">`
+  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec, facts: HostEngineFacts): Outcome<string[], SpecReason | "fact_not_known">`
 - Uses:
-  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec, facts: EngineFacts): Outcome<string[], "bad_name" | "role_not_ready" | "bad_volume" | "bad_path" | "bad_limit">` (M2-S1-T02)
+  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec): Outcome<string[], SpecReason>` (M2-S1-T02)
   - `engineContainerSpec` in `src/controller/nested-engine/engine-container.ts`: `engineContainerSpec(input: { workspaceId: string; projectId: string; image: string; processLimit: number; gateAddress: string | undefined }): ContainerSpec` (M2-S10-T04)
-  - `EngineFacts` in `src/controller/containers/host-engine.ts`: `type EngineFacts = { engine: "podman" | "docker"; version: string; architecture: "x86_64" | "arm64"; seccomp: "yes" | "no" | "not_known"; appArmor: "yes" | "no" | "not_known" }` (M2-S1-T01)
-  - `ContainerSpec` in `src/controller/containers/container-spec.ts`: `type ContainerSpec = { name: string; role: ContainerRole; image: string; command: string[]; network: ContainerNetwork; volumes: { name: string; at: string; readOnly: boolean }[]; tmpfs: { at: string }[]; limits: { processes: number }; labels: Record<string, string>; env: Record<string, string> }` (M2-S1-T02)
+  - `ContainerSpec` in `src/controller/containers/container-spec.ts`: `type ContainerSpec = { name: string; role: ContainerRole; image: string; command: string[]; network: ContainerNetwork; volumes: VolumeMount[]; tmpfs: TmpfsMount[]; limits: ResourceLimits; labels: Record<string, string>; env: Record<string, string>; interactive?: true }` (M2-S3-T03)
+  - `HostEngineFacts` in `src/controller/containers/host-engine.ts`: `type HostEngineFacts = { engine: "podman" | "docker"; version: string; architecture: "x86_64" | "arm64"; seccomp: "yes" | "no" | "not_known"; appArmor: "yes" | "no" | "not_known" }` (M2-S1-T01)
+  - `SpecReason` in `src/controller/containers/container-spec.ts`: `type SpecReason = "bad_name" | "role_not_ready" | "bad_volume" | "bad_path" | "bad_limit" | "bad_label" | "bad_network"` (M2-S1-T02)
 
 **Goal.** The engine container has exactly the two capabilities, the two devices and the path options that a rootless engine needs.
 
@@ -275,7 +277,7 @@ bun test src/controller/containers/container-spec.test.ts
 bun run check
 ```
 
-Expected: `12 pass`, `0 fail`; exit code 0.
+Expected: `14 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `ContainerSpec` has no new field.
@@ -291,12 +293,12 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/containers/seccomp-profile.ts`; change `src/controller/containers/seccomp-profile.test.ts`; change `tests/e2e/nested-engine-image.test.ts`
 - Gives:
   - `ENGINE_CALLS` in `src/controller/containers/seccomp-profile.ts`: `const ENGINE_CALLS: readonly string[]`
-  - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, "role_not_ready">`
 - Uses:
   - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, "role_not_ready">` (M2-S1-T04)
-  - `decide` in `src/controller/containers/seccomp-profile.ts`: `decide(profile: FlatProfile, name: string, args: number[]): { action: string; errnoRet: number }` (M2-S1-T04)
   - `FlatProfile` in `src/controller/containers/seccomp-profile.ts`: `type FlatProfile = { defaultAction: string; defaultErrnoRet: number; architectures: string[]; syscalls: { names: string[]; action: string; errnoRet?: number; args?: { index: number; value: number; valueTwo?: number; op: string }[] }[] }` (M2-S1-T04)
   - `engineImageDefinition` in `src/controller/images/engine-image.ts`: `engineImageDefinition(settings: BuildSettings, ranges: readonly SubordinateRange[]): ImageDefinition` (M2-S10-T03)
+  - `decideCall` in `src/controller/containers/seccomp-profile.ts`: `decideCall(profile: FlatProfile, name: string, args: number[]): { action: string; errnoRet: number }` (M2-S1-T04)
+  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, CreateReason>>` (M2-S1-T05)
 
 **Goal.** The system call filter of the engine container is the workspace profile with 14 more calls, and nothing else.
 
@@ -312,8 +314,8 @@ Expected: `12 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `NST-30: the default action is an error` | `src/controller/containers/seccomp-profile.test.ts` | `defaultAction` of the engine profile is `SCMP_ACT_ERRNO` for `x86_64` and `arm64`. |
-| `NST-31: the profile adds exactly 14 calls` | same | The names that `decide` permits with the arguments 0 and with `0x7e020000` in the engine profile, minus those of the workspace profile, are equal to `ENGINE_CALLS` as a set. No name of the workspace profile is absent. |
-| `NST-32: bpf and keyctl are refused` | same | `decide` gives `SCMP_ACT_ERRNO` for `bpf`, `keyctl`, `fsopen`, `init_module` and `perf_event_open`. |
+| `NST-31: the profile adds exactly 14 calls` | same | The names that `decideCall` permits with the arguments 0 and with `0x7e020000` in the engine profile, minus those of the workspace profile, are equal to `ENGINE_CALLS` as a set. No name of the workspace profile is absent. |
+| `NST-32: bpf and keyctl are refused` | same | `decideCall` gives `SCMP_ACT_ERRNO` for `bpf`, `keyctl`, `fsopen`, `init_module` and `perf_event_open`. |
 | `NST-29: the service starts with the engine profile` | `tests/e2e/nested-engine-image.test.ts` | `Seccomp` in `/proc/1/status` of the container is `2`, and `/_ping` gives `OK`. |
 
 **Acceptance**
@@ -345,11 +347,11 @@ Expected: `7 pass`, `0 fail`; `9 pass`, `0 fail`; exit code 0.
   - `engineContainerSpec` in `src/controller/nested-engine/engine-container.ts`: `engineContainerSpec(input: { workspaceId: string; projectId: string; image: string; processLimit: number; gateAddress: string | undefined }): ContainerSpec` (M2-S10-T04)
   - `engineImageDefinition` in `src/controller/images/engine-image.ts`: `engineImageDefinition(settings: BuildSettings, ranges: readonly SubordinateRange[]): ImageDefinition` (M2-S10-T03)
   - `subordinateRanges` in `src/controller/nested-engine/subordinate-ids.ts`: `subordinateRanges(facts: HostFacts): Outcome<SubordinateRange[], "not_known">` (M2-S10-T03)
-  - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, "bad_volume" | "refused">>` (M2-S1-T06)
-  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, "bad_name" | "role_not_ready" | "refused">>` (M2-S1-T05)
-  - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, "refused">>` (M2-S1-T05)
+  - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, VolumeReason>>` (M2-S1-T06)
+  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, CreateReason>>` (M2-S1-T05)
+  - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, HostEngineRefusal>>` (M2-S1-T05)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
-  - `workspaceLabels` in `src/controller/data-model/object-labels.ts`: `workspaceLabels(input: { workspaceId: string; projectId: string; role?: "workspace" | "engine" | "egress" }): Record<string, string>` (M2-S1-T08)
+  - `workspaceLabels` in `src/controller/data-model/object-labels.ts`: `workspaceLabels(input: { workspaceId: string; projectId: string; role?: "workspace" | "engine" | "egress" | "helper" }): Record<string, string>` (M2-S1-T08)
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget): Promise<LinkedWorkspace>` (M2-S6-T02)
   - `LinkedWorkspace` in `src/testing/linked-workspace.ts`: `type LinkedWorkspace = { workspaceId: string; main: string; engine: HostEngine; link: WorkspaceLink; exec(argv: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }>; cleanup(): Promise<void> }` (M2-S6-T02)
   - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<Outcome<{ name: string; id: string; built: boolean }, BuildRefusal>> }` (M1-S3-T04)
@@ -400,7 +402,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `goodReport` in `src/testing/engine-reports.ts`: `goodReport(role: ContainerRole, engine: "podman" | "docker"): Record<string, unknown>` (M2-S2-T01)
   - `ENGINE_CAPABILITIES` in `src/controller/containers/container-spec.ts`: `const ENGINE_CAPABILITIES: readonly ["SETUID", "SETGID"]` (M2-S10-T05)
   - `ENGINE_DEVICES` in `src/controller/containers/container-spec.ts`: `const ENGINE_DEVICES: readonly ["/dev/net/tun", "/dev/fuse"]` (M2-S10-T05)
-  - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: { engine: HostEngine; kernelReport: KernelReportSource; clock: Clock; record: (r: AuditResult) => Promise<Outcome<true>> }): Audit` (M2-S2-T07)
+  - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: AuditDeps): Audit` (M2-S2-T07)
   - `createEngineContainer` in `src/controller/nested-engine/engine-container.ts`: `createEngineContainer(engine: HostEngine, input: Parameters<typeof engineContainerSpec>[0]): Promise<Outcome<AuditTarget, string>>` (M2-S10-T06b)
   - `checkProfileIdentity` in `src/controller/containers/profile-identity.ts`: `checkProfileIdentity(engine: HostEngine, role: ContainerRole, report: unknown): Promise<Outcome<true, "no_evidence" | "different_profile">>` (M2-S1-T12)
 
@@ -408,7 +410,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. `audit-report.ts` already has the exceptions of the role `engine` for the capabilities, the devices and `no-new-privileges` (M2-S2). Replace its own lists by `ENGINE_CAPABILITIES` and `ENGINE_DEVICES`. Join the exceptions into one table by role, `ROLE_LIMITS`.
-2. Add the check `engine-network` for this role: `HostConfig.NetworkMode` must be `container:` and then the identifier or the name of `mainContainer`. An absent `mainContainer` or field is not ok. The check `namespace-network` stays for each role.
+2. Add the check `engine-network` for this role: `HostConfig.NetworkMode` must be `container:` and then the identifier or the name of `mainContainer`. An absent `mainContainer` or field gives the state `not_known`. The check `namespace-network` stays for each role.
 3. In `audit.ts`, `createAudit` gives `mainContainer` from the engine report of the target with the role `workspace` in the same audit: its `Id` and its name.
 4. `goodReport("engine", ...)` gives the report of a real engine container of M2-S10-T06b, with only the fields that a check reads.
 
@@ -416,11 +418,11 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NST-22: an added capability is refused` | `src/controller/containers/audit-report.test.ts` | `goodReport("engine", "podman")` has only checks with `ok: true`. With `SYS_ADMIN` in `CapAdd`, and then in `BoundingCaps`, the check `capabilities` has `ok: false`, and `found` contains `SYS_ADMIN`. |
-| `NST-24: a third device is refused` | same | With `/dev/kvm` in `Devices`, the check `devices` has `ok: false`, and `found` contains `/dev/kvm`. |
-| `NST-22: the main container still permits no capability` | same | `SETUID` in `CapAdd` of `goodReport("workspace", "podman")` gives `ok: false` for `capabilities`. |
-| `NST-24: the network of a different container is refused` | same | `NetworkMode` `container:mindhead-other1` gives `ok: false` for `engine-network`. |
-| `NST-22 NST-24: a real engine container passes the audit` | `tests/e2e/nested-engine.test.ts` | The audit of the main container and the engine container gives `success`, and the check `seccomp-profile` of the two has `ok: true`. |
+| `NST-22: an added capability is refused` | `src/controller/containers/audit-report.test.ts` | `goodReport("engine", "podman")` has only checks with the state `ok`. With `SYS_ADMIN` in `CapAdd`, and then in `BoundingCaps`, the check `capabilities` has the state `fail`, and `found` contains `SYS_ADMIN`. |
+| `NST-24: a third device is refused` | same | With `/dev/kvm` in `Devices`, the check `devices` has the state `fail`, and `found` contains `/dev/kvm`. |
+| `NST-22: the main container still permits no capability` | same | `SETUID` in `CapAdd` of `goodReport("workspace", "podman")` gives the state `fail` for `capabilities`. |
+| `NST-24: the network of a different container is refused` | same | `NetworkMode` `container:mindhead-other1` gives the state `fail` for `engine-network`. |
+| `NST-22 NST-24: a real engine container passes the audit` | `tests/e2e/nested-engine.test.ts` | The audit of the main container and the engine container gives `success`, and the check `seccomp-profile` of the two has the state `ok`. |
 
 **Acceptance**
 
@@ -447,13 +449,13 @@ Expected: `14 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `NESTED_ENGINE_ADDRESS` in `src/shared/nested-engine.ts`: `const NESTED_ENGINE_ADDRESS = "127.0.0.1:2375"`
   - `waitForEngine` in `src/supervisor/engine-wait.ts`: `waitForEngine(clock: Clock, address: string): Promise<{ ready: true } | { ready: false; cause: string }>`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `LINK_FUNCTIONS` in `src/shared/link/functions.ts`: `const LINK_FUNCTIONS: readonly ["tcp.confirm", "devices", "engine.details", "file.version"]` (M2-S5-T09)
-  - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, "refused">` (M2-S5-T09)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>>; ownerFile?: string }): Promise<Outcome<Supervisor>>` (M2-S9-T04)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, never>` (M2-S5-T09)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>` (M2-S9-T04)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `SUPERVISOR_FUNCTIONS` in `src/supervisor/supervisor.ts`: `const SUPERVISOR_FUNCTIONS: { supports: readonly string[]; needs: readonly string[] }` (M2-S5-T09b)
 
 **Goal.** The supervisor tells when the nested engine answers, and why it does not.
 
@@ -461,7 +463,7 @@ Expected: `14 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 1. In `src/shared/nested-engine.ts`, export the address. It is the one constant for the variables of the main container and for the supervisor.
 2. In `engine-wait.ts`, export `waitForEngine`. It sends a GET for `http://<address>/_ping` each 500 ms of the `Clock`, with a limit of 2000 ms for each one. The status 200 with the body `OK` gives `ready: true`.
 3. After 45000 ms (addition to the specification: the link has the limit of 60 seconds, and the answer must still arrive), give `ready: false` with the last cause: `no connection`, `status <n>`, `no answer` or `body not known`.
-4. In `catalog.ts`, `engine.wait` has the parameter `{ details?: true }` and the answer `true`, `false` or `{ ready: boolean; cause?: string }`. In `supervisor.ts`, register the handler with `NESTED_ENGINE_ADDRESS`. Without `details`, it answers only `true` or `false`. Add `"engine.details"` to `supports` of the supervisor.
+4. In `catalog.ts`, `engine.wait` has the parameter `{ details?: true }` and the answer `true`, `false` or `{ ready: boolean; cause?: string }`. In `supervisor.ts`, register the handler with `NESTED_ENGINE_ADDRESS`. Without `details`, it answers only `true` or `false`. Add `"engine.details"` to `supports` of `SUPERVISOR_FUNCTIONS`.
 
 **Tests**
 
@@ -480,7 +482,7 @@ bun run check
 Expected: `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `LINK_FUNCTIONS` did not change: the name `engine.details` is there already.
+- [ ] The type `LinkFunction` did not change: the name `engine.details` is there already.
 
 **Out of scope.** The variables (M2-S10-T08b) and the step of the start (M2-S10-T09).
 
@@ -493,24 +495,23 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/isolation/nested-engine.md requirement NST-5
 - Files: change `src/controller/containers/main-container.ts`; change `src/controller/containers/workspace-objects.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/testing/linked-workspace.ts`; change `tests/e2e/nested-engine.test.ts`
 - Gives:
-  - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { workspaceId: string; projectId: string; images: { workspace: string; helper: string }; discovery: DiscoveryData; limits: ContainerSpec["limits"]; network: WorkspaceNetworkInput; nestedEngine: boolean }`
-  - `WorkspaceNetworkInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceNetworkInput = { mode: "open" } | { mode: "public" | "allowlist"; rules: GateRules }`
+  - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { nestedEngine: boolean } (and the fields of M2-S3-T10b)`
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget, options?: { nestedEngine?: boolean }): Promise<LinkedWorkspace>`
 - Uses:
-  - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { workspaceId: string; projectId: string; images: { workspace: string; helper: string }; discovery: DiscoveryData; limits: ContainerSpec["limits"] }` (M2-S1-T10)
-  - `createWorkspaceObjects` in `src/controller/containers/workspace-objects.ts`: `createWorkspaceObjects(engine: HostEngine, input: WorkspaceObjectsInput): Promise<Outcome<{ main: string }, ObjectReason>>` (M2-S1-T10)
+  - `WorkspaceObjectsInput` in `src/controller/containers/workspace-objects.ts`: `type WorkspaceObjectsInput = { workspaceId: string; projectId: string; images: { workspace: string; helper: string }; discovery: DiscoveryData; limits: ResourceLimits; network: WorkspaceNetworkInput }` (M2-S3-T10b)
+  - `createWorkspaceObjects` in `src/controller/containers/workspace-objects.ts`: `createWorkspaceObjects(engine: HostEngine, ids: IdSource, input: WorkspaceObjectsInput): Promise<Outcome<{ targets: AuditTarget[] }, ObjectReason>>` (M2-S3-T10b)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]` (M2-S7-T11)
-  - `mainContainerSpec` in `src/controller/containers/main-container.ts`: `mainContainerSpec(input: MainContainerInput): ContainerSpec` (M2-S1-T09)
+  - `mainContainerSpec` in `src/controller/containers/main-container.ts`: `mainContainerSpec(input: MainContainerInput): ContainerSpec` (M2-S1-T03)
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget): Promise<LinkedWorkspace>` (M2-S6-T02)
   - `NESTED_ENGINE_ADDRESS` in `src/shared/nested-engine.ts`: `const NESTED_ENGINE_ADDRESS = "127.0.0.1:2375"` (M2-S10-T08)
   - `createEngineContainer` in `src/controller/nested-engine/engine-container.ts`: `createEngineContainer(engine: HostEngine, input: Parameters<typeof engineContainerSpec>[0]): Promise<Outcome<AuditTarget, string>>` (M2-S10-T06b)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, "refused">` (M2-S5-T09)
+  - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, never>` (M2-S5-T09)
 
 **Goal.** The programs of the main container find the nested engine, and a workspace without one has no address.
 
 **Steps**
-1. In `workspace-objects.ts`, give the inline type of `network` the name `WorkspaceNetworkInput`, and add `nestedEngine` without a default. In `start-steps.ts`, the step `containers` gives it from `startSettings.nested` of the record. Each other caller gives `false`.
+1. In `workspace-objects.ts`, add `nestedEngine` to `WorkspaceObjectsInput` without a default. In `start-steps.ts`, the step `containers` gives it from `startSettings.nested` of the record. Each other caller gives `false`.
 2. In `main-container.ts`, with a nested engine, add `DOCKER_HOST` and `CONTAINER_HOST` to `env`, the two with `tcp://` and `NESTED_ENGINE_ADDRESS`. Without one, the two are absent.
 3. Give `makeLinkedWorkspace` the option `nestedEngine`. It sets only this value: the test makes the engine container with `createEngineContainer`.
 
@@ -553,12 +554,12 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]` (M2-S7-T11)
   - `ensureEngineImage` in `src/controller/images/engine-image-set.ts`: `ensureEngineImage(builder: ImageBuilder, request: { hostId: string; engine: EngineAccess; settings: BuildSettings; facts: HostFacts; signal?: AbortSignal }): Promise<Outcome<string, BuildRefusal | "not_known">>` (M2-S10-T06b)
   - `createEngineContainer` in `src/controller/nested-engine/engine-container.ts`: `createEngineContainer(engine: HostEngine, input: Parameters<typeof engineContainerSpec>[0]): Promise<Outcome<AuditTarget, string>>` (M2-S10-T06b)
-  - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, "refused">` (M2-S5-T09)
+  - `engineWaitAnswer` in `src/shared/link/functions.ts`: `engineWaitAnswer(supportsDetails: boolean, value: unknown): Outcome<{ ready: boolean; cause?: string }, never>` (M2-S5-T09)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; get(workspaceId: string): Found<WorkspaceLink>; refusal(workspaceId: string): Found<HelloRefused>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S9-T04b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)` (M2-S9-T04b)
   - `Audit` in `src/controller/containers/startup-sequence.ts`: `type Audit = (targets: AuditTarget[]) => Promise<Outcome<true, "audit_failed">>` (M2-S1-T14)
   - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(engine: HostEngine, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** The agent starts only after the nested engine answered and the second audit passed.
 
@@ -566,10 +567,10 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 1. In `lifecycle-data.ts`, add `engine` to the images. In `start-images.ts`, call `ensureEngineImage` if `startSettings.nested` is `true`, with the facts of `context.host.status()` (absent facts give `unknown`), and store its name with the two others. The rules for an image of the last start apply to the three names together.
 2. In `start-engine.ts`, export `startNestedEngine`. The gate address is that of `HTTPS_PROXY` in `Config.Env` of `container inspect` for the main container; it is absent in the mode `open`. A read without an answer gives `unknown`.
 3. The sequence is: `createEngineContainer` with this address and the process limit of the record; `engine.wait` with `{ details: true }` through `requestRead`, one try; and only after `ready: true`, `audit` of the targets of the context and the engine container together.
-4. `ready: false` gives `failure("not_ready", "The nested engine does not answer: <cause>")`. No answer, and an answer that `engineWaitAnswer` refuses, give `unknown`. The result of the audit goes back unchanged. Each of them ends the start as a failed start.
+4. `ready: false` gives `failure("not_ready", "The nested engine does not answer: <cause>")`. No answer, and an `unknown` of `engineWaitAnswer`, give `unknown`. The result of the audit goes back unchanged. Each of them ends the start as a failed start.
 5. The audit asks for a new supervisor report after its start (ISO-41), as the first audit does. Keep no report of the first one.
 6. In `makeStartSteps`, add the step `nested_engine` between `checkout` and `setup`. It gives `success(true)` without a nested engine. With `context.keep`, an engine container that runs stays, and the other parts of the sequence run again.
-7. `stopContainers` already stops the engine container first, and `removeWorkspaceContainers` removes it with the others. In the bench, let `makeStartSteps` use an `audit` that a test can set.
+7. `stopContainers` already stops the engine container first, and the removal of the containers removes it with the others. In the bench, let `makeStartSteps` use an `audit` that a test can set.
 
 **Tests**
 
@@ -605,7 +606,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
-  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
+  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Found<StoredAudit>` (M2-S2-T08)
   - `startNestedEngine` in `src/controller/nested-engine/start-engine.ts`: `startNestedEngine(context: StartContext, audit: Audit): Promise<Outcome<true, string>>` (M2-S10-T09)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
@@ -622,7 +623,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NST-6 ISO-22 ISO-41: the second audit covers three containers` | `tests/e2e/nested-start.test.ts` | The state is `running`. `readLastAudit` has `passed: true` and the roles `workspace`, `egress` and `engine`, and the check `kernel-report` of the role `workspace` has `ok: true`. |
+| `NST-6 ISO-22 ISO-41: the second audit covers three containers` | `tests/e2e/nested-start.test.ts` | The state is `running`. `readLastAudit` has `passed: true`. Its `checks` have entries for the main container, the gate and the engine container of `workspaceNames`, and the entry of the main container for `kernel-capabilities` is `ok`. |
 | `EGR-9: the engine container uses the gate` | same | `HTTPS_PROXY` in the engine container is equal to `HTTPS_PROXY` in the main container and is not empty. |
 | `NST-6: a stop and a start keep the data of the nested engine` | same | The file `/storage/tmp/keep` with `abc` is there after `stopWorkspace` and `startWorkspace`, and the state is `running`. |
 
@@ -655,7 +656,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `readBeforeStart` in `src/controller/lifecycle/read-before-start.ts`: `readBeforeStart(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<BeforeStart>>` (M2-S7-T03)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** A person learns before a start if a host can run a nested engine, and what to repair.
 
@@ -696,7 +697,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: NST-13, TST-13
 - Read: docs/specs/isolation/nested-engine.md section 4 "User namespaces and file capabilities"; docs/specs/quality/testing.md section 4 "Real components and stand-ins"
 - Files: create `src/testing/nested-rootfs.sh`; create `tests/e2e/nested-container.test.ts`
-- Gives: none
+- Gives:
+  - `src/testing/nested-rootfs.sh`: `sh src/testing/nested-rootfs.sh <directory>`
 - Uses:
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget, options?: { nestedEngine?: boolean }): Promise<LinkedWorkspace>` (M2-S10-T08b)
   - `LinkedWorkspace` in `src/testing/linked-workspace.ts`: `type LinkedWorkspace = { workspaceId: string; main: string; engine: HostEngine; link: WorkspaceLink; exec(argv: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }>; cleanup(): Promise<void> }` (M2-S6-T02)
@@ -752,7 +754,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `restartWorkspace` in `src/controller/lifecycle/restart.ts`: `restartWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "running" }, string>>` (M2-S8-T02)
   - `continueInterruptedStarts` in `src/controller/lifecycle/interrupted-start.ts`: `continueInterruptedStarts(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S7-T12)
-  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
+  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Found<StoredAudit>` (M2-S2-T08)
   - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>, owners: OwnerReadings): WorkspaceView[]` (M2-S9-T11)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
@@ -801,17 +803,17 @@ Expected: six lines that start with `STEP 1 OK` to `STEP 6 OK` and the last line
   - `openDemoController` in `scripts/dev/demo-controller.ts`: `openDemoController(options: { home: string; agent: AgentCommands }): Promise<Controller & { lifecycle: LifecycleDeps }>` (M2-S7-T15b)
   - `decideNestedEngine` in `src/controller/nested-engine/host-conditions.ts`: `decideNestedEngine(facts: HostFacts | undefined): NestedEngineAnswer` (M2-S10-T10)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
-  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
-  - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, "role_not_ready">` (M2-S10-T06)
-  - `decide` in `src/controller/containers/seccomp-profile.ts`: `decide(profile: FlatProfile, name: string, args: number[]): { action: string; errnoRet: number }` (M2-S1-T04)
+  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Found<StoredAudit>` (M2-S2-T08)
+  - `profileFor` in `src/controller/containers/seccomp-profile.ts`: `profileFor(role: ContainerRole, architecture: "x86_64" | "arm64"): Outcome<FlatProfile, "role_not_ready">` (M2-S1-T04)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
+  - `decideCall` in `src/controller/containers/seccomp-profile.ts`: `decideCall(profile: FlatProfile, name: string, args: number[]): { action: string; errnoRet: number }` (M2-S1-T04)
 
 **Goal.** One script shows the deliveries of the sprint.
 
 **Steps**
 1. Create `demo-m2-s10.ts` with a temporary `MINDHEAD_HOME`. Step 1 prints the answer of `decideNestedEngine` for the local host. Step 2 starts a workspace with a nested engine and prints the audit of its three containers.
-2. Step 3 prints the output of `docker info --format '{{.ServerVersion}}'` in the main container. Step 4 prints the actions of `decide` for `bpf` and `keyctl` with the engine profile, `SCMP_ACT_ERRNO` for each.
+2. Step 3 prints the output of `docker info --format '{{.ServerVersion}}'` in the main container. Step 4 prints the actions of `decideCall` for `bpf` and `keyctl` with the engine profile, `SCMP_ACT_ERRNO` for each.
 3. Print `STEP <n> OK: <text>` for each step and `M2-S10 DEMO PASSED` at the end. Exit with 1 at the first step that fails. Remove all engine objects in each case.
 
 **Tests**
