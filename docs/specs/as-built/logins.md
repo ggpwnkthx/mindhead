@@ -10,28 +10,30 @@ The controller keeps the original credentials and sends copies to the workspaces
 
 ## 2. Scope
 
-This specification covers the credential store, credential copies for workspaces and account renewal.
-For access to network addresses, refer to [Network access](egress.md).
+This specification includes the storage of credentials, credential copies for workspaces and account renewal.
+For access to network addresses, refer to `as-built/egress.md`.
+For the audit of the containers, refer to `as-built/isolation.md`.
 
 ## 3. Terms
 
-- **Controller**. The Mindhead component that keeps the original credentials.
-- **Supervisor**. The workspace component that writes login files and starts processes.
-- **Provider**. A service with an account or a key that a harness can use.
-- **Harness**. The program that runs the agent.
-- **Login**. A credential for an account or a set of credential files for a project.
-- **Key**. A secret value that gives a program access to a service.
-- **Access token**. A value that gives access to an account.
-- **Refresh token**. A value that lets a program renew an access token.
-- **Room**. A temporary container for sign-in or renewal.
-- **Host**. A machine that runs workspace containers or rooms.
-- **Eligible host**. A host that is online and permits logins.
-- **Link**. The connection from the controller to the supervisor.
-- **Converted ChatGPT login**. A ChatGPT login in the file format of a harness in this list.
-
-  - OpenCode
-  - Pi
-  - Crush
+| Term | Definition |
+| --- | --- |
+| controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| workspace | The containers, the volumes and the network of one agent. |
+| host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
+| link | The data connection between the controller and one supervisor. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| `tmpfs` mount | A mount that keeps temporary files in memory. |
+| provider | A service with an account or a key that a harness can use. |
+| login | A credential for an account, or a set of credential files for a project. |
+| key | A secret value that gives a program access to a service. |
+| access token | A value that gives access to an account. |
+| refresh token | A value that lets a program renew an access token. |
+| room | A temporary container for sign-in or renewal. |
+| eligible host | A host that is online and permits logins. |
+| converted ChatGPT login | A ChatGPT login in the file format of OpenCode, Pi or Crush. |
 
 ## 4. Requirements
 
@@ -51,7 +53,7 @@ For access to network addresses, refer to [Network access](egress.md).
 - **LGN-9** For a converted ChatGPT login, the controller must send an empty refresh field.
 - **LGN-10** For Claude Code, the controller must send the selected Claude account token in `CLAUDE_CODE_OAUTH_TOKEN`.
 - **LGN-11** For Copilot CLI, the controller must use a configured `COPILOT_GITHUB_TOKEN` key before the GitHub account token.
-- **LGN-12** If GitHub reports no Copilot models, the controller must exclude the GitHub login for models outside Copilot CLI.
+- **LGN-12** If GitHub reports no Copilot models, the controller must not use the GitHub login for models outside Copilot CLI.
 - **LGN-13** The controller must send a project login only to workspaces in its project scope.
 - **LGN-14** If the controller selects the GitHub account for a harness, it must send the full GitHub token.
 - **LGN-15** If a person marks a GitHub login for Git only, the controller must exclude it from model logins.
@@ -62,29 +64,29 @@ For access to network addresses, refer to [Network access](egress.md).
 
 ### Transfer to workspaces
 
-- **LGN-20** The controller must attempt to send login files through the link before it opens the harness terminal.
-- **LGN-21** The controller must attempt to send login changes through the link to each workspace in the `running` state.
+- **LGN-20** The controller must try to send login files through the link before it opens the harness terminal.
+- **LGN-21** The controller must try to send login changes through the link to each workspace in the `running` state.
 - **LGN-22** The controller must send the keys for the harness in the process environment through the workspace link.
 - **LGN-23** The controller must omit harness keys from the workspace container configuration.
 - **LGN-24** The supervisor must install each complete login file with a rename from a temporary file with mode `0600`.
-- **LGN-25** The supervisor must preserve unrelated entries in a file that contains a login entry.
+- **LGN-25** The supervisor must keep unrelated entries in a file that contains a login entry.
 - **LGN-26** If all credential data for the same revision still exists, the supervisor must leave that data in place.
-- **LGN-27** If a controller omits a prior login from its next `login.put` request, the supervisor must remove that login copy.
+- **LGN-27** If a controller omits an earlier login from its next `login.put` request, the supervisor must remove that login copy.
 - **LGN-28** On normal workspace shutdown, the supervisor must remove the login copies that it installed.
 
 ### Renewal
 
-- **LGN-29** The controller must check for accounts that need renewal every 60 seconds.
-- **LGN-30** The controller must set the renewal time before expiration by 3 days or half the token lifetime, whichever is less.
-- **LGN-31** In one controller run, the controller must wait at least 60 minutes between scheduled renewal attempts for a login.
+- **LGN-29** Every 60 seconds, the controller must do a check for accounts for which renewal is necessary.
+- **LGN-30** The controller must set the renewal time before expiration by the lesser of 3 days and half the token lifetime.
+- **LGN-31** In one controller run, the controller must wait at least 60 minutes between scheduled renewal tries for a login.
 - **LGN-32** The controller must run renewal in a separate room.
 - **LGN-33** For renewal, the controller must select the local host if it is eligible.
 - **LGN-34** For renewal without an eligible local host, the controller must select the first online host that permits logins.
-- **LGN-35** The controller must use memory filesystems for the home and work directories of the renewal room.
+- **LGN-35** The controller must use `tmpfs` mounts for the home and work directories of the renewal room.
 - **LGN-36** The controller must put the original refresh token in the room login file before it starts the renewal command.
-- **LGN-37** If the login has an account identity, the controller must reject renewal files for a different account.
+- **LGN-37** If the login has an account identity, the controller must refuse renewal files for a different account.
 - **LGN-38** After successful renewal, the controller must store the new login files before it sends copies to workspaces.
-- **LGN-39** After a renewal attempt, the controller must request removal of the room.
+- **LGN-39** After a renewal try, the controller must request removal of the room.
 
 ## 5. Verification
 

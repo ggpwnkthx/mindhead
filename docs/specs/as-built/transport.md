@@ -20,31 +20,40 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the containers and the audit: `as-built/isolation.md`
+- the containers and the audit: `as-built/isolation.md` and `as-built/nested-engine.md`
 - the responsibilities of each component: `as-built/components.md`
 - the delivery of text to an agent: `as-built/delivery.md`
 - logins: `as-built/logins.md`
+- the preview of a forwarded port: `as-built/preview.md`
 - the results of engine commands: `target/engine-results.md`.
+
+No specification includes the local listener that opens a forwarded port on the machine of the person.
+No specification includes the serial devices that use `device.open`.
 
 ## 3. Terms
 
 | Term | Definition |
 | --- | --- |
-| controller | The program on the machine of the person that manages hosts, projects and workspaces. |
-| supervisor | The main program in a workspace container. |
-| host | A machine that has an engine. It is this machine or a remote machine. |
+| controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| workspace | The containers, the volumes and the network of one agent. |
+| host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
 | engine | Podman or Docker on a host. |
+| link | The data connection between the controller and one supervisor. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| audit | The set of checks that the controller does on the containers of a workspace. |
+| seccomp profile | The file that specifies which system calls the kernel permits. |
 | transport | The part of the controller that makes the command line for a host. |
 | SSH target | The text that tells `ssh` which remote machine to use. |
 | control socket | The local socket of `ssh` that lets many commands use one connection. |
 | slot | The number of one shared `ssh` connection to a host. |
-| link | The data connection between the controller and one supervisor. |
 | session number | The number that the controller gives to each link. |
 | frame | One unit of data on the link. |
 | channel | The number in a frame that identifies a terminal or a forwarded connection. |
-| request | A JSON message that needs a response. |
-| event | A JSON message that needs no response. |
+| request | A JSON message on the link that needs a response. |
 | forwarded connection | One TCP connection that goes through the link. |
+| preview | The part of the window that shows a port of a workspace. |
+| engine command | One call of the engine program on a host. |
 
 ## 4. Requirements
 
@@ -66,7 +75,7 @@ These subjects are in other specifications:
 - **TRN-11** The controller must set `ConnectTimeout=10`, `ServerAliveInterval=15` and `ServerAliveCountMax=3`.
 - **TRN-12** The controller must set `ForwardAgent=no` and `ForwardX11=no`.
 - **TRN-13** The controller must set `ClearAllForwardings=yes` and `PermitLocalCommand=no`.
-- **TRN-14** The controller must not override the host key settings of the `ssh` configuration of the person.
+- **TRN-14** The controller must not change the host key settings of the `ssh` configuration of the person.
 
 ### Shared SSH connections
 
@@ -88,7 +97,7 @@ A collected command is a command for which the controller waits and keeps the ou
 - **TRN-25** After `SIGKILL`, the controller must not wait for the output of the command.
 - **TRN-26** If the exit code is not 0, the controller must report an error, unless the caller permits failure.
 
-The caller can set a different value than 1.5 seconds for one command.
+The caller can set a value other than 1.5 seconds for one command.
 
 ### The link
 
@@ -121,7 +130,7 @@ A JSON frame has kind 0 and channel 0.
 - **TRN-38** A sender must refuse a frame with a length of more than 32 MiB before it writes it.
 - **TRN-39** If a frame length is less than 5 or more than 32 MiB, the receiver must drop the link.
 - **TRN-40** If a request gets no response in its time limit, the caller must get an `Unanswered` error.
-- **TRN-41** When a link closes, each end must fail all its open requests.
+- **TRN-41** When a link closes, each end must end all its open requests with an error.
 - **TRN-42** If a request handler fails, the receiver must send the error message in the response.
 
 The default time limit of a request is 60 seconds.
@@ -267,7 +276,7 @@ TRN-48 applies only if the other end confirms data.
 - **A terminal client can get no message when a link closes.**
   If the controller closes a link during the pause, the terminal clients get no `closed` call.
   The call is only in the run loop, at `src/core/link.ts:310`, and `close` is at `src/core/link.ts:123`.
-- **The document disagrees about the 1 MiB limit.**
+- **The documentation and the code disagree about the 1 MiB limit.**
   `docs/ARCHITECTURE.md` says that all connections of a workspace have a maximum of 1 MB in transit.
   Each busy connection gets a minimum of 32 KiB, at `src/shared/tunnel.ts:33`.
   Thus the total can be larger with more than 32 busy connections.

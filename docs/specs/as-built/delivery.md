@@ -10,22 +10,33 @@ The supervisor uses a delivery record to identify repeats.
 
 ## 2. Scope
 
-This specification covers terminal input, the message queue and quotes of agent text.
-For the choice of messages from the orchestrator, refer to [Orchestrator supervision](../target/supervision.md).
+This specification includes terminal input, the message queue and quotes of agent text.
+For the selection of Mindhead news for the orchestrator, refer to `target/supervision.md`.
 
 ## 3. Terms
 
-- **Controller**. The Mindhead component that sends requests to a workspace.
-- **Supervisor**. The workspace component that operates the terminals.
-- **Harness**. The program that runs the agent.
-- **Harness prompt**. A request in the terminal that can use the next input as an answer.
-- **Delivery identifier**. The value that identifies a delivery to the supervisor.
-- **Delivery record**. The list of delivery identifiers and their times in the workspace.
-- **Turn**. One cycle of work in the harness.
-- **Send now**. The command that sends a message ahead of the queue.
-- **Draft**. Text from a person in the terminal that the person did not submit.
-- **Prior text**. Text from a delivery that waits for Enter.
-- **Mindhead news**. Messages from the controller about tasks and workspaces.
+| Term | Definition |
+| --- | --- |
+| controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| CLI | The `mindhead` command on the machine of the person. |
+| workspace | The containers, the volumes and the network of one agent. |
+| store | The database in which the controller keeps its records. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| orchestrator | The agent that divides a goal into tasks, plans them and examines the results. |
+| task | A unit of work for an agent. |
+| task prompt | The first text that an agent gets. It gives the task. |
+| turn | The work of an agent in response to one input. |
+| harness prompt | A question of the harness in the terminal that can use the next input as an answer. |
+| input authorization | The permission of a person for input at a harness prompt. |
+| delivery identifier | The value that identifies one delivery to the supervisor. |
+| delivery record | The list of delivery identifiers and their times in the workspace. |
+| message queue | The messages of a person that wait for an agent, in sequence. |
+| Send now | The command that sends a message before the other messages in the message queue. |
+| draft | Text that a person typed in the terminal but did not submit. |
+| previous text | Text from a delivery that waits for Enter. |
+| Mindhead news | Messages from the controller about tasks and workspaces. |
 
 ## 4. Requirements
 
@@ -34,52 +45,52 @@ For the choice of messages from the orchestrator, refer to [Orchestrator supervi
 - **DLV-1** The controller must give each message delivery a delivery identifier.
 - **DLV-2** If a person changes the text in a queue entry, the controller must use a new delivery identifier.
 - **DLV-3** The supervisor must record the delivery identifier before it writes Enter.
-- **DLV-4** If the terminal rejects the Enter key write, the supervisor must restore the previous delivery record in memory.
+- **DLV-4** If the terminal does not accept Enter, the supervisor must put back the previous delivery record in memory.
 - **DLV-5** On restart, the supervisor must read the delivery record from `~/.mindhead/typed.json`.
 - **DLV-6** If a request repeats an active delivery identifier, the supervisor must wait for the first request to end.
 - **DLV-7** If a delivery identifier is in the delivery record, the supervisor must confirm the delivery without a new terminal write.
-- **DLV-8** The supervisor must keep up to 500 recent delivery identifiers plus those that the controller asks about.
-- **DLV-9** If a check for a record write fails on the first request, the supervisor must withhold Enter.
-- **DLV-10** When it retries a request with no answer, the controller must use the same delivery identifier.
-- **DLV-11** If a retry without a record write check gets no answer, the controller must mark the queue entry `maybe`.
+- **DLV-8** The supervisor must keep the newest 500 delivery identifiers and all those that the controller asks about.
+- **DLV-9** If the supervisor cannot save the delivery record on the first request, it must not write Enter.
+- **DLV-10** When the controller sends a request with no answer again, it must use the same delivery identifier.
+- **DLV-11** If a retry without a check of the record write gets no answer, the controller must mark the queue entry `maybe`.
 - **DLV-12** The controller must retry a queue entry with the `maybe` mark only through Send now.
 
 ### Terminal input
 
 - **DLV-13** For automatic delivery, the supervisor must wait for the agent to be idle.
-- **DLV-14** Before automatic delivery, the supervisor must wait if a draft exists and terminal activity occurred less than 3 minutes ago.
-- **DLV-15** If the initial task still waits for terminal input, the supervisor must hold other message deliveries.
-- **DLV-16** If the supervisor detects a harness prompt, it must withhold the text unless the person authorizes input at that prompt.
-- **DLV-17** The controller must apply the authorization for input at a harness prompt only to the terminal that the authorization identifies.
-- **DLV-18** Before a terminal write of text, the supervisor must check the harness prompt status again unless the person authorizes input.
-- **DLV-19** Before a terminal write of Enter, the supervisor must check the harness prompt status again unless the person authorizes input.
-- **DLV-20** If the supervisor detects the prior text on a retry, it must omit the text write.
-- **DLV-21** On retry, if the prompt check passes and the prior text is absent, the supervisor must write the text again.
-- **DLV-22** If the supervisor cannot tell if the prior text is present, it must withhold input on a retry without authorization.
+- **DLV-14** If a draft exists and terminal activity occurred less than 3 minutes ago, the supervisor must delay automatic delivery.
+- **DLV-15** If the task prompt still waits for terminal input, the supervisor must delay other message deliveries.
+- **DLV-16** If the supervisor detects a harness prompt, it must not write the text without an input authorization.
+- **DLV-17** The controller must apply an input authorization only to the terminal that the input authorization identifies.
+- **DLV-18** Without an input authorization, the supervisor must examine the harness prompt status again before it writes the text.
+- **DLV-19** Without an input authorization, the supervisor must examine the harness prompt status again before it writes Enter.
+- **DLV-20** If the supervisor detects the previous text on a retry, it must not write the text again.
+- **DLV-21** On a retry, if the prompt check passes and the previous text is absent, the supervisor must write it again.
+- **DLV-22** If the presence of the previous text is unknown, the supervisor must not write without an input authorization.
 
 ### Message queue
 
-- **DLV-23** The controller must keep the queue across a controller restart.
+- **DLV-23** The controller must keep the message queue when the controller starts again.
 - **DLV-24** The controller must add a new ordinary queue entry after the current entries for that workspace.
-- **DLV-25** The controller must put a deferred Send now entry after earlier deferred entries and ahead of ordinary queue entries.
-- **DLV-26** If a person uses Send now, the controller must attempt the selected delivery ahead of ordinary queue entries.
+- **DLV-25** The controller must put a deferred Send now entry after earlier deferred entries and before ordinary queue entries.
+- **DLV-26** If a person uses Send now, the controller must try the selected delivery before ordinary queue entries.
 - **DLV-27** The controller must send only one automatic delivery request to a workspace at a time.
-- **DLV-28** The controller must give priority to the oldest eligible entry between Mindhead news and the head of the queue.
-- **DLV-29** For the first attempt, the controller must send all Mindhead news that waits for the workspace in one delivery.
+- **DLV-28** The controller must give priority to the oldest eligible entry between Mindhead news and the head of the message queue.
+- **DLV-29** For the first try, the controller must send all Mindhead news that waits for the workspace in one delivery.
 - **DLV-30** On a retry of Mindhead news, the controller must keep the original group of messages.
-- **DLV-31** After a confirmed delivery, the controller must hold automatic delivery if the agent is at work on that turn.
+- **DLV-31** After a confirmed delivery, the controller must not do automatic delivery if the agent is at work on that turn.
 - **DLV-32** After a turn starts, the controller must wait for at least 3 seconds of idle status before the next automatic delivery.
-- **DLV-33** The controller must remove an automatically delivered queue entry after the supervisor confirms its delivery.
-- **DLV-34** If the agent stays idle, the controller must hold automatic delivery for at least 120 seconds after the previous submission.
+- **DLV-33** After the supervisor confirms an automatic delivery, the controller must remove the queue entry.
+- **DLV-34** If the agent stays idle, the controller must not do automatic delivery for at least 120 seconds after the previous submission.
 - **DLV-35** If two eligible entries have the same time, the controller must give Mindhead news priority over the queue entry.
 
 ### Quotes and results
 
 - **DLV-36** The controller must remove control characters other than line feeds and tabs from agent text in a Mindhead news quote.
-- **DLV-37** The controller must prefix each line of agent text in a Mindhead news quote with `> `.
+- **DLV-37** The controller must put `> ` before each line of agent text in a Mindhead news quote.
 - **DLV-38** The controller must remove control characters other than line feeds and tabs from the agent status message.
-- **DLV-39** For a result of `maybe`, the command line must tell the person to look in the terminal before another attempt.
-- **DLV-40** In an agent command quote, the controller must use delimiters longer than any backtick sequence in the command.
+- **DLV-39** For a result of `maybe`, the CLI must tell the person to look in the terminal before a new try.
+- **DLV-40** When it quotes a command of an agent, the controller must use delimiters longer than each backtick sequence in it.
 
 ## 5. Verification
 
@@ -175,4 +186,4 @@ For the choice of messages from the orchestrator, refer to [Orchestrator supervi
 
 - Claude Code prompt detection depends on text and layout on the terminal screen. A change to that text or layout can hide a prompt. See `src/guest/status.ts:469` and `src/guest/status.ts:495`.
 - A supervisor failure between the record write and Enter can leave a delivery record for text without Enter. See `src/guest/deliveries.ts:56` and `src/guest/terminals.ts:309`.
-- A prior line of terminal output can match the end of text without Enter. The supervisor can then press Enter for a different text. See `src/guest/terminals.ts:405` and `docs/SECURITY.md:363`.
+- An earlier line of terminal output can match the end of text without Enter. The supervisor can then press Enter for a different text. See `src/guest/terminals.ts:405` and `docs/SECURITY.md:363`.

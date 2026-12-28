@@ -5,112 +5,88 @@ Identifier: NST
 
 ## 1. Purpose
 
-An agent can use containers to build software or do tests. A separate engine keeps the socket of the host engine out of the workspace.
+An agent can use containers to build software or to do tests. A separate engine keeps the socket of the engine of the host out of the workspace.
 
 ## 2. Scope
 
-This specification covers the nested engine and its connection to the agent.
-See [Isolation](isolation.md) for common container settings and the startup audit.
-See [Network access](egress.md) for destination rules.
+This specification includes the nested engine and its connection to the agent.
+For the common container settings and the startup audit, refer to `as-built/isolation.md`.
+For the destination rules, refer to `as-built/egress.md`.
 
 ## 3. Terms
 
-- A workspace is the environment for one agent.
-- The controller is the Mindhead component that starts the containers.
-- The host engine is Docker or Podman on the host.
-- The main container runs the agent and its supervisor.
-- The audit checks the isolation of the containers.
-- The supervisor is the program that checks service availability for the controller.
-- The nested engine is the rootless Podman service for one workspace.
-- A rootless service runs without root privileges in its container.
-- The engine container runs the nested engine.
-- A nested container is a container that the nested engine creates.
-- A namespace separates a set of kernel resources from other processes.
-- The loopback address identifies the local network interface inside a network namespace.
-- A socket is a communication endpoint for a service.
-- A volume is a file system that the host engine manages.
-- An image supplies the initial files for a container.
-- A subordinate identifier is a user or group number for use inside a user namespace.
-- A capability is a Linux permission for a privileged operation.
-- The bounding set limits the capabilities that a program can get when it starts.
-- A seccomp profile specifies which system calls the kernel permits.
-- AppArmor and SELinux are Linux access controls.
+| Term | Definition |
+| --- | --- |
+| controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| workspace | The containers, the volumes and the network of one agent. |
+| host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
+| engine | Podman or Docker on a host. |
+| nested engine | The rootless Podman service of one workspace. |
+| engine container | The container of a workspace that runs the nested engine. |
+| nested container | A container that the nested engine creates. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
+| volume | A file system that the engine manages and keeps when a container stops. |
+| image | The initial files for a container. |
+| agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
+| audit | The set of checks that the controller does on the containers of a workspace. |
+| capability | A Linux permission for a privileged operation. |
+| bounding set | The set that limits the capabilities that a program can get when it starts. |
+| namespace | A Linux function that separates a set of kernel resources from other processes. |
+| seccomp profile | The file that specifies which system calls the kernel permits. |
+| socket | A communication endpoint for a service. |
+| rootless service | A service that runs without root privileges in its container. |
+| loopback address | The address of the local network interface in a network namespace. |
+| subordinate identifier | A user or group number for use in a user namespace. |
+| AppArmor and SELinux | Two access control systems of Linux. |
 
 ## 4. Requirements
 
 ### Service and access
 
 - **NST-1** The controller must run the nested engine in a separate container under user and group `59000:59000`.
-
 - **NST-2** The controller must put the engine container in the network namespace of the main container.
-
 - **NST-3** The nested engine must listen only on the loopback address `127.0.0.1` at port `2375`.
-
-- **NST-4** The nested engine must use `--time=0` to disable the idle timeout.
-
-- **NST-5** With the nested engine active, the controller must set `DOCKER_HOST` and `CONTAINER_HOST` to `tcp://127.0.0.1:2375` in the main container.
-
-- **NST-6** Before the controller repeats the audit, the controller must get confirmation from the supervisor that the nested engine answers.
-
-- **NST-7** The controller must not mount the socket of the host engine in the engine container.
-
+- **NST-4** The nested engine must use `--time=0` to set the idle timeout to off.
+- **NST-5** If the workspace has a nested engine, the controller must set `DOCKER_HOST` and `CONTAINER_HOST` to `tcp://127.0.0.1:2375` in the main container.
+- **NST-6** Before the controller does the audit again, it must get confirmation from the supervisor that the nested engine answers.
+- **NST-7** The controller must not mount the socket of the engine of the host in the engine container.
 - **NST-8** The controller must not mount the home volume of the agent in the engine container.
-
 - **NST-9** The controller must mount the same code volume at `/workspace` in the main container and the engine container.
-
 - **NST-10** The controller must mount a separate volume for the workspace at `/storage` in the engine container.
-
 - **NST-11** The nested engine must use `/storage/home` as its home directory.
-
 - **NST-12** The controller must set the process limit of the engine container to the greater of 2048 and the workspace limit.
 
 ### User and group privileges
 
 - **NST-13** The nested engine must map root in a default nested container to user `59000` in the engine container.
-
 - **NST-14** The engine image must use the same subordinate identifiers for users and groups.
-
-- **NST-15** If the host engine uses a user namespace, the controller must select subordinate identifiers `1–58999` and `59001–65535`.
-
-- **NST-16** If the host engine uses no user namespace, the controller must select 65536 subordinate identifiers from `2000000000`.
-
+- **NST-15** If the engine of the host uses a user namespace, the controller must select subordinate identifiers `1–58999` and `59001–65535`.
+- **NST-16** If the engine of the host uses no user namespace, the controller must select 65536 subordinate identifiers from `2000000000`.
 - **NST-17** The image build must clear the `setuid` and `setgid` bits on regular files in the root file system.
-
 - **NST-18** The image build must give `newuidmap` only the file capability `cap_setuid+ep`.
-
 - **NST-19** The image build must give `newgidmap` only the file capability `cap_setgid+ep`.
-
 - **NST-20** The controller must add only `SETUID` and `SETGID` to the empty bounding set of the engine container.
-
 - **NST-21** The controller must not set `no-new-privileges` for the engine container.
-
-- **NST-22** The controller must reject added capabilities other than `SETUID` and `SETGID` for the engine container.
+- **NST-22** The controller must refuse all added capabilities other than `SETUID` and `SETGID` for the engine container.
 
 ### Devices and system paths
 
-- **NST-23** The controller must assign only `/dev/net/tun` and `/dev/fuse` as additional devices to the engine container.
-
-- **NST-24** The controller must reject all other host device paths in `Devices` for the engine container.
-
+- **NST-23** The controller must give only the host devices `/dev/net/tun` and `/dev/fuse` to the engine container.
+- **NST-24** The controller must refuse all other host device paths in `Devices` for the engine container.
 - **NST-25** On Docker, the controller must set `systempaths=unconfined` for the engine container.
-
 - **NST-26** On Podman, the controller must set `unmask=ALL` for the engine container.
-
 - **NST-27** If the host uses AppArmor, the controller must set `apparmor=unconfined` for the engine container.
-
-- **NST-28** The controller must disable the SELinux label for the engine container.
+- **NST-28** The controller must set the SELinux label to off for the engine container.
 
 ### System calls
 
-- **NST-29** The controller must send `seccomp-engine.json` through standard input for the engine container.
-
-- **NST-30** The seccomp profile for the engine must use `SCMP_ACT_ERRNO` as its default action.
-
+- **NST-29** The controller must send `seccomp-engine.json` through stdin for the engine container.
+- **NST-30** The seccomp profile for the engine must have the default action `SCMP_ACT_ERRNO`.
 - **NST-31** The seccomp profile for the engine must add unconditional permission only for the 14 system calls in the table below.
-
 - **NST-32** The seccomp profile for the engine must block `bpf` and `keyctl` with the capabilities of the engine container.
 
-The table gives the additional calls relative to the workspace profile.
+The table gives the system calls that the seccomp profile for the workspace does not permit unconditionally.
 
 | Function | System call |
 | --- | --- |
