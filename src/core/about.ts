@@ -141,7 +141,11 @@ export class About {
     try {
       const kept = JSON.parse(readFileSync(paths.catalogFile(), "utf8")) as Catalog;
       // An older version's has no models for the services with many. The rest of it will do until it is read anew.
-      if (typeof kept.at === "number" && kept.services) this.catalog = kept;
+      if (typeof kept.at === "number" && kept.services) {
+        // An earlier version could keep something other than a string here, which can't be sorted.
+        for (const s of Object.values(kept.services)) for (const fact of Object.values(s.models)) fact.released = day(fact.released);
+        this.catalog = kept;
+      }
     } catch { /* there is none yet */ }
     void this.refresh();
   }
@@ -292,6 +296,9 @@ function older(id: string, than: string): boolean {
   return n >= 0 && (a[n] ?? 0) < b[n]!;
 }
 
+/** A date as the catalog writes one. Only a string will do: what is kept gets sorted as text. */
+const day = (x: unknown): string => (typeof x === "string" && /^\d{4}-\d{2}(-\d{2})?$/.test(x) ? x : "");
+
 /** Of a few megabytes, the part that matters here. It comes from outside, so nothing in it is taken for granted. */
 export function digest(raw: unknown, at: number): Catalog {
   const all = raw as Record<string, { npm?: unknown; api?: unknown; models?: Record<string, any> }> | null;
@@ -310,10 +317,10 @@ export function digest(raw: unknown, at: number): Catalog {
         // One line of plain text, whatever it is.
         description: typeof m.description === "string" ? m.description.replace(/[^\x20-\x7e]+/g, " ").replace(/["\\]/g, "'").trim().slice(0, 160) : "",
         price: i !== undefined && o !== undefined ? [i, o] : undefined, context: number(m.limit?.context), textOnly: (Array.isArray(m.modalities?.input) && !m.modalities.input.includes("image")) || undefined,
-        released: /^\d{4}-\d{2}(-\d{2})?$/.test(m.release_date) ? m.release_date : "", retired: m.status === "deprecated" || undefined,
+        released: day(m.release_date), retired: m.status === "deprecated" || undefined,
       }];
     }));
-    const anthropic = there.npm === "@ai-sdk/anthropic" && !!p.claude && String(there.api).replace(/\/v1\/?$/, "") === p.claude.url.replace(/\/$/, "");
+    const anthropic = there.npm === "@ai-sdk/anthropic" && !!p.claude && typeof there.api === "string" && there.api.replace(/\/v1\/?$/, "") === p.claude.url.replace(/\/$/, "");
     return [[p.id, { many, anthropic: anthropic || undefined, models }] as const];
   });
   return { at, services: Object.fromEntries(services_) };

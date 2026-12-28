@@ -45,6 +45,21 @@ test("nothing in the catalog can pass for more than it is", () => {
   for (const no of [null, [], {}, { a: 1 }, "x"]) expect(() => digest(no, 1)).toThrow("isn't one");
 });
 
+test("a date that isn't a string is none, so that sorting can't fail", async () => {
+  const odd = [["2026-01"], { toString: "2026-01" }, 2026, null, true];
+  const models = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`maker/m-${i}`, model("2026-01-01", { release_date: odd[i % odd.length] })]));
+  const about = new About({} as any);
+  (about as any).catalog = digest({ openrouter: { models, api: { toString: 1 }, npm: "@ai-sdk/anthropic" }, minimax: { models: { "MiniMax-M9": model("2027-01-01", { release_date: ["2027-01-01"] }), "MiniMax-M4": model("2026-12-01") } } }, 1);
+  expect(about.all(service("openrouter")).map((m) => m.released)).toEqual(Array(80).fill(undefined));
+  expect(about.of(service("minimax")).length).toBeGreaterThan(0);
+  // What an earlier version kept of one is put right as it is loaded.
+  writeFileSync(paths.catalogFile(), JSON.stringify({ at: 5, services: { openrouter: { many: 80, models: { a: { description: "", released: ["2026-01"] }, b: { description: "", released: "2026-02" } } } } }));
+  const kept = new About({ changed: () => {}, logins: { services: () => new Set() } } as any);
+  kept.start();
+  await kept.refresh();
+  expect(kept.all(service("openrouter")).map((m) => [m.id, m.released])).toEqual([["b", "2026-02"], ["a", undefined]]);
+});
+
 test("the catalog is only read if there is a reason to, and kept for when it can't be", async () => {
   let asked = 0, body: unknown = { minimax: { models: { "MiniMax-M4": model("2026-12-03") } } };
   const headers: Headers[] = [];

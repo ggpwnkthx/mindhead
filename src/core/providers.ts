@@ -115,7 +115,9 @@ const BUILT_IN: Provider[] = [
   },
   // ── With an API key only ─────────────────────────────────────────────────
   // "Claude Code with OpenRouter is only guaranteed to work with the Anthropic first-party provider": https://openrouter.ai/docs/cookbook/coding-agents/claude-code-integration
-  { id: "openrouter", name: "OpenRouter", keys: ["OPENROUTER_API_KEY"], readers: all("OPENROUTER_API_KEY"), hosts: ["openrouter.ai"], keyPage: "https://openrouter.ai/settings/keys", claude: { url: "https://openrouter.ai/api" } },
+  // Its key goes in ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_API_KEY has to be there and empty, not just unset:
+  // https://openrouter.ai/docs/guides/guides/claude-code-integration
+  { id: "openrouter", name: "OpenRouter", keys: ["OPENROUTER_API_KEY"], readers: all("OPENROUTER_API_KEY"), hosts: ["openrouter.ai"], keyPage: "https://openrouter.ai/settings/keys", claude: { url: "https://openrouter.ai/api", env: { ANTHROPIC_API_KEY: "" } } },
   {
     id: "minimax", name: "MiniMax", keys: ["MINIMAX_API_KEY"], readers: all("MINIMAX_API_KEY"), hosts: ["api.minimax.io"],
     keyPage: "https://platform.minimax.io/console/plan", keyNote: "The key of a plan, or one that is paid by use. This is for minimax.io, not for the service in China.",

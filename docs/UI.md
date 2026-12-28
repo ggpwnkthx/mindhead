@@ -279,7 +279,7 @@ a pick that takes the keyboard elsewhere.
 [ModelMenu](../src/web/models.tsx) and [AllowedModels](../src/web/allowed.tsx) add one
 entry per service in `ModelChoices.browse`. Only opening the [dialog](../src/web/catalog.tsx)
 asks for `models.catalog` for that project and harness. Search and sort the whole answer
-for the chosen service, then draw at most 60 rows. Descriptions belong to the service.
+for the chosen service, then draw 60 rows, and 60 more with each **Show more**. Descriptions belong to the service.
 Show them as plain text in `<q>` after removing control characters.
 
 In the demo, open New agent, Change, Model, then **All 84 models of OpenRouter**.

@@ -63,6 +63,21 @@ test("a service with many is there to look through once there is a key for it", 
   expect(() => createApi(app)["models.catalog"]({ projectId: "nope", harness: "opencode" })).toThrow();
 });
 
+test("one count, without the retired ones, and no search where there is nothing to look through", async () => {
+  app.secrets.set("all", "OPENROUTER_API_KEY", "or");
+  app.orchestrators.update(project.id, { harnesses: ["opencode"] });
+  (app.about as any).catalog = digest({ openrouter: { models: { ...models, "old/gone": model("2025-01-01", { status: "deprecated" }) } } }, 7);
+  expect(app.logins.models(at("opencode")).many![0]).toStartWith("OpenRouter has 74 models");
+  expect(app.logins.models(at("opencode")).browse![0]!.count).toBe(74);
+  // As an older version left it: how many, and none of them.
+  (app.about as any).catalog = { at: 7, services: { openrouter: { many: 306, models: {} } } };
+  (app.about as any).merged.clear();
+  expect(app.logins.models(at("opencode"))).toMatchObject({ many: undefined, browse: undefined });
+  const status = (await app.agents.handle(lead.id, "status", {})) as { agents: { harnesses: { more?: string[]; toFindOne?: string }[] } };
+  expect(status.agents.harnesses[0]!.toFindOne).toBeUndefined();
+  expect(status.agents.harnesses[0]!.more).toBeUndefined();
+});
+
 test("each model goes by the name that the harness takes, the newest first", async () => {
   app.secrets.set("all", "OPENROUTER_API_KEY", "or");
   app.secrets.set("all", "AI_GATEWAY_API_KEY", "ve");
@@ -87,6 +102,16 @@ test("Claude Code gets the whole catalog as well as the usual names", async () =
   expect((await catalog("claude"))[0]!.models.map((m) => m.id)).toContain("openrouter/z-ai/glm-5.4");
   // It is told how much one takes in, since it may not know the name.
   const started = (model: string) => { const w = { ...at("claude"), model }; const { h, model: name } = fitted(w); return [name, h.env!.ANTHROPIC_BASE_URL, app.logins.env(w, h)]; };
+  // OpenRouter wants its key as a token, and Anthropic's variable there and empty.
+  app.secrets.set("all", "ANTHROPIC_API_KEY", "an");
+  const set = (model: string) => { const w = { ...at("claude"), model }; const { h } = fitted(w); return { ...h.env, ...app.logins.env(w, h) }; };
+  expect(set("openrouter/z-ai/glm-5.4")).toMatchObject({ ANTHROPIC_API_KEY: "", ANTHROPIC_AUTH_TOKEN: "or" });
+  expect(set("huggingface/z-ai/glm-5.4").ANTHROPIC_API_KEY).toBeUndefined();
+  // A question that is answered once is told the same.
+  const answer = app.logins.forAnswer({ ...at("claude"), id: "a1", model: "openrouter/z-ai/glm-5.4" } as any);
+  expect(answer.env).toEqual({ ANTHROPIC_AUTH_TOKEN: "or", OPENROUTER_API_KEY: "or", CLAUDE_CODE_MAX_CONTEXT_TOKENS: "200000" });
+  expect(fitted({ harness: "claude", model: "openrouter/z-ai/glm-5.4" }).h.env!.ANTHROPIC_API_KEY).toBe("");
+  app.secrets.delete("all", "ANTHROPIC_API_KEY");
   expect(started("openrouter/anthropic/claude-opus-5.6")).toEqual(["anthropic/claude-opus-5.6", "https://openrouter.ai/api", { OPENROUTER_API_KEY: "or", ANTHROPIC_AUTH_TOKEN: "or", CLAUDE_CODE_MAX_CONTEXT_TOKENS: "1000000" }]);
   expect(started("huggingface/z-ai/glm-5.4")).toEqual(["z-ai/glm-5.4", "https://router.huggingface.co", { HF_TOKEN: "hf", ANTHROPIC_AUTH_TOKEN: "hf", CLAUDE_CODE_MAX_CONTEXT_TOKENS: "200000" }]);
   // Another one at OpenRouter still goes through by its name. Hugging Face has no use for Claude's names.
