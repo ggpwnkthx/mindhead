@@ -42,7 +42,7 @@ No card needs a real serial device. The tests use the stand-in `serial-pair` of 
 - Depends on: none
 - Implements: DEV-26
 - Read: docs/specs/workspaces/devices.md section 4.1; docs/build/conventions.md section 6.5 row `serial-pair`
-- Files: create `src/controller/devices/serial-port.ts`; create `src/controller/devices/serial-port.test.ts`; create `src/testing/serial-pair.ts`; create `src/testing/serial-pair.test.ts`
+- Files: create `src/controller/devices/serial-calls.ts`; create `src/controller/devices/serial-calls.test.ts`; create `src/controller/devices/serial-port.ts`; create `src/controller/devices/serial-port.test.ts`; create `src/testing/serial-pair.ts`; create `src/testing/serial-pair.test.ts`
 
 **Goal.** The controller opens a serial line, sets its speed and format, and reads and writes bytes. A pseudo terminal pair takes the place of the device in tests.
 
@@ -50,35 +50,37 @@ No card needs a real serial device. The tests use the stand-in `serial-pair` of 
 1. In `serial-port.ts`, export `type SerialSettings = { baud: number; dataBits: 5 | 6 | 7 | 8; parity: "none" | "odd" | "even" | "mark" | "space"; stopBits: 1 | 1.5 | 2 }`, `STANDARD_SETTINGS` with 115200, 8, `none` and 1 `// DEV-26`, and `type Lines = { dtr: boolean; rts: boolean }`.
 2. Export `interface SerialPort { settings(): Outcome<SerialSettings, "gone">; apply(s: SerialSettings): Outcome<SerialSettings, "gone">; setLines(l: Lines): Outcome<true, "gone" | "no_lines">; inputs(): Outcome<{ cts: boolean; dsr: boolean; ri: boolean; cd: boolean }, "gone" | "no_lines">; read(max: number): Promise<Outcome<Uint8Array, "gone">>; write(b: Uint8Array): Promise<Outcome<true, "gone">>; close(): void }`. `apply` returns the settings that the kernel has after the change.
 3. Export `openSerialPort(path: string): Promise<Outcome<SerialPort, "absent" | "no_access" | "in_use" | "not_a_device" | "open_failed">>`. Open with `O_RDWR | O_NOCTTY | O_NONBLOCK`. `ENOENT` is `absent`, `EACCES` is `no_access`, `EBUSY` is `in_use`. A file on which `TCGETS2` fails is `not_a_device`.
-4. Call `ioctl` and `fcntl` of `libc.so.6` with `dlopen` of `bun:ffi`, in this file only. Constants for Linux x64 and arm64: `TCGETS2 0x802C542A`, `TCSETS2 0x402C542B`, `TIOCEXCL 0x540C`, `TIOCMGET 0x5415`, `TIOCMSET 0x5418`, `TIOCM_DTR 0x002`, `TIOCM_RTS 0x004`, `TIOCM_CTS 0x020`, `TIOCM_CD 0x040`, `TIOCM_RI 0x080`, `TIOCM_DSR 0x100`.
+4. Put the foreign function calls into the small file `serial-calls.ts`, which has no other logic: `ioctl` and `fcntl` of `libc.so.6` with `dlopen` of `bun:ffi`. Export `getLine(fd)`, `setLine(fd, s: SerialSettings)`, `getControl(fd)`, `setControl(fd, bits: number)`, `setExclusive(fd)` and `setBlocking(fd)`, each with an `Outcome` that has the error number. Constants for Linux x64 and arm64: `TCGETS2 0x802C542A`, `TCSETS2 0x402C542B`, `TIOCEXCL 0x540C`, `TIOCMGET 0x5415`, `TIOCMSET 0x5418`, `TIOCM_DTR 0x002`, `TIOCM_RTS 0x004`, `TIOCM_CTS 0x020`, `TIOCM_CD 0x040`, `TIOCM_RI 0x080`, `TIOCM_DSR 0x100`.
 5. `struct termios2` has 44 bytes: `iflag` at 0, `oflag` at 4, `cflag` at 8, `lflag` at 12, `c_cc` from 17, `ispeed` at 36, `ospeed` at 40. Set `iflag`, `oflag` and `lflag` to 0, `VTIME` (`c_cc[5]`) to 1 and `VMIN` (`c_cc[6]`) to 0. `cflag` has `BOTHER 0o10000`, `CREAD 0o200`, `CLOCAL 0o4000`, a size (`0`, `0o20`, `0o40`, `0o60` for 5 to 8 bits), `CSTOPB 0o100` for more than 1 stop bit, `PARENB 0o400`, `PARODD 0o1000` and `CMSPAR 0o10000000000`.
 6. After the settings, set `TIOCEXCL` and remove `O_NONBLOCK` with `fcntl`. A read then ends after 100 milliseconds without data and gives 0 bytes. After 0 bytes, call `TCGETS2`: an error means `gone`, a success means an empty `Uint8Array`.
 7. In `serial-pair.ts`, export `makeSerialPair(): Promise<SerialPair>` with `{ path, send(b), received(): Uint8Array, remove(), comeBack(), end() }`. Start `sleep infinity` with the option `terminal` of `Bun.spawn`, read its device from `/proc/<pid>/fd/0`, and make `path` a link `ttyUSB0` in a temporary directory. `remove` ends the pair and deletes the link. `comeBack` makes a new pair with the same link.
-8. In the same file, export `class RecordingSerialPort implements SerialPort`. It wraps a `SerialPort`, records each `apply` and `setLines` with the time of a `Clock`, and gives `success` for `setLines` and `inputs`, because a pseudo terminal has no control lines.
+8. In the same file, export `class RecordingSerialPort implements SerialPort` with `records: ({ at: number; apply: SerialSettings } | { at: number; lines: Lines })[]`. It wraps a `SerialPort`, records each `apply` and `setLines` in sequence with the time of a `Clock`, and gives `success` for `setLines` and `inputs`, because a pseudo terminal has no control lines.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
+| `DEV-26: the kernel keeps each speed that the calls set` | `src/controller/devices/serial-calls.test.ts` | On a pair, `setLine` with 50, 115200, 250000 and 12000000 baud and then `getLine` give the same value. A closed file gives a failure with its error number. |
 | `DEV-26: a serial line opens with the five standard values` | `src/controller/devices/serial-port.test.ts` | On a pair, `apply(STANDARD_SETTINGS)` and `settings()` give 115200, 8, `none` and 1. |
 | `DEV-26: bytes go in both directions without a change` | same | All 256 byte values go from the port to the pair and back equal. |
 | `DEV-26: each open failure has its reason` | same | An absent path gives `absent`. A normal file gives `not_a_device`. After `remove()`, `read` gives `failure` `gone`. |
-| `DEV-26: the stand-in goes away and comes back` | `src/testing/serial-pair.test.ts` | After `remove()`, `path` does not exist. After `comeBack()`, `openSerialPort(path)` succeeds. |
+| `DEV-26: the recorder keeps the changes of DTR and RTS in sequence` | `src/testing/serial-pair.test.ts` | Three calls of `setLines` with 100 and 50 ms of the `TestClock` between them give three records with the same values, sequence and times. |
+| `DEV-26: the stand-in goes away and comes back` | same | After `remove()`, `path` does not exist. After `comeBack()`, `openSerialPort(path)` succeeds. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/devices/serial-port.test.ts src/testing/serial-pair.test.ts
+bun test src/controller/devices/serial-calls.test.ts src/controller/devices/serial-port.test.ts src/testing/serial-pair.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `bun:ffi` is in `serial-port.ts` only.
+- [ ] `bun:ffi` is in `serial-calls.ts` only.
 - [ ] A read without data is an empty array and not `gone`.
 
-**Common mistakes.** Without the call of `TCGETS2` after 0 bytes, a removed device looks like a quiet one, and the read loop uses a full processor.
+**Common mistakes.** Do not use the program `stty`: it does not set each speed of DEV-24. Without the call of `TCGETS2` after 0 bytes, a removed device looks like a quiet one, and the read loop uses a full processor.
 
 ### M6-S2-T02 Listen on the device ports in the supervisor
 
@@ -392,17 +394,17 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S2-T08
 - Implements: DEV-27, DEV-28
 - Read: docs/specs/workspaces/devices.md section 4.4
-- Files: create `src/controller/devices/control-lines.ts`; create `src/controller/devices/control-lines.test.ts`; change `src/controller/devices/device-sessions.ts`
+- Files: create `src/controller/devices/reset-sequences.ts`; create `src/controller/devices/control-lines.ts`; create `src/controller/devices/control-lines.test.ts`; change `src/controller/devices/device-sessions.ts`
 
 **Goal.** The loader of a board starts through the network, because two changes of the control lines reach the board at one moment.
 
 **Steps**
-1. Export `createControlLines(port: Pick<SerialPort, "setLines">, clock: Clock, jtagUsb: boolean): { request(change: { dtr?: boolean; rts?: boolean }): void; flush(): void; present(): Lines; close(): void }`. At the start, the two lines are off.
-2. A `request` for one line starts a wait of `PAIR_WAIT_MS = 400 // DEV-27`. If a request for the other line comes in this time, call `setLines` one time with the two values. If the time ends, call it with the one change.
-3. If a second request for the same line comes during the wait, first call `setLines` with the waiting change, then start a new wait. A request with the present value and no waiting change calls nothing.
-4. `flush` sets a waiting change immediately. Call it before each write of data to the device, so that data does not go out before its line change.
+1. In `reset-sequences.ts`, export `type ResetStep = { line: "dtr" | "rts"; on: boolean; delayMs: number }` (the delay comes after the step) and two tables. TO BE CONFIRMED, `line level delay`: `CLASSIC_RESET` (USB-to-serial bridge) = `dtr off 0, rts on 100, dtr on 0, rts off 50, dtr off 0`; `USB_JTAG_RESET` (built-in USB serial and JTAG unit) = `rts off 0, dtr off 100, dtr on 0, rts off 100, rts on 0, dtr off 0, rts on 100, dtr off 0, rts off 0`.
+2. Compare each value with the documentation of Espressif for its flash tool `esptool`: the page "Configuration File", part "Custom Reset Sequences", and for the built-in unit the class `USBJTAGSerialReset` in `esptool/reset.py` of the repository `espressif/esptool` with the function of `esp_pylib` that it calls. The source is correct and not this card. Write the source, its version and the date into a comment at each table. If you cannot read the source, write a question to `docs/build/questions.md` and stop.
+3. In `control-lines.ts`, export `createControlLines(port: Pick<SerialPort, "setLines">, clock: Clock, jtagUsb: boolean): { request(change: { dtr?: boolean; rts?: boolean }): void; flush(): void; present(): Lines; close(): void }`. At the start, the two lines are off.
+4. A `request` for one line starts a wait of `PAIR_WAIT_MS = 400 // DEV-27`, also if it has the present value: a flash tool sends `DTR off` first when DTR is off. If a request for the other line comes in this time, end the wait and set the two values with one call of `setLines`. If the time ends, set the one change. A second request for the same line first sets the waiting change and then starts a new wait. Call `setLines` only if a value differs from `present()`. `flush` sets a waiting change immediately: call it before each write of data to the device.
 5. Handle code 5 of RFC 2217 in the session: 8 is DTR on, 9 DTR off, 11 RTS on, 12 RTS off. 7 asks for DTR and 10 for RTS. Send the answer immediately, before the wait ends, because a client sends the second change only after the answer to the first one. The values 0 to 3 (flow control) get the answer 1, and 4 to 6 (break) get the answer 6: no flow control and no break.
-6. `jtagUsb` is `true` for the maker and product `303a:1001`, the USB port in an Espressif chip. If a change goes from DTR off and RTS on to DTR on and RTS off, do this sequence in its place, with `LOADER_STEP_MS = 100` between the steps: both off, DTR on and RTS off, both on, DTR off and RTS on, both off (DEV-28).
+6. `jtagUsb` is `true` for the maker and product `303a:1001`, the USB port in an Espressif chip. If a change goes from DTR off and RTS on to DTR on and RTS off, do the steps of `USB_JTAG_RESET` in its place, with one `setLines` for each step that changes a value (DEV-28). For a bridge, the controller starts no sequence: the tool sends the steps of `CLASSIC_RESET`, and the pairs of DEV-27 keep them correct.
 7. Hold data and further line changes of the session until the sequence ends. If `setLines` gives `gone` during the sequence, stop it and let the session handle the lost device. The result `no_lines` (a device without control lines) is not an error: continue.
 
 **Tests**
@@ -412,7 +414,8 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | `DEV-27: two changes in 400 ms are one change` | `src/controller/devices/control-lines.test.ts` | DTR on, `advance(100)`, RTS off with the present RTS on. The record has exactly one `setLines` with the two new values. |
 | `DEV-27: one change is set after 400 ms` | same | After `advance(399)`, no call. After `advance(400)`, one call. |
 | `DEV-27: data does not pass a waiting change` | same | A change and then data give the call of `setLines` before the write. |
-| `DEV-28: the USB port of an Espressif chip gets its sequence` | same | With `jtagUsb`, the change into the loader state records the five states with 100 ms between them. With `false`, it records one change. |
+| `DEV-28: the built-in USB unit gets the steps of its table` | same | With `jtagUsb` and the recorder of `src/testing/serial-pair.ts`, the change into the loader state gives the line states and the times that the test calculates from `USB_JTAG_RESET`. With `false`, it gives one change. |
+| `DEV-27: the classic sequence of a tool reaches a bridge as pairs` | same | The test sends the steps of `CLASSIC_RESET` as requests with their delays. The records are DTR off and RTS on, then after the first delay DTR on and RTS off, then the two off. No record has the two lines on. |
 | `DEV-27: the answer to a line command comes before the wait ends` | same | A session gets code 5 with 8. The answer `105 8` is on the channel with no time on the `TestClock`. |
 
 **Acceptance**
@@ -422,11 +425,12 @@ bun test src/controller/devices/control-lines.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No line change is lost, also when a session ends during a wait.
-- [ ] The two times are named constants.
+- [ ] Each table has its source, version and date in a comment.
+- [ ] No delay of a reset sequence is outside the two tables.
 
 **Common mistakes.** If the answer waits for the second change, a client never sends it, and each change comes alone.
 
@@ -654,7 +658,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `rfc2217-client.ts`, write a program for Bun without imports from `src/`, because it runs in the workspace. It connects to `127.0.0.1:<port>`, sends the options of pyserial (`WILL 44`, `DO 0`, `WILL 0`, `DO 3`, `WILL 3`), waits for `DO 44`, sets 115200, 8, none, 1, then does the reset sequence.
-2. The reset sequence is: DTR off, RTS on, 100 ms wait, DTR on, RTS off, 50 ms wait, DTR off. It waits for the answer after each command, sends the 4 bytes `C0 00 08 C0`, reads 4 bytes and prints them. It ends with 1 and a message if an answer does not come in 3 seconds.
+2. The reset sequence is that of `CLASSIC_RESET` in `src/controller/devices/reset-sequences.ts`. The test writes the table as JSON into the text of the program, because the program has no import. It waits for the answer after each command, sends the 4 bytes `C0 00 08 C0`, reads 4 bytes and prints them. It ends with 1 and a message if an answer does not come in 3 seconds.
 3. In the end-to-end test, build this file to one text with `bun build`, write it into the workspace with `run`, and start it with `bun`. The device is a `serial-pair`, and the test answers the 4 bytes.
 4. Create `scripts/dev/demo-m6-s2.ts` with `dist/mindhead`, a temporary `MINDHEAD_HOME`, a `serial-pair` and two workspaces of the scripted harness. Step 1 adds the device and prints `mindhead devices`. Step 2 connects from a workspace without a permission and prints the refusal.
 5. Step 3 gives the permission to the first workspace and prints the text that went through. Step 4 removes the pair for 2 seconds during a session and prints the text after its return. Step 5 ends the session, gives the permission to the second workspace and prints that it has the device.
@@ -690,7 +694,7 @@ None.
 | Requirement | How it is verified |
 | --- | --- |
 | DEV-23 | A person loads a program on a real board with a USB converter with `esptool --port rfc2217://localhost:2217` in a workspace. The tests use a client with the same sequence. |
-| DEV-28 | A person loads a program through the USB port of an ESP32-S3 on a workspace of a remote host, without a button. The unit test shows only the sequence of the lines. |
+| DEV-28 | A person loads a program through the USB port of an ESP32-S3 on a workspace of a remote host, without a button. The unit test compares only the sequence of the lines with the table `USB_JTAG_RESET`. |
 
 ## Sprint check
 

@@ -5,7 +5,7 @@ Sprint: M6-S4
 Depends on: M6-S3
 Requirements: HST 27-33; CLI 40, 63-65; DGN 25, 27, 30-38, 49
 Specifications: docs/specs/hosts/hosts.md, docs/specs/interfaces/command-line.md, docs/specs/quality/diagnostics.md
-Tasks: 11
+Tasks: 13
 New dependencies: none
 
 ## Goal
@@ -21,9 +21,10 @@ bun run trace CLI-9
 bun run trace IMG-34
 bun run trace ISO-25
 podman info --format '{{.Host.Security.Rootless}}'
+grep -cE '^[0-9a-f]{32}$' /etc/machine-id
 ```
 
-Expected: exit code 0; at least one test for each of the three requirements (the first `mindhead doctor` of M3-S2, the removal of images of M1-S4, the audit of M2-S2); `true`.
+Expected: exit code 0; at least one test for each of the three requirements (the first `mindhead doctor` of M3-S2, the removal of images of M1-S4, the audit of M2-S2); `true`; `1`. In a container, `/etc/machine-id` can be empty. The controller then does not start after M6-S4-T11, thus a person must first give the container a value.
 
 ## Deliveries
 
@@ -31,7 +32,8 @@ Expected: exit code 0; at least one test for each of the three requirements (the
 - D2: `mindhead doctor <host> --deep` does the seven steps with the container options of a workspace, and leaves nothing on the host (M6-S4-T05, M6-S4-T06).
 - D3: The fault report has the parts of table 5 of Diagnostics and no secret (M6-S4-T07, M6-S4-T08, M6-S4-T09).
 - D4: `mindhead prune` removes only old Mindhead objects that no workspace uses (M6-S4-T10).
-- D5: `mindhead logs` and `mindhead report-fault` work without a controller, and `mindhead token replace` prints a new sign-in link (M6-S4-T09, M6-S4-T11). `mindhead recover`, `mindhead downgrade` and `mindhead backup` come in M6-S5 with their part of CLI-63 and CLI-64.
+- D5: `mindhead logs` and `mindhead report-fault` work without a controller, and `mindhead token replace` prints a new sign-in link (M6-S4-T09, M6-S4-T13). `mindhead recover`, `mindhead downgrade` and `mindhead backup` come in M6-S5 with their part of CLI-63 and CLI-64.
+- D6: Two parts for M6-S5 are ready: a machine identifier that a copy of the directories does not keep, and a safe reader for backup archives (M6-S4-T11, M6-S4-T12).
 
 ## Tasks
 
@@ -293,7 +295,7 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail` for each test target; exit code
 **Goal.** One function makes an archive of text files with the eight parts of table 5, and names each part that it could not read.
 
 **Steps**
-1. In `tar.ts`, export `tarHeader(entry: { name: string; size: number; mode: number; time: number }): Uint8Array` (one block of 512 bytes, form `ustar`, names up to 100 bytes), `parseTarHeader(block: Uint8Array): Outcome<Found<{ name: string; size: number }>, "bad_header">` with the check of the checksum, and `writeTar(files: { name: string; bytes: Uint8Array }[], time: number): Uint8Array`. For a size of 8 GiB or more, use the base-256 form of the size field.
+1. In `tar.ts`, export `tarHeader(entry: { name: string; size: number; mode: number; time: number }): Uint8Array` (one block of 512 bytes, form `ustar`, names up to 100 bytes), `parseTarHeader(block: Uint8Array): Outcome<Found<{ name: string; size: number; type: string }>, "bad_header">` with the check of the checksum (`type` is the type character, `0` for a file; a name prefix of the form `ustar` comes before the name with `/`), and `writeTar(files: { name: string; bytes: Uint8Array }[], time: number): Uint8Array`. For a size of 8 GiB or more, use the base-256 form of the size field.
 2. In `fault-report-sources.ts`, export `type FaultSources = { versions(): Outcome<string>; hosts(): Outcome<unknown[]>; counts(): Outcome<Record<string, number>>; log(select: LogSelection): Outcome<LogEntry[]>; explanations(select: LogSelection): Outcome<unknown[]>; badRecords(): Outcome<{ kind: string; id: string; cause: string }[]>; settings(): Outcome<string[]> }` and `openFaultSources(dirs: MindheadDirectories): FaultSources`.
 3. Read the log from the files of the state directory, and the store with a connection of `bun:sqlite` with `readonly: true`. The write-ahead log permits this read when a controller writes. A damaged or locked store gives `failure` for its parts only.
 4. Leave out the SSH target of a host (put `ssh: true`), the logs of the supervisors, and the values of the settings. `settings` gives only the names that differ from the default.
@@ -450,7 +452,93 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
 
 **Common mistakes.** Do not call the prune command of the engine. It removes objects of other programs.
 
-### M6-S4-T11 Replace the server token and add the demonstration
+### M6-S4-T11 Make the machine identifier
+
+- Size: medium
+- Depends on: none
+- Implements: none
+- Read: docs/specs/product/installation.md section 4.7; docs/specs/controller/store.md requirements STO-44 to STO-47 and STO-56
+- Files: create `src/controller/installation/machine-id.ts`; create `src/controller/installation/machine-id.test.ts`; change the file that reads and writes the controller identity file; change the start sequence of the controller
+
+**Goal.** The machine identifier is the same after each start on one machine, and different after a copy of the directories to a second machine.
+
+**Steps**
+1. In `machine-id.ts`, export `readMachineValue(path = "/etc/machine-id"): Promise<Outcome<Secret, "no_machine_value">>`. Remove the line end. The value must be 32 hexadecimal digits. An absent file, a file that cannot be read, an empty file and each other text give `failure`.
+2. Export `machineIdentifier(deps: { stateDir: string; ids: IdSource; readValue: () => Promise<Outcome<Secret, "no_machine_value">> }): Promise<Outcome<string, "no_machine_value" | "random_not_usable">>`.
+3. The random value has 128 bits from the `IdSource`, as 32 hexadecimal digits, in the file `machine-random` of the state directory. If the file is absent, write it with a temporary name, the mode `0600`, a sync and a rename. If it is there and has a different form, give `random_not_usable` and do not replace it.
+4. The identifier is the SHA-256, as 64 hexadecimal digits, of the machine value (32 characters) and then the random value (32 characters), with `Bun.CryptoHasher`.
+5. Use it in the controller identity file as the machine (`bun run trace STO-46` shows the code). No release has a different form of this value, thus write no conversion.
+6. Calculate it in the start sequence after the exclusive write access to the store and before the first connection to a host. A failure ends the start with the code 1 and `Mindhead cannot read the machine value in /etc/machine-id. Next step: give this machine a value, for example with "systemd-machine-id-setup".` There is no other source and no default value.
+7. Never store, print, log or send the machine value. The log can have the identifier.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `STO-46: the same machine gives the same identifier` | `src/controller/installation/machine-id.test.ts` | Two calls with one state directory and one machine value give the same 64 digits. The file `machine-random` has the mode `0600`. |
+| `STO-46: a copied state directory on a different machine gives a different identifier` | same | The test copies the state directory and gives a second machine value. The identifiers differ, and the start of a controller from the copy stops with the message of STO-56 before a connection to a host. |
+| `STO-46: an unreadable machine value stops the start` | same | An absent, an unreadable, an empty and a short file each give `no_machine_value`. The start ends with 1 and the cause, `fake-engine` got no command, and no file `machine-random` is there. |
+| `STO-46: the machine value is not in a file or a message` | same | After a start, the value is absent from each file of the Mindhead directories, the output and the log. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/installation/machine-id.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `/etc/machine-id` is named in `machine-id.ts` only, except for the message.
+- [ ] No environment variable or option replaces the machine value.
+
+**Common mistakes.** Tests give `readValue` or a path. Do not add a default for a container without a machine value.
+
+### M6-S4-T12 Read a backup archive safely
+
+- Size: medium
+- Depends on: M6-S4-T07
+- Implements: none
+- Read: docs/specs/product/installation.md requirements INS-26 and INS-30
+- Files: create `src/controller/installation/backup-archive.ts`; create `src/controller/installation/backup-archive.test.ts`
+
+**Goal.** One module writes backup archives, and its reader refuses each member that could write outside its place or that the description does not name.
+
+**Steps**
+1. Use `tarHeader` and `parseTarHeader` of `src/shared/tar.ts`. `parseTarHeader(block)` gives `{ name, size, type }`, or `found: false` for an empty block.
+2. Export the zod schema `BackupDescription`: `form: 1`, `productVersion`, `schemaVersion`, `at`, `machineId`, `controllerId`, `parts: { name, size, sha256 }[]`, `lfsOf: Record<string, string[]>` and `absentLfs: string[]`.
+3. Export `writeBackupArchive(path: string, about: Omit<BackupDescription, "parts">, parts: { name: string; source: string }[]): Promise<Outcome<BackupDescription, "write_failed" | "too_large">>`. Calculate each size and checksum, write `description.json` as the first member, then the parts. Copy in pieces of 1 MiB.
+4. Export `readBackupArchive(path: string): Promise<Outcome<{ description: BackupDescription; members: { name: string; offset: number; size: number }[] }, "not_a_backup" | "member_refused" | "part_damaged">>`. It writes no file. Its result is a success only after all checks of all members.
+5. Refuse with `member_refused`, with the escaped name and the reason: a name that is empty, starts with `/`, or has a part `..`, a part `.`, an empty part, a backslash or a control character; a type other than `0`, thus each link, device, directory and extended header; a name that comes twice; and a name that is not in `parts` of the description.
+6. The limits are `DESCRIPTION_LIMIT_BYTES = 16777216` and `MEMBER_LIMIT_BYTES = 68719476736`. Examine the size in the header before a read of the contents. The writer gives `too_large` for the same limits.
+7. Then compare the size and the SHA-256 of each member with the description. A difference, a file that ends too early and a part of the description without a member give `part_damaged` with the name. A first member that is not a correct `description.json` gives `not_a_backup`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `INS-30: a member with an absolute path is refused` | `src/controller/installation/backup-archive.test.ts` | `/etc/x`, also when the description names it, gives `member_refused`. |
+| `INS-30: a member with a parent part is refused` | same | `config/../../x` and `..` give `member_refused`, also when the description names them. |
+| `INS-30: a link and a device are refused` | same | The types `1`, `2`, `3`, `4`, `5`, `6` and `x` each give `member_refused`, also with a permitted name. |
+| `INS-30: a member above the size limit is refused` | same | A header with 68719476737 bytes and a description header with 16777217 bytes are refused, without a read of the contents. |
+| `INS-30: a member that the description does not name is refused` | same | An additional member at the end and a second member with a known name give `member_refused`. |
+| `INS-26 INS-30: an archive comes back and one changed byte is found` | same | The members and the description are equal after a write and a read, and `tar -tf` gives the same names. One changed byte of each part gives `part_damaged` with its name. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/installation/backup-archive.test.ts
+bun run check
+```
+
+Expected: `6 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The reader creates no file and no directory.
+- [ ] The tests make bad archives with `tarHeader` and a changed type byte, not with a program.
+
+### M6-S4-T13 Replace the server token and add the demonstration
 
 - Size: medium
 - Depends on: M6-S4-T04, M6-S4-T06, M6-S4-T09, M6-S4-T10

@@ -6,7 +6,7 @@ Depends on: M6-S4
 Requirements: INS 1-6, 14-18, 20, 22-35, 43-57, 60-63
 Specifications: docs/specs/product/installation.md
 Tasks: 15
-New dependencies: none
+New dependencies: age-encryption 0.4.0 (the age file format with a passphrase for the credentials in a backup; the runtime has no function for this format, and Mindhead has no cryptography of its own)
 
 ## Goal
 
@@ -21,10 +21,11 @@ bun run build
 bun run trace STO-14
 bun run trace STO-44
 bun run trace SNP-24
+grep -cE '^[0-9a-f]{32}$' /etc/machine-id
 podman info --format '{{.Host.Security.Rootless}}'
 ```
 
-Expected: exit code 0 for the first two; at least one test for each of the three requirements (the store copy of M0-S2, the controller identity file of M2-S9, the removal of M3-S12); `true`.
+Expected: exit code 0 for the first two; at least one test for each of the three requirements (the store copy of M0-S2, the controller identity file of M2-S9, the removal of M3-S12); `1`; `true`.
 
 ## Deliveries
 
@@ -97,8 +98,8 @@ Expected: `5 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
 2. Export the pure function `upgradePath(storeSchema: number, version: string, releases: SchemaRelease[]): Outcome<true, "too_old" | "newer">`. It is `success` if the newest release of the schema has the main version of `version` or the one before it.
 3. `too_old` has the message `These directories come from release <last>. Mindhead <version> cannot upgrade them directly. Next step: install release <between>, start it one time, then install <version>.` `<between>` is the newest release of the oldest main version that can read the schema.
 4. Read the schema version with a read-only connection before the store opens for writing, and before each other file is read. For `too_old`, print the message, end with the code 1 and change no file. For `newer`, keep the present message of STO-18.
-5. `make-release-fixture.ts` starts `dist/mindhead` with a temporary `MINDHEAD_HOME`, makes one host, one project from a local repository, one workspace record with `fake-engine`, one setting and one task, ends the controller and copies the directories to `src/testing/fixtures/releases/<version>/`. It replaces the machine and the path in the controller identity file with the words `MACHINE` and `STATE`.
-6. The test copies each fixture to a temporary directory, puts the present values into the identity file, and starts the controller. A new release adds one fixture and changes no older one.
+5. `make-release-fixture.ts` starts `dist/mindhead` with a temporary `MINDHEAD_HOME`, makes one host, one project from a local repository, one workspace record with `fake-engine`, one setting and one task, ends the controller and copies the directories to `src/testing/fixtures/releases/<version>/`. It replaces the machine and the path in the controller identity file with the words `MACHINE` and `STATE`, and leaves out the file `machine-random`.
+6. The test copies each fixture to a temporary directory, calls `machineIdentifier` of `src/controller/installation/machine-id.ts` for it, puts this value and the present path into the identity file, and starts the controller. A new release adds one fixture and changes no older one.
 
 **Tests**
 
@@ -287,16 +288,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: none
 - Implements: INS-24, INS-25, INS-26, INS-29
 - Read: docs/specs/product/installation.md section 4.6 with table 2; docs/specs/interfaces/server-interface.md row `backup.create`
-- Files: create `src/controller/installation/tar-file.ts`; create `src/controller/installation/backup.ts`; create `src/controller/installation/backup.test.ts`; create `src/cli/commands/backup.ts`; change the file that connects the catalog methods to the controller; change the command table of the CLI
+- Files: create `src/controller/installation/backup.ts`; create `src/controller/installation/backup.test.ts`; create `src/cli/commands/backup.ts`; change the file that connects the catalog methods to the controller; change the command table of the CLI
 
 **Goal.** `mindhead backup <file>` writes one file with the store, the settings files and a description, with or without a controller that runs.
 
 **Steps**
-1. In `tar-file.ts`, export `writeTarFile(path: string, parts: { name: string; source: string }[]): Promise<Outcome<true, "write_failed">>` and `readTarIndex(path: string): Promise<Outcome<{ name: string; offset: number; size: number }[], "not_a_backup">>`. Use `tarHeader` and `parseTarHeader` of `src/shared/tar.ts`. Copy in pieces of 1 MiB, never a full part in memory.
+1. Use `writeBackupArchive(path, about, parts: { name; source }[])` of `src/controller/installation/backup-archive.ts`. It calculates the sizes and the checksums, writes `description.json` as the first member, and gives `too_large` for a part above 64 GiB.
 2. In `backup.ts`, export `createBackup(dirs: MindheadDirectories, store: StoreForBackup, options: { path: string; passphrase?: Secret; move: boolean; machineId: string }): Promise<Outcome<{ path: string; bytes: number; parts: string[]; left: { workspaceId: string; hostId: string }[] }, BackupFailure>>`. For now, `passphrase` and `move: true` give `failure("not_available", ...)`.
 3. Copy the store with `VACUUM INTO '<temporary file>'`, which is one consistent read (INS-25). Run it in the thread or process that does the writes of the store, so that the 10 milliseconds of STO-28 hold (`bun run trace STO-28`).
-4. The parts are `description.json`, `store.db`, `config/<name>` for the global settings file and the harness definitions file, and later `mirrors/` and `credentials.enc`. Leave out the logs, the store copies, the server contact file, the login file and the key file.
-5. `description.json` has `form: 1`, `productVersion`, `schemaVersion`, `at`, `machineId`, `controllerId`, and `parts: { name, size, sha256 }[]` for each other part (INS-26). It is the first part of the archive. Take the machine identifier from the module of the controller identity file.
+4. The parts are `description.json`, `store.db`, `config/<name>` for the global settings file and the harness definitions file, and later `mirrors/`, `lfs/` and `credentials.age`. Leave out the logs, the store copies, the server contact file, the login file and the key file.
+5. Give `about` with the values of INS-26: `form: 1`, `productVersion`, `schemaVersion`, `at`, `machineId`, `controllerId`, and for now an empty `lfsOf` and `absentLfs`. The machine identifier comes from `machineIdentifier` of `src/controller/installation/machine-id.ts`. Never put the machine value of the system into the file. Leave out the file `machine-random`.
 6. Refuse an existing path. Write `<path>.part` with the mode `0600`, sync it, and rename it. Delete the temporary files in each case.
 7. The command calls `backup.create` if a server answers. If no controller has the store, it gets the write access and calls `createBackup` in its own process (CLI-64). If a controller has the store and does not answer, it gives an error and writes nothing.
 8. The command prints the path, the size, the parts and `The volumes of the workspaces are not in this file. They are on their hosts: <names of the workspaces with their hosts>.` (INS-29).
@@ -340,7 +341,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. Export `bundleSavedWork(mirror: string, target: string): Promise<Outcome<{ refs: number }, "git_failed">>`. It runs `git bundle create <target> --glob=refs/mindhead/*` without an excluded commit, thus the bundle has the full history of these references. A mirror without saved work gives `refs: 0` and no file, because git refuses an empty bundle.
 3. Examine each new bundle with `git bundle verify` in an empty bare repository. A failure stops the backup: a backup that leaves out saved work is not a success.
 4. Export `lfsObjects(mirror: string): Promise<Outcome<string[], "git_failed">>`. List the objects of the references with `git rev-list --objects --glob=refs/mindhead/*`, get their sizes with `git cat-file --batch-check`, and read each blob below 1024 bytes with `git cat-file --batch`. A blob that starts with `version https://git-lfs.github.com/spec/v1` gives its `oid sha256:` value.
-5. Add the parts `mirrors/<project identifier>.bundle` and `lfs/<project identifier>/<oid>` from the directory of Git LFS data next to the mirror. If such data is absent there, add its reference to `absentLfs` of the description and tell the person.
+5. Add the parts `mirrors/<project identifier>.bundle` and `lfs/<oid>` from the directory of Git LFS data next to the mirror, each `oid` one time. Put the `oid` values of each project into `lfsOf` of the description. If such data is absent there, add its reference to `absentLfs` of the description and tell the person.
 6. Do this for each mirror in the data directory, also for a mirror of a removed project (PRJ-59). Hold no lock during it: the references of saved work do not change, and a new one is in the next backup.
 
 **Tests**
@@ -371,15 +372,15 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Depends on: M6-S5-T07
 - Implements: INS-27, INS-52, INS-53
 - Read: docs/specs/product/installation.md section 4.6, the paragraphs about the passphrase
-- Files: create `src/controller/installation/credentials-part.ts`; create `src/controller/installation/credentials-part.test.ts`; change `src/controller/installation/backup.ts`; change `src/cli/commands/backup.ts`; create `src/cli/commands/backup.test.ts`
+- Files: create `src/controller/installation/credentials-part.ts`; create `src/controller/installation/credentials-part.test.ts`; change `src/controller/installation/backup.ts`; change `src/cli/commands/backup.ts`; create `src/cli/commands/backup.test.ts`; change `package.json` and `bun.lock`
 
 **Goal.** The logins and the keys go into the backup file only on request, and then with encryption by a passphrase of the person.
 
 **Steps**
-1. Export `sealCredentials(plain: Uint8Array, passphrase: Secret, random: IdSource): Uint8Array` and `openCredentials(sealed: Uint8Array, passphrase: Secret): Outcome<Uint8Array, "cannot_open">`.
-2. Make the key with `scrypt` of `node:crypto`: `N = 131072`, `r = 8`, `p = 1`, a salt of 16 random bytes, 32 bytes of result and `maxmem` of 256 MiB. Encrypt with AES-256-GCM, a random value of 12 bytes and the full tag of 16 bytes. The part starts with one JSON line with `form: 1`, the numbers, the salt and the random value. This line is additional data of the encryption, thus a change to it is found.
-3. `openCredentials` gives `cannot_open` for an incorrect passphrase, a changed byte and a damaged first line, with one text for all. Accept only the numbers of step 2 from the first line, so that a changed file cannot request all the memory.
-4. The clear contents are a JSON object with the login file, the key file and the credential files of the configuration directory, each with its name and its bytes in Base64. Write it to no temporary file. Only the sealed bytes go to the disk, as `credentials.enc`.
+1. Add the package with `bun add --exact age-encryption@0.4.0`. In `credentials-part.ts`, the one file that imports it, export `sealCredentials(plain: Uint8Array, passphrase: Secret): Promise<Uint8Array>` and `openCredentials(sealed: Uint8Array, passphrase: Secret): Promise<Outcome<Uint8Array, "cannot_open">>`.
+2. Seal with `new Encrypter()`, `setPassphrase(text)` and `await encrypt(plain)`. Open with `new Decrypter()`, `addPassphrase(text)` and `await decrypt(sealed)`. The result is a file in the age format with one passphrase recipient. Keep the default work factor of the package, and write no cryptography here.
+3. `decrypt` throws one error for an incorrect passphrase and a different one for changed contents. Give `cannot_open` with one text for each of them. The package takes the random values itself, thus no test compares sealed bytes. One seal or open takes about 0.7 seconds: do it outside the 10 milliseconds of STO-28, in a worker of the runtime.
+4. The clear contents are a JSON object with the login file, the key file and the credential files of the configuration directory, each with its name and its bytes in Base64. Write it to no temporary file. Only the sealed bytes go to the disk, as `credentials.age`.
 5. `backup --credentials` asks for the passphrase two times in the terminal without its characters (CLI-49). Refuse fewer than `PASSPHRASE_MIN = 12 // INS-53` characters and two different texts, and write no file. Without a terminal, end with 1: the passphrase comes from the terminal only.
 6. Refuse a value after `--credentials` as an unknown argument, and do not print it. Tell the person: `Without this passphrase, no one can read the logins in this file. Mindhead does not keep it.`
 
@@ -387,9 +388,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-27: a backup without the option has no credential` | `src/controller/installation/credentials-part.test.ts` | A login and a key have known values. The bytes of the file do not contain them, also not in Base64, and `credentials.enc` is absent. |
+| `INS-27: a backup without the option has no credential` | `src/controller/installation/credentials-part.test.ts` | A login and a key have known values. The bytes of the file do not contain them, also not in Base64, and `credentials.age` is absent. |
 | `INS-52: a backup with the option has them only in sealed form` | same | The known values are absent from the file and from the temporary directory. `openCredentials` with the passphrase gives them back. |
-| `INS-52: a changed part and an incorrect passphrase do not open` | same | Each byte position of a small sealed part, changed one at a time, gives `cannot_open`. A second passphrase gives the same. |
+| `INS-52: a changed part and an incorrect passphrase do not open` | same | A changed byte in the first line, in the recipient line, in the header code and in the last byte each give `cannot_open`. A second passphrase and an empty part give the same. |
+| `INS-52: the sealed part is in the age format` | same | The first line is `age-encryption.org/v1`, and the second one starts with `-> scrypt `. There is one recipient line. |
 | `INS-53: a short passphrase is refused` | `src/cli/commands/backup.test.ts` | In a pseudo terminal, 11 characters and an empty text give an error, and no file is there. The characters are not in the output. `--credentials abcdefghijklmn` is refused. |
 
 **Acceptance**
@@ -399,11 +401,12 @@ bun test src/controller/installation/credentials-part.test.ts src/cli/commands/b
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The passphrase is a `Secret` in each function.
-- [ ] The function that opens the part gives one text for each cause.
+- [ ] The function that opens the part gives the same text for each cause.
+- [ ] No file in `src/` for the backup imports `node:crypto` for a key or an encryption. `package.json` has the exact version 0.4.0.
 
 ### M6-S5-T10 Recover from a backup file
 
@@ -416,21 +419,22 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** `mindhead recover <file>` examines the whole file first, keeps a copy of the present data, and then puts the parts into the Mindhead directories.
 
 **Steps**
-1. Export `recoverBackup(path: string, dirs: MindheadDirectories, options: { passphrase?: Secret; machineId: string; clock: Clock }): Promise<Outcome<RecoverReport, "controller_runs" | "not_a_backup" | "part_damaged" | "schema_newer" | "copy_failed" | "write_failed">>`.
-2. First get the write access of the store. If a process has it, give `controller_runs` with its number (INS-31, CLI-63). Then read the description, and compare the size and the SHA-256 of each part. An absent part, an additional part and a different checksum give `part_damaged` with the name of the part. Write no file before this is complete (INS-30).
+1. Export `recoverBackup(path: string, dirs: MindheadDirectories, options: { passphrase?: Secret; machineId: string; clock: Clock }): Promise<Outcome<RecoverReport, "controller_runs" | "not_a_backup" | "member_refused" | "part_damaged" | "schema_newer" | "copy_failed" | "write_failed">>`.
+2. First get the write access of the store. If a process has it, give `controller_runs` with its number (INS-31, CLI-63). Then call `readBackupArchive(path)` of `src/controller/installation/backup-archive.ts`. It examines each name, type, size and SHA-256, and gives the description and the members with their offsets. Give its failure to the caller. Write no file before its success (INS-30). The checksum of `credentials.age` is over its encrypted bytes, thus this check needs no passphrase.
 3. A schema version above that of the program gives `schema_newer` with the two product versions. Accept only the part names of the known forms, and use `pathInside` of `src/controller/installation/directories.ts` for each target path.
 4. In `keep-copy.ts`, export `keepCopy(dirs, time): Promise<Outcome<Found<string[]>, "copy_failed">>`. If a directory has data, copy the configuration and the state directory to `<directory>.before-recover-<time>`, and the data directory with hard links. If a hard link is not possible, copy the bytes. A failed copy stops the recovery (INS-32).
-5. Write each part to a temporary name in its directory, sync it, and rename it: the store, the settings files, then the mirrors with `git init --bare` (if the mirror is absent) and `git fetch <bundle> 'refs/mindhead/*:refs/mindhead/*'`, then the Git LFS data. Write the controller identity file again with the controller identifier of the store, the present machine and the present state directory.
-6. For `credentials.enc`, open the part with the passphrase and write the credential files with the mode `0600`. With an incorrect passphrase, change no credential file, continue, and report `The logins are not recovered. Next step: sign in again with "mindhead login".` (INS-54). Ask for the passphrase one time, and permit an empty answer for no credentials.
+5. Write each part to a temporary name in its directory, sync it, and rename it: the store, the settings files, then the mirrors with `git init --bare` (if the mirror is absent) and `git fetch <bundle> 'refs/mindhead/*:refs/mindhead/*'`, then the Git LFS data by `lfsOf` of the description. Write the controller identity file again with the controller identifier of the store, the present machine identifier and the present state directory. Do not change `machine-random`.
+6. For `credentials.age`, call `openCredentials(sealed, passphrase)` of `src/controller/installation/credentials-part.ts` and write the credential files with the mode `0600`. For `cannot_open`, change no credential file, continue, and report `The logins are not recovered. Next step: sign in again with "mindhead login".` (INS-54). Ask for the passphrase one time, and permit an empty answer for no credentials.
 7. The command shows the time, the machine and the parts of the backup, asks for `yes`, and prints the paths of the kept copies and `Next step: start Mindhead with "mindhead serve".`
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `INS-30: one changed byte refuses the file` | `src/controller/installation/recover.test.ts` | For each part, one changed byte gives `part_damaged` with its name, and the directories are unchanged. |
+| `INS-30: one changed byte refuses the whole file` | `src/controller/installation/recover.test.ts` | For each part, also for `credentials.age` with the correct passphrase, one changed byte gives `part_damaged` with its name, and the directories are unchanged. |
+| `INS-30: a refused member changes no file` | same | An archive with an additional member `../x` gives `member_refused`. The directories and their parent have no new file. |
 | `INS-32: the earlier data is kept` | same | Directories with a store, a setting and a mirror get a copy with equal contents. After the recovery, the store has the records of the backup, and git reads the saved work. |
-| `INS-54: an incorrect passphrase and a changed sealed part keep the credential files` | same | In the two cases, the store, the settings and the saved work are there, and the present login file has its earlier bytes. A backup file whose checksum agrees with the changed part is used for the second case. |
+| `INS-54: a sealed part that does not open leaves the rest` | same | All checksums agree. In the first case the passphrase is incorrect. In the second case the sealed part has a changed byte and the description has its new checksum. The store, the settings and the saved work are there, and the present login file has its earlier bytes. |
 | `CLI-63 INS-31: a running controller stops the recovery` | `src/cli/commands/recover.test.ts` | The command names the process and ends with 1. The hash of each file is equal. |
 | `INS-54: the command tells the person to sign in` | same | The output has the text of step 6, and the exit code is 0. |
 
@@ -441,13 +445,13 @@ bun test src/controller/installation/recover.test.ts src/cli/commands/recover.te
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] A failure after the first rename prints the paths of the kept copies.
 - [ ] No part name of the file can lead out of the Mindhead directories.
 
-**Common mistakes.** INS-54 with a changed byte needs a new checksum in the description. Else the test shows INS-30.
+**Common mistakes.** INS-30 and INS-54 are different cases. A checksum that does not agree refuses the whole file. Only a file with correct checksums gets to the decryption.
 
 ### M6-S5-T11 Move the control to a different machine
 
