@@ -119,6 +119,8 @@ const CLAUDE_MODELS = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHR
 function asClaude(h: Harness, p: Provider, name: string | undefined): { h: Harness; model?: string } {
   const { url, model: usual, key = "ANTHROPIC_AUTH_TOKEN", env } = p.claude!;
   const model = !name || (usual && plain(usual) === plain(name)) ? usual : name;
+  // Claude Code assumes 200,000 tokens for one that it doesn't know. The name is sent as it is, so there is no "[1m]" to say it with.
+  const size = p.told?.models.find((m) => m.id === model)?.context;
   // Its /model would offer Claude's names, and they all come out as this one.
   const settings = usual && { ...CLAUDE_SETTINGS, modelPicker: { replaceBuiltInOptions: true, options: [...new Set([model!, ...(p.own?.models ?? [usual])])].map((m) => ({ model: m, label: plain(m), description: p.name })) } };
   return {
@@ -128,7 +130,7 @@ function asClaude(h: Harness, p: Provider, name: string | undefined): { h: Harne
       answer: h.answer && { ...h.answer, hosts: p.hosts ?? [] },
       args: settings ? h.args.map((a) => (a === JSON.stringify(CLAUDE_SETTINGS) ? JSON.stringify(settings) : a)) : h.args,
       env: {
-        ...h.env, ANTHROPIC_BASE_URL: url, API_TIMEOUT_MS: "3000000", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...env,
+        ...h.env, ANTHROPIC_BASE_URL: url, API_TIMEOUT_MS: "3000000", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", ...(size && { CLAUDE_CODE_MAX_CONTEXT_TOKENS: String(size) }), ...env,
         ...(model ? Object.fromEntries(CLAUDE_MODELS.map((n) => [n, model])) : {}),
       },
       via: { provider: p.id, key, without: ["ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", ...CLAUDE_MODELS] },

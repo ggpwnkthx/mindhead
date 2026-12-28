@@ -63,6 +63,16 @@ test("a service with many is there to look through once there is a key for it", 
   expect(() => createApi(app)["models.catalog"]({ projectId: "nope", harness: "opencode" })).toThrow();
 });
 
+test("RouterPlus isn't in the catalog, so there is its known model to pick and nothing to look through", async () => {
+  app.secrets.set("all", "TM_API_KEY", "tm");
+  try {
+    for (const harness of ["claude", "codex", "opencode", "pi"]) {
+      const { list, many, browse } = app.logins.models(at(harness));
+      expect([list.map((m) => m.id), many, browse, await catalog(harness)]).toEqual([["routerplus/deepseek/deepseek-v4.1-flash-1214"], undefined, undefined, []]);
+    }
+  } finally { app.secrets.delete("all", "TM_API_KEY"); }
+});
+
 test("one count, without the retired ones, and no search where there is nothing to look through", async () => {
   app.secrets.set("all", "OPENROUTER_API_KEY", "or");
   app.orchestrators.update(project.id, { harnesses: ["opencode"] });

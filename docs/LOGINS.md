@@ -31,6 +31,7 @@ One that sat at its sign-in screen starts by itself.
 | GitHub (Copilot) | Copilot CLI, OpenCode, Pi, Crush | Copilot CLI, with a token just for that |
 | MiniMax, Z.AI (GLM), Kimi Code, DeepSeek | | Claude Code, Codex, OpenCode, Pi, Crush |
 | Moonshot AI, OpenRouter, Alibaba (Qwen) | | Claude Code, Codex, OpenCode, Crush, and Pi or Qwen Code |
+| RouterPlus | | Claude Code, Codex, OpenCode, Pi, Crush |
 | Hugging Face, Fireworks, Vercel, Deep Infra | | Claude Code, and whichever of OpenCode, Pi and Crush know them |
 | xAI, Mistral, Groq, Cerebras, Together, NVIDIA and others | | whichever of OpenCode, Pi and Crush know them |
 
@@ -127,6 +128,28 @@ good in `providers.json` (see [CONFIGURATION.md](CONFIGURATION.md)).
 Some plans are only meant for certain tools. Z.AI
 [says so](https://docs.z.ai/devpack/faq) about its Coding Plan, for example. The services
 are the international ones, not those in China.
+
+### RouterPlus and its pass
+
+`mindhead login routerplus --key` takes a key from
+[RouterPlus](https://app.routerplus.com/console/keys), `tm_vk_...`. A
+[RouterPlus Pass](https://routerplus.com/deepseek-pass/) needs nothing else: it belongs to
+your organization there, and every key of it uses the pass. Pick RouterPlus's model in the
+Model menu, `routerplus/deepseek/deepseek-v4.1-flash-1214`, or just say `routerplus`.
+
+- The pass covers that one model by that exact name. Everything else, also
+  `deepseek/deepseek-v4.1-flash` without the number, is paid from credits. So is all that a
+  key does that is set to "Use credit only" or has a routing policy.
+- When the pass is used up, RouterPlus goes on with your credits, if you have any. You can turn that
+  off there.
+- The smallest pass takes 5 requests at once, the others 10 and 20. More agents than that at work at the
+  same time wait for each other.
+- RouterPlus has many other models. Mindhead has no list of them, since they aren't in the public
+  catalog: choose **Another model** and type `routerplus/` and the name from
+  [their list](https://routerplus.com/models/). Crush only has the pass's model.
+- RouterPlus calls what Codex needs a preview for all models but OpenAI's. The model's reasoning
+  isn't kept from one turn to the next there.
+- Claude Code's own web search doesn't work with this model there.
 
 ### What each is good for
 

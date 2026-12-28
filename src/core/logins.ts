@@ -482,10 +482,11 @@ export class Logins {
     return model;
   }
 
-  /** What its models are paid with: accounts, and where a person's own services are. */
+  /** What its models are paid with: accounts, and where the services are that a harness doesn't know, a person's own among them. */
   private forModels(w: Agent): GivenLogin[] {
     // The keys to those are in the environment, like all others.
-    const services = this.keyed(w).flatMap((p) => { const part = described(p, w.harness); return part ? [made(`service-${p.id}`, { files: {}, parts: [part] })] : []; });
+    const asked = split(w.model);
+    const services = this.keyed(w).flatMap((p) => { const part = described(p, w.harness, asked.provider?.id === p.id ? asked.name : undefined); return part ? [made(`service-${p.id}`, { files: {}, parts: [part] })] : []; });
     const { part } = fitted(w, this.app.about);
     if (part) services.push(made("openrouter-route", { files: {}, parts: [part] }));
     const accounts = this.accounts(w).flatMap(({ provider, spec, login, how }) => {
