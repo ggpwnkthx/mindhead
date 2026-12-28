@@ -713,9 +713,10 @@ Expected: `2 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 - Depends on: M1-S3-T11b
 - Implements: IMG-2, IMG-4
 - Read: docs/specs/hosts/images.md sections 4.1 and 4.2
-- Files: create `images/scripts/bundle-programs.sh`; change `images/base/Containerfile`; change `src/controller/images/image-files.ts`; change `src/controller/images/base-image.ts`; change `src/controller/images/definitions.test.ts`; create `tests/e2e/workspace-image.test.ts`
+- Files: create `images/scripts/bundle-programs.sh`; change `images/base/Containerfile`; change `src/controller/images/image-files.ts`; change `src/controller/images/base-image.ts`; create `src/testing/old-system.ts`; change `src/controller/images/definitions.test.ts`; create `tests/e2e/workspace-image.test.ts`
 - Gives:
   - `BUNDLE_PROGRAMS_SH` in `src/controller/images/image-files.ts`: `const BUNDLE_PROGRAMS_SH: string`
+  - `OLD_OS_IMAGE` in `src/testing/old-system.ts`: `const OLD_OS_IMAGE: string`
 - Uses:
   - `baseImageDefinition` in `src/controller/images/base-image.ts`: `baseImageDefinition(settings: BuildSettings, pins: Pins): ImageDefinition` (M1-S3-T08)
   - `targetBuildSettings` in `src/testing/target-images.ts`: `targetBuildSettings(target: E2eTarget): BuildSettings` (M1-S3-T11)
@@ -736,9 +737,9 @@ Expected: `2 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 3. For each of the five, run `ldd`. A line with `not found` stops the script with exit code 1. Copy each file that `ldd` names to `/opt/mindhead/lib/` with `cp -L`. The loader is `ld-linux-x86-64.so.2`, on `arm64` `ld-linux-aarch64.so.1`.
 4. For `node`, `tini` and `docker`, run `patchelf --set-rpath /opt/mindhead/lib <file>`, then `patchelf --set-interpreter /opt/mindhead/lib/<loader> <file>` as a second command. The other sequence, or one command for the two, makes a `node` that ends with a segmentation fault.
 5. For `docker-compose` and `podman`, write a script of the same name in `/opt/mindhead/bin/` with `#!/bin/sh` and `exec /opt/mindhead/lib/<loader> --library-path /opt/mindhead/lib /opt/mindhead/libexec/<name> "$@"`. A change with `patchelf` breaks these two programs.
-6. The stage `base` copies `/opt/mindhead` from `bundle`, and nothing more from `downloads`. The links in `/usr/local/bin` are now `node`, `docker` and `podman` to `/opt/mindhead/bin/`, and `/usr/libexec/docker/cli-plugins/docker-compose` to `/opt/mindhead/bin/docker-compose`.
-7. Do not change `bun`: a program that Bun makes keeps data after its own end, and it needs only an old `glibc`. Delete `/opt/mindhead/node/bin/node`, because `/opt/mindhead/bin/node` takes its place. The links of `bun`, `npm` and `npx` stay.
-8. In the test, copy `/opt/mindhead` into an older system: build an image with `FROM <base image> AS programs`, `FROM docker.io/library/ubuntu@sha256:<digest>` and `COPY --from=programs /opt/mindhead /opt/mindhead`. Put the digest of `library/ubuntu` with the tag `20.04` as `OLD_OS_IMAGE` into the test file. Remove this image in `afterAll`.
+6. The stage `base` copies `/opt/mindhead` from `bundle`, and nothing more from `downloads`. In `/usr/local/bin`, the links `node`, `npm`, `npx`, `bun`, `docker` and `podman` lead to the same names in `/opt/mindhead/bin/`. `/usr/libexec/docker/cli-plugins/docker-compose` leads to `/opt/mindhead/bin/docker-compose`.
+7. Do not change `bun`: a program that Bun makes keeps data after its own end, and it needs only an old `glibc`. Make links in `/opt/mindhead/bin/`: `bun` to `../bun/bin/bun`, `npm` to `../npm/bin/npm-cli.js` and `npx` to `../npm/bin/npx-cli.js`. Delete `/opt/mindhead/node/bin/node`.
+8. In the test, copy `/opt/mindhead` into an older system: build an image with `FROM <base image> AS programs`, `FROM <OLD_OS_IMAGE>` and `COPY --from=programs /opt/mindhead /opt/mindhead`. `OLD_OS_IMAGE` in `old-system.ts` is `docker.io/library/ubuntu@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214`. Remove the built image in `afterAll`.
 
 **Tests**
 
@@ -766,7 +767,7 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 
 
 **Out of scope.** The workspace image and the helper image (M1-S3-T12b).
 
-**Common mistakes.** To get the digest of `OLD_OS_IMAGE`, run `MINDHEAD_ALLOW_PUBLIC=1 bun -e 'import { readImageDigest } from "./scripts/images/newest-pins.ts"; console.log(await readImageDigest("library/ubuntu", "20.04"))'` one time.
+**Common mistakes.** `OLD_OS_IMAGE` is Ubuntu 20.04 with `glibc` 2.31. It is test data: do not put it into `images/pins.json`.
 
 ### M1-S3-T12b Make the workspace image and the helper image
 
