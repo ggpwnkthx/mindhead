@@ -49,7 +49,7 @@ Expected: `bun run check` exits with 0; each `grep` prints a count above 0.
 - Depends on: none
 - Implements: SRC-9, SRC-10, SRC-11
 - Read: docs/specs/window/search.md section 4.1 "What the search examines" with table 1; docs/specs/interfaces/data-model.md table 4 row "Kept text"
-- Files: create `src/controller/search/kept-text.ts`; create `src/controller/search/keep-sources.ts`; change `src/shared/records/messages.ts`; create `src/controller/search/kept-text.test.ts`; create `src/controller/search/keep-sources.test.ts`
+- Files: create `src/controller/search/kept-text.ts`; create `src/controller/search/keep-sources.ts`; change `src/shared/records/kept.ts`; change `src/controller/agent-status/turns.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/search/kept-text.test.ts`; create `src/controller/search/keep-sources.test.ts`
 - Gives:
   - `KeptInput` in `src/controller/search/kept-text.ts`: `type KeptInput = { workspaceId: string; key: string; kind: "task-prompt" | "message" | "queue" | "question" | "answer" | "report" | "task" | "note" | "last-text"; by: string; at: number; text: string }`
   - `keepText` in `src/controller/search/kept-text.ts`: `keepText(store: Store, input: KeptInput): Promise<Outcome<true, string>>`
@@ -57,26 +57,28 @@ Expected: `bun run check` exits with 0; each `grep` prints a count above 0.
   - `olderAbsent` in `src/controller/search/kept-text.ts`: `olderAbsent(store: Store, workspaceId: string): Found<number>`
   - `markOlderAbsent` in `src/controller/search/kept-text.ts`: `markOlderAbsent(tx: Transaction, workspaceId: string, at: number): void`
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>`
-  - `keepLastText` in `src/controller/search/keep-sources.ts`: `keepLastText(controller: Controller, workspaceId: string, turn: number, at: number, text: string): Promise<Outcome<true, string>>`
+  - `KeptTextRecord` in `src/shared/records/kept.ts`: `type KeptTextRecord = { workspaceId: string; number: number; author: string; type: string; at: number; text: string; olderAbsent: boolean; key?: string }`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
-  - `keptTextKind` in `src/shared/records/messages.ts`: `const keptTextKind: RecordKind<KeptText>` (M0-S3-T06)
-  - `reviewNoteKind` in `src/shared/records/messages.ts`: `const reviewNoteKind: RecordKind<ReviewNote>` (M0-S3-T06)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `keptTextKind` in `src/shared/records/kept.ts`: `const keptTextKind: RecordKind<KeptTextRecord>` (M0-S3-T06c)
+  - `reviewNoteKind` in `src/shared/records/kept.ts`: `const reviewNoteKind: RecordKind<ReviewNoteRecord>` (M0-S3-T06c)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage, ErrorCode>>` (M4-S6-T01)
-  - `MessageQueue` in `src/controller/delivery/queue.ts`: `class MessageQueue { add(workspaceId: string, input: { text: string; by: string }): Promise<Outcome<QueueEntry, ErrorCode>>; list(workspaceId: string): QueueEntry[]; delete(workspaceId: string, id: string, revision: number): Promise<Outcome<true, ErrorCode>> }` (M3-S5-T07)
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
+  - `Controller.queue` in `src/controller/components/start-controller.ts`: `controller.queue: MessageQueue` (M3-S5-T07b)
+  - `recordTurn` in `src/controller/agent-status/turns.ts`: `recordTurn(store: Store, workspaceId: string, text: OutsideText, at: number): Promise<Outcome<true>>` (M3-S4-T09b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** Each text that a person or an agent said through Mindhead is in the store with its author and its time, up to a fixed limit.
 
 **Steps**
-1. In `kept-text.ts`, export `KeptInput` and `keepText`. `key` identifies the source, for example a delivery identifier. Add the field `key` to the record `keptTextKind`. A second call with the same `key` replaces the text at its number. An equal text writes nothing. `forgetText` deletes the entry of a key.
-2. Set `KEPT_TEXT_LIMIT_BYTES = 5 * 1024 * 1024 // SRC-10`, counted in UTF-8 for each workspace. In the same `transact` as the new text, delete the entries with the lowest `time` until the total fits. Cut one text above the limit to its newest bytes, at a full character.
-3. The entry with the number 0 has no text. Its field `olderAbsent` is the time of the newest text that was deleted or cut because of the limit. `olderAbsent` reads it, and gives `ABSENT` without this entry. `markOlderAbsent` writes it, if the new time is later.
-4. In `keep-sources.ts`, export `keepSources`. It reads the task prompt of the workspace, the entries of `MessageQueue.list`, each `person` and `message` event of `listActivity`, and the notes that are not sent. It calls `keepText` for each one. The deletion of a sent note uses `forgetText`.
+1. In `kept-text.ts`, export `KeptInput` and `keepText`. `kind` and `by` go into the fields `type` and `author` of the record of `keptTextKind`. Add its optional field `key` in `kept.ts`: it identifies the source (addition to the specification). A second call with the same `key` replaces the text at its number. An equal text writes nothing. `forgetText` deletes the entry of a key.
+2. Set `KEPT_TEXT_LIMIT_BYTES = 5 * 1024 * 1024 // SRC-10`, counted in UTF-8 for each workspace. In the same `transact` as the new text, delete the entries with the lowest `at` until the total fits. Cut one text above the limit to its newest bytes, at a full character.
+3. The entry with the number 0 has no text and `olderAbsent: true`. Its `at` is the time of the newest text that was deleted or cut because of the limit. `olderAbsent` gives this time, or `ABSENT` without this entry. `markOlderAbsent` writes the entry, if the new time is later. All other entries have `olderAbsent: false`.
+4. In `keep-sources.ts`, export `keepSources`. It reads `lifecycle.taskPrompt` of the workspace record, the entries of `controller.queue.list`, each `person` and `message` event of `listActivity`, and the notes of `reviewNoteKind` with the status `waits`. It calls `keepText` for each one, and `forgetText` for a note that is sent or absent.
 5. The `key` is `task-prompt`, `delivery-<delivery identifier>` for a queue entry and for its delivered message, `note-<identifier>` for a note, and `event-<id>` for an event without a delivery identifier. Thus a message exists one time.
-6. `keepLastText` keeps the final text with the key `turn-<n>` and the kind `last-text`. The listener of the event `turn` of `onStateEvent` calls it and then `keepSources`. The search calls `keepSources` before each query (M4-S10-T02).
+6. In `turns.ts`, let `recordTurn` call `keepText` with the key `turn-<at>`, the kind `last-text` and the author `agent`, in place of its own write. In `start-controller.ts`, call `keepSources` in a listener of `onStateEvent(controller, "turn", ...)`. The search calls `keepSources` before each query (M4-S10-T02).
 7. The kinds `question`, `answer`, `report` and `task` have no source before M5. `keepText` accepts them now.
 
 **Tests**
@@ -84,7 +86,7 @@ Expected: `bun run check` exits with 0; each `grep` prints a count above 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `SRC-9: each text has its kind, author and time` | `src/controller/search/kept-text.test.ts` | One text of each of the nine kinds comes back with the same fields after the store is closed and opened again. |
-| `SRC-9: each present source keeps its text` | `src/controller/search/keep-sources.test.ts` | A task prompt, a sent message, a queue entry, a note and a turn event give five entries. After the delivery of the queue entry there are five, and its kind is `message`. After the note is sent, there are four. |
+| `SRC-9: each present source keeps its text` | `src/controller/search/keep-sources.test.ts` | On `startTestController`: a task prompt, a sent message, a queue entry, a note and a `recordTurn` give five entries. After the delivery of the queue entry there are five, and its kind is `message`. After the note is sent, there are four. |
 | `SRC-10 SRC-11: the newest 5 MiB stay and the loss is recorded` | `src/controller/search/kept-text.test.ts` | Texts of exactly 5242880 bytes stay without a mark. One more text deletes the oldest one and sets the mark with its time. |
 | `SRC-11: a failed write leaves the earlier texts` | same | With a store whose `transact` gives `failure`, the entries and `olderAbsent` are the same as before. |
 
@@ -121,13 +123,15 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>`
 - Uses:
   - `Hit` in `src/shared/api/agent-view.ts`: `type Hit = { workspaceId: string; by: string; source?: string; kind: string; at?: number; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }` (M3-S10-T14)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `keptTextKind` in `src/shared/records/messages.ts`: `const keptTextKind: RecordKind<KeptText>` (M0-S3-T06)
+  - `keptTextKind` in `src/shared/records/kept.ts`: `const keptTextKind: RecordKind<KeptTextRecord>` (M0-S3-T06c)
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>` (M4-S10-T01)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
+  - `viewHandlers` in `src/controller/agent-status/view-calls.ts`: `viewHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T14b)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** The call `search` finds the texts of the store that contain each word and each phrase of the query.
 
@@ -137,7 +141,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 3. A word matches also inside a longer word. Between two words of a phrase, each sequence of white space matches, also a line break and the characters U+2500 to U+257F, which a terminal draws at the end of a line.
 4. Export `makePassage`. It starts 60 characters before the first place and has at most `limit` characters: 400 for `passage` and 160 for `snippet` of a `Hit`.
 5. In `search.ts`, export `searchKeptText`. It examines each given workspace in each stored state, also a removed one that still has text. After each 1 MiB, wait for `setImmediate`, so that other requests continue.
-6. In `src/controller/search/calls.ts`, export `searchHandlers` with the handler `search`. It calls `keepSources` for each workspace that is not removed, then `searchKeptText`. For `empty` and `too_long` it gives `parameter-not-valid`. For now, `gaps` is empty and `more` is 0. In `state.ts`, join this map and omit the thin `search` entry of M3-S10-T14b from the agent-view handler map.
+6. In `src/controller/search/calls.ts`, export `searchHandlers` with the handler `search`. It calls `keepSources` for each workspace that is not removed, then `searchKeptText`. For `empty` and `too_long` it gives `parameter-not-valid`. For now, `gaps` is empty and `more` is 0. In `state.ts`, join this map and omit the thin `search` entry of `viewHandlers`.
 
 **Tests**
 
@@ -182,23 +186,23 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `openRecordFiles` in `src/supervisor/chat/record-files.ts`: `openRecordFiles(directory: string, pattern: string): Promise<Outcome<{ files: RecordFile[]; skipped: number }, "no_permission" | "absent" | "not_a_directory">>` (M4-S6-T03)
   - `linesBackward` in `src/supervisor/chat/record-lines.ts`: `linesBackward(file: RecordFile, from: number, budget: ReadBudget): AsyncGenerator<{ offset: number; text: string }, "start" | "budget">` (M4-S6-T03)
   - `parseLine` in `src/supervisor/chat/record-lines.ts`: `parseLine(text: string): Outcome<Record<string, unknown>, "not_an_object">` (M4-S6-T03)
-  - `ReadBudget` in `src/supervisor/chat/record-lines.ts`: `class ReadBudget { constructor(limit?: number); used: number; take(bytes: number): boolean }` (M4-S6-T03)
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }` (M4-S10-T02)
   - `findTerms` in `src/shared/search-query.ts`: `findTerms(text: string, query: SearchQuery): SearchMatch[] | undefined` (M4-S10-T02)
   - `makePassage` in `src/shared/search-query.ts`: `makePassage(text: string, places: SearchMatch[], limit: number): { text: string; hit?: boolean }[]` (M4-S10-T02)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Promise<Outcome<unknown>>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Promise<Outcome<unknown>>; state(params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T12)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)` (M2-S6-T07)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>` (M2-S9-T04)
 
 **Goal.** A running workspace gives the passages of its own conversation, with the same readers as the chat.
 
 **Steps**
-1. In `search-link.ts`, export the two types with their schemas. In `LINK_CATALOG`, replace the schemas of `search`: the parameters are `{ query: SearchQuery, limit: 1 to 50 }`, and the answer is `RecordAnswer`.
+1. In `search-link.ts`, export the two types with their schemas. In `LINK_CATALOG`, replace the schemas of `search`: the parameters are `{ query: SearchQuery, limit: 1 to 50, harness: string }`, and the answer is `RecordAnswer`.
 2. In `search-records.ts`, export `searchRecords`. Read the files of `openRecordFiles` from the newest one, each with `linesBackward`. Examine only the events `agent` and `person` that `reader.read` gives. Do not examine tool calls and their output.
 3. Set `RECORD_LIMIT_BYTES = 16 * 1024 * 1024` and `ALL_RECORDS_LIMIT_BYTES = 48 * 1024 * 1024`, each with `// SRC-15`. If something is left out, `part` is `true`. After `limit` hits, count the others in `more`.
 4. Use the terminal lines only if `reader` is `undefined` or `openRecordFiles` gives `absent`. `readable` is then `false`. If a record is there and its read fails, return `not_readable`, and do not use the terminal.
 5. `id` of a hit is the identifier of the event. A hit of a terminal has no `at`, and has `find` with the terminal, the line from the start of the history and the found text. No text outside of the passage goes on the link.
-6. In `startSupervisor`, set the handler of `search`. It replaces the thin search handler of M3-S10-T14. The reader is that of `RECORD_READERS` for the harness of the workspace, and `terminals` uses `Terminals.read` with 2000 lines.
+6. In `startSupervisor`, set the handler of `search`. It replaces the thin search handler of M3-S10-T14. The reader is that of `RECORD_READERS` for the parameter `harness`, with its directory below the home directory. `terminals` gives the newest 2000 lines of each terminal of `Terminals`, as the handler of `term.read` reads them.
 
 **Tests**
 
@@ -208,7 +212,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `SRC-7: a record that cannot be read is an error` | same | A record without the read permission gives `not_readable` and no hit from the terminal. |
 | `SRC-15: the newest 16 MiB of a record are examined` | same | A record of 20 MiB with one word near its start and one near its end gives the second word and `part: true`. |
 | `SRC-52: each reader of the chat is a reader of the search` | same | For each key of `RECORD_READERS`, a fixture record gives a hit for a word that this reader gives as an `agent` event. |
-| `SRC-6: the supervisor answers the query of the link` | same | The handler of `search` in a started supervisor gives an answer that matches the schema in `LINK_CATALOG`. |
+| `SRC-6: the supervisor answers the query of the link` | same | The link of `makeLinkPair()` sends `search` with the harness `scripted`. The answer matches the schema in `LINK_CATALOG`, with `readable: false`, because the machine has no record. |
 
 **Acceptance**
 
@@ -243,18 +247,17 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `SearchQuery` in `src/shared/search-query.ts`: `type SearchQuery = { terms: string[][] }` (M4-S10-T02)
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>` (M4-S10-T02)
   - `SourceHit` in `src/controller/search/search.ts`: `type SourceHit = Hit & { from: "kept" | "words" | "record" | "terminal"; eventId?: string }` (M4-S10-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
 
 **Goal.** The search asks each running workspace in the selection at the same time, and one bad answer has no effect on the others.
 
 **Steps**
 1. In `search.ts`, export `AskSearch`, `SupervisorResult` and `searchSupervisors`. It calls `ask` for all given workspaces at the same time with the limit 50, and waits for all results.
 2. Check each answer with the schema of `RecordAnswer`. An answer that does not match, and each `failure`, is `failed`. The failure `workspace-no-answer` is `no_link`. An `unknown` is `late`.
-3. In `calls.ts`, make `AskSearch` with `askWorkspace(controller, workspaceId, "search", { query, limit }, "parameter-not-valid")`. Call `searchSupervisors` only for the workspaces with the state `running`.
-4. Make a `SourceHit` from each `RecordHit`: `workspaceId`, `eventId` from its `id`, and `from` with `record` or `terminal`. Put them behind the hits of the store.
+3. In `calls.ts`, make `AskSearch` with `askWorkspace(controller, workspaceId, "search", { query, limit, harness }, "parameter-not-valid")`. `harness` is that of the settings in the workspace record. Call `searchSupervisors` only for the workspaces with the state `running`.
+4. Make a `SourceHit` from each `SearchRecordHit`: `workspaceId`, `eventId` from its `id`, and `from` with `record` or `terminal`. Put them behind the hits of the store.
 
 **Tests**
 
@@ -262,7 +265,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `SRC-6: each supervisor in the selection gets the query` | `src/controller/search/search.test.ts` | Three running workspaces, one of them outside the selection, give two calls of `ask`. A stopped one gives none. |
 | `SRC-6: a wrong answer belongs to one workspace` | same | An answer `{ hits: "x" }` gives `failed` for this workspace, and the hits of the other two are there. |
-| `SRC-6 SRC-7: a word of a real agent is found` | `tests/e2e/search.test.ts` | The scripted agent prints the word `heliotrope`. The call `search` gives one hit of this workspace with `at`. |
+| `SRC-6 SRC-7: a word of a real agent is found` | `tests/e2e/search.test.ts` | The scripted agent prints the word `heliotrope`. `search` through the field `client` of the workspace gives one hit of this workspace with `at`. |
 
 **Acceptance**
 
@@ -299,8 +302,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>` (M4-S10-T02)
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>` (M4-S10-T01)
   - `parseQuery` in `src/shared/search-query.ts`: `parseQuery(text: string): Outcome<SearchQuery, "empty" | "too_long">` (M4-S10-T02)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** The answer comes in limited time, shows one text one time, and tells how many hits it does not show.
@@ -357,18 +360,18 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `linesForward` in `src/supervisor/chat/record-lines.ts`: `linesForward(file: RecordFile, from: number, budget: ReadBudget): AsyncGenerator<{ offset: number; text: string }, "end" | "budget">` (M4-S6-T03)
   - `parseLine` in `src/supervisor/chat/record-lines.ts`: `parseLine(text: string): Outcome<Record<string, unknown>, "not_an_object">` (M4-S6-T03)
   - `ReadBudget` in `src/supervisor/chat/record-lines.ts`: `class ReadBudget { constructor(limit?: number); used: number; take(bytes: number): boolean }` (M4-S6-T03)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
 
 **Goal.** The supervisor gives the new words of its agent after a cursor, each one time.
 
 **Steps**
-1. In `search-link.ts`, export `OwnWordsAnswer` with its schema. In `LINK_CATALOG`, replace the schemas of `search.words`: the parameters are `{ cursor?: string }`, and the answer is `OwnWordsAnswer`.
+1. In `search-link.ts`, export `OwnWordsAnswer` with its schema. In `LINK_CATALOG`, replace the schemas of `search.words`: the parameters are `{ harness: string, cursor?: string, testCommand?: string }`, and the answer is `OwnWordsAnswer`.
 2. In `own-words.ts`, export `readOwnWords`. It reads with `linesForward` from the oldest file to the newest one, and gives only the events `agent`. One answer has at most 1048576 bytes of text. If there are more words, `more` is `true`.
-3. `turn` is the number of `turn-end` events before the word in its file. `id` is the identifier of the event.
+3. `turn` is the number of `turn-end` events before the word in its file, from 0. `id` is the identifier of the event.
 4. The cursor is the Base64 text of `{ file, offset, hash }`. `hash` is the SHA-256 of the last line before `offset`. If the file is absent or its hash does not match, the record was replaced: start from the beginning of the oldest file.
 5. Without a reader or without a file, give `no_record`. A read error gives `not_readable`. A cursor that is not valid counts as absent.
-6. In `startSupervisor`, set the handler of `search.words`, with the reader of `RECORD_READERS` for the harness of the workspace.
+6. In `startSupervisor`, set the handler of `search.words`, with the reader of `RECORD_READERS` for the parameter `harness`. Keep the newest `harness` and `testCommand` in memory: M4-S10-T13b reads them.
 
 **Tests**
 
@@ -396,32 +399,33 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S10-T03b, M4-S10-T05
 - Implements: SRC-48, SRC-49, SRC-50
 - Read: docs/specs/window/search.md sections 4.1 "What the search examines" and 4.4 "Stopped and removed workspaces"
-- Files: create `src/controller/search/own-words.ts`; change `src/shared/records/messages.ts`; change `src/controller/search/search.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/search/own-words.test.ts`; change `tests/e2e/search.test.ts`
+- Files: create `src/controller/search/own-words.ts`; change `src/shared/records/kept.ts`; change `src/controller/search/search.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/server-interface/state.ts`; create `src/controller/search/own-words.test.ts`; change `tests/e2e/search.test.ts`
 - Gives:
   - `OwnWordsDeps` in `src/controller/search/own-words.ts`: `type OwnWordsDeps = { controller: Controller; clock: Clock; ask: (workspaceId: string, cursor: string | undefined) => Promise<Outcome<unknown, string>>; totalLimit?: number }`
   - `OwnWords` in `src/controller/search/own-words.ts`: `class OwnWords { constructor(deps: OwnWordsDeps); turnStarted(workspaceId: string): void; turnEnded(workspaceId: string): void; flush(workspaceId: string): Promise<Outcome<true, string>>; current(workspaceId: string): boolean }`
   - `ownWordsOf` in `src/controller/search/own-words.ts`: `ownWordsOf(controller: Controller): OwnWords`
+  - `OwnWordsRecord` in `src/shared/records/kept.ts`: `type OwnWordsRecord = { workspaceId: string; turn: number; text: string; at: number; id?: string; cursor?: string; current?: boolean }`
 - Uses:
   - `OwnWordsAnswer` in `src/shared/link/search-link.ts`: `type OwnWordsAnswer = { words: { id: string; turn: number; at: number; text: string }[]; cursor: string; more: boolean }` (M4-S10-T05)
   - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
-  - `ownWordsKind` in `src/shared/records/messages.ts`: `const ownWordsKind: RecordKind<OwnWords>` (M0-S3-T06)
-  - `onStateEvent` in `src/controller/transport/state-events.ts`: `onStateEvent(name: string, listener: (workspaceId: string, changes: { set: Record<string, unknown>; removed: string[] }) => void): () => void` (M2-S6-T08)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
+  - `ownWordsKind` in `src/shared/records/kept.ts`: `const ownWordsKind: RecordKind<OwnWordsRecord>` (M0-S3-T06c)
+  - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `searchKeptText` in `src/controller/search/search.ts`: `searchKeptText(controller: Controller, query: SearchQuery, workspaceIds: string[]): Promise<SourceHit[]>` (M4-S10-T02)
   - `markOlderAbsent` in `src/controller/search/kept-text.ts`: `markOlderAbsent(tx: Transaction, workspaceId: string, at: number): void` (M4-S10-T01)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
+  - `onLinkOpen` in `src/controller/lifecycle/control.ts`: `onLinkOpen(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, link: WorkspaceLink) => void): () => void` (M2-S8-T10)
 
 **Goal.** The words of an agent stay in the store after each turn, so that the search finds them when the workspace does not run.
 
 **Steps**
 1. In `own-words.ts`, export `OwnWords`. `turnEnded` and `flush` call `ask` until `more` is `false`, one request for one workspace at a time. Check each answer with the schema of `OwnWordsAnswer`.
-2. Write the words and the new cursor in one `transact`. The record of `ownWordsKind` gets the field `id`. The entry with the turn -1 has the cursor and `current`. A failed or late answer changes neither the words nor the cursor.
+2. Write the words and the new cursor in one `transact`. In `kept.ts`, add the optional fields `id`, `cursor` and `current` to `OwnWordsRecord` (addition to the specification). Its key `turn` is the running number of the word in the workspace, from 1. The entry 0 has no text and has `cursor` and `current`. A failed or late answer changes neither the words nor the cursor.
 3. `turnStarted` and a failed read set `current` to `false`. A complete read after the last `turnEnded` sets it to `true`. A workspace without a readable record is never `current`.
 4. Set `WORDS_OF_WORKSPACE_LIMIT_BYTES = 16 * 1024 * 1024 // SRC-49` and `WORDS_IN_TOTAL_LIMIT_BYTES = 1024 * 1024 * 1024 // SRC-50`. After a write, delete the oldest words of this workspace, then the oldest words of removed workspaces, then the oldest of all. Call `markOlderAbsent` for each workspace that lost words.
-5. `ownWordsOf` gives the one object of a controller, made at the first call with `askWorkspace` for the method `search.words`. In `start-controller.ts`, connect it: the event `turn` calls `turnEnded`, and a new link calls `turnEnded` for a workspace that is not `current`.
+5. `ownWordsOf` gives the one object of a controller. Its `ask` is `askWorkspace` with `search.words` and `harness`, `cursor` and, if the project has the setting, `testCommand`. In `start-controller.ts`, the event `turn` of `onStateEvent` and each `onLinkOpen` call `turnEnded`. An agent state `working` calls `turnStarted`.
 6. In `productHandlers`, wrap the `run` of the entries `workspace.stop` and `workspace.remove`: first call `flush`, with a limit of 10 seconds, then the present `run`. A failure and the limit do not stop the call.
 7. `searchKeptText` also examines the stored own words, with `from: "words"` and the `eventId`.
 
@@ -456,31 +460,32 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S10-T02
 - Implements: SRC-12, SRC-13, SRC-51
 - Read: docs/specs/window/search.md section 4.4 "Stopped and removed workspaces"; docs/specs/controller/projects.md table 2 row `keptTextDays`
-- Files: create `src/controller/search/end-of-text.ts`; change `src/controller/search/calls.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/data-model/remove.ts`; change `src/controller/store/writer-worker.ts`; create `src/controller/search/end-of-text.test.ts`
+- Files: create `src/controller/search/end-of-text.ts`; change `src/controller/search/calls.ts`; change `src/controller/components/start-controller.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/store/writer-worker.ts`; create `src/controller/search/end-of-text.test.ts`
 - Gives:
   - `endKeptText` in `src/controller/search/end-of-text.ts`: `endKeptText(controller: Controller, clock: Clock, days: number): Promise<Outcome<string[], "store_failed">>`
   - `forgetWorkspaceText` in `src/controller/search/end-of-text.ts`: `forgetWorkspaceText(controller: Controller, workspaceId: string): Promise<Outcome<true, "not_removed" | "no_text">>`
 - Uses:
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
-  - `keptTextKind` in `src/shared/records/messages.ts`: `const keptTextKind: RecordKind<KeptText>` (M0-S3-T06)
-  - `ownWordsKind` in `src/shared/records/messages.ts`: `const ownWordsKind: RecordKind<OwnWords>` (M0-S3-T06)
-  - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, string>>` (M0-S3-T09)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
+  - `keptTextKind` in `src/shared/records/kept.ts`: `const keptTextKind: RecordKind<KeptTextRecord>` (M0-S3-T06c)
+  - `ownWordsKind` in `src/shared/records/kept.ts`: `const ownWordsKind: RecordKind<OwnWordsRecord>` (M0-S3-T06c)
   - `keepSources` in `src/controller/search/keep-sources.ts`: `keepSources(controller: Controller, workspaceId: string): Promise<Outcome<true, string>>` (M4-S10-T01)
   - `searchHandlers` in `src/controller/search/calls.ts`: `searchHandlers(controller: Controller): Map<string, Handler>` (M4-S10-T02)
-  - `GlobalSettings` in `src/shared/global-settings.ts`: `type GlobalSettings = z.infer<typeof globalSettingsSchema>` (M1-S5-T01)
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
+  - `Controller.settings` in `src/controller/components/start-controller.ts`: `settings: SettingsFile` (M1-S5-T12c)
+  - `settingHandlers` in `src/controller/settings/calls.ts`: `settingHandlers(controller: Controller): Map<string, Handler>` (M4-S3-T11b)
+  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
 
 **Goal.** The text of a removed workspace stays for the time that the person set, and the person can delete it before.
 
 **Steps**
 1. In `end-of-text.ts`, export `endKeptText`. It deletes the entries of `keptTextKind` and `ownWordsKind` of each workspace whose removal record is at least `days` times 86400000 ms old. It returns the workspace identifiers.
-2. In `start-controller.ts`, call it at the start and then each hour with the setting `keptTextDays`. The handler `setting.put` for `keptTextDays` calls it after its success. The default is 90 days (SRC-12). A failure is in the log with the workspace identifier, and the next hour tries again.
-3. `removeWorkspaceRecords` calls `keepSources` before its transaction and keeps the entries of the two kinds. With `keptTextDays` 0, it deletes them in the transaction that makes the removal record.
-4. `setting.put` with `keptTextDays` accepts an integer from 0 to 3650, and gives `parameter-not-valid` for each other value. If the schema of `GlobalSettings` permits more, correct the schema in `src/shared/global-settings.ts`.
+2. In `start-controller.ts`, call it at the start, then each hour, and in the `onChange` of the settings file, with `keptTextDays` of `controller.settings`. The default is 90 days (SRC-12). A failure is in the log with the workspace identifier, and the next hour tries again.
+3. The removal of the records keeps the entries of the two kinds already (M0-S3-T09). In `productHandlers`, the wrapped `run` of `workspace.remove` calls `keepSources` before the present `run`. After a success and with `keptTextDays` 0, it calls `endKeptText` with 0 days.
+4. `setting.put` already accepts only an integer from 0 to 3650 for `keptTextDays` (M1-S5-T11), and gives `parameter-not-valid` for each other value. Add no second check.
 5. Export `forgetWorkspaceText`, and add the handler `search.forget` to `searchHandlers`. `not_removed` gives `state-not-permitted`, and `no_text` gives `object-not-known`.
-6. The bytes must also leave the database file. In `writer-worker.ts`, set `PRAGMA secure_delete = ON` for the connection, and add a request `clean` that runs `PRAGMA wal_checkpoint(TRUNCATE)`. The two functions send it after a deletion.
+6. The bytes must also leave the database file. In `writer-worker.ts`, set `PRAGMA secure_delete = ON` for the connection. After each commit that deletes an entry of the kind `keptText` or `ownWords`, run `PRAGMA wal_checkpoint(TRUNCATE)`.
 
 **Tests**
 
@@ -567,11 +572,11 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `ownWordsOf` in `src/controller/search/own-words.ts`: `ownWordsOf(controller: Controller): OwnWords` (M4-S10-T05b)
   - `olderAbsent` in `src/controller/search/kept-text.ts`: `olderAbsent(store: Store, workspaceId: string): Found<number>` (M4-S10-T01)
   - `SupervisorResult` in `src/controller/search/search.ts`: `type SupervisorResult = { workspaceId: string; result: "answered"; answer: RecordAnswer } | { workspaceId: string; result: "late" | "failed" | "no_link" }` (M4-S10-T03b)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02)
-  - `removalKind` in `src/shared/records/projects.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `viewsOf` in `src/controller/components/workspace-access.ts`: `viewsOf(controller: Controller): WorkspaceView[]` (M3-S1-T08b)
 
 **Goal.** Each part of the sources that a search did not examine is in the answer with its workspace and one cause.
 
@@ -581,7 +586,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 3. `stopped` and `removed` apply only if `current` is `false`. A stopped workspace whose words are all in the store has no gap.
 4. The state `unreachable`, and `running` with `no_link`, give `no-contact`. `creating`, `stopping`, `error` and `removing` with `current: false` count as `stopped`.
 5. A harness without a readable record gives no cause of its own while the workspace runs: the terminal is its source. When it is stopped, it has the gap `stopped`, because `current` is `false`.
-6. In `runSearch`, make a `SearchedWorkspace` for each selected workspace, with `current` of `ownWordsOf(controller)`, and put the gaps into the answer. If a read of the store fails, the call gives an error and no partial answer.
+6. In `runSearch`, make a `SearchedWorkspace` for each selected workspace, with `shown` of `viewsOf(controller)`, or `removed` for a removal record, and `current` of `ownWordsOf(controller)`, and put the gaps into the answer. If a read of the store fails, the call gives an error and no partial answer.
 
 **Tests**
 
@@ -617,7 +622,7 @@ Expected: `9 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Files: create `src/window/search/search-page.tsx`; create `src/window/search/search-results.tsx`; change `src/window/navigation/addresses.ts`; change `src/window/navigation/shell.tsx`; create `src/window/search/search.css`; create `src/window/search/search-page.test.tsx`
 - Gives:
   - `SearchPage` in `src/window/search/search-page.tsx`: `SearchPage(): ReactNode`
-  - `SearchAnswer` in `src/window/search/search-results.tsx`: `type SearchAnswer = ResultOf<"search">`
+  - `SearchAnswer` in `src/window/search/search-results.tsx`: `type SearchAnswer = { hits: Hit[]; gaps: { workspaceId: string; cause: GapCause }[]; more: number; tookMs: number }`
   - `SearchResults` in `src/window/search/search-results.tsx`: `SearchResults(props: { answer: SearchAnswer; selected?: number; onOpen: (index: number) => void }): ReactNode`
 - Uses:
   - `ServerCalls` in `src/window/client-state/calls.ts`: `class ServerCalls { constructor(env: WindowEnvironment); call<T = unknown>(method: string, params: object, operationId?: string): Promise<CallResult<T>> }` (M4-S2-T10)
@@ -631,7 +636,7 @@ Expected: `9 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `PAGES` in `src/window/navigation/addresses.ts`: `const PAGES: readonly string[]` (M4-S3-T01)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `Address` in `src/window/navigation/addresses.ts`: `type Address = { page: "overview" | "usage" | "projects" } | { page: "inbox"; entry?: string } | { page: "agents"; filter: Item } | { page: "project" | "agent"; id: string; view: string; item: Item } | { page: "settings"; part: string } | { page: "new"; item: Item } | { page: "unknown" }` (M4-S3-T01)
+  - `Hit` in `src/shared/api/agent-view.ts`: `type Hit = { workspaceId: string; by: string; source?: string; kind: string; at?: number; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }` (M3-S10-T14)
 
 **Goal.** The person types words, selects where to search, and gets hits, gaps and failures that cannot be mistaken for each other.
 
@@ -684,7 +689,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Uses:
   - `Hit` in `src/shared/api/agent-view.ts`: `type Hit = { workspaceId: string; by: string; source?: string; kind: string; at?: number; snippet: { text: string; hit?: boolean }[]; passage: { text: string; hit?: boolean }[]; find?: { terminal: string; line: number; term: string } }` (M3-S10-T14)
   - `SearchPage` in `src/window/search/search-page.tsx`: `SearchPage(): ReactNode` (M4-S10-T08)
-  - `SearchAnswer` in `src/window/search/search-results.tsx`: `type SearchAnswer = ResultOf<"search">` (M4-S10-T08)
+  - `SearchAnswer` in `src/window/search/search-results.tsx`: `type SearchAnswer = { hits: Hit[]; gaps: { workspaceId: string; cause: GapCause }[]; more: number; tookMs: number }` (M4-S10-T08)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
   - `go` in `src/window/navigation/addresses.ts`: `go(env: WindowEnvironment, address: Address, options?: { replace?: boolean }): void` (M4-S3-T01)
   - `TerminalView` in `src/window/client-state/terminal-view.tsx`: `TerminalView(props: { workspace: Workspace; terminal: string; display?: (element: HTMLElement) => TerminalDisplay }): ReactElement` (M4-S5-T03b)
@@ -912,20 +917,20 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: SRC-42
 - Secondary: SRC-43
 - Read: docs/specs/window/search.md section 4.9 "Steps without a full record"
-- Files: change `src/controller/search/kept-events.ts`; change `src/shared/activity.ts`; change `src/controller/chat/activity-list.ts`; change `src/controller/git-flow/publish.ts`; create `src/controller/search/kept-events.test.ts`; change `src/controller/chat/activity-list.test.ts`
+- Files: change `src/controller/search/kept-events.ts`; change `src/shared/activity.ts`; change `src/controller/chat/activity-list.ts`; change `src/controller/git-flow/publish.ts`; change `src/controller/git-flow/verify-operation.ts`; create `src/controller/search/kept-events.test.ts`; change `src/controller/chat/activity-list.test.ts`
 - Gives:
   - `KeptEvent` in `src/controller/search/kept-events.ts`: `type KeptEvent = { key?: string; kind: string; at: number; approximate?: boolean; data: object }`
   - `keepEvent` in `src/controller/search/kept-events.ts`: `keepEvent(store: Store, workspaceId: string, event: KeptEvent): Promise<Outcome<null, "no_workspace">>`
   - `keptEvents` in `src/controller/search/kept-events.ts`: `keptEvents(store: Store, workspaceId: string): ActivityEvent[]`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `type Store = { get<T>(kind: RecordKind<T>, parts: string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T02)
-  - `activityEventKind` in `src/shared/records/messages.ts`: `const activityEventKind: RecordKind<ActivityEventRecord>` (M0-S3-T06)
+  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
+  - `activityEventKind` in `src/shared/records/kept.ts`: `const activityEventKind: RecordKind<ActivityEventRecord>` (M0-S3-T06c)
   - `activityEventSchema` in `src/shared/activity.ts`: `const activityEventSchema: z.ZodType<ActivityEvent>` (M4-S6-T01)
   - `ActivityEvent` in `src/shared/activity.ts`: `type ActivityEvent = z.infer<typeof activityEventSchema>` (M4-S6-T01)
   - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage, ErrorCode>>` (M4-S6-T01)
-  - `publishAsPerson` in `src/controller/git-flow/publish.ts`: `publishAsPerson(workspaceId: string, commit: string, options: { branch?: string; title?: string; body?: string }): Promise<Outcome<PublishResult, string>>` (M3-S9-T02)
-  - `verifyPush` in `src/controller/git-flow/verify-operation.ts`: `verifyPush(project: ProjectRecord, commit: string, branch: string): Promise<Outcome<"done" | "not_done">>` (M3-S9-T07)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `publishAsPerson` in `src/controller/git-flow/publish.ts`: `publishAsPerson(controller: Controller, input: PublishInput, operation: string): Promise<Outcome<Published, PublishRefusal | "newer_commit">>` (M3-S9-T02b)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `continuePublications` in `src/controller/git-flow/verify-operation.ts`: `continuePublications(controller: Controller): Promise<void>` (M3-S9-T07)
 
 **Goal.** The controller keeps its own events of an agent, and a limit or an uncertain time leaves a trace.
 
@@ -934,7 +939,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 2. Extend `keepEvent` in `kept-events.ts`. It adds the event to `activityEventKind` with the next number. A second call with the same supplied `key` changes nothing. An event without a key is appended. `data` has the fields of table 1 of Chat for this kind, and `approximate` if it is `true`.
 3. Set `KEPT_EVENTS_LIMIT = 5000` for each workspace. In the same `transact`, delete the oldest ones above it, and keep one entry of the kind `gap` with the times `from` and `to` of the deleted ones. A further deletion makes `to` later.
 4. Export `keptEvents`. It gives the entries as `ActivityEvent`, with the existing ID form `<13 digits of at>-c-<record number>`. A `gap` has `to` as its `at`. `listActivity` joins them with its other events, and omits a second event with the same kind and the same source identifier.
-5. In `publish.ts`, call `keepEvent` with the kind `publish` and the key `publish-<operation identifier>` after a stored success. If `verifyPush` found the success after the controller start, set `approximate: true` and the present time.
+5. In `publish.ts`, `publishAsPerson` calls `keepEvent` with the kind `publish` and the key `publish-<branch>-<commit>` after a stored success. In `verify-operation.ts`, `continuePublications` calls it with the same key for each `done`, with `approximate: true` and the present time.
 
 **Tests**
 
@@ -960,20 +965,20 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 ### M4-S10-T13b Record the test runs of the agent
 
 - Size: small
-- Depends on: none
+- Depends on: M4-S10-T05b
 - Implements: SRC-44
 - Read: docs/specs/window/search.md section 4.7 "The Timeline view", last paragraph
-- Files: create `src/supervisor/review/agent-test-runs.ts`; change `src/supervisor/chat/activity.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/review/agent-test-runs.test.ts`
+- Files: create `src/supervisor/review/agent-test-runs.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/review/agent-test-runs.test.ts`
 - Gives:
   - `AgentTestDeps` in `src/supervisor/review/agent-test-runs.ts`: `type AgentTestDeps = { testCommand: () => Promise<Found<string>>; tree: () => Promise<{ commit: string; uncommitted: boolean; tree: string }>; send: (run: LinkTestRun) => void }`
   - `AgentTestRuns` in `src/supervisor/review/agent-test-runs.ts`: `class AgentTestRuns { constructor(deps: AgentTestDeps); seen(event: ActivityEvent): Promise<void>; turnEnded(at: number): void }`
 - Uses:
-  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string }` (M4-S8-T07)
+  - `LinkTestRun` in `src/shared/test-runs.ts`: `type LinkTestRun = TestRun & { state: TestRunState; tree: string; cause?: string; casesCut: boolean; noFailedTest?: boolean; reportProblem?: string; noEarlierResult?: TestCase[]; comparedWith?: string }` (M4-S8-T08)
   - `TestRunState` in `src/shared/test-runs.ts`: `type TestRunState = "in progress" | "passed" | "failed" | "cancelled" | "not completed"` (M4-S8-T05)
-  - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: Map<string, unknown>): void; revision(): number }` (M2-S6-T08)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `ActivityEvent` in `src/shared/activity.ts`: `type ActivityEvent = z.infer<typeof activityEventSchema>` (M4-S6-T01)
-  - `RECORD_READERS` in `src/supervisor/chat/record-reader.ts`: `const RECORD_READERS: Map<string, ChatRecordReader>` (M4-S6-T04)
+  - `readActivity` in `src/supervisor/chat/activity.ts`: `readActivity(request: { harness: string; cursor?: string; before?: string; limit: number }, home: string): Promise<Outcome<EventPage, "no_reader" | "not_readable">>` (M4-S6-T04)
+  - `TestRunDeps` in `src/supervisor/review/test-run.ts`: `type TestRunDeps = { clock: Clock; ids: IdSource; repo: string; env: Record<string, string>; list: () => Promise<Outcome<ChangeList, "git_failed">>; send: (run: LinkTestRun) => void }` (M4-S8-T05)
 
 **Goal.** A command of the agent counts as a test only if it is exactly the test command of the project.
 
@@ -982,8 +987,8 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 2. An equal command makes a `LinkTestRun` with the `id` of the event, `by: "agent"`, the command, the time and the state `in progress`. Commit and tree come from `tree()`. Send it with `send`.
 3. The result of the event sends the same run with the state `passed` for `ok: true` and `failed` for `ok: false`. `turnEnded` sends each run without a result as `not completed` with the cause "The turn ended without a result of the command".
 4. A run whose event is older than the start of the supervisor gives no message. A second look at the same event sends nothing.
-5. In `activity.ts`, call `seen` for each new `tool` event when the supervisor reads the end of the record after a change. Text from the screen of the terminal is never a source.
-6. In `startSupervisor`, make one `AgentTestRuns` with `StateEvents.publish("tests", new Map([[run.id, run]]))` as `send`.
+5. In `startSupervisor`, look at the record each 2000 ms of the clock, after a request `search.words` gave the harness: read the newest 100 events with `readActivity`. Give each `tool` event to `seen`, and the time of a new `turn-end` to `turnEnded`. Text from the screen of the terminal is never a source.
+6. Make one `AgentTestRuns`. `testCommand` is the one that `search.words` gave last. `tree` reads the same values as `TestRuns` at a start. `send` is the function `send` of its `TestRunDeps`, thus the runs of the person and of the agent are in one map of the event `tests`.
 
 **Tests**
 

@@ -42,9 +42,8 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
   - `ProblemList` in `src/window/navigation/problem-list.tsx`: `ProblemList(): ReactNode`
   - `problemObjects` in `src/controller/server-interface/problem-objects.ts`: `problemObjects(controller: Controller): { id: string; what: string; cause: string; next: string; workspaceId?: string }[]`
 - Uses:
-  - `createProblems` in `src/controller/diagnostics/problems.ts`: `createProblems(clock: Clock): { raise(key: string, error: ErrorBody): void; end(key: string): void; present(): readonly { key: string; error: ErrorBody; since: number }[]; onChange(listener: () => void): () => void }` (M0-S4-T08)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: Directories; store: Store; logger: Logger; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `useObjects` in `src/window/client-state/client-store.ts`: `useObjects<T extends { id: string }>(kind: StateKind): readonly T[]` (M4-S2-T04)
   - `VisibleText` in `src/window/chat/safe-link.tsx`: `VisibleText(props: { text: string }): ReactElement` (M4-S6-T10)
   - `Shell` in `src/window/navigation/shell.tsx`: `Shell(): ReactElement` (M4-S3-T01)
@@ -52,13 +51,16 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
+  - `Controller.problems` in `src/controller/components/start-controller.ts`: `problems: Problems` (M0-S4-T08)
+  - `gateNotice` in `src/controller/network-access/gate-notice.ts`: `gateNotice(problems: Problems, workspaceName: string): (notice: GateNotice) => Promise<Outcome<true>>` (M3-S15-T09b)
+  - `LINK_REFUSED_TEXT` in `src/shared/link/protocol.ts`: `const LINK_REFUSED_TEXT: string` (M2-S5-T08)
 
 **Goal.** The window shows each present problem of the controller one time, and removes it when the problem ends.
 
 **Steps**
-1. In `problem-objects.ts`, export `problemObjects`. It gives each entry of `problems.present()` of the controller with its key as `id`, and `workspaceId` if the key ends in the identifier of a workspace. The reader `server` in `STATE_READERS` uses it for `problems`.
-2. These keys must be there: a failed store write without a client (STO-4), a failed replacement of a gate with the rules in effect in `cause` (EGR-43), and a refused older supervisor with the next step "Start the workspace again." (LNK-39).
-3. If one of the three is only a log entry, call `raise` at the listener for refused changes, at the notice of the gate replacement, and at the link state `refused`, and `end` when a later write, replacement or link succeeds.
+1. In `problem-objects.ts`, export `problemObjects`. It gives each entry of `controller.problems.present()` with its key as `id`, and `workspaceId` if the key ends in the identifier of a workspace. The reader `server` in `STATE_READERS` uses it for `problems`.
+2. A failed replacement of a gate is there already: `gateNotice` raises `gate:<workspaceId>`, and its `next` has the rules in effect (EGR-43).
+3. Raise two more in `state.ts`. `store-change`: a refused store write without a client (STO-4), at the listener that the store calls for it; end it at the next write that succeeds. `link:<workspaceId>`: the link state `refused`, with `LINK_REFUSED_TEXT` as the cause and the next step "Start the workspace again." (LNK-39); end it when the link opens.
 4. In `problem-list.tsx`, export `ProblemList`, and draw it in `Shell` above the page. Each problem shows what, cause and next step through `VisibleText`, and a link to its agent. A change of the state replaces the list, so that an ended problem goes away.
 5. Call `announce` one time for each new `id`, not for a change of its text.
 6. "Hide" folds a problem to one line until its `id` ends. A problem that comes back after its end is not folded.
@@ -69,7 +71,7 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
 | --- | --- | --- |
 | `STO-4: a failed change without a client is in the window` | `src/window/navigation/problem-list.test.tsx` | A problem with the cause "the disk is full" is on each of the pages Overview, Inbox and Settings. |
 | `DGN-22: an ended problem goes away` | same | After an update without the problem, its text is not on the page. After it comes back, it is there again and not folded. |
-| `EGR-43: a failed replacement tells the rules in effect` | `src/controller/server-interface/problem-objects.test.ts` | A failed replacement gives one object with the cause and the destinations of the old rules. A later success gives none. |
+| `EGR-43: a failed replacement tells the rules in effect` | `src/controller/server-interface/problem-objects.test.ts` | A call of the function that `gateNotice` gives, with the rules `allowlist` of `a.example`, makes one object with the cause and with `a.example` in `next`. After `problems.end` with its key, there is none. |
 | `LNK-39: an older supervisor is told one time` | same | Three refused links of one workspace give one object with the next step "Start the workspace again." |
 
 **Acceptance**
@@ -91,30 +93,34 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: AST-27, AST-31, AST-43, STO-51
 - Read: docs/specs/agents/agent-status.md table 4 and the lines of AST-27, AST-31 and AST-43; docs/specs/controller/store.md, the line of STO-51
-- Files: change `src/controller/navigation/decision-entries.ts`; change `src/controller/navigation/failure-entries.ts`; change `src/shared/inbox.ts`; change `src/controller/navigation/failure-entries.test.ts`; change `src/controller/navigation/decision-entries.test.ts`
+- Files: change `src/controller/navigation/decision-entries.ts`; change `src/controller/navigation/failure-entries.ts`; change `src/shared/inbox.ts`; change `src/controller/navigation/inbox-facts.ts`; change `src/controller/navigation/failure-entries.test.ts`; change `src/controller/navigation/decision-entries.test.ts`
 - Gives: none
 - Uses:
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
-  - `AgentNotices` in `src/controller/agent-status/notices.ts`: `class AgentNotices { onStatus(workspaceId: string, status: AgentStatus): void; list(workspaceId: string): { id: string; at: number; cause: string }[] }` (M3-S4-T05)
-  - `ownershipLost` in `src/controller/lifecycle/lost-ownership.ts`: `ownershipLost(deps: OwnershipDeps, workspaceId: string, owner: { controllerId: string; controllerName: string }): Promise<Outcome<true, string>>` (M2-S9-T08)
+  - `failureEntries` in `src/controller/navigation/failure-entries.ts`: `failureEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T03)
+  - `decisionEntries` in `src/controller/navigation/decision-entries.ts`: `decisionEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T02)
+  - `INBOX_KINDS` in `src/shared/inbox.ts`: `const INBOX_KINDS: readonly { kind: string; group: 1 | 2 | 3 | 4; words: string }[]` (M4-S4-T02)
+  - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
+  - `ProblemObject` in `src/shared/api/state.ts`: `type ProblemObject = { kind: "agent-status"; workspaceId: string; cause: string; at: number }` (M3-S4-T05)
 
 **Goal.** Each agent that waits for the person, that lost a source of its state, or that has a new owner is in the needs list one time.
 
 **Steps**
-1. In `inbox.ts`, add the kinds `status-source` and `lost-ownership` to the kinds of group 3 (additions to the specification).
-2. `failure-entries.ts` makes `status-source` from each entry of `AgentNotices.list`, with the `id` of the notice. It makes `lost-ownership` from the message that `ownershipLost` stored, with the workspace and the new owner. "Seen" sends `inbox.answer` with the answer `seen` and ends this entry.
-3. `decision-entries.ts`: the entry `harness-prompt` gets the field `question`, which is `message` of the agent status as text from outside. Without a `message`, the field is absent.
-4. Compare the result of `inboxEntries` with table 4 of Agent status: `waiting`, `signed-out` and `limited` have an entry, for an agent with and without an orchestrator as the table says. Correct the condition if it differs.
+1. In `inbox.ts`, add the kinds `status-source` and `lost-ownership` to `INBOX_KINDS` with the group 3 (additions to the specification).
+2. `failureEntries` makes `status-source` from each object of the kind `problem` with the `kind` `agent-status`, with its workspace, its cause and its time. The notices of an earlier run are not in the state, thus their entry goes away.
+3. It makes `lost-ownership` from each problem of the object `server` whose `id` starts with `ownership:`. The rest of the `id` is the workspace, and `cause` is the field `what`, which names the new owner. The entry ends with the problem: after a takeover or a new start of the controller. In `inbox-facts.ts`, add its key to `since`.
+4. `decision-entries.ts`: the entry `harness-prompt` gets the field `question`, which is `message` of the agent status as text from outside. Without a `message`, the field is absent.
+5. Compare the result of `inboxEntries` with table 4 of Agent status: `waiting`, `signed-out` and `limited` have an entry, for an agent with and without an orchestrator as the table says. Correct the condition if it differs.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `AST-27: one stopped source is one entry` | `src/controller/navigation/failure-entries.test.ts` | Five statuses of one run with `stopped: ["event"]` give one entry `status-source`. A second run gives a second one, and the first one is gone. |
+| `AST-27: one stopped source is one entry` | `src/controller/navigation/failure-entries.test.ts` | Two reads of a state with one object `problem` of the kind `agent-status` give one entry `status-source` with the same `id`. With an object of a second run in its place, there is one entry with the new cause and time. |
 | `AST-31: the entry has the question as text from outside` | `src/controller/navigation/decision-entries.test.ts` | `waiting` with `message` "make test" gives `question` with this text and the source `agent`. Without `message`, the field is absent. |
 | `AST-43: the needs list has the agents of table 4` | same | The test reads table 4 of the specification. For each state with "on the needs list", an agent in this state gives one entry. For each other state, it gives none. |
-| `STO-51: the loss of the ownership is told one time` | `src/controller/navigation/failure-entries.test.ts` | Three calls of `ownershipLost` give one entry with `red` and `laptop`. After "Seen" and a new open of the store, there is none. |
+| `STO-51: the loss of the ownership is told one time` | `src/controller/navigation/failure-entries.test.ts` | A `server` object with the problem `ownership:w1` and the text "The controller laptop took over the workspace red." gives one entry with `w1` and this text. Without the problem, there is none. |
 
 **Acceptance**
 
@@ -131,7 +137,7 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 ### M4-S13-T02b Show the notices of agents in the needs list
 
 - Size: small
-- Depends on: none
+- Depends on: M4-S13-T02
 - Implements: none
 - Secondary: AST-27, AST-31, STO-51
 - Read: docs/specs/agents/agent-status.md, the lines of AST-27 and AST-31
@@ -152,15 +158,15 @@ Expected: `13 pass`, `0 fail`; exit code 0.
 **Steps**
 1. The window component of `harness-prompt` shows the question as a quote through `VisibleText`, with the link to the terminal. Without a question, it shows "The agent waits for an answer in its terminal."
 2. The window components of the two new kinds show the cause, the agent and the next step.
-3. Register the kinds `status-source` and `lost-ownership` with `registerEntry` in `failure-entries.tsx`. The button "Seen" of the second one sends `inbox.answer` with the answer `seen` through `useAction`.
+3. Register the kinds `status-source` and `lost-ownership` with `registerEntry` in `failure-entries.tsx`. The second one has a link to the hosts, where the person can take over the workspace again.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `AST-31: the question of the harness is in the entry` | `src/window/navigation/decision-entries.test.tsx` | `message` "make test" shows this text as a quote. Without `message`, the page has "The agent waits for an answer in its terminal." |
-| `AST-27: the stopped source has its cause` | `src/window/navigation/failure-entries.test.tsx` | The entry shows the agent, "event" and the cause "no event in five turns". |
-| `STO-51: the loss of the ownership names the new owner` | same | The entry shows `red` and `laptop`. "Seen" sends one `inbox.answer` with `seen`. |
+| `AST-27: the stopped source has its cause` | `src/window/navigation/failure-entries.test.tsx` | The entry shows the agent and the cause "The agent status of this run is less certain: the harness sends no events." |
+| `STO-51: the loss of the ownership names the new owner` | same | The entry shows "The controller laptop took over the workspace red." and a link to `#/settings/hosts`. It has no button that sends a call. |
 
 **Acceptance**
 
@@ -191,9 +197,9 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 **Goal.** An agent that Mindhead cannot reach shows what was true at the last answer, and a network fault stays a separate fact.
 
 **Steps**
-1. In `workspace-words.ts`, export the pure function `workspaceWords`. `state` is the shown state. For `controlled: false`, it is "adopted", and `details` has "Containers: running", "Containers: stopped" or "Containers: not known: <cause>", from the state of the main container.
+1. In `workspace-words.ts`, export the pure function `workspaceWords`. `state` is the shown state. For `controlled: false`, it is "adopted", and `details` has "Containers: running" or "Containers: stopped" for this `state` of the workspace, and else "Containers: not known: <cause>".
 2. For `unreachable`, `details` has "Last known state: <state>", "Cause: <cause>" and "Last answer: <time>" with the time as ISO 8601 in UTC. If one of them is absent, its text is "not known".
-3. For `route: "fail"`, `details` has "Network fault: <cause>", also if the state is `unreachable`. For `route: "not known"`, it has "Network: not known".
+3. For `route: "fail"`, `details` has "Network fault: <cause>", also if the state is `unreachable`. The cause is `notes.networkFault` of the workspace, or "not known". For `route: "not known"`, it has "Network: not known".
 4. The reader `workspace` in `STATE_READERS` gives `shown` from the existing workspace view, `state` from the record, `cause`, and the field `answeredAt` with the time of the last answer (addition to the specification).
 
 **Tests**
@@ -203,7 +209,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 | `LFC-8: a link that is down is unreachable` | `src/controller/server-interface/record-objects.test.ts` | A container that runs with a closed link gives `shown` `unreachable` and `state` `running`. |
 | `LFC-9: the three facts of the last answer are shown` | `src/shared/workspace-words.test.ts` | `details` is `Last known state: running`, `Cause: the link closed`, `Last answer: 2026-01-02T10:00:00.000Z`. Without `answeredAt`, the last text is `Last answer: not known`. |
 | `LFC-52: an adopted workspace has its container state and the word adopted` | same | `controlled: false` with a container that runs gives `adopted` and `Containers: running`. |
-| `LFC-55: a network fault is a detail of its own` | same | `running` with `route: "fail"` gives `running` and `Network fault: the gate stopped`. |
+| `LFC-55: a network fault is a detail of its own` | same | `running` with `route: "fail"` and `notes.networkFault` `the gate stopped` gives `running` and `Network fault: the gate stopped`. |
 
 **Acceptance**
 
@@ -247,7 +253,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `LFC-7: a container state that is not known is unreachable` | `src/window/client-state/workspace-state.test.tsx` | `state: "running"` with `shown: "unreachable"` shows "unreachable" and no agent state. |
-| `LFC-55: a network fault is separate from the state` | same | `running` with `route: "fail"` shows "running" and "Network fault: the gate stopped" as two texts. |
+| `LFC-55: a network fault is separate from the state` | same | `running` with `route: "fail"` and `notes.networkFault` `the gate stopped` shows "running" and "Network fault: the gate stopped" as two texts. |
 | `LFC-52 ENG-23: an adopted workspace has the word and its containers` | same | `controlled: false` with a container state that is not known shows "adopted" and "Containers: not known", and not the word "stopped". |
 
 **Acceptance**
@@ -273,7 +279,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `workspaceWords` in `src/shared/workspace-words.ts`: `workspaceWords(workspace: Workspace): { state: string; details: string[] }` (M4-S13-T03)
-  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
+  - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08b)
   - `table` in `src/cli/output.ts`: `table(columns: string[], rows: string[][]): string` (M3-S2-T04)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -298,7 +304,7 @@ bun test src/cli/commands/workspaces.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The two clients have no own list of these texts.
@@ -368,16 +374,18 @@ Expected: `9 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { port: number }): Promise<Outcome<RunningServer, string>>` (M3-S1-T07)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
+  - `findBrowser` in `src/testing/browser.ts`: `findBrowser(env: Record<string, string | undefined>, exists: (path: string) => boolean): Outcome<{ program: string } | { address: string }, "no_browser">` (M4-S2-T02)
 
 **Goal.** A real server gives a browser its whole state, and two browsers see the same marks.
 
 **Steps**
-1. In `window-session.ts`, export `openWindow`. It opens a new browser context without storage at a sign-in link of a real server, records each WebSocket of the page with its protocols, and waits for the heading "Overview".
-2. The test starts `mindhead serve` with `runCli` and a temporary home, and adds one host, one project and one workspace through `createApiClient`.
-3. For CLI-7, run `mindhead --tab` with a `BROWSER` program of the test that writes its argument to a file. Open the address of this file with `openWindow`.
+1. In `window-session.ts`, export `openWindow`. It opens a new browser context without storage, with the browser of `findBrowser`, at a sign-in link of a real server. It records each WebSocket of the page with its protocols, and waits for the heading "Overview".
+2. The test calls `startController` with a temporary `MINDHEAD_HOME` and then `serveController` with the port 0. It does not run `mindhead serve` with `runCli`, which waits for the end of the program. It adds one host, one project and one workspace through `createApiClient`.
+3. For CLI-7, run `mindhead --tab` with `runCli`, the same home and a `BROWSER` program of the test that writes its argument to a file. Open the address of this file with `openWindow`.
 4. For CMP-41, open two windows with two links. The first one opens the agent with a completed turn, which sends `agent.seen`.
 5. If a test fails because of the product, correct the product in the file that the failure names, at most 2 files, and write their paths into the commit message.
 
@@ -417,7 +425,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
   - `Previews` in `src/controller/preview/previews.ts`: `class Previews { constructor(deps: PreviewDeps); open(workspaceId: string, port: number, fallback?: boolean): Promise<Outcome<PreviewPlace, string>>; close(workspaceId: string, port: number): Promise<Outcome<null, string>>; list(): PreviewState[]; origins(workspaceId: string): readonly string[] }` (M4-S9-T04b)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { port: number }): Promise<Outcome<RunningServer, string>>` (M3-S1-T07)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
@@ -427,7 +435,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `state-catalog.ts`, export `tableRows`. It reads one Markdown table of a specification file by its caption and gives the cells of each row.
 2. The test of `inboxEntry` makes facts for each row of table 2 of Navigation, and compares the kinds of the entries with the rows. The rows that a later sprint makes are a list in the test, with the sprint of each one.
-3. The test of `preview` opens and closes one preview in a `Previews` with a test forward, and reads the kind `preview` of the state. If the state object has no address, add `origin` and `state` in the reader.
+3. The test of `preview` opens and closes one preview in a `Previews` with a test forward, and reads the kind `preview` of the state. Its objects are the entries of `Previews.list`, which have `port`, `state` and `origin`.
 4. The test of `file.list` uses a test supervisor whose `fs.list` gives 5000 entries with `cut: true`.
 5. The test of the size sends a body of 67108865 bytes to `file.write` of a real server.
 
@@ -459,10 +467,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: DAT-41, NAV-47, AST-36
 - Read: docs/specs/interfaces/data-model.md, the line of DAT-41; docs/specs/window/navigation.md, the line of NAV-47; docs/specs/agents/agent-status.md, the line of AST-36
-- Files: change `src/window/navigation/drafts.ts`; change `src/window/navigation/view-preferences.ts`; change `src/window/review/changes-view.tsx`; create `tests/browser/storage.test.ts`; create `src/window/navigation/storage-use.test.ts`
+- Files: change `src/window/navigation/drafts.ts`; change `src/window/navigation/view-preferences.ts`; change `src/window/review/viewed-marks.ts`; create `tests/browser/storage.test.ts`; create `src/window/navigation/storage-use.test.ts`
 - Gives: none
 - Uses:
-  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }): ClientStorage` (M0-S3-T14)
+  - `createClientStorage` in `src/shared/client-storage.ts`: `createClientStorage(backend: StorageBackend): ClientStorage` (M0-S3-T14)
   - `Drafts` in `src/window/navigation/drafts.ts`: `class Drafts { constructor(env: WindowEnvironment); read(key: string): string; write(key: string, text: string): void; remove(key: string): void; unsaved(): boolean }` (M4-S3-T07)
   - `readPreference` in `src/window/navigation/view-preferences.ts`: `readPreference<T>(name: string, schema: ZodType<T>, start: T): T` (M4-S3-T11)
   - `writePreference` in `src/window/navigation/view-preferences.ts`: `writePreference(name: string, value: unknown): void` (M4-S3-T11)
@@ -472,12 +480,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `NoteView` in `src/window/review/note-editor.tsx`: `NoteView(props: { note: Note; place: NotePlace }): ReactNode` (M4-S7-T09)
   - `WindowEnvironment` in `src/window/client-state/environment.ts`: `interface WindowEnvironment extends FrameParts { fetch: typeof fetch; openSocket(url: string, protocols: string[]): WebSocket; clock: Clock; ids: IdSource; session: Storage; local: Storage; location: Location; history: History; document: Document }` (M4-S5-T05)
+  - `setViewed` in `src/window/review/viewed-marks.ts`: `setViewed(workspaceId: string, path: string, hash: string | undefined): void` (M4-S7-T05b)
 
 **Goal.** The local storage has no data of the server, and a note survives a reload.
 
 **Steps**
-1. `Drafts` and the functions of `view-preferences.ts` use `createClientStorage` for each access to the local storage. The names of the keys do not change.
-2. The viewed marks of the files (`changes-view.tsx`) are a view preference: use `readPreference` and `writePreference` with the name `viewed-<workspace id>`. The value has only paths and hashes.
+1. `Drafts` and the functions of `view-preferences.ts` use `createClientStorage` since M4-S3. Read the two files, and correct each access to the local storage that does not go through it. The names of the keys do not change: `draft.<key>` and `view.<name>`.
+2. The viewed marks of the files (`viewed-marks.ts`) are a view preference with the name `viewed-<workspace id>`. The value has only paths and hashes. Correct it if it differs.
 3. In a lint test, search `src/window/` for `localStorage`. Only the file of `WindowEnvironment` can have it.
 4. In the browser test, open each page of `windowPages` with `fullTarget`, and read all keys of the local storage after each one.
 5. For NAV-47, write a note at a line of a diff, wait 600 ms, load the page again, and open the same line.
@@ -487,9 +496,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DAT-41: the local storage has only drafts and preferences` | `tests/browser/storage.test.ts` | Each key starts with `mindhead.draft.` or `mindhead.preferences`. No value contains the text of a message, a file or a diff of `fullTarget`, nor the token. |
+| `DAT-41: the local storage has only drafts and preferences` | `tests/browser/storage.test.ts` | Each key starts with `draft.` or `view.`. No value contains the text of a message, a file or a diff of `fullTarget`, nor the token. |
 | `DAT-41: one file reads the local storage` | `src/window/navigation/storage-use.test.ts` | The search for `localStorage` finds only `src/window/client-state/environment.ts`. |
-| `NAV-47: a note comes back after a reload` | `tests/browser/storage.test.ts` | The note editor has the text "Use a guard here" after the reload. After it is added, the key `mindhead.draft.note:` of this line is gone. |
+| `NAV-47: a note comes back after a reload` | `tests/browser/storage.test.ts` | The note editor has the text "Use a guard here" after the reload. After it is added, no key starts with `draft.note:`. |
 | `AST-36: a change of the state is in the window in less than 1 second` | same | The time from the event of the supervisor to the word "waiting" on the page is below 1000 ms in 10 of 10 changes. |
 
 **Acceptance**
@@ -512,23 +521,23 @@ Expected: `1 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: LNK-13, LNK-29, SNP-68
 - Read: docs/specs/interfaces/link-messages.md, the lines of LNK-13 and LNK-29; docs/specs/controller/snapshots.md, the line of SNP-68
-- Files: change `src/controller/review/calls.ts`; change `src/shared/link/catalog.ts`; change `src/controller/review/calls.test.ts`; create `tests/e2e/undo-points.test.ts`
+- Files: change `src/controller/review/calls.ts`; change `src/controller/review/calls.test.ts`; create `tests/e2e/undo-points.test.ts`
 - Gives: none
 - Uses:
   - `reviewHandlers` in `src/controller/review/calls.ts`: `reviewHandlers(controller: Controller): Map<string, Handler>` (M4-S7-T01b)
-  - `linkOf` in `src/controller/transport/workspace-link.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M2-S5-T07)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
+  - `functionFor` in `src/shared/link/functions.ts`: `functionFor(method: string): LinkFunction | undefined` (M2-S5-T09)
+  - `askWorkspace` in `src/controller/review/calls.ts`: `askWorkspace(controller: Controller, workspaceId: string, method: string, params: object, refused: ErrorCode): Promise<Outcome<unknown, ErrorCode>>` (M4-S7-T01b)
 
 **Goal.** An undo always leaves a way back, and a supervisor without the version check gets no file.
 
 **Steps**
-1. The handler `file.write` examines the functions that the supervisor gave in `hello`. Without the function `fs.write.version`, it gives `function-not-available` with the next step "Start the workspace again.", and sends no `fs.write`.
-2. The supervisor of this product names the function in its `hello`. If the list of functions in `src/shared/link/catalog.ts` does not have the name, add it there.
-3. In the end-to-end test, change a file, undo one hunk with `repo.restore` and one file with `repo.discard`. Then make 50 checkpoints with 50 turns of the scripted agent, and restore the undo point of the first one.
+1. The link refuses `fs.write` with the reason `function_absent` if the `hello` of the supervisor does not have `file.version` in `supports`, and sends nothing (`functionFor`). In the handler `file.write`, give this reason the code `function-not-available` and the next step "Start the workspace again." Try no write without a version.
+2. The test supervisor lacks the function with `defaultScript` and a `hello` whose `supports` is `[]`. The supervisor of this product names it already: a test that gets `function-not-available` from it shows a fault in its `hello`.
+3. In the end-to-end test, change a file, undo one hunk with `repo.restore` and one file with `repo.discard` through the field `client` of the scripted workspace. Then make 50 checkpoints with 50 turns of the scripted agent, and restore the undo point of the first one.
 
 **Tests**
 
@@ -554,7 +563,7 @@ Expected: `9 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 ### M4-S13-T08b Keep the draft after a refused save
 
 - Size: small
-- Depends on: none
+- Depends on: M4-S13-T08
 - Implements: none
 - Secondary: LNK-13
 - Read: docs/specs/interfaces/link-messages.md, the line of LNK-13
@@ -601,7 +610,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Files: create `src/window/navigation/publish-dialog.tsx`; change `src/window/navigation/commands.tsx`; change `src/window/navigation/agent-page.tsx`; change `src/testing/window-pages.ts`; create `src/window/navigation/publish-dialog.test.tsx`
 - Gives:
   - `PublishDialog` in `src/window/navigation/publish-dialog.tsx`: `PublishDialog(props: { workspace: Workspace; onClose: () => void }): ReactNode`
-  - `PublishResult` in `src/window/navigation/publish-dialog.tsx`: `PublishResult(props: { result: ResultOf<"workspace.publish">; repository: string }): ReactNode`
+  - `PublishResult` in `src/window/navigation/publish-dialog.tsx`: `PublishResult(props: { result: Published; repository: string }): ReactNode`
 - Uses:
   - `WINDOW_COMMANDS` in `src/window/navigation/commands.tsx`: `const WINDOW_COMMANDS: readonly WindowCommand[]` (M4-S10-T10)
   - `Dialog` in `src/window/navigation/dialog.tsx`: `Dialog(props: { title: string; open: boolean; onClose(): void; children: ReactNode }): ReactElement` (M4-S3-T03)
@@ -610,28 +619,29 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `Drafts` in `src/window/navigation/drafts.ts`: `class Drafts { constructor(env: WindowEnvironment); read(key: string): string; write(key: string, text: string): void; remove(key: string): void; unsaved(): boolean }` (M4-S3-T07)
   - `KnownValue` in `src/window/accessibility/known-value.tsx`: `KnownValue(props: { value: string | undefined; cause?: string; at?: number }): ReactNode` (M4-S12-T02)
   - `useAction` in `src/window/client-state/use-action.tsx`: `useAction(method: string): { run(params: object): Promise<ActionState>; retry(): Promise<ActionState>; state: ActionState }` (M4-S2-T10)
-  - `windowPages` in `src/testing/window-pages.ts`: `windowPages(state: StateObjects): WindowPage[]` (M4-S11-T01)
   - `fullTarget` in `src/testing/window-pages.ts`: `fullTarget(): RecordingTarget` (M4-S11-T01)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
+  - `Published` in `src/shared/api/repository.ts`: `type Published = { branch: string; head: string; note?: string; prError?: ErrorBody }` (M3-S9-T02b)
+  - `RepositoryStatus` in `src/shared/api/repository.ts`: `type RepositoryStatus = { branch: string; head: string; base: string; ahead: number | "not_known"; commits: Commit[]; files: ChangedFile[]; cut: boolean; dirty: boolean | "not_known"; dirtyFiles: number | "not_known"; causes: string[] }` (M3-S9-T02b)
 
 **Goal.** A person publishes a branch and sees each of its two results, and knows what stays behind.
 
 **Steps**
 1. In `publish-dialog.tsx`, export `PublishDialog`. It reads `repo.status`, and shows the branch, the commit, the number of commits before the base, and the changed files. The command "Publish" in `commands.tsx` opens it.
-2. `ahead` with the value `not known` shows with `KnownValue` and the cause, never as 0.
-3. For `dirty: true`, show "<n> files have changes that are not in a commit. They are not published." If the status is not known, show "It is not known if there are changes without a commit." and set "Publish" to off.
+2. `ahead` with the value `not_known` shows with `KnownValue` and the texts of `causes`, never as 0.
+3. For `dirty: true`, show "<dirtyFiles> files have changes that are not in a commit. They are not published." If `dirty` is `not_known` or the read failed, show "It is not known if there are changes without a commit." and set "Publish" to off.
 4. The fields are "Branch", "Title" and "Text", and the check box "Open a pull request". `Drafts` keeps the title and the text with the key `commit:<workspace>`, and removes them after a success of the push.
 5. "Publish" sends `workspace.publish` with the shown commit. For a branch of a different source, show its commit from the error details and the button "Replace this branch", which sends `replaces` with this commit.
 6. Export `PublishResult` with two rows. "Branch" has the name and the commit. "Pull request" has the address, or "No pull request: <cause>" with the page `<repository>/pull/new/<branch>` as text. A failed pull request does not change the first row.
-7. Add the open dialog to `windowPages` and `repo.status` to `fullTarget`.
+7. Add the open dialog to the pages of `window-pages.ts` and `repo.status` to `fullTarget`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-26: changes without a commit are told` | `src/window/navigation/publish-dialog.test.tsx` | Two uncommitted files show "2 files have changes that are not in a commit." With a failed `repo.status`, "Publish" is off. |
-| `GIT-30: a number of commits that is not known is not zero` | same | `ahead` `not known` shows "not known: " with the cause, and the row has no "0". |
+| `GIT-30: a number of commits that is not known is not zero` | same | `ahead` `not_known` shows "not known: " with the cause, and the row has no "0". |
 | `GIT-42: the push and the pull request are two results` | same | `head` with `prError` shows the branch with its commit in the first row, and "No pull request: the token has no permission" in the second one. |
 | `NAV-47: the text of a publication comes back after a reload` | same | After a new render with the same storage, the field "Text" has the typed text. After a successful push, it is empty. |
 
@@ -650,7 +660,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 ### M4-S13-T09b Tell what a pull leaves behind
 
 - Size: small
-- Depends on: none
+- Depends on: M4-S13-T09
 - Implements: none
 - Secondary: GIT-26
 - Read: docs/specs/controller/git-flow.md, the lines of GIT-26 and GIT-47 to GIT-49
@@ -672,7 +682,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `pull-dialog.tsx`, export `PullDialog`. The command "Copy the branch to a directory" in `commands.tsx` opens it. It has the field "Directory of the repository" and the check box "All branches", and sends `workspace.pull`.
-2. Before the call, read `repo.status`. For `dirty: true`, show "<n> files have changes that are not in a commit. They are not copied." If the status is not known, show "It is not known if there are changes without a commit."
+2. Before the call, read `repo.status`. For `dirty: true`, show "<dirtyFiles> files have changes that are not in a commit. They are not copied." If `dirty` is `not_known` or the read failed, show "It is not known if there are changes without a commit."
 3. After the success, show each branch with its commit and the command `git switch <branch>`. For `leftOut: true`, show "Changes that are not in a commit are not copied." also here.
 4. For a failure, show the cause with `ActionResult`, and keep the typed directory.
 
@@ -702,24 +712,27 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: GIT-33, GIT-30
 - Read: docs/specs/controller/git-flow.md, the lines of GIT-33 and GIT-43
-- Files: change `src/controller/navigation/inbox-entries.ts`; change `src/shared/inbox.ts`; change `src/controller/navigation/inbox-entries.test.ts`
+- Files: change `src/controller/navigation/inbox-entries.ts`; change `src/controller/navigation/inbox-facts.ts`; change `src/shared/inbox.ts`; change `src/controller/navigation/inbox-entries.test.ts`
 - Gives: none
 - Uses:
   - `InboxEntry` in `src/shared/inbox.ts`: `type InboxEntry = { id: string; kind: string; group: 1 | 2 | 3 | 4; at: number; cause?: string; projectId?: string; workspaceIds: string[]; taskIds: string[]; countsFrom?: number; [field: string]: unknown }` (M4-S3-T04)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
-  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `InboxFactReader` in `src/controller/navigation/inbox-facts.ts`: `class InboxFactReader { constructor(controller: Controller); read(objects: StateObjects, confirmations: { id: string }[]): InboxFacts }` (M4-S4-T01)
+  - `readRequestView` in `src/controller/git-flow/decide-request.ts`: `readRequestView(controller: Controller, requestId: string): Promise<Outcome<RequestView, "no_request" | "git_failed">>` (M3-S9-T09)
+  - `RepositoryStatus` in `src/shared/api/repository.ts`: `type RepositoryStatus = { branch: string; head: string; base: string; ahead: number | "not_known"; commits: Commit[]; files: ChangedFile[]; cut: boolean; dirty: boolean | "not_known"; dirtyFiles: number | "not_known"; causes: string[] }` (M3-S9-T02b)
 
 **Goal.** The entry of a publication request has each commit that an approval publishes.
 
 **Steps**
-1. In `inbox.ts`, the entry `publication` gets `commits: { id: string; subject: string }[]`, or `commitsUnknown` with the cause (addition to the specification). `inboxEntries` reads them from the mirror, from the base to the commit of the request, at most 100, with the number of the others in `commitsMore`.
-2. Read the subjects with `git log --format=%H%x00%s -z` in the mirror. A read that fails, or an absent base, gives `commitsUnknown` and no `commits`.
+1. In `inbox.ts`, the entry `publication` gets `commits: { id: string; subject: string }[]` with `commitsMore: number`, or `commitsUnknown` with the cause (addition to the specification).
+2. `InboxFactReader` calls `readRequestView` for each open request already. Keep also `status.commits` and `status.ahead` of its result, in an optional field `commits` of the facts, with the identifier of the request as the key. `status.commits` has at most 200 commits, the newest first.
+3. `inboxEntries` stays pure: it copies them into the entry, and `commitsMore` is `ahead` minus their number. A failure or an unknown result of `readRequestView` gives `commitsUnknown` with its cause and no `commits`. Until the first answer, the cause is "Mindhead reads the commits."
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-33: the entry has the commits of the mirror` | `src/controller/navigation/inbox-entries.test.ts` | A mirror with two commits after the base gives their identifiers and subjects, the newest first. With 101 commits, the entry has 100, and `commitsMore` is 1. |
+| `GIT-33: the entry has the commits of the mirror` | `src/controller/navigation/inbox-entries.test.ts` | A mirror with two commits after the base gives their identifiers and subjects, the newest first, and `commitsMore` 0. With 201 commits, the entry has 200, and `commitsMore` is 1. |
 | `GIT-30: a damaged base gives not known` | same | With a wrong identifier in the base reference, the entry has `commitsUnknown` with a cause, and `commits` is absent. |
 
 **Acceptance**
@@ -737,7 +750,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 ### M4-S13-T10b Show all facts of a publication request
 
 - Size: small
-- Depends on: none
+- Depends on: M4-S13-T10
 - Implements: none
 - Secondary: GIT-33, GIT-43, GIT-30
 - Read: docs/specs/controller/git-flow.md, the lines of GIT-33 and GIT-43
@@ -789,7 +802,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CLI-25
 - Read: docs/specs/interfaces/command-line.md, the line of CLI-25; docs/specs/window/search.md section 4.3 "Limits"
-- Files: change `src/shared/search-gaps.ts`; change `src/cli/commands/read.ts`; create `src/cli/commands/search.test.ts`; create `tests/e2e/cli-search.test.ts`
+- Files: change `src/shared/search-gaps.ts`; change `src/cli/commands/read.ts`; change `src/cli/commands/read.test.ts`; create `src/cli/commands/search.test.ts`; create `tests/e2e/cli-search.test.ts`; change `tests/e2e/cli-read.test.ts`
 - Gives:
   - `gapText` in `src/shared/search-gaps.ts`: `gapText(cause: GapCause): string`
 - Uses:
@@ -807,7 +820,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 2. In `src/cli/commands/read.ts`, print each hit of the answer in its sequence: the agent, the author, the kind, the time or `time not known`, and the passage in one line with the visible signs for control characters. Use the limit from the server response.
 3. Then print `<agent>: <gap text>` for each gap, and `<n> more hits are not shown.` for `more` above 0.
 4. Without hits and gaps, print `No text has these words.` Without hits and with gaps, print `No hit in the examined text. Some text was not examined:` and the gaps. The two exit with 0. A failure exits with 1, and an unknown result with 2.
-5. With `--json`, print the answer of the call without a change.
+5. With `--json`, print the answer of the call without a change. In `read.test.ts` and `cli-read.test.ts`, replace the old texts `Not searched: <name>`, `No hits.` and `No hits in the workspaces that answered.` by the new ones; the number of tests stays.
 
 **Tests**
 
@@ -820,13 +833,13 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 **Acceptance**
 
 ```sh
-bun test src/cli/commands/search.test.ts
+bun test src/cli/commands/search.test.ts src/cli/commands/read.test.ts
 bun test tests/e2e/cli-search.test.ts
 bun test tests/e2e/cli-read.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The command examines no text itself.
@@ -876,7 +889,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 ### M4-S13-T12 Let mindhead diff read one file after the other
 
 - Size: medium
-- Depends on: none
+- Depends on: M4-S13-T11
 - Implements: none
 - Secondary: CLI-25, REV-51
 - Read: docs/specs/interfaces/command-line.md, the line of CLI-25
@@ -884,9 +897,9 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
-  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
+  - `listChanges` in `src/supervisor/review/changes.ts`: `listChanges(repo: string, base: string, options?: { timeoutMs?: number }): Promise<Outcome<ChangeList, "git_failed">>` (M4-S7-T01)
   - `readFileDiff` in `src/supervisor/review/file-diff.ts`: `readFileDiff(repo: string, base: string, path: string): Promise<Outcome<{ text: string; size: number; cut: boolean }, "git_failed" | "not_changed">>` (M4-S7-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
 
 **Goal.** The command `mindhead diff` prints the full diff from the list and one request for each file, and the list has no text.
@@ -915,7 +928,7 @@ bun run check
 Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `grep -rn "repository/diff" src` prints nothing.
+- [ ] `supervisor.ts` does not import the file "repository-diff.ts" any more.
 - [ ] An empty list prints `No changes.` and exits with 0.
 
 **Common mistakes.** Do not print "No changes." after a failure.
@@ -930,17 +943,18 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Files: change `.github/workflows/e2e.yml`; create `tests/browser/queue-position.test.ts`; change `scripts/workflows.test.ts`
 - Gives: none
 - Uses:
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { port: number }): Promise<Outcome<RunningServer, string>>` (M3-S1-T07)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `describeBrowser` in `src/testing/browser.ts`: `describeBrowser(subject: string, run: (browser: BrowserTarget) => void): void` (M4-S2-T02)
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
 
 **Goal.** A change in the window makes an old position of the command line fail, and the automatic run has the browser tests.
 
 **Steps**
-1. In the browser test, a real server has a workspace with a paused queue and three entries. `mindhead queue <workspace>` prints them with the revision.
-2. The window deletes the first entry with its button. Then run `mindhead queue now <workspace> 2 --revision <the printed revision>`.
+1. In the browser test, a controller of `startController` with `serveController` has a workspace with a paused queue and three entries. `mindhead queue <workspace>`, through `runCli` with the same home, prints the positions 1 to 3.
+2. The window deletes the first entry with its button. Then run `mindhead queue now <workspace> 3`: the position is from the old list. The command reads the list again before it acts, thus it has no option for a revision.
 3. In `.github/workflows/e2e.yml`, add a step after the end-to-end suite that installs Chromium as the browser tests of M4-S2 need it, and runs `bun run test:browser` with `MINDHEAD_E2E_REQUIRE_BROWSER: "1"`. The step has a limit of 30 minutes.
 4. The test of the workflows reads the file as text and as YAML, as its present tests do.
 
@@ -948,7 +962,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-23: an entry that the window deleted makes the position old` | `tests/browser/queue-position.test.ts` | The command exits with 1 and prints the new list with two entries. The queue still has the two, and nothing was sent. |
+| `CLI-23: an entry that the window deleted makes the position old` | `tests/browser/queue-position.test.ts` | The command exits with 1, and standard error has `The queue has no position 3.` The queue still has the two entries, and nothing was sent. |
 | `TST-58: the automatic run has the browser suite` | `scripts/workflows.test.ts` | `e2e.yml` has a step with `bun run test:browser`, and this step has the variable `MINDHEAD_E2E_REQUIRE_BROWSER` with the value `1`. |
 
 **Acceptance**
