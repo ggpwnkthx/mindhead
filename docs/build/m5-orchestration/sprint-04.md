@@ -55,20 +55,19 @@ Expected: exit code 0; `true`; the line `TASK M5-S4-T01 ...`.
 - Uses:
   - `WorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `interface WorkspaceOperations { start(input: StartInput): Promise<Outcome<{ id: string; name: string }>>; remove(workspaceId: string, by: string, reason?: string): Promise<Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }>> }` (M5-S1-T10)
   - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
-  - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(deps: LifecycleDeps, actor: HandoverActor, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | "refused">>` (M2-S7-T08)
-  - `lifecycleDeps` in `src/controller/lifecycle/start.ts`: `lifecycleDeps(controller: Controller): LifecycleDeps` (M2-S7-T01)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
-  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: Directories, projectId: string): string` (M1-S5-T02)
+  - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(controller: Controller, actor: ActionCaller, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | GitRefusal>>` (M3-S9-T03b)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `findTarget` in `src/controller/agent-command/look.ts`: `findTarget(ctx: AgentCommandContext, caller: AgentCaller, name: string): Outcome<{ workspaceId: string; label: string; taskId?: string }, "task_not_known" | "not_started" | "not_your_agent">` (M5-S2-T11)
   - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // key [workspaceId]` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
 
 **Goal.** The commits of a task get into the repository of the agent that started it, below `refs/remotes/mindhead/<name>`, and no branch changes.
 
 **Steps**
-1. In `workspace-operations.ts`, add three members. `fetchHead` calls `fetchWorkspaceHead`. `handOverTo` calls `handOver` with the actor `{ kind: "agent", workspaceId: actorId }`. `mirrorGit` calls `runGit` with the directory `mirrorPath` of the project and gives the text of the standard output.
+1. In `workspace-operations.ts`, add three members. `fetchHead` calls `fetchWorkspaceHead`. `handOverTo` calls `handOver(controller, { kind: "agent", workspaceId: actorId }, senderId, receiverId)`. `mirrorGit` calls `runGit` with the directory `controllerFiles(controller.directories).mirror(projectId)` and gives the text of the standard output.
 2. In `take.ts`, export `takeTask`, the handler of `agent.take`. `findTarget` gives the workspace of `name`. Call `fetchHead` for it and then `handOverTo(caller.workspaceId, <its identifier>, caller.workspaceId)`.
 3. The two `commit` values must be equal; else give `unknown("bad_answer", "The copied commit is not the commit of the mirror.")`. `reference` is the one of `handOver`.
 4. Count with `mirrorGit(projectId, ["rev-list", "--count", "<base commit>..<head>"])`. The base commit is the one of the workspace record. A count without `success` leaves `commits` absent and never gives 0 (GIT-30).
@@ -162,10 +161,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `OpenFileEntry` in `src/shared/link/catalog.ts`: `type OpenFileEntry = { path: string; tracked: boolean; blob?: string } // blob is absent for a deleted file`
   - `listOpenFiles` in `src/supervisor/repository-status.ts`: `listOpenFiles(repository: string): Promise<Outcome<{ branch?: string; openFiles: OpenFileEntry[] }, "git_failed">>`
 - Uses:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { directory: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
 
 **Goal.** The supervisor tells which files of a workspace differ from its last commit, and the object identifier of their contents.
@@ -213,7 +212,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `openFilesResult` in `src/testing/agent-bench.ts`: `openFilesResult?: Outcome<OpenFileEntry[]> // a member of AgentBench; replaces the answer of openFiles`
 - Uses:
   - `OpenFileEntry` in `src/shared/link/catalog.ts`: `type OpenFileEntry = { path: string; tracked: boolean; blob?: string } // blob is absent for a deleted file` (M5-S4-T01c)
-  - `openLink` in `src/controller/transport/workspace-link.ts`: `openLink(controller: Controller, workspaceId: string): Outcome<Found<WorkspaceLink>> // the link in the state "open"` (M2-S8-T10)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `WorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `interface WorkspaceOperations { start(input: StartInput): Promise<Outcome<{ id: string; name: string }>>; remove(workspaceId: string, by: string, reason?: string): Promise<Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }>> }` (M5-S1-T10)
   - `liveWorkspaceOperations` in `src/controller/agent-command/workspace-operations.ts`: `liveWorkspaceOperations(controller: Controller): WorkspaceOperations` (M5-S1-T10)
@@ -266,7 +265,6 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `findTask` in `src/controller/agent-command/change-task.ts`: `findTask(tx: { list: Transaction["list"] }, projectId: string, name: string): Outcome<{ id: string; record: TaskRecord }, "task_not_known">` (M5-S1-T14)
   - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
   - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
-  - `appendTaskEvent` in `src/controller/data-model/task-history.ts`: `appendTaskEvent(tx: Transaction, taskId: string, event: { time: number; actor: string; type: string; evidence?: unknown; testException: boolean }): number` (M0-S3-T10)
   - `AGENT_COMMAND_RUNNERS` in `src/agentcmd/run.ts`: `const AGENT_COMMAND_RUNNERS: Record<string, (args: string[], io: AgentCommandIo) => Promise<number>>` (M5-S1-T01b)
   - `sendAgentRequest` in `src/agentcmd/run.ts`: `sendAgentRequest(io: AgentCommandIo, method: string, params: unknown): Promise<Outcome<unknown>>` (M5-S1-T01b)
   - `printOutcome` in `src/agentcmd/run.ts`: `printOutcome(io: AgentCommandIo, outcome: Outcome<unknown>, text: (value: unknown) => string): number` (M5-S1-T04)
@@ -274,6 +272,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `fetchHead` in `src/controller/agent-command/workspace-operations.ts`: `fetchHead(workspaceId: string): Promise<Outcome<{ commit: string }>> // a member of WorkspaceOperations; copies the head into the mirror and reads it there` (M5-S4-T01)
   - `mirrorGit` in `src/controller/agent-command/workspace-operations.ts`: `mirrorGit(projectId: string, args: string[]): Promise<Outcome<string>> // a member of WorkspaceOperations; standard output of one git read in the mirror` (M5-S4-T01)
   - `openFiles` in `src/controller/agent-command/workspace-operations.ts`: `openFiles(workspaceId: string): Promise<Outcome<OpenFileEntry[]>> // a member of WorkspaceOperations; the files that differ from the last commit` (M5-S4-T01d)
+  - `addTaskEvent` in `src/controller/data-model/task-history.ts`: `addTaskEvent(tx: Transaction, event: { projectId: string; taskId: string; at: number; by: RecordActor; type: string; evidence?: Record<string, unknown>; testException?: boolean }): number // the number of the event; the store has evidence as JSON text` (M5-S1-T14)
 
 **Goal.** `mindhead accept` marks a task as `done` only if the branch of the orchestrator contains the last commit of the task.
 
@@ -284,7 +283,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 4. If a commit is missing: with `merge: true`, return `merge` with the result of `takeTask`; with `merge: false`, give `failure("not_merged", "Your branch lacks these commits of <name>: <first 12 digits of each>.")`. The controller merges nothing.
 5. In this task, `tests` is `No test result: the project has no test command.` (SUP-38). T05 adds the test command.
 6. Before the write, call `fetchHead` of the task again. A different commit gives `failure("task_head_changed", "The task <name> has a new commit. Run mindhead accept <name> again.")`.
-7. Then, in one transaction, set the status `done` and add the event `done` with the evidence `{ candidate, tests }`. After it, call `onSupervisionEvent`. A write that fails gives its `failure` or `unknown` and no `done`.
+7. Then, in one transaction, set the status `done` and add the event `done` with `addTaskEvent` and the evidence `{ candidate, tests }`. After it, call `onSupervisionEvent`. A write that fails gives its `failure` or `unknown` and no `done`.
 8. In the command, print for `done` the text `tests` and then `<name> is done.`. For `merge`, print `Merge <reference> first.` to `io.err` and return 1. For `tests_started`, print `The tests of <first 12 digits> started.` and return 0.
 
 **Tests**
@@ -438,10 +437,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `Candidate` in `src/controller/supervision/candidate.ts`: `type Candidate = { commit: string; taskHead: string; clean: boolean } // clean is false if the orchestrator has files without a commit` (M5-S4-T02)
   - `LiveStates` in `src/controller/agent-command/live-states.ts`: `interface LiveStates { shown(workspaceId: string): ShownState | undefined; agent(workspaceId: string): AgentView | undefined; onChange(run: () => void): () => void }` (M5-S1-T08)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
-  - `questionKind` in `src/shared/records/tasks.ts`: `const questionKind: RecordKind<QuestionRecord> // key [senderId, questionId]` (M0-S3-T06)
-  - `publicationRequestKind` in `src/shared/records/tasks.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord> // key [workspaceId, requestId]; commit, branch, title, body, decision?, actor?, reason?` (M0-S3-T06)
-  - `queueEntryKind` in `src/shared/records/messages.ts`: `const queueEntryKind: RecordKind<QueueEntryRecord> // key [workspaceId, entryId]; text, source, position, time, sendNow, deliveryId?, deliveryStatus` (M0-S3-T06)
-  - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord> // key [receiverId, messageId]; text, source, time, group?` (M0-S3-T06)
+  - `questionKind` in `src/shared/records/messages.ts`: `const questionKind: RecordKind<QuestionRecord>` (M0-S3-T06b)
+  - `publicationRequestKind` in `src/shared/records/messages.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord>` (M0-S3-T06b)
+  - `queueEntryKind` in `src/shared/records/messages.ts`: `const queueEntryKind: RecordKind<QueueEntryRecord>` (M0-S3-T06b)
+  - `agentMessageKind` in `src/shared/records/messages.ts`: `const agentMessageKind: RecordKind<AgentMessageRecord>` (M0-S3-T06b)
   - `openFiles` in `src/controller/agent-command/workspace-operations.ts`: `openFiles(workspaceId: string): Promise<Outcome<OpenFileEntry[]>> // a member of WorkspaceOperations; the files that differ from the last commit` (M5-S4-T01d)
   - `mirrorGit` in `src/controller/agent-command/workspace-operations.ts`: `mirrorGit(projectId: string, args: string[]): Promise<Outcome<string>> // a member of WorkspaceOperations; standard output of one git read in the mirror` (M5-S4-T01)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
@@ -453,7 +452,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `open-work.ts`, export `findOpenWork`. `acceptTask` calls it after `findTask`. A list that is not empty gives `failure("open_work", ...)`: the message has each cause and its next step on a line of its own.
 2. Active turn: the agent state of `ctx.live.agent` is `working`, `waiting`, `limited` or `failed`, or `background` is above 0. The cause is `The turn of <name> did not end (<state>).`, and the next step is `Wait for its report.`. The state `exited`, and a workspace with the stored state `stopped`, have no active turn.
 3. The agent state `unknown` or absent gives `unknown("no_answer", "The state of <name> is not known.")` for the complete read, and `acceptTask` returns it. It is not "no open work".
-4. A question of the task without an answer: `The question <id> of <name> has no answer.` and `mindhead answer <name> "<text>"`. A publication request without a decision: `The publication of <branch> waits for the person.` and `Wait for the decision.`.
+4. A question of the task without an answer: `The question <id> of <name> has no answer.` and `mindhead answer <name> "<text>"`. A publication request with the `state` `open`: `The publication of <branch> waits for the person.` and `Wait for the decision.`.
 5. A queue entry or an agent message for this workspace that is still in the store: `A message waits for <name>.` and `Wait for its delivery and its report.`. The message can start a turn.
 6. Export `filesNotInCandidate`, which `acceptTask` calls for `merge: false`. For each entry of `openFiles` of the task, compare `blob` with the object identifier of `mirrorGit(projectId, ["ls-tree", "-z", commit, "--", path])`. A difference puts the path into the list. A deleted file is in order if the output is empty.
 7. With paths, give `failure("open_work", "Your branch lacks these changed files of <name>: <paths>.")` (AGC-49). Missing commits already give `not_merged` (T02).
@@ -464,7 +463,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `SUP-35: an active turn refuses the acceptance` | `src/controller/supervision/accept-refusals.test.ts` | `setLive("api-1", { agent: { state: "working" } })`. `accept api` gives `exitCode` 1 and `The turn of api did not end (working).`. With `idle` and `background` 1 it is also refused. With `idle` and `background` 0 it gives `api is done.`. |
 | `SUP-35: a state that is not known refuses the acceptance` | same | The state is `unknown`. `exitCode` is 2, and `stdout` has no `is done`. |
-| `SUP-36: an open question and an open publication request refuse` | same | The test writes a question, and in a second bench a publication request with the branch `mindhead/api`. The outputs have the question identifier and `mindhead/api`. After the answer and after a decision, `accept api` gives `api is done.`. |
+| `SUP-36: an open question and an open publication request refuse` | same | The test writes a question, and in a second bench a publication request with the `state` `open` and the branch `mindhead/api`. The outputs have the question identifier and `mindhead/api`. After the answer, and after the `state` `refused`, `accept api` gives `api is done.`. |
 | `SUP-35: a message that waits refuses the acceptance` | same | A queue entry for `api-1` is in the store. The output has `A message waits for api.`. |
 | `AGC-49 SUP-34: no-merge names the commit that the branch lacks` | same | One commit in `api-1`. `accept api --no-merge` gives `exitCode` 1 and the first 12 digits of the commit. After `git merge` it gives `api is done.`. |
 | `AGC-49 SUP-34: no-merge names a changed file without a commit` | same | `b.txt` in `repositoryOf("api-1")` has no commit. The output has `b.txt`. After `commit("lead-shop", ...)` with the same contents, `accept api --no-merge` gives `api is done.`. |
@@ -500,10 +499,10 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Uses:
   - `acceptTask` in `src/controller/supervision/accept.ts`: `acceptTask(ctx: AgentCommandContext, caller: AgentCaller, params: { name: string; merge: boolean }): Promise<Outcome<AcceptAnswer, "task_not_known" | "not_started" | "task_head_changed" | "open_work" | "tests_not_passed" | "not_merged">>` (M5-S4-T02)
   - `Candidate` in `src/controller/supervision/candidate.ts`: `type Candidate = { commit: string; taskHead: string; clean: boolean } // clean is false if the orchestrator has files without a commit` (M5-S4-T02)
-  - `testRunKind` in `src/shared/records/messages.ts`: `const testRunKind: RecordKind<TestRunRecord> // key [workspaceId, runId]; command, commit, uncommitted, state, startedAt, endedAt?, failedTests, output` (M0-S3-T06)
-  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord> // key [projectId]` (M0-S3-T02)
-  - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S5-T13)
-  - `openLink` in `src/controller/transport/workspace-link.ts`: `openLink(controller: Controller, workspaceId: string): Outcome<Found<WorkspaceLink>> // the link in the state "open"` (M2-S8-T10)
+  - `testRunKind` in `src/shared/records/kept.ts`: `const testRunKind: RecordKind<TestRunRecord>` (M0-S3-T06c)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `quoteAgentText` in `src/shared/quote.ts`: `quoteAgentText(text: OutsideText): string` (M3-S4-T09)
+  - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `orchestratorOf` in `src/controller/supervision/orchestrator.ts`: `orchestratorOf(ctx: AgentCommandContext, projectId: string): string | undefined // the workspace of the orchestrator` (M5-S2-T01)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
@@ -515,7 +514,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 1. In `workspace-operations.ts`, add `testCommandOf`: `requestRead` with `tests.command` and 2 tries on the link of `openLink`. A `success` with a command gives it, and a `success` without one gives `ABSENT`. Without an open link, give `unknown("connection_lost", ...)`.
 2. In `test-gate.ts`, export `TestVerdict` and `readTestVerdict`. The test command is the setting `testCommand` of the project, else `testCommandOf` of the orchestrator. `ABSENT` gives `no_command`. A `failure` or an `unknown` of the read is the answer, and `acceptTask` refuses with it (SUP-54).
 3. If `candidate.clean` is `false`, give `not_clean`. Else take the newest run of `testRunKind` of the workspace of the orchestrator with the same command, the full commit of the candidate and `uncommitted: false`. The states are `in progress`, `passed` and `failed`. No run, `cancelled` and `not completed` give `absent`.
-4. Export `testText`: `Tests: <command>`, `Commit: <first 12 digits>`, `Result: <state>`, and for failed tests `Failed tests:` with at most 20 names through `quoteAgentText`.
+4. Export `testText`: `Tests: <command>`, `Commit: <first 12 digits>`, `Result: <state>`, and for failed tests `Failed tests:` with at most 20 names, each as an `outsideText` through `quoteAgentText`.
 5. `acceptTask` calls `readTestVerdict` after the check of the commits. `no_command` keeps the text of T02. For `passed`, the field `tests` of `done` is `testText`, which the command prints before `is done.` (SUP-37).
 6. `failed` gives `failure("tests_not_passed", ...)` with `testText` and `Next step: mindhead send <name> for a correction, or mindhead ask for a test exception of the person.`. `in_progress` has `The tests of this commit continue. Wait for the news.`.
 7. `not_clean` has `Your workspace has files without a commit. Next step: commit or remove them.`. `absent` has `This commit has no test result. Run the tests first.` until T06. The reason of each is `tests_not_passed`.
@@ -562,10 +561,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `readTestVerdict` in `src/controller/supervision/test-gate.ts`: `readTestVerdict(ctx: AgentCommandContext, projectId: string, candidate: Candidate): Promise<Outcome<TestVerdict>>` (M5-S4-T05)
   - `acceptTask` in `src/controller/supervision/accept.ts`: `acceptTask(ctx: AgentCommandContext, caller: AgentCaller, params: { name: string; merge: boolean }): Promise<Outcome<AcceptAnswer, "task_not_known" | "not_started" | "task_head_changed" | "open_work" | "tests_not_passed" | "not_merged">>` (M5-S4-T02)
-  - `startTestRun` in `src/controller/review/test-runs.ts`: `startTestRun(controller: Controller, workspaceId: string, command: string, operationId: string): Promise<Outcome<{ run: string }>>` (M4-S8-T09)
-  - `testRunKind` in `src/shared/records/messages.ts`: `const testRunKind: RecordKind<TestRunRecord> // key [workspaceId, runId]; command, commit, uncommitted, state, startedAt, endedAt?, failedTests, output` (M0-S3-T06)
+  - `startTestRun` in `src/controller/review/test-runs.ts`: `startTestRun(controller: Controller, workspaceId: string, command: string, operationId: string): Promise<Outcome<{ run: string }, ErrorCode>>` (M4-S8-T09)
+  - `testRunKind` in `src/shared/records/kept.ts`: `const testRunKind: RecordKind<TestRunRecord>` (M0-S3-T06c)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
-  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
+  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `orchestratorOf` in `src/controller/supervision/orchestrator.ts`: `orchestratorOf(ctx: AgentCommandContext, projectId: string): string | undefined // the workspace of the orchestrator` (M5-S2-T01)
   - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `commit` in `src/testing/agent-bench.ts`: `commit(workspace: string, files: Record<string, string>): Promise<string> // a member of AgentBench; the commit identifier` (M5-S4-T01)
@@ -620,9 +619,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `SupervisionChange` in `src/controller/supervision/watch.ts`: `type SupervisionChange = { projectId: string; workspaceId: string; taskId?: string; attempt?: number; shown?: ShownState; agent?: AgentView; turnEndedAt?: number } // turnEndedAt only for the first look after the end of a turn` (M5-S3-T01b)
   - `SUPERVISION_WATCHERS` in `src/controller/supervision/watch.ts`: `const SUPERVISION_WATCHERS: ((ctx: AgentCommandContext, change: SupervisionChange) => Promise<void>)[]` (M5-S3-T01b)
   - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, tx: Transaction, projectId: string, item: NewsItem): void` (M5-S3-T01)
-  - `testRunKind` in `src/shared/records/messages.ts`: `const testRunKind: RecordKind<TestRunRecord> // key [workspaceId, runId]; command, commit, uncommitted, state, startedAt, endedAt?, failedTests, output` (M0-S3-T06)
+  - `testRunKind` in `src/shared/records/kept.ts`: `const testRunKind: RecordKind<TestRunRecord>` (M0-S3-T06c)
   - `testText` in `src/controller/supervision/test-gate.ts`: `testText(run: TestRunRecord): string // command, commit, state and names of failed tests` (M5-S4-T05)
-  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord> // key [projectId, taskId]` (M0-S3-T06)
+  - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `endTests` in `src/testing/agent-bench.ts`: `endTests(run: string, state: string): Promise<void> // a member of AgentBench; sets the end state of a run that startTests made` (M5-S4-T06)
   - `settleWatchers` in `src/testing/agent-bench.ts`: `settleWatchers(): Promise<void> // a member of AgentBench; resolves when each started watcher ended` (M5-S3-T01b)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
@@ -677,18 +676,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `findTaskId` in `src/controller/supervision/calls.ts`: `findTaskId(controller: Controller, id: string): Outcome<{ projectId: string; taskId: string }, "object-not-known"> // id is the task identifier of the call` (M5-S2-T09b)
   - `task.except` in `src/shared/api/tasks.ts`: `task.except({ id: string; commit: string; reason: string }): { at: number }` (M4-S1-T09)
   - `TASK_COMMANDS` in `src/cli/commands/tasks.ts`: `const TASK_COMMANDS: CommandSpec[]` (M5-S2-T09b)
-  - `taskHistoryKind` in `src/shared/records/tasks.ts`: `const taskHistoryKind: RecordKind<TaskEventRecord> // key [taskId, number]; time, actor, type, evidence?, testException` (M0-S3-T10)
-  - `appendTaskEvent` in `src/controller/data-model/task-history.ts`: `appendTaskEvent(tx: Transaction, taskId: string, event: { time: number; actor: string; type: string; evidence?: unknown; testException: boolean }): number` (M0-S3-T10)
   - `testCommand` in `src/testing/agent-bench.ts`: `testCommand: Outcome<Found<string>> // a member of AgentBench; at the start success(ABSENT)` (M5-S4-T05)
   - `dispatchAgentRequest` in `src/controller/agent-command/dispatch.ts`: `dispatchAgentRequest(ctx: AgentCommandContext, workspaceId: string, request: AgentRequest): Promise<Outcome<unknown>>` (M5-S1-T01)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
+  - `taskEventKind` in `src/shared/records/tasks.ts`: `const taskEventKind: RecordKind<TaskEventRecord>` (M0-S3-T06)
+  - `addTaskEvent` in `src/controller/data-model/task-history.ts`: `addTaskEvent(tx: Transaction, event: { projectId: string; taskId: string; at: number; by: RecordActor; type: string; evidence?: Record<string, unknown>; testException?: boolean }): number // the number of the event; the store has evidence as JSON text` (M5-S1-T14)
 
 **Goal.** A person can permit one exact candidate without a passed result, and the history keeps this decision.
 
 **Steps**
 1. In `test-exception.ts`, export `recordTestException`. An empty reason gives `parameter-not-valid`. `commit` must be the start of the candidate commit with at least 7 digits; else give `state-not-permitted` with `The present candidate is <commit>.`.
-2. Write one event with `appendTaskEvent`: the type `test_exception`, the actor `person`, the time, `testException: true` and the evidence `{ commit, reason }` with the full commit. The limit of the history never deletes an event with this mark (M0-S3-T10).
-3. Export `testExceptionFor`. It looks for the newest such event of the task with exactly this commit.
+2. Write one event with `addTaskEvent`: the type `test_exception`, `by` `{ kind: "person" }`, the time, `testException: true` and the evidence `{ commit, reason }` with the full commit. The limit of the history never deletes an event with this mark (M0-S3-T10).
+3. Export `testExceptionFor`. It looks in `taskEventKind` for the newest such event of the task with exactly this commit in its `evidence`, which is JSON text.
 4. In `acceptTask`, read it if the verdict is not `passed` and not `no_command`, and also if the read of the verdict was not `success` (SUP-54). With an exception, `tests` is `Accepted with a test exception: <reason>`. All other checks stay: commits, open work and the last read of the task head.
 5. In `calls.ts`, add the handler of `task.except`. It finds the task with `findTaskId`, calls `recordTestException` and gives `{ at }`.
 6. Add `task except <task> <commit> "<reason>" [--project <name>]` to `TASK_COMMANDS`. It prints `The exception for <commit> of <task> is recorded.`.
@@ -700,7 +699,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `SUP-51: an exception permits exactly its candidate` | `src/controller/supervision/test-exception.test.ts` | A `failed` run of the head `c` of `lead-shop`. `recordTestException` for `api` with `c` and `needs a device`. `accept api` prints `Accepted with a test exception: needs a device` and `api is done.`. |
 | `SUP-51: a new candidate needs its own result` | same | After the exception, `commit("lead-shop", ...)` and a `failed` run of the new head. `accept api` gives `exitCode` 1, and the task is `started`. |
-| `SUP-53: the history has the candidate, the reason and the time` | same | After the exception, the test adds 10001 events with `appendTaskEvent`. The history of `api` still has one event `test_exception` with the full commit, the reason and the time of the clock. |
+| `SUP-53: the history has the candidate, the reason and the time` | same | After the exception, the test adds 10001 events with `addTaskEvent` in one `transact`. The history of `api` still has one event `test_exception` with the full commit, the reason and the time of the clock. |
 | `SUP-52: an agent cannot record an exception` | same | From `lead-shop` and `api-1`, `dispatchAgentRequest` with `task.except` and with `agent.accept` and the additional field `exception` gives `failure` each time. The history has no `test_exception`. |
 | `SUP-51: a commit that is not the candidate is refused` | same | `recordTestException` with a different commit gives `state-not-permitted` and a message with the present commit. |
 | `SUP-54: an exception permits a candidate whose test command cannot be read` | same | `testCommand` is `failure("not_readable", ...)`. After the exception, `accept api` gives `api is done.`. |
@@ -729,8 +728,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Secondary: NAV-34, API-45
 - Read: docs/specs/window/navigation.md requirement NAV-34; docs/specs/interfaces/server-interface.md table 24, row `task.accept`; docs/specs/interfaces/command-line.md table 10
 - Files: change `src/controller/supervision/calls.ts`; change `src/controller/supervision/board.ts`; change `src/cli/commands/tasks.ts`; create `src/controller/supervision/person-accepts.test.ts`
-- Gives:
-  - `StateTask` in `src/controller/supervision/board.ts`: `type StateTask = BoardRow & { id: string; projectId: string; problem?: string; acceptedAt?: number } // acceptedAt until the task is done`
+- Gives: none
 - Uses:
   - `supervisionHandlers` in `src/controller/supervision/calls.ts`: `supervisionHandlers(controller: Controller): Map<string, Handler>` (M5-S2-T01b)
   - `task.accept` in `src/shared/api/tasks.ts`: `task.accept({ id: string }): Delivery` (M4-S1-T09)
@@ -841,25 +839,23 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `writeScriptedDefinition` in `src/testing/scripted-harness/definition.ts`: `writeScriptedDefinition(configDir: string): Promise<void>` (M3-S3-T02)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `continueRetry` in `src/controller/supervision/retry.ts`: `continueRetry(ctx: AgentCommandContext, projectId: string, taskId: string): Promise<void>` (M5-S2-T07)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `ORCHESTRATE_COMMANDS` in `src/cli/commands/orchestrate.ts`: `const ORCHESTRATE_COMMANDS: CommandSpec[]` (M5-S2-T01b)
-  - `removalRecordKind` in `src/shared/records/runs.ts`: `const removalRecordKind: RecordKind<RemovalRecord> // key [workspaceId]; name, projectId, hostId, at, by, why?, mirror, saved?, omitted, lossConfirmed` (M3-S11-T11)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
 
 **Goal.** With a real engine, a snapshot that fails or is incomplete deletes nothing, and the task continues in a new workspace.
 
 **Steps**
-1. Use `forEachTarget("replacement", (target) => { ... })`, `serveController` and the harness `scripted`. The orchestrator plans the tasks `store` and `large` with `mindhead spawn`. Each one makes one commit and writes the file `open.txt` with the text `keep`, without a commit.
+1. Use `forEachTarget("replacement", (target) => { ... })`, `startServe(target.home)` and the harness `scripted`. The orchestrator plans the tasks `store` and `large` with `mindhead spawn`. Each one makes one commit and writes the file `open.txt` with the text `keep`, without a commit.
 2. Case failed: the agent of `store` damages the object of its last commit: `$ o=$(git rev-parse HEAD); f=.git/objects/$(echo $o | cut -c1-2)/$(echo $o | cut -c3-); chmod u+w $f; echo x > $f`. Then the orchestrator runs `$ mindhead retry store`.
 3. Case incomplete: the agent of `large` runs `$ truncate -s 1000000001 big.bin`, which is above the large-file limit of 1000000000 bytes (SNP-14, SNP-46). Then the orchestrator runs `$ mindhead retry large`.
 4. After each retry, list the containers and volumes of the old workspace with the names of `workspaceNames` and `runProgram`. Read `open.txt` from the old code volume with `podman run --rm -v <volume>:/v:ro <helper image> cat /v/open.txt`, or `docker` for a Docker target.
 5. Read the notices of the person with `mindhead inbox --json`, and the news in the terminal of the orchestrator with `mindhead read`.
-6. After the first case, end the controller and start it again on the same `MINDHEAD_HOME`. Count the texts again.
+6. After the first case, call `stop()` of the server and then `startServe(target.home)` again. Count the texts again.
 7. If a case fails because of the product, correct only `continueRetry` in `retry.ts`: a failed and an incomplete snapshot both use `keepOld`, and the two messages have the key `kept:<workspace identifier>`. Else do not change this file.
 
 **Tests**
@@ -867,7 +863,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `SNP-55 SUP-57: a failed snapshot keeps the old workspace and its volumes` | `tests/e2e/replacement.test.ts` | The three volumes of the old workspace of `store` are in the volume list, `open.txt` has `keep`, and no container of it is in the state `running`. |
-| `SNP-57 SUP-40: the task starts in a new workspace without a confirmation` | same | A second workspace of `store` gets the state `running`. The first workspace has no removal record, and no answer of a person was sent. |
+| `SNP-57 SUP-40: the task starts in a new workspace without a confirmation` | same | A second workspace of `store` gets the state `running`. `mindhead removed` does not name the first workspace, and no answer of a person was sent. |
 | `SNP-56 SUP-41: the person and the orchestrator each get one message` | same | Each of the two has one text with `The old workspace`, the name, the cause and `mindhead rm`. After the restart, the numbers are the same. |
 | `SNP-55 SNP-56: a large file has the same result and each message names it` | same | The two messages for `large` have `big.bin`, and the old volume has `big.bin` with 1000000001 bytes. |
 
@@ -900,23 +896,22 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `postNews` in `src/controller/supervision/news.ts`: `postNews(ctx: AgentCommandContext, tx: Transaction, projectId: string, item: NewsItem): void` (M5-S3-T01)
   - `runRm` in `src/agentcmd/commands/rm.ts`: `runRm(args: string[], io: AgentCommandIo): Promise<number>` (M5-S1-T10b)
-  - `removalRecordKind` in `src/shared/records/runs.ts`: `const removalRecordKind: RecordKind<RemovalRecord> // key [workspaceId]; name, projectId, hostId, at, by, why?, mirror, saved?, omitted, lossConfirmed` (M3-S11-T11)
-  - `taskHistoryKind` in `src/shared/records/tasks.ts`: `const taskHistoryKind: RecordKind<TaskEventRecord> // key [taskId, number]; time, actor, type, evidence?, testException` (M0-S3-T10)
-  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord> // key [workspaceId]` (M0-S3-T02)
+  - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `operations` in `src/testing/agent-bench.ts`: `operations: { calls: unknown[]; startResult?: Outcome<{ id: string; name: string }>; removeResult?: Outcome<{ state: "removed" | "continues" | "waits_for_person"; cause?: string }> } // a member of AgentBench` (M5-S1-T10)
   - `deliverNews` in `src/testing/agent-bench.ts`: `deliverNews(workspace: string): Promise<string | undefined> // a member of AgentBench; the text of the next batch, whose messages then are gone` (M5-S3-T01)
   - `findTask` in `src/controller/agent-command/change-task.ts`: `findTask(tx: { list: Transaction["list"] }, projectId: string, name: string): Outcome<{ id: string; record: TaskRecord }, "task_not_known">` (M5-S1-T14)
   - `markRemovalWaits` in `src/controller/agent-command/workspace-operations.ts`: `markRemovalWaits(tx: Transaction, workspaceId: string, wait: { cause: string; at: number; by: string }): void // the field removalWaits of the workspace record` (M5-S1-T10)
   - `setLive` in `src/testing/agent-bench.ts`: `setLive(workspace: string, value: { shown?: Partial<ShownState>; agent?: Partial<AgentView> }): void // a member of AgentBench; makes one change of LiveStates` (M5-S1-T08)
+  - `removalKind` in `src/shared/records/runs.ts`: `const removalKind: RecordKind<RemovalRecord>` (M0-S3-T05)
 
 **Goal.** `mindhead rm` tells if the removal ended or continues, and the reason is in the history.
 
 **Steps**
-1. In `workspace-operations.ts`, `remove` gives `savedAs` for `removed`: `refs/mindhead/<workspace identifier>/head`, if the removal record has saved work. `dropTask` passes the field on.
+1. In `workspace-operations.ts`, `remove` gives `savedAs` for `removed`: `refs/mindhead/<workspace identifier>/head`, if the record of `removalKind` with this identifier has the field `saved`. `dropTask` passes the field on.
 2. `remove` already gives `continues` after 30000 ms (M5-S1-T10). In `dropTask`, after `continues`, look at the workspace record at each `ctx.live.onChange` until it is absent or has `removalWaits`. For `removalWaits`, call `postNews` with the key `removal:<workspace identifier>` and the text `The removal of the workspace of <task> did not end: <cause>.`.
 3. In `runRm`, print after `<name> is removed.` the line `Saved work: <savedAs>` if the answer has it. All other texts stay as M5-S1-T10b and M5-S2-T09 made them.
-4. The reason is in the evidence of the event `dropped`. In `show.ts`, print it with `--history` as `  Reason: <reason>` below the line of the event. `findTask` does not find a dropped task: for `--history`, `agent.show` of M5-S2-T10 gives the newest task with this name.
+4. The reason is in the evidence of the event `dropped`, which M5-S2-T09 wrote. In `show.ts`, print it with `--history` as `  Reason: <reason>` below the line of the event. `findTask` does not find a dropped task: for `--history`, `agent.show` of M5-S2-T10 gives the newest task with this name.
 
 **Tests**
 
@@ -949,24 +944,25 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/agent-command/publish.ts`; change `src/controller/agent-command/dispatch.ts`; change `src/shared/link/catalog.ts`; change `src/controller/transport/supervisor-requests.ts`; change `src/testing/agent-bench.ts`; create `src/controller/agent-command/publish.test.ts`
 - Gives:
   - `PublishAnswer` in `src/controller/agent-command/publish.ts`: `type PublishAnswer = { state: "open" | "published" | "refused"; branch: string; commit?: string; reason?: string; pullRequest?: string }`
-  - `publishForAgent` in `src/controller/agent-command/publish.ts`: `publishForAgent(ctx: AgentCommandContext, caller: AgentCaller, params: { name?: string; branch?: string; title?: string; body?: string }): Promise<Outcome<PublishAnswer>>`
+  - `publishForAgent` in `src/controller/agent-command/publish.ts`: `publishForAgent(ctx: AgentCommandContext, caller: AgentCaller, params: { name?: string; branch?: string; title?: string; body?: string }, operationId: string): Promise<Outcome<PublishAnswer>>`
   - `publishResult` in `src/testing/agent-bench.ts`: `publishResult?: Outcome<{ state: "open"; requestId: string; branch: string } | { state: "published"; branch: string; commit: string }> // a member of AgentBench; replaces requestPublication`
 - Uses:
-  - `requestPublication` in `src/controller/git-flow/publication-request.ts`: `requestPublication(controller: Controller, workspaceId: string, input: { branch?: string; title?: string; body?: string }, actor: Actor): Promise<Outcome<{ state: "open"; requestId: string; branch: string } | { state: "published"; branch: string; commit: string }, "denied" | "not_valid">>` (M3-S9-T08)
-  - `publicationRequestKind` in `src/shared/records/tasks.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord> // key [workspaceId, requestId]; commit, branch, title, body, decision?, actor?, reason?` (M0-S3-T06)
+  - `requestPublication` in `src/controller/git-flow/publication-request.ts`: `requestPublication(controller: Controller, workspaceId: string, input: { branch?: string; title?: string; body?: string }, operation: string): Promise<Outcome<PublicationAnswer, PublishRefusal | "denied">>` (M3-S9-T08)
+  - `publicationRequestKind` in `src/shared/records/messages.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord>` (M0-S3-T06b)
   - `findTarget` in `src/controller/agent-command/look.ts`: `findTarget(ctx: AgentCommandContext, caller: AgentCaller, name: string): Outcome<{ workspaceId: string; label: string; taskId?: string }, "task_not_known" | "not_started" | "not_your_agent">` (M5-S2-T11)
   - `fetchHead` in `src/controller/agent-command/workspace-operations.ts`: `fetchHead(workspaceId: string): Promise<Outcome<{ commit: string }>> // a member of WorkspaceOperations; copies the head into the mirror and reads it there` (M5-S4-T01)
   - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: z.ZodType; answer: z.ZodType }>` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `supervisorHandlers` in `src/controller/transport/supervisor-requests.ts`: `supervisorHandlers(workspaceId: string, handle: SupervisorRequestHandler): LinkHandlers` (M2-S5-T11)
+  - `pullRequestKind` in `src/shared/records/connections.ts`: `const pullRequestKind: RecordKind<PullRequestRecord>` (M0-S3-T05b)
 
 **Goal.** An agent requests a publication for its workspace or for a task, and learns the decision, or that the request is open.
 
 **Steps**
 1. In `publish.ts`, export `PublishAnswer` and `publishForAgent`, the handler of `agent.publish`. Without `name`, the workspace is the one of the caller. With `name`, it is the target of `findTarget`; a task agent gets the refusal of `findTarget`.
-2. Read the commit with `fetchHead`. If the newest record of `publicationRequestKind` of this workspace has the same commit and branch and a decision, return `published` with its commit or `refused` with its reason. Make no new request.
-3. Else call `requestPublication(<workspace>, { branch, title, body }, { kind: "agent", workspaceId: caller.workspaceId })` and return its answer. It decides about the publication setting, the branch rules, the approval and an open request of the same branch (GIT-31, GIT-32, GIT-35). Do not repeat these rules here.
-4. A `failure` with `denied` and each `unknown` is the answer. `pullRequest` has the result of the pull request, if the record has one (GIT-42).
+2. Read the commit with `fetchHead`. If the newest record of `publicationRequestKind` of this workspace has the same commit and branch, look at its `state`: `published` and `refused` are the answer, with the commit or the `reason`, and `approved` gives `open`. Make no new request.
+3. Else call `requestPublication(ctx.controller, <workspace>, { branch, title, body }, operationId)` and return its answer. It decides about the publication setting, the branch rules, the approval and an open request of the same branch (GIT-31, GIT-32, GIT-35). Do not repeat these rules here.
+4. A `failure` with `denied` and each `unknown` is the answer. `pullRequest` is the `address` in the record of `pullRequestKind` for this workspace and branch, if there is one (GIT-42).
 5. Register the handler in `AGENT_HANDLERS`, so that the method gets the same role check, limits and operation record as the others. In `supervisor-requests.ts`, remove the entry `agent.publish` of M3-S9-T08, thus the prefix `agent.` takes it.
 6. In `LINK_CATALOG`, give `agent.publish` the same two schemas that `agent.sync` has. T11b changes the sender.
 7. In the bench, `requestPublication` writes a real request record with `ask`, or gives `publishResult`.
@@ -976,8 +972,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `AGC-34: a publication of a task goes to its workspace` | `src/controller/agent-command/publish.test.ts` | `agent.publish` of `lead-shop` with the name `api` gives `open` and the branch. The request record has the `workspaceId` of `api-1`. |
-| `AGC-34: the next request gives the decision` | same | The test writes the decision `approved` into the record, and in a second bench `refused` with `too large`. The next `agent.publish` gives `published` with the commit, and `refused` with `too large`. There is one request record each time. |
-| `AGC-34: a new commit makes a new request after a decision` | same | After the decision, `commit("api-1", ...)`. `agent.publish` gives `open`. |
+| `AGC-34: the next request gives the decision` | same | The test writes the `state` `published` into the record, and in a second bench `refused` with the reason `too large`. The next `agent.publish` gives `published` with the commit, and `refused` with `too large`. There is one request record each time. |
+| `AGC-34: a new commit makes a new request after a decision` | same | After the `state` `refused`, `commit("api-1", ...)`. `agent.publish` gives `open`. |
 | `AGC-34: a task agent cannot publish a different workspace` | same | `agent.publish` of `api-1` with the name `web` gives `failure`, and there is no record. |
 
 **Acceptance**
@@ -1012,7 +1008,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `parseAgentArguments` in `src/agentcmd/commands/spawn.ts`: `parseAgentArguments(command: string, args: string[]): Outcome<{ words: string[]; options: Record<string, string | true | string[]> }, "usage">` (M5-S1-T10b)
   - `printOutcome` in `src/agentcmd/run.ts`: `printOutcome(io: AgentCommandIo, outcome: Outcome<unknown>, text: (value: unknown) => string): number` (M5-S1-T04)
   - `inboxEntries` in `src/controller/navigation/inbox-entries.ts`: `inboxEntries(facts: InboxFacts): InboxEntry[]` (M4-S4-T01)
-  - `readInboxFacts` in `src/controller/navigation/inbox-entries.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
+  - `readInboxFacts` in `src/controller/navigation/inbox-facts.ts`: `readInboxFacts(controller: Controller): InboxFacts` (M4-S4-T01)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
   - `AGENT_METHODS` in `src/shared/agent-requests.ts`: `const AGENT_METHODS: readonly string[]` (M5-S1-T01)
   - `answerAgentLine` in `src/supervisor/agent-relay.ts`: `answerAgentLine(line: string, link: OwnerLink, clock: Clock): Promise<string>` (M5-S1-T01b)
@@ -1033,7 +1029,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `AGC-34: publish prints the branch and that the request is open` | `src/agentcmd/commands/publish.test.ts` | `runInProcess("api-1", ["publish"])` and `runInProcess("lead-shop", ["publish", "api"])` each print `Branch: mindhead/` and `The request is open.`, with the code 0. The bare origin of the test has no new branch. |
-| `AGC-34: the next publish tells the decision` | same | The test writes `approved`, and in a second bench `refused` with `too large`. `publish` prints `Published:` with the commit, and `The person refused: too large` with the code 1. |
+| `AGC-34: the next publish tells the decision` | same | The test writes the `state` `published` into the record, and in a second bench `refused` with the reason `too large`. `publish` prints `Published:` with the commit, and `The person refused: too large` with the code 1. |
 | `AGC-34: the setting deny is a failure` | same | `publishResult` is `failure("denied", "The project permits no publication.")`. `exitCode` is 1, and `inboxEntries(readInboxFacts(controller))` has no entry `publication`. |
 | `AGC-34: a push that is not known is not a publication` | same | `publishResult` is `unknown("timeout", ...)`. `exitCode` is 2, and `stdout` has no `Published`. |
 | `AGC-34: publish goes through the common route` | same | `run("api-1", ["publish"])` as a real process gives `The request is open.`. |
@@ -1060,11 +1056,11 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/git-flow/decide-request.ts`; create `src/controller/git-flow/decision-news.test.ts`
 - Gives: none
 - Uses:
-  - `decideRequest` in `src/controller/git-flow/decide-request.ts`: `decideRequest(controller: Controller, requestId: string, input: { commit: string; approve: boolean; reason?: string }, actor: Actor): Promise<Outcome<{ approved: boolean; at: number }, "not_a_person" | "newer_commit" | "request_ended">>` (M3-S9-T09)
+  - `decideRequest` in `src/controller/git-flow/decide-request.ts`: `decideRequest(controller: Controller, requestId: string, input: { commit: string; approve: boolean; reason?: string }, actor: Actor): Promise<Outcome<{ approved: boolean; at: number }, DecisionRefusal>>` (M3-S9-T09)
   - `liveAgentNews` in `src/controller/agent-command/answers.ts`: `liveAgentNews(controller: Controller): AgentNews` (M5-S1-T08)
-  - `publicationRequestKind` in `src/shared/records/tasks.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord> // key [workspaceId, requestId]; commit, branch, title, body, decision?, actor?, reason?` (M0-S3-T06)
+  - `publicationRequestKind` in `src/shared/records/messages.ts`: `const publicationRequestKind: RecordKind<PublicationRequestRecord>` (M0-S3-T06b)
   - `newsOf` in `src/testing/agent-bench.ts`: `newsOf(workspace: string): string[] // a member of AgentBench; the texts of the news that wait` (M5-S1-T08)
-  - `publishForAgent` in `src/controller/agent-command/publish.ts`: `publishForAgent(ctx: AgentCommandContext, caller: AgentCaller, params: { name?: string; branch?: string; title?: string; body?: string }): Promise<Outcome<PublishAnswer>>` (M5-S4-T11)
+  - `publishForAgent` in `src/controller/agent-command/publish.ts`: `publishForAgent(ctx: AgentCommandContext, caller: AgentCaller, params: { name?: string; branch?: string; title?: string; body?: string }, operationId: string): Promise<Outcome<PublishAnswer>>` (M5-S4-T11)
   - `commit` in `src/testing/agent-bench.ts`: `commit(workspace: string, files: Record<string, string>): Promise<string> // a member of AgentBench; the commit identifier` (M5-S4-T01)
   - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `AgentNews` in `src/controller/agent-command/answers.ts`: `interface AgentNews { send(tx: Transaction, workspaceId: string, key: string, text: string): void } // one Mindhead news message; a key is sent one time` (M5-S1-T08)
@@ -1072,7 +1068,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 **Goal.** The agent that asked for a publication gets the decision of the person as one Mindhead news message.
 
 **Steps**
-1. In the transaction of `decideRequest` that writes the decision, call `send` of `liveAgentNews(controller)` for the workspace of the request. The key is `publication:<request identifier>:<commit>`.
+1. In the transactions of `decideRequest` that write the `state` `published` and the `state` `refused`, call `send` of `liveAgentNews(controller)` for the workspace of the request. The key is `publication:<request identifier>:<commit>`.
 2. The text for an approval is `The person approved the publication of <branch> with the commit <first 12 digits>. Run mindhead publish to see the result.`. For a refusal it is `The person refused the publication of <branch>: <reason>`. Without a reason, the second part is `no reason given`.
 3. A `failure` of `decideRequest`, for example for a newer commit, writes no decision and sends nothing. The setting `allow` makes no decision of a person and sends nothing.
 
@@ -1080,7 +1076,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `AGC-34: a refusal reaches the agent one time` | `src/controller/git-flow/decision-news.test.ts` | `agent.publish` of `api-1` gives `open`. `decideRequest` with `approve: false` and `too large` gives `newsOf("api-1")` one text with `too large`. A second call gives a `failure`, and there is still one text. |
+| `AGC-34: a refusal reaches the agent one time` | `src/controller/git-flow/decision-news.test.ts` | `agent.publish` of `api-1` gives `open`. `decideRequest(controller, <request>, { commit, approve: false, reason: "too large" }, { kind: "person", client: "test" })` gives `newsOf("api-1")` one text with `too large`. A second call gives a `failure`, and there is still one text. |
 | `AGC-34: an approval of an old commit tells nothing` | same | After `commit("api-1", ...)`, `decideRequest` with the earlier commit gives `failure`. `newsOf("api-1")` is `[]`. |
 
 **Acceptance**
@@ -1108,8 +1104,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `syncResult` in `src/testing/agent-bench.ts`: `syncResult?: Outcome<SyncAnswer> // a member of AgentBench; replaces the answer of syncOrigin`
 - Uses:
   - `SyncAnswer` in `src/controller/git-flow/sync.ts`: `type SyncAnswer = { reference: string; commit: string; missing: Outcome<number>; refreshed: { ok: true } | { ok: false; cause: string; ageMs: number | "not_known" } }` (M2-S7-T09)
-  - `syncWorkspace` in `src/controller/git-flow/sync.ts`: `syncWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<SyncAnswer, "refused">>` (M2-S7-T09)
-  - `lifecycleDeps` in `src/controller/lifecycle/start.ts`: `lifecycleDeps(controller: Controller): LifecycleDeps` (M2-S7-T01)
+  - `syncWorkspace` in `src/controller/git-flow/sync.ts`: `syncWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<SyncAnswer, string>>` (M2-S7-T09)
   - `AGENT_HANDLERS` in `src/controller/agent-command/dispatch.ts`: `const AGENT_HANDLERS: Record<string, AgentHandler>` (M5-S1-T01)
   - `AGENT_COMMAND_RUNNERS` in `src/agentcmd/run.ts`: `const AGENT_COMMAND_RUNNERS: Record<string, (args: string[], io: AgentCommandIo) => Promise<number>>` (M5-S1-T01b)
   - `sendAgentRequest` in `src/agentcmd/run.ts`: `sendAgentRequest(io: AgentCommandIo, method: string, params: unknown): Promise<Outcome<unknown>>` (M5-S1-T01b)
@@ -1122,7 +1117,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 **Goal.** `mindhead sync` updates `origin/<main branch>` in the workspace and tells how many commits the branch lacks.
 
 **Steps**
-1. In `workspace-operations.ts`, add `syncOrigin`, which calls `syncWorkspace(lifecycleDeps(controller), workspaceId)`. This function refreshes the mirror and changes only `refs/remotes/origin/<main branch>` in the workspace (GIT-23).
+1. In `workspace-operations.ts`, add `syncOrigin`, which calls `syncWorkspace(controller.lifecycle, workspaceId)`. This function refreshes the mirror and changes only `refs/remotes/origin/<main branch>` in the workspace (GIT-23).
 2. Add the handler of `agent.sync` to `AGENT_HANDLERS`. It takes no parameter and gives the `SyncAnswer` for the workspace of the caller.
 3. In `sync.ts`, add the entry `sync`. For `refreshed.ok` `true`, print `origin/<main branch> is at <first 12 digits>.` and `Your branch lacks <n> commits.`. For `n` above 0, also print `Next step: git merge origin/<main branch>`.
 4. If `missing` is not a `success`, print `It is not known how many commits your branch lacks.` and never 0 (GIT-30).
@@ -1220,23 +1215,24 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `writeScriptedDefinition` in `src/testing/scripted-harness/definition.ts`: `writeScriptedDefinition(configDir: string): Promise<void>` (M3-S3-T02)
+  - `writeScriptedDefinition` in `src/testing/scripted-harness/definition.ts`: `writeScriptedDefinition(directories: MindheadDirectories): Promise<void>` (M3-S3-T02b)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `ORCHESTRATE_COMMANDS` in `src/cli/commands/orchestrate.ts`: `const ORCHESTRATE_COMMANDS: CommandSpec[]` (M5-S2-T01b)
   - `TASK_COMMANDS` in `src/cli/commands/tasks.ts`: `const TASK_COMMANDS: CommandSpec[]` (M5-S2-T09b)
   - `INBOX_COMMANDS` in `src/cli/commands/inbox.ts`: `const INBOX_COMMANDS: CommandSpec[]` (M3-S9-T12b)
+  - `startServe` in `src/testing/run-cli.ts`: `startServe(home: string, options?: { args?: string[]; env?: Record<string, string> }): Promise<{ url: string; pid: number; stop(): Promise<number> }>` (M3-S2-T02)
+  - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
 
 **Goal.** A scripted orchestrator accepts the work of two tasks in real workspaces, with a test run and a conflict.
 
 **Steps**
-1. In `acceptance.test.ts`, use `forEachTarget("acceptance", (target) => { ... })`, `serveController` and the harness `scripted`. The project of `makeGitRepository` has the test command `sh test.sh`. This file has `test ! -e broken`.
+1. In `acceptance.test.ts`, use `forEachTarget("acceptance", (target) => { ... })`, `startServe(target.home)` and the harness `scripted`. The project of `makeGitRepository` has the test command `sh test.sh`. This file has `test ! -e broken`.
 2. Test 1: the orchestrator plans `one`, which commits `one.txt`. After its report, the orchestrator runs `$ mindhead accept one`, gets the news of the test run and runs it again.
 3. Test 2: `two` and the orchestrator each commit a different line 1 of the file README. `$ mindhead accept two` shows the conflict. The orchestrator writes the file, runs `git add` for it and `git commit --no-edit`, and accepts again.
-4. In `demo-m5-s4.ts`, start `dist/mindhead serve` on a temporary `MINDHEAD_HOME`. Step 1 plans two tasks. Step 2 prints `mindhead diff` and `mindhead take` of the first one. Step 3 accepts it and prints the message about the tests, the news and `is done.`.
+4. In `demo-m5-s4.ts`, start `dist/mindhead serve` on a temporary `MINDHEAD_HOME`, after `writeScriptedDefinition` for the `resolveDirectories` of this home. Step 1 plans two tasks. Step 2 prints `mindhead diff` and `mindhead take` of the first one. Step 3 accepts it and prints the message about the tests, the news and `is done.`.
 5. Step 4: the second task commits the file `broken`. Print the refusal, run `mindhead task except <task> <commit> "known fault"` as the person, and print `is done.`. Step 5 prints `mindhead tasks` with two `done` tasks and `git log --oneline` of the orchestrator.
 6. Step 6: the orchestrator removes `broken`, commits and runs `$ mindhead publish`. Answer `mindhead approve` through `runWithAnswer`, and print the log of the origin.
 7. Print `STEP <n> OK: <text>` after each step and `M5-S4 DEMO PASSED` as the last line. Exit with 1 at the first step that fails. Remove all objects at the end, also after a failure.
