@@ -13,7 +13,7 @@ This specification tells you what each engine command must return and how the co
 
 This specification includes:
 
-- the three results of an engine command
+- the three results of each operation on a remote object
 - the lists of containers that the controller reads from an engine
 - the use that the controller can make of each result
 - the host checks
@@ -28,10 +28,11 @@ These subjects are in other specifications:
 - the arguments of the commands that make a container: Containers and Nested engine
 - the state in the window and its connections: Client state.
 
-The requirements apply to each engine command that ends with an answer.
+ENG-1 and ENG-35 apply to each operation on a remote object. All other specifications use these three results and these words.
+The other requirements apply to each engine command that ends with an answer.
 They do not apply to the `exec -i` command that carries a link, because that command has no end of its own.
 TRN-27 to TRN-35 of Transport apply to that command.
-No specification includes the results of the git commands that move commits through `exec -i`.
+For the git commands that move commits through `exec -i`, refer to GIT-28 and GIT-29 of Git flow.
 
 ## 3. Terms
 
@@ -57,12 +58,13 @@ No specification includes the results of the git commands that move commits thro
 | time limit | The maximum time between the start and the end of a command or a request. |
 | idle limit | The maximum time during which a command can give no output. |
 | wait limit | The maximum time that a collected command can wait before it starts. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
-| success | The result when the engine did the command and the controller read the full answer. |
-| failure | The result when the answer of the engine shows that the engine did not do the command. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
+| success | The result when the answer shows that the operation occurred, and the controller read the full answer. |
+| failure | The result when the answer shows that the operation did not occur. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| remote object | An object that the controller cannot read or change directly, for example a host, a container, a workspace, a git host or a provider. |
 | absent | The answer of the engine that there is no such object. This answer is a success of a read. |
-| cause | The reason for a not-known result. Table 1 of Engine results gives the causes. |
+| cause | The reason for a failure or for a not-known result. Table 1 of Engine results gives the causes for engine commands. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | check interval | The time between two host checks of one host. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
@@ -76,6 +78,8 @@ No specification includes the results of the git commands that move commits thro
 | owner | The one controller that has permission to control a workspace. |
 | image | The initial files for a container. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
 
 ## 4. Concepts
 
@@ -121,6 +125,20 @@ Some commands, for example `docker info`, can also give data about the program i
 This data does not show that the service operates.
 
 ### The three results
+
+An operation on a remote object has exactly one of three results:
+
+- Success: the answer shows that the operation occurred.
+- Failure: the answer shows that the operation did not occur.
+- Not known: there is no answer, or the answer is not readable. The operation can still occur later.
+
+A failure and a not-known result are different for the next step.
+After a failure, the controller can do the operation again.
+After a not-known result, it must first examine the effect, because a second operation can do harm.
+
+These results apply to a command of the engine, a request on the link, a git operation and a call to a provider.
+The mark `maybe` of Delivery is the not-known result for the delivery of one message.
+The tables below give the details for an engine command.
 
 Table 1: The causes of a not-known result
 
@@ -209,7 +227,7 @@ A clear statement that the value is not known, with the cause, tells the person 
 
 ### The three results
 
-- **ENG-1** The controller must give each engine command exactly one of these results: success, failure or not known.
+- **ENG-1** The controller must give each operation on a remote object exactly one of these results: success, failure or not known.
 - **ENG-2** The controller must give each engine command a time limit.
 - **ENG-3** If an engine command does not end before its time limit, the controller must give the result not known.
 - **ENG-4** If the controller gets no connection to the host, the controller must give the result not known.
@@ -218,6 +236,7 @@ A clear statement that the value is not known, with the cause, tells the person 
 - **ENG-32** If the controller stops an engine command or ends its wait, the controller must give the result not known.
 - **ENG-33** If the connection to the host breaks before the command ends, the controller must give the result not known.
 - **ENG-34** If the host does not start the engine program, the controller must give the result not known.
+- **ENG-35** If a remote object gives no answer or no readable answer, the controller must give the result not known.
 - **ENG-7** The controller must keep the text of the engine with each failure.
 - **ENG-8** The controller must keep the cause with each not-known result.
 
@@ -272,7 +291,7 @@ The test engine can also give the answers of a connection that fails or breaks.
 
 | Requirement | Procedure |
 | --- | --- |
-| ENG-1 | For each engine command, set the test engine to each condition of table 1. Make sure that the controller gives exactly one result. |
+| ENG-1 | For each engine command, set the test engine to each condition of table 1. Make sure that the controller gives exactly one result. Repeat with a call to a supervisor, a git operation with the origin and a question to a provider: one success, one refusal and one without an answer. |
 | ENG-2 | Do a start and a removal of a workspace. Make sure that each recorded engine command has a time limit. |
 | ENG-3 | Set the test engine to give no answer to `inspect`. Make sure that the result is not known with the cause "Time limit". |
 | ENG-4 | Set the test engine to give no connection to the host. Make sure that the result is not known with the cause "No connection to the host". |
@@ -305,6 +324,7 @@ The test engine can also give the answers of a connection that fails or breaks.
 | ENG-32 | Set the test engine to give no answer. Cancel one engine command, and let one reach its idle limit and one its wait limit. Make sure that each result is not known, with the correct cause. |
 | ENG-33 | Set the test engine to break the connection after a part of the output. Make sure that the result is not known with the cause "No connection to the host". |
 | ENG-34 | Remove the engine program from the host after the first host check. Send an engine command. Make sure that the result is not known with the cause "No engine program". |
+| ENG-35 | Make a supervisor, a git host, a provider and a package registry give no answer, one at a time. Repeat with an answer that has no end. Make sure that each result is not known. |
 
 ## 7. Open items
 

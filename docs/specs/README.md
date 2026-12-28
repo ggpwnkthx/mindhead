@@ -59,6 +59,7 @@ A directory contains the specifications of one domain.
 
 The [glossary](glossary.md) gives one definition for each technical name.
 The [open items](open-items.md) list the decisions that the specifications need.
+The [decisions](decisions.md) are in the requirements, but the project owner did not make them. The project owner can confirm or reverse each one.
 
 ## Design rules
 

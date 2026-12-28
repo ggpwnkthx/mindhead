@@ -10,7 +10,7 @@ An agent can run code that can damage the host. The controller does an audit of 
 ## 2. Scope
 
 This specification covers workspace containers and their startup audit.
-No specification covers assessment containers.
+For assessment containers, see SKL-28 to SKL-30 of Skills.
 
 - For exceptions in the engine container, see NST-20 to NST-32 of Nested engine.
 - For destination rules, see EGR-12 to EGR-32 of Network access.
@@ -286,12 +286,7 @@ The kernel status has these fields.
 
 ## 7. Open items
 
-1. **Git references in the shared volume.**
-   Which git references can a workspace read from the read-only volume that workspaces of one project share on a host?
-   - Option A: all references of the project.
-   - Option B: only the references that the checkout needs.
-   - Recommendation: option B, because it protects the other branches.
-2. **The supervisor report for the second audit.**
+1. **The supervisor report for the second audit.**
    Can the second audit use the first supervisor report?
    - Option A: use the first report again.
    - Option B: get a new report.

@@ -17,21 +17,21 @@ This specification includes:
 - the first start
 - the directories in which Mindhead keeps its configuration, its state and its data
 - the upgrade of Mindhead when workspaces run
-- the backup, the recovery from a backup and the move to a different machine
+- the backup, the recovery from a backup and the machine move
 - the uninstallation, with the objects on hosts
 - the releases: versions, change lists, checksums and signatures.
 
 This specification does not include:
 
-- the schema version, the migration and the refusal of newer data. Refer to Store.
-- the images of workspaces and how the controller builds them. Refer to Images.
-- the versions of harnesses. Refer to Harnesses.
-- how a person adds, examines and removes one host. Refer to Hosts.
-- the removal of one workspace and its snapshot. Refer to Lifecycle and Snapshot.
-- the commands of the CLI in full. Refer to Command line.
-- the records and the stored files in detail. Refer to Data model.
-- the supported platforms. Refer to Product definition.
-- the logs. Refer to Diagnostics.
+- the schema version, the migration and the refusal of newer data. Refer to STO-12 to STO-19 of Store.
+- the images of workspaces and how the controller builds them. Refer to IMG-20 to IMG-27 of Images.
+- the versions of harnesses. Refer to HRN-15 to HRN-31 of Harnesses.
+- how a person adds, examines and removes one host. Refer to HST-1 to HST-15 and HST-49 of Hosts.
+- the removal of one workspace and its snapshot. Refer to LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot.
+- the commands of the CLI in full. Refer to CLI-1 to CLI-50 of Command line.
+- the records and the stored files in detail. Refer to DAT-9 and DAT-34 of Data model.
+- the supported platforms. Refer to PRD-27 to PRD-33 of Product definition.
+- the logs. Refer to DGN-1 to DGN-15 of Diagnostics.
 - packages for the package managers of operating systems. No specification includes them.
 
 ## 3. Terms
@@ -70,10 +70,9 @@ This specification does not include:
 | login | A credential for an account, or a set of credential files for a project. |
 | key | A secret value that gives a program access to a service. |
 | credential | Data that gives a program access to a service. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | absent | The answer of the engine that there is no such object. This answer is a success of a read. |
 | automatic run | A set of checks that a build service starts without a person. |
-| status page | The document in which the project tells what it tested and what it did not test. |
 | client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
 | control socket | The local socket of `ssh` that lets many commands use one connection. |
 | end-to-end suite | The set of tests that use the whole product on a real engine. |
@@ -91,7 +90,7 @@ This specification does not include:
 | turn | The work of an agent in response to one input. |
 | unreadable file | A file or a directory that the supervisor cannot read. |
 | person | A human who uses Mindhead. |
-| project | A git repository that the controller knows, together with its settings. |
+| project | A repository source and the settings for the workspaces that use it. |
 | platform | An operating system together with a processor type. |
 | program file | One file that contains all of Mindhead for one platform and that the operating system can start. |
 | source distribution | The source code of Mindhead, with the list of the packages that it needs. |
@@ -108,8 +107,13 @@ This specification does not include:
 | backup recovery | The operation that puts the contents of a backup file into the Mindhead directories. |
 | backup description | The part of a backup file with the product version, the schema version, the time, the machine identifier and a checksum of each other part. |
 | machine identifier | A value in a backup file that identifies the machine on which the person made the backup. |
-| move | A backup on one machine and a backup recovery on a different machine, after which only the new machine controls the workspaces. |
+| move | A restart of an idle agent in a new version of its harness, in the same conversation. |
+| machine move | A backup on one machine and a backup recovery on a different machine, after which only the new machine controls the workspaces. |
 | uninstallation | The operation that deletes Mindhead, its directories and its objects on hosts. |
+| use case | A result that a user gets from the product, with a short example. |
+| first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
+| secret value | A credential, a secret, the server token or a sign-in code. |
+| local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
 
 ## 4. Concepts
 
@@ -220,7 +224,7 @@ The controller then compares its records with the objects on the hosts.
 A workspace that came after the backup has no record. The controller finds it through adoption.
 A workspace that a person removed after the backup has a record but no objects.
 
-### 4.7 A move to a different machine
+### 4.7 The machine move
 
 A person gets a new machine and wants to continue there with the same workspaces.
 A backup on the old machine and a backup recovery on the new machine give the new controller the same controller identifier.
@@ -228,7 +232,7 @@ The new controller is thus the owner of the workspaces on remote hosts.
 
 Three conditions are important:
 
-- Two controllers with the same controller identifier can give contrary commands to one workspace. After a move, only one of them must control workspaces.
+- Two controllers with the same controller identifier can give contrary commands to one workspace. After a machine move, only one of them must control workspaces.
 - The workspaces on the local host of the old machine do not move. Their volumes are in the engine of the old machine.
 - The `ssh` configuration and the keys of the person are not a part of Mindhead. The person moves them separately.
 
@@ -277,12 +281,10 @@ The most important parts of the change list are a new schema version, a new prot
 ### Upgrade
 
 - **INS-15** A newer controller must start with the Mindhead directories of each older release that its change list names.
-- **INS-16** The controller must not stop, start again or change a `running` workspace because of an upgrade.
+- **INS-16** The controller must not stop, start again or change a `running` workspace because of an upgrade, except for a move.
 - **INS-17** If a supervisor has a different protocol version, each client must show that the workspace needs a restart.
 - **INS-18** If the CLI and the server have different versions, the CLI must show the two versions and the next step.
-- **INS-19** If the controller cannot read a settings file, it must not use default values in its place.
 - **INS-20** The controller must not write a settings file that it cannot read, and must give the position of the error.
-- **INS-21** If a settings file has an unknown setting, the controller must keep that setting and name it in a warning.
 - **INS-22** During a migration, the CLI must tell the person that a migration is in progress.
 - **INS-23** The CLI must give a command that puts a store copy in the place of the store.
 
@@ -295,15 +297,15 @@ The most important parts of the change list are a new schema version, a new prot
 - **INS-28** The backup file must contain each saved work of each mirror.
 - **INS-29** The backup command must tell the person that the volumes of the workspaces are not in the backup file.
 
-### Backup recovery and move
+### Backup recovery and machine move
 
 - **INS-30** The backup recovery must refuse a backup file with a part that does not agree with its checksum.
 - **INS-31** The backup recovery must refuse to start if a controller runs with the same Mindhead directories.
 - **INS-32** If the Mindhead directories contain data, the backup recovery must keep a copy of that data before it writes.
 - **INS-33** After a backup recovery, the controller must not remove an object because the store has no record of it.
-- **INS-34** Before a move, the backup command must list each workspace on the local host of the old machine.
+- **INS-34** Before a machine move, the backup command must list each workspace on the local host of the old machine.
 - **INS-35** On a different machine, the controller must keep the records of those workspaces and show them as not moved.
-- **INS-14** After a move, the controller on the old machine must refuse each command that changes a workspace.
+- **INS-14** After a machine move, the controller on the old machine must refuse each command that changes a workspace.
 
 ### Releases
 
@@ -326,6 +328,10 @@ The most important parts of the change list are a new schema version, a new prot
 - **INS-49** If an object stays on a host, the uninstallation must not report that it is complete.
 - **INS-50** At its end, the uninstallation must tell the person that each login stays valid at its provider.
 
+HRN-32 to HRN-34 of Harnesses give the conditions for a move. INS-16 does not apply to it.
+PRJ-24 to PRJ-27 of Projects give the rules for a settings file that is not correct.
+The numbers INS-19 and INS-21 are out of use.
+
 ## 6. Verification
 
 The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engine for the other procedures.
@@ -346,13 +352,12 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
 | INS-11 | Start the controller with an engine that answers, then with no engine program. Then use an engine program whose service does not answer. Make sure that the reports are found, absent and not known. |
 | INS-12 | Start the controller on a machine without an engine. Make sure that the window opens and shows the step that adds a remote host. |
 | INS-13 | Remove `git` from the command path. Start the CLI. Make sure that the message names `git` and the use cases. Repeat with `ssh`. |
-| INS-14 | Do a move. Start the controller on the old machine and send a stop command for a workspace. Make sure that the controller refuses it and gives the move as the cause. |
+| INS-14 | Do a machine move. Start the controller on the old machine and send a stop command for a workspace. Make sure that the controller refuses it and gives the machine move as the cause. |
 | INS-15 | Make Mindhead directories with the oldest release that the change list names. Start the new release. Make sure that all hosts, projects and workspaces are there. |
 | INS-16 | Start three workspaces with an agent in a turn. Replace the program file and start the controller. Make sure that each container has the same identifier and that each agent process still runs. |
 | INS-17 | Set a test supervisor to a different protocol version. Start the controller. Make sure that each client shows that the workspace needs a restart, and that the controller sends no restart. |
 | INS-18 | Start the server of the old release. Run a command with the CLI of the new release. Make sure that the output gives the two versions and the command that starts the new server. |
-| INS-19, INS-20 | Put a syntax error into each settings file, one at a time. Start the controller and change a setting. Make sure that the file stays the same and that the message gives the file, the line and the column. |
-| INS-21 | Add an unknown setting to a settings file. Start the controller and change a different setting. Make sure that the unknown setting is still in the file and that a warning names it. |
+| INS-20 | Put a syntax error into each settings file, one at a time. Start the controller and change a setting. Make sure that the file stays the same and that the message gives the file, the line and the column. |
 | INS-22 | Make a migration take 10 seconds. Start the CLI. Make sure that it prints a message about the migration before the migration ends. |
 | INS-23 | Do an upgrade with a migration. Run the command. Start the old release. Make sure that it starts with the records from before the migration. |
 | INS-24 | Run the backup command. List the parts of the backup file. Make sure that they are the parts of table 2. |
@@ -365,7 +370,7 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
 | INS-31 | Start the controller. Start the backup recovery for the same directories. Make sure that it refuses and names the process. |
 | INS-32 | Start the backup recovery for directories that contain a store. Make sure that a copy of the old directories is there and that the output gives its path. |
 | INS-33 | Make a backup. Start a new workspace. Do a backup recovery. Make sure that the containers and the volumes of the new workspace stay and that the controller shows the workspace. |
-| INS-34 | Start a workspace on the local host and one on a remote host. Run the backup command for a move. Make sure that the output lists only the local workspace. |
+| INS-34 | Start a workspace on the local host and one on a remote host. Run the backup command for a machine move. Make sure that the output lists only the local workspace. |
 | INS-35 | Do the backup recovery of that backup file on a second machine. Make sure that the record of the local workspace is there, with the words "not moved", and that no removal starts. |
 | INS-36 | Calculate the SHA-256 checksum of each program file of a release. Compare each one with the published value. |
 | INS-37 | Examine the signature of the checksums with the public key of the project. Change one checksum. Make sure that the examination then fails. |
@@ -387,7 +392,7 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
 1. **The names of the commands, for INS-23, INS-24, INS-30 and INS-43.**
    - Option A: `mindhead backup <file>`, `mindhead recover <file>`, `mindhead downgrade` and `mindhead uninstall`.
    - Option B: one command `mindhead self` with the subcommands `backup`, `recover`, `downgrade` and `uninstall`.
-   - Recommendation: option A. Command line then has the commands in its table.
+   - Recommendation: option A. Table 1 of Command line then gets the commands, and CLI-9 of Command line gives their form.
 2. **The releases from which a direct upgrade is possible, for INS-15.**
    - Option A: each release of the same main version and of the main version before it.
    - Option B: each release of the last 12 months.
@@ -403,10 +408,10 @@ The procedures use a real engine for INS-33, INS-46 and INS-47, and a test engin
    - Option B: on request, with encryption by a passphrase of the person.
    - Option C: on request, without encryption.
    - Recommendation: option B.
-5. **How the old machine stops after a move, for INS-14.**
-   - Option A: the backup command for a move writes a mark into the old store. The old controller then refuses changes until a person cancels the move.
+5. **How the old machine stops after a machine move, for INS-14.**
+   - Option A: the backup command for a machine move writes a mark into the old store. The old controller then refuses changes until a person cancels the machine move.
    - Option B: the new machine gets a new controller identifier and does a takeover of all workspaces. Refer to open item 7 of Store.
-   - Recommendation: option A, because it needs no host that answers at the time of the move.
+   - Recommendation: option A, because it needs no host that answers at the time of the machine move.
 6. **The signature of a release, for INS-37.**
    - Option A: a signature with a key that the project keeps offline.
    - Option B: a signature with a short-lived certificate of the build service and a public record.

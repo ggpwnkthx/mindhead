@@ -20,12 +20,12 @@ This specification includes:
 
 This specification does not include:
 
-- the delivery of a text to an agent and the message queue. Refer to Delivery.
-- the start of a workspace. Refer to Lifecycle.
-- the setup command and the test command of a project. Refer to Projects.
-- the names and the options of the commands of a person. Refer to Command line.
-- the pages for templates and schedules in the window. Refer to Navigation.
-- the use of skills. Refer to Skills.
+- the delivery of a text to an agent and the message queue. Refer to DLV-13 to DLV-35 of Delivery.
+- the start of a workspace. Refer to LFC-14 to LFC-16 of Lifecycle.
+- the setup command and the test command of a project. Refer to PRJ-20 and PRJ-21 of Projects.
+- the names and the options of the commands of a person. Refer to CLI-22 and CLI-26 of Command line.
+- the pages for templates and schedules in the window. Refer to NAV-39 and NAV-44 of Navigation.
+- the use of skills. Refer to SKL-1 to SKL-5 of Skills.
 
 ## 3. Terms
 
@@ -64,6 +64,9 @@ This specification does not include:
 | scheduled time | One time at which a schedule must have an effect. |
 | schedule run | The effect of a schedule for one scheduled time, with its result. |
 | missed time | A scheduled time at which the controller did not operate. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| setup command | The command of a project that prepares a new workspace before the agent starts. |
+| test command | The command of a project that starts its tests. |
 
 ## 4. Concepts
 
@@ -133,7 +136,7 @@ Each schedule run has one of these results:
 | `started` | The workspace has its agent, or the message is in the message queue. |
 | `failed` | The controller did not succeed. The record has the cause. |
 | `skipped` | The controller did not try, because of a rule in this specification. The record has the rule. |
-| `unknown` | The controller stopped during the schedule run, and the store does not tell the result. |
+| `not known` | The controller stopped during the schedule run, and the store does not tell the result. |
 
 The controller writes the schedule run before the action and the result after it.
 The schedule and the scheduled time together identify the schedule run.

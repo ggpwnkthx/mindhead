@@ -25,10 +25,10 @@ These subjects are in other specifications:
 - the containers, the seccomp profiles and the audit: Containers and Nested engine
 - the responsibilities of the controller and the supervisor: Components
 - the delivery of text to an agent: Delivery
-- the preview of a forwarded port: Preview.
-
-No specification includes the local listener that opens a forwarded port on the machine of the person.
-No specification includes the serial devices that use `device.open`.
+- the preview of a forwarded port: Preview
+- the local listener that opens a forwarded port on the machine of the person: Ports
+- the serial devices that use `device.open`: Devices
+- the time limit of each request: Link messages.
 
 ## 3. Terms
 
@@ -75,9 +75,12 @@ No specification includes the serial devices that use `device.open`.
 | volume | A file system that the engine manages and keeps when a container stops. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
 | test supervisor | A program for tests that gives set answers in the place of the supervisor. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | socket | A communication endpoint for a service. |
+| local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
+| SSH host key | The key with which an SSH server shows its identity. |
+| serial device | A device that sends and receives a sequence of bytes on a serial line, for example a board with a microcontroller. |
 
 ## 4. Concepts
 
@@ -133,7 +136,7 @@ The controller keeps no password for a host.
 
 No person can answer a question of `ssh` when the controller sends a command.
 The option `BatchMode=yes` makes `ssh` fail immediately, and not wait for a password or a passphrase.
-Some hosts always need an answer, for example a code from a telephone.
+Some hosts always need an answer, for example a code from a phone.
 For these hosts, the person uses the host login in a terminal.
 The host login opens the shared connections, and later commands use them without a question.
 
@@ -301,7 +304,7 @@ Thus it is not safe to send such a request again without a check.
 
 The usual time limit of a request is 60 seconds, and a caller can set a different value.
 The value 0 means that the request has no time limit.
-The commands of an agent use this value, because some of them wait for a person.
+Link messages gives the time limit of each request.
 
 ### Forwarded connections
 

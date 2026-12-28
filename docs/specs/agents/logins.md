@@ -42,6 +42,10 @@ For the audit of the containers of a workspace, refer to ISO-21 and ISO-22 of Co
 | terminal | The text interface that gives input to a program and shows its output. |
 | model | The software that selects actions from instructions and observations. |
 | audit | The set of checks that the controller does on the containers of a workspace. |
+| host login | The command `mindhead host login <name>`, with which a person opens the shared connections to a host. |
+| configuration directory | The directory in which the controller keeps the settings, the logins and the keys of the person. |
+| login policy | The value of a host that tells if account logins go to the workspaces on that host. |
+| local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
 
 ## 4. Concepts
 
@@ -157,51 +161,41 @@ After the controller saves the new credentials, it can send new workspace copies
 
 ### Original credentials
 
-- **LGN-1, LGN-2** Save an account login and a key. Examine the configuration directory of the controller. Expect separate files with mode `0600`.
-- **LGN-3** Sign in to a model account. Examine the stored login. Expect the provider identifier for the account.
-- **LGN-4, LGN-5** Change a test login in a workspace. Examine the controller copy. Expect no automatic change. Import the sign-in from that workspace. Expect the controller to read the login files from that workspace.
+| Requirement | Procedure |
+| --- | --- |
+| LGN-1, LGN-2 | Save an account login and a key. Examine the configuration directory of the controller. Expect separate files with mode `0600`. |
+| LGN-3 | Sign in to a model account. Examine the stored login. Expect the provider identifier for the account. |
+| LGN-4, LGN-5 | Change a test login in a workspace. Examine the controller copy. Expect no automatic change. Import the sign-in from that workspace. Expect the controller to read the login files from that workspace. |
 
 ### Credential copies
 
-- **LGN-6, LGN-7** Set up a ChatGPT login with an access token and a refresh token. Start Codex. Examine the workspace copy of its account file. Expect the original access token and an empty refresh field.
-- **LGN-8, LGN-9** Use the same ChatGPT login with OpenCode, Pi and Crush. Examine each harness entry. Expect its access token to match the original. Expect an empty refresh field.
-- **LGN-10** Start Claude Code with a selected Claude account. Examine the harness process environment. Expect the account token in `CLAUDE_CODE_OAUTH_TOKEN`.
-- **LGN-11, LGN-12, LGN-14, LGN-15** Configure a GitHub login and a different `COPILOT_GITHUB_TOKEN` key. Start Copilot CLI. Expect the key. Remove the key and start Copilot CLI again. Expect the full account token.
-
-  Simulate a GitHub response with no Copilot models. Start a different harness that accepts GitHub logins. Expect no GitHub model login.
-
-  Restore model access and mark the login for Git only. Start each harness again. Expect no GitHub model login.
-- **LGN-13, LGN-16** Share a Git login with one of two projects. Start one workspace in each project. Expect only the selected project's workspace to receive the Git credential file. Expect the user name and full token in that file.
-- **LGN-17, LGN-18, LGN-19** Configure a project login and an account login. Add a key for the harness. Set the host to `logins: false`. Start the workspace on that host.
-
-  Expect no account login in the new process environment. Expect neither login in `login.put`. Expect the selected key in the process environment.
+| Requirement | Procedure |
+| --- | --- |
+| LGN-6, LGN-7 | Set up a ChatGPT login with an access token and a refresh token. Start Codex. Examine the workspace copy of its account file. Expect the original access token and an empty refresh field. |
+| LGN-8, LGN-9 | Use the same ChatGPT login with OpenCode, Pi and Crush. Examine each harness entry. Expect its access token to match the original. Expect an empty refresh field. |
+| LGN-10 | Start Claude Code with a selected Claude account. Examine the harness process environment. Expect the account token in `CLAUDE_CODE_OAUTH_TOKEN`. |
+| LGN-11, LGN-12, LGN-14, LGN-15 | Configure a GitHub login and a different `COPILOT_GITHUB_TOKEN` key. Start Copilot CLI. Expect the key. Remove the key and start Copilot CLI again. Expect the full account token. Simulate a GitHub response with no Copilot models. Start a different harness that accepts GitHub logins. Expect no GitHub model login. Restore model access and mark the login for Git only. Start each harness again. Expect no GitHub model login. |
+| LGN-13, LGN-16 | Share a Git login with one of two projects. Start one workspace in each project. Expect only the selected project's workspace to receive the Git credential file. Expect the user name and full token in that file. |
+| LGN-17, LGN-18, LGN-19 | Configure a project login and an account login. Add a key for the harness. Set the host to `logins: false`. Start the workspace on that host. Expect no account login in the new process environment. Expect neither login in `login.put`. Expect the selected key in the process environment. |
 
 ### Transfer to workspaces
 
-- **LGN-20, LGN-22, LGN-23** Start a workspace with a project login file and a key for the harness. Give the harness an account token in its process environment.
-
-  Observe requests on the link. Examine the container configuration. Expect a login file transfer attempt before the harness terminal opens. Expect the harness key in the process environment through the link. Expect no harness key or account token in the container configuration.
-- **LGN-21** Start two workspaces that receive login files. Change a login on the controller. Expect a `login.put` transfer attempt through each link with the new login list.
-- **LGN-27, LGN-40, LGN-42** Start two workspaces on one host. Give each harness an account token in its process environment. Send login files to both workspaces.
-
-  Change the host policy to `logins: false`. Expect a `login.put` transfer attempt for each workspace. Expect each supervisor to remove the omitted login copies. Expect the harness processes with the account tokens to stop.
-- **LGN-24, LGN-25, LGN-26** Start with an unrelated entry in the file for a harness login entry. Send a complete login file and a harness login entry. Observe a rename from a complete temporary file with mode `0600`. Expect the unrelated entry to remain.
-
-  Repeat the transfer with the same credential revision and all credential data in place. Expect no rewrite of the credential data.
-- **LGN-28** Shut down a workspace normally after the supervisor installs login copies. Examine the home directory. Expect no login copies from that transfer.
+| Requirement | Procedure |
+| --- | --- |
+| LGN-20, LGN-22, LGN-23 | Start a workspace with a project login file and a key for the harness. Give the harness an account token in its process environment. Observe requests on the link. Examine the container configuration. Expect a login file transfer attempt before the harness terminal opens. Expect the harness key in the process environment through the link. Expect no harness key or account token in the container configuration. |
+| LGN-21 | Start two workspaces that receive login files. Change a login on the controller. Expect a `login.put` transfer attempt through each link with the new login list. |
+| LGN-27, LGN-40, LGN-42 | Start two workspaces on one host. Give each harness an account token in its process environment. Send login files to both workspaces. Change the host policy to `logins: false`. Expect a `login.put` transfer attempt for each workspace. Expect each supervisor to remove the omitted login copies. Expect the harness processes with the account tokens to stop. |
+| LGN-24, LGN-25, LGN-26 | Start with an unrelated entry in the file for a harness login entry. Send a complete login file and a harness login entry. Observe a rename from a complete temporary file with mode `0600`. Expect the unrelated entry to remain. Repeat the transfer with the same credential revision and all credential data in place. Expect no rewrite of the credential data. |
+| LGN-28 | Shut down a workspace normally after the supervisor installs login copies. Examine the home directory. Expect no login copies from that transfer. |
 
 ### Renewal
 
-- **LGN-29, LGN-30, LGN-31** Set up accounts with access token lifetimes of 2 and 10 days. Observe the scheduled renewal times. Expect renewal times of 1 and 3 days before expiration. Observe the controller clock for successive checks. Expect 60 seconds between checks.
-
-  Make a scheduled attempt fail. Keep the controller active. Expect at least 60 minutes before the next scheduled attempt for that login.
-- **LGN-32, LGN-33, LGN-34, LGN-35, LGN-36** Start renewal with an eligible local host and two eligible remote hosts. Expect a separate room on the local host. Examine the home and work mounts of the room. Expect `tmpfs`.
-
-  Observe the login transfer and the renewal command. Expect the original refresh token in the room before the command starts.
-
-  Repeat with the local host unavailable. Expect the room on the first eligible remote host.
-- **LGN-37, LGN-41** Return renewal files for a different account. Expect the controller to refuse the files. Repeat for the same account with a new token that expires 30 seconds before the current token. Expect the controller to refuse the renewal.
-- **LGN-38, LGN-39** Complete a renewal for a login that workspaces use. Expect the controller to save the new original before it sends copies. Expect a removal request for the room after the attempt. Repeat with a failed renewal. Expect a removal request for the room after that attempt.
+| Requirement | Procedure |
+| --- | --- |
+| LGN-29, LGN-30, LGN-31 | Set up accounts with access token lifetimes of 2 and 10 days. Observe the scheduled renewal times. Expect renewal times of 1 and 3 days before expiration. Observe the controller clock for successive checks. Expect 60 seconds between checks. Make a scheduled attempt fail. Keep the controller active. Expect at least 60 minutes before the next scheduled attempt for that login. |
+| LGN-32, LGN-33, LGN-34, LGN-35, LGN-36 | Start renewal with an eligible local host and two eligible remote hosts. Expect a separate room on the local host. Examine the home and work mounts of the room. Expect `tmpfs`. Observe the login transfer and the renewal command. Expect the original refresh token in the room before the command starts. Repeat with the local host unavailable. Expect the room on the first eligible remote host. |
+| LGN-37, LGN-41 | Return renewal files for a different account. Expect the controller to refuse the files. Repeat for the same account with a new token that expires 30 seconds before the current token. Expect the controller to refuse the renewal. |
+| LGN-38, LGN-39 | Complete a renewal for a login that workspaces use. Expect the controller to save the new original before it sends copies. Expect a removal request for the room after the attempt. Repeat with a failed renewal. Expect a removal request for the room after that attempt. |
 
 ## 7. Open items
 

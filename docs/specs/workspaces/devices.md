@@ -23,9 +23,9 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the request that opens a connection from the workspace, and its data limits: Transport
+- the request that opens a connection from the workspace, and its data limits: TRN-36 and TRN-43 to TRN-49 of Transport
 - the rule that no main container gets a device of the host: ISO-8 and ISO-34 of Containers
-- the workspace ports that a person opens: Ports
+- the workspace ports that a person opens: PRT-7 to PRT-9 of Ports
 - the removal of a project: Projects.
 
 These subjects are not a part of the product, and no specification includes them:
@@ -59,11 +59,12 @@ These subjects are not a part of the product, and no specification includes them
 | device port | The port on the loopback address of a workspace that leads to a serial device. |
 | additional identity | A second identity that a serial device shows when a different program runs on it. |
 | device session | One connection of a program in a workspace to a serial device. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | control character | A character that can change how a terminal or display shows text. |
 | orchestrator | The agent that divides a goal into tasks, plans them and examines the results. |
-| failure | The result when the answer of the engine shows that the engine did not do the command. |
+| failure | The result when the answer shows that the operation did not occur. |
 | record | One item in the store, with a kind and an identifier. |
+| text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
 
 ## 4. Concepts
 

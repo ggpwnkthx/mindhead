@@ -24,13 +24,13 @@ This specification includes:
 
 This specification does not include:
 
-- the pages, their addresses and their layout at each width. Refer to Navigation.
+- the pages, their addresses and their layout at each width. Refer to NAV-7 and NAV-39 of Navigation.
 - the words for states. Refer to CLS-41 to CLS-47 of Client state.
 - the focus after the chat finds a hit. Refer to CHT-32 and CHT-33 of Chat.
 - the selection of an element of the preview with the arrow keys. Refer to PRV-36 of Preview.
 - the machines, the browsers and the start of the screen reader suite. Refer to TST-23 to TST-27 of Tests.
 - the accessibility of the page that an agent builds. The project of the person decides it.
-- the output of the CLI. Refer to Command line.
+- the output of the CLI. Refer to CLI-41 to CLI-45 of Command line.
 - the languages of the window. No specification includes them.
 
 ## 3. Terms
@@ -50,7 +50,7 @@ This specification does not include:
 | terminal view | The part of the window that shows a terminal and accepts input for it. |
 | terminal screen | The copy of the terminal display that the server sends to the terminal view. |
 | turn | The work of an agent in response to one input. |
-| Inbox | The list of items from agents that need a person, for example a question or a report. |
+| Inbox | The part of the window with the needs list and the finished list. |
 | needs list | The list of items that need action from the person. |
 | preview | The part of the window that shows a port of a workspace. |
 | hit | The message that a search result or an address names. |
@@ -77,6 +77,7 @@ This specification does not include:
 | shortcut | A key or a set of keys that starts a function from each position. |
 | text copy | The lines of the terminal screen as usual text, which a screen reader can read. |
 | CSS pixel | The unit of length of the browser. Its size on the screen changes with the zoom. |
+| error message | The text that tells a person about an operation that failed. |
 
 ## 4. Concepts
 

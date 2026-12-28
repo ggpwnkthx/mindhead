@@ -69,6 +69,7 @@ These subjects are in other specifications:
 | write time limit | The maximum time between the start of a write and its result. |
 | engine command | One call of the engine program on a host. |
 | saved work | A snapshot that is in the mirror. |
+| state directory | The directory in which the controller keeps the store, the server contact file and the logs. |
 
 ## 4. Concepts
 

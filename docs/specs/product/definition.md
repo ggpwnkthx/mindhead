@@ -24,11 +24,11 @@ This specification includes:
 This specification does not include:
 
 - the requirements of each use case. Table 7 gives the specifications that have them.
-- the assets, the adversaries and the trust boundaries. Refer to Threat model.
-- how a person gets, upgrades and deletes Mindhead. Refer to Installation.
-- the limits of time and capacity. Refer to Performance.
-- the tests and the status page. Refer to Tests.
-- the definitions and the versions of harnesses. Refer to Harnesses.
+- the assets, the adversaries and the trust boundaries. Refer to THR-2 to THR-31 of Threat model.
+- how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-50 of Installation.
+- the limits of time and capacity. Refer to PRF-1 to PRF-22 of Performance.
+- the tests and the status page. Refer to TST-1 to TST-51 of Tests.
+- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-50 of Harnesses.
 - the price of the product and its license. No specification includes them.
 
 ## 3. Terms
@@ -58,17 +58,15 @@ This specification does not include:
 | takeover | The operation that makes a controller the owner of a workspace that it did not own. |
 | mirror | The git repository of a project that the controller keeps on its machine. |
 | origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
-| saved work | A snapshot that is in the mirror. |
 | login | A credential for an account, or a set of credential files for a project. |
 | key | A secret value that gives a program access to a service. |
 | provider | A service with an account or a key that a harness can use. |
 | skill | A separate set of instructions and files for a specific operation. |
 | preview | The part of the window that shows a port of a workspace. |
 | workspace server | A program in a workspace that answers HTTP requests on a port. |
-| Inbox | The list of items from agents that need a person, for example a question or a report. |
+| Inbox | The part of the window with the needs list and the finished list. |
 | board | The list of open tasks and their status. |
 | report | The message in which an agent gives its result. |
-| not known | The result when the controller cannot tell if the engine did the command. In this specification, the term also applies to an external system that gives no answer. |
 | end-to-end suite | The set of tests that use the whole product on a real engine. |
 | stand-in | A simple replacement that a test uses for a real component or service. |
 | status page | The document in which the project tells what it tested and what it did not test. |
@@ -101,19 +99,28 @@ This specification does not include:
 | WebSocket | A connection that carries messages in both directions after the initial HTTP request. |
 | person | A human who uses Mindhead. |
 | team | Two or more persons who use the same hosts or the same projects. |
-| project | A git repository that the controller knows, together with its settings. |
+| project | A repository source and the settings for the workspaces that use it. |
 | use case | A result that a user gets from the product, with a short example. |
 | external system | A machine, a program or a service that is not a part of Mindhead and that Mindhead works with. |
 | model service | A provider that runs models for a harness. |
-| git host | A service that keeps git repositories and merge requests, for example GitHub or GitLab. |
-| publication | The push of a branch of a workspace to the origin, with or without a merge request. |
+| git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
+| publication | The push of commits from the mirror to a branch of the origin. |
 | platform | An operating system together with a processor type. |
 | item | In this specification: a harness, an engine, a platform, a browser or a git host that has a support level. |
 | support level | The value `supported` or `experimental` that tells if an item passed its level tests. |
-| level tests | The tests that an item must pass before it gets the support level `supported`. Table 6 gives them. |
+| level tests | The tests that an item must pass before it gets the support level `supported`. Table 6 of Product definition gives them. |
 | real-model test | A test in which a harness does complete turns with a real model of a model service. |
 | first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
 | automatic contact | A connection from the controller to an external service that no command of a person started. |
+| deep examination | A host examination that also starts temporary containers and a nested container. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| pull request | A request on a git host to merge a branch. GitLab uses the name merge request. |
+| serial device | A device that sends and receives a sequence of bytes on a serial line, for example a board with a microcontroller. |
+| project setting | One value of a project that a person can change. |
+| model catalog | The list of facts about models, with a source and an age for each fact. |
+| screen text | The characters that a terminal shows at one time. |
+| saved command | One line for the shell that a person keeps and starts in a workspace. |
+| fault report | One file with diagnostic data that a person can attach to a description of a fault. |
 
 ## 4. Concepts
 
@@ -188,7 +195,7 @@ Table 2: The use cases of a person
 | UC-6 | Answer an agent | An agent asks a question or requests a publication. The Inbox shows the item, and the person answers. | `W`, `C` |
 | UC-7 | Examine the work | The person reads the changes, starts the tests of the project and sends comments about lines to the agent. | `W`, `C` |
 | UC-8 | Try the result | An agent starts a workspace server. The person opens its port on the local machine and sees the page in the preview. | `W`, `C` |
-| UC-9 | Publish the work | The person approves one commit. The controller pushes the branch and opens a merge request on the git host. | `W`, `C` |
+| UC-9 | Publish the work | The person approves one commit. The controller pushes the branch and opens a pull request on the git host. | `W`, `C` |
 | UC-10 | Use a remote host | The person adds a machine that `ssh` can reach. The controller examines it, and new agents run there. | `W`, `C` |
 | UC-11 | Sign in one time | The person signs in to a model service one time. Each agent on each host gets a copy of the login. | `W`, `C` |
 | UC-12 | Use containers in a workspace | An agent starts a database with `docker compose`. The containers run in the nested engine of the workspace. | `W`, `C` |
@@ -200,7 +207,7 @@ Table 2: The use cases of a person
 | UC-18 | Stop and remove a workspace | The person removes a workspace. The controller first saves the work in the mirror. | `W`, `C` |
 | UC-19 | Give instructions to all agents | The person keeps skills, templates and saved commands. The agents of the selected projects get them. | `W`, `C` |
 | UC-20 | Use a serial device | The person gives a board on the local machine to one agent. The agent writes a program to the board. | `W`, `C` |
-| UC-21 | Use the window from a different machine | The person starts the server with a listen address and opens the window on a telephone. | `W` |
+| UC-21 | Use the window from a different machine | The person starts the server with a listen address and opens the window on a phone. | `W` |
 | UC-22 | Find the cause of a fault | A start fails. The person reads the explanation, examines the host and makes a fault report. | `W`, `C` |
 | UC-23 | Maintain Mindhead | The person does an upgrade, makes a backup, moves to a new machine or deletes Mindhead. | `C` |
 | UC-24 | Monitor the model services | The person sees how much of each plan the agents used and when a usage limit ends. | `W`, `C` |
@@ -218,7 +225,7 @@ Table 3: The use cases of an agent and of an orchestrator
 | AC-1 | Agent | Ask a question | The agent needs a decision. It asks with `mindhead ask`, and the answer comes as a message. |
 | AC-2 | Agent | Give a report | The agent completes its task. It gives its result with `mindhead report`. |
 | AC-3 | Agent | Request a publication | The agent asks for the publication of its branch. A person decides. |
-| AC-4 | Agent | Divide a task | The agent starts other agents in workspaces of their own, if the project permits this. |
+| AC-4 | Agent | Divide a task | An agent that a person started starts other agents in workspaces of their own, if the project permits this. |
 | AC-5 | Agent | Use containers | The agent uses `docker` or `podman` in its workspace without more privileges. |
 | OC-1 | Orchestrator | Plan a goal | The orchestrator reads the goal and the guide. It makes tasks with dependencies. |
 | OC-2 | Orchestrator | Monitor the tasks | The orchestrator gets each report, each question and the board without a request. |
@@ -232,13 +239,13 @@ A person who reads this list knows what to get from a different product.
 
 - Mindhead is not a harness and contains no model. It runs harnesses of other makers.
 - Mindhead is not a model service. The person pays the model service directly.
-- Mindhead is not a git host. It uses the git host of the project for merge requests.
+- Mindhead is not a git host. It uses the git host of the project for pull requests.
 - Mindhead is not a code editor. The window shows files and lets a person make small changes.
 - Mindhead is not a build service. It starts the tests of a project only in a workspace.
 - Mindhead is not a hosted service. The maker of Mindhead operates no server for it.
 - Mindhead does not make machines. The person adds hosts that are available.
 - Mindhead has no accounts and no roles for persons. Each client with the server token has all rights.
-- Mindhead has no application for telephones. A telephone uses the window in a browser.
+- Mindhead has no application for phones. A phone uses the window in a browser.
 - Mindhead does not protect a host against a fault in its kernel. Refer to Threat model.
 - Mindhead does not work on a project without a git repository.
 
@@ -256,7 +263,7 @@ Figure 1 shows the systems that Mindhead works with.
 |               |   logins      |                 |      harness --> gate ---------+--> model service
 +---------------+---------------+                 +--------------------------------+    package registry
                 |
-                +--> git host, package registry, model catalog, skill source
+                +--> git host, package registry, model catalog, public repository
 ```
 
 Figure 1: The system context
@@ -272,12 +279,12 @@ Table 4: The external systems
 | Host | An SSH server and an engine. No program of Mindhead. | That the host answers. That it has no other users. That its clock is correct. That its engine keeps its version. |
 | Engine | The command-line program of Podman or Docker, with volumes, networks, labels, seccomp profiles and `exec` with standard input. | That an absent answer shows an absent object. That the text of an error stays the same. That user namespaces are available. |
 | Model service | An account or a key of the person. A route from the workspace to the service. | That the service is available. That no usage limit applies. That the output of a model is correct or safe. |
-| Git host | Git through SSH or HTTPS. For merge requests, the interface of a supported git host. | That the origin is available. That a branch stays the same between an approval and a push. That each origin has a git host interface. |
+| Git host | Git through SSH or HTTPS. For pull requests, the interface of a supported git host. | That the origin is available. That a branch stays the same between an approval and a push. That each origin has a git host interface. |
 | Browser | WebSocket connections and local storage. | That only one window is open. That the connection stays open. That the browser is on the machine of the controller. |
 | Harness | A program for a terminal that accepts a task prompt and can continue a conversation. Defined signals for the start and the end of a turn. | That its screen text stays the same in a new version. That a new version works. That it asks no question. That its data is true, because the agent can change it. |
 | Package registry | The packages of harnesses and of images, each with an integrity value. | That the registry is available. That a new package is safe. |
 | Model catalog | Names, numbers and one line of text for each model. | That the data is correct. That the text contains no instruction. |
-| Skill source | A git repository with skills that a person selected. | That a skill is safe. That its contents stay the same. |
+| Public repository | A git repository with skills that a person selected. | That a skill is safe. That its contents stay the same. |
 | Serial device | A serial port on the machine of the person. | That the device stays connected. That its program is safe. |
 
 ### 4.8 Support levels and the first complete case
@@ -300,7 +307,7 @@ Table 5: The supported platforms and the first complete case
 | Machine of the person | Linux on x64 | Open item 2 | Linux on arm64, macOS on arm64, macOS on x64 |
 | Host | Linux on x64, as the local machine and as a remote host through SSH | Open item 2 | Linux on arm64 |
 | Engine | Rootless Podman and rootful Docker | Open item 3 | Rootful Podman, rootless Docker, Podman on macOS |
-| Browser | A browser with the Chromium engine | Open item 4 | Firefox, Safari, browsers on telephones |
+| Browser | A browser with the Chromium engine | Open item 4 | Firefox, Safari, browsers on phones |
 | Harness | Claude Code | Open item 5 | Codex, then each other harness |
 | Git host | A git server without a git host interface, and one git host | Open item 6 | Each other git host |
 
@@ -312,10 +319,10 @@ Table 6: The level tests
 | Item | Level tests |
 | --- | --- |
 | Platform of the machine of the person | The unit suite and the end-to-end suite pass with the controller on that platform. |
-| Platform of a host, and engine | The end-to-end suite passes with that host and that engine as the test target. The deep examination of Diagnostics passes. |
+| Platform of a host, and engine | The end-to-end suite passes with that host and that engine as the test target. The deep examination of Hosts passes. |
 | Browser | The browser tests pass in that browser. |
 | Harness | The real-model test passes on each `supported` engine. |
-| Git host | A clone, a publication, a merge request and a changed branch pass against the real service. |
+| Git host | A clone, a publication, a pull request and a changed branch pass against the real service. |
 
 The real-model test of a harness has these steps, each with a real model:
 
@@ -356,7 +363,7 @@ Table 7: From a use case to its specifications
 | UC-19 | Skills, Prompts |
 | UC-20 | Devices, Transport |
 | UC-21 | Components, Server interface, Navigation, Accessibility, Threat model |
-| UC-22 | Diagnostics, Lifecycle, Engine results |
+| UC-22 | Diagnostics, Hosts, Lifecycle, Engine results |
 | UC-23 | Installation, Store |
 | UC-24 | Usage |
 | UC-25 | Search, Chat |
@@ -370,25 +377,24 @@ Table 7: From a use case to its specifications
 
 ### Users and use cases
 
-- **PRD-1** Mindhead must let one person do each use case of table 2 without help from a second person.
+- **PRD-1** The clients must let one person do each use case of table 2 without help from a second person.
 - **PRD-2** The window must let a person do each use case that table 2 marks with `W`.
 - **PRD-3** The CLI must let a person do each use case that table 2 marks with `C`.
 - **PRD-4** The agent command must let an agent or an orchestrator do each use case of table 3.
-- **PRD-5** Mindhead must not make an orchestrator use the window or the CLI for a use case of table 3.
-- **PRD-6** Mindhead must let two persons use one host at the same time, each with a controller of their own.
+- **PRD-5** The agent command must not make an orchestrator use the window or the CLI for a use case of table 3.
+- **PRD-6** The controller must operate correctly on a host that the controller of a different person also uses.
 
 ### Independence
 
-- **PRD-7** Mindhead must do each use case without an account or a server of the maker of Mindhead.
+- **PRD-7** The controller must do each use case without an account or a server of the maker of Mindhead.
 - **PRD-8** In an automatic contact, the controller must not send data about the person, a project or a workspace.
 - **PRD-9** The controller must show a list of all its automatic contacts, with the address and the purpose of each one.
 - **PRD-10** The controller must let a person set each automatic contact to off.
-- **PRD-11** Mindhead must run each harness only in a container that Mindhead made for it.
+- **PRD-11** The controller must run each harness only in a container that Mindhead made for it.
 - **PRD-12** The controller and the supervisor must send a prompt to a model only through a harness.
 
 ### External systems
 
-- **PRD-13** If an external system gives no answer, the controller must record the result as not known.
 - **PRD-14** If an external system gives no answer, the controller must continue each use case that does not need that system.
 - **PRD-15** If an external system gives no answer, the controller must tell the person which use cases stop.
 - **PRD-16** The controller must examine the form and the size of each answer from an external system before use.
@@ -404,23 +410,26 @@ Table 7: From a use case to its specifications
 - **PRD-23** The window must give its use cases in each browser that has the level `supported`.
 - **PRD-24** If the platform of its machine is not `supported`, the controller must tell the person this fact at each start.
 - **PRD-25** When a person adds a host, the controller must show the support level of its platform and its engine.
-- **PRD-26** If an engine is older than its minimum version, the controller must refuse the host and show the two versions.
+- **PRD-26** If an engine is below its minimum version, the controller must refuse workspaces on that host and show both versions.
 
 ### Support levels
 
-- **PRD-27** Mindhead must give each item exactly one support level, `supported` or `experimental`.
+- **PRD-27** The project must give each item exactly one support level, `supported` or `experimental`.
 - **PRD-28** The project must give the level `supported` only to an item that passed its level tests in that release.
 - **PRD-29** Until each item of the first complete case is `supported`, the project must give that level to no other item.
 - **PRD-30** Each client must show the word "experimental" adjacent to each `experimental` item that a person can select.
 - **PRD-31** The controller must use a `supported` harness as the default harness of a new project.
 - **PRD-32** The controller must not give a task of an orchestrator to an `experimental` harness unless the person permitted that harness.
 - **PRD-33** The real-model test must use a real model of a model service and no stand-in for the model.
-- **PRD-34** The controller must use a new version of a `supported` harness only after that version passed the level tests.
 - **PRD-35** The status page must list each item with its support level and the date of its level tests.
 
 ### Relation to the other specifications
 
 - **PRD-36** For each use case of tables 2 and 3, table 7 must name each specification that has its requirements.
+
+HRN-19 of Harnesses gives the tests that a new harness version must pass before an agent uses it.
+The number PRD-34 is out of use.
+ENG-35 of Engine results gives the result when an external system gives no answer. The number PRD-13 is out of use.
 
 ## 6. Verification
 
@@ -441,7 +450,6 @@ The other procedures use a test engine and stand-ins for the external systems, u
 | PRD-10 | Set each automatic contact to off. Repeat the procedure for PRD-9. Make sure that the controller opens no connection. |
 | PRD-11 | Start an agent, a sign-in and an assessment. List the processes on the machine of the person. Make sure that each harness process is in a container with the label `mindhead.managed`. |
 | PRD-12 | Put a stand-in in the place of the model service. Do UC-3, UC-11 and UC-14. Make sure that each prompt at the stand-in came from a harness process. |
-| PRD-13 | Make each external system of table 4 give no answer, one at a time. Make sure that the controller records not known and no value such as "absent" or "empty". |
 | PRD-14 | Make the git host give no answer. Start a task and send a message. Make sure that the two operations succeed. Repeat with the model catalog and the package registry. |
 | PRD-15 | Make the git host give no answer. Request a publication. Make sure that the person gets one message that names the git host and the publication. |
 | PRD-16 | Let each stand-in answer with data of an incorrect type and with 100 MiB of data. Make sure that the controller refuses each answer and continues its work. |
@@ -454,7 +462,7 @@ The other procedures use a test engine and stand-ins for the external systems, u
 | PRD-23 | Run the browser tests in each `supported` browser. Make sure that they pass. |
 | PRD-24 | Start the controller on a platform that is `experimental`. Make sure that the CLI and the window show this fact. Start it again. Make sure that they show it again. |
 | PRD-25 | Add a host with an `experimental` engine and a host with a `supported` engine. Make sure that each client shows the correct level for each host. |
-| PRD-26 | Set the test engine to report a version below the minimum. Add the host. Make sure that the controller refuses it and shows the version of the engine and the minimum version. |
+| PRD-26 | Set the test engine to report a version below the minimum. Add the host and start a workspace on it. Make sure that the controller refuses the start and shows the version of the engine and the minimum version. |
 | PRD-27 | List all harnesses, engines, platforms, browsers and git hosts that the product names. Make sure that each one has exactly one level. |
 | PRD-28 | For each `supported` item of a release, find the result of each level test in the records of that release. Make sure that each result is a pass. |
 | PRD-29 | Examine the list of a release in which one item of the first complete case is `experimental`. Make sure that no item outside that case is `supported`. |
@@ -462,7 +470,6 @@ The other procedures use a test engine and stand-ins for the external systems, u
 | PRD-31 | Add a new project with no settings. Make sure that its default harness is `supported`. |
 | PRD-32 | Let a scripted orchestrator select an `experimental` harness for a task. Make sure that the controller refuses. Permit the harness in the project settings. Make sure that the task starts. |
 | PRD-33 | Examine the record of the real-model test. Make sure that the requests went to the address of the model service and that no stand-in answered. |
-| PRD-34 | Publish a new version of a `supported` harness in a stand-in registry, with no test result. Start a workspace. Make sure that the agent uses the last version that passed. |
 | PRD-35 | Compare the status page with the list of the procedure for PRD-27. Make sure that each item is there with its level and a date. |
 | PRD-36 | For each use case, read the specifications that table 7 names. Make sure that each step of the example has a requirement in one of them. |
 
@@ -494,8 +501,8 @@ The other procedures use a test engine and stand-ins for the external systems, u
    - Option B: GitLab.
    - Option C: Gitea.
    - Recommendation: option A, because most persons use it. The level tests then need an account at the real service.
-7. **The window on a telephone, for UC-21.**
-   - Option A: the window on a telephone is `experimental` until the browser tests include a telephone.
+7. **The window on a phone, for UC-21.**
+   - Option A: the window on a phone is `experimental` until the browser tests include a phone.
    - Option B: UC-21 goes out of the product.
    - Recommendation: option A.
 8. **A check for a new release of Mindhead.**

@@ -28,9 +28,8 @@ These specifications give that behavior:
 - Network access, for the destinations of a workspace
 - Lifecycle and Snapshot, for removal and saved work
 - Chat, for the search in a conversation
-- Preview, for the preview and its script.
-
-No specification includes the behavior of an assessment.
+- Preview, for the preview and its script
+- Skills, for the assessment and its container.
 
 ## 3. Terms
 
@@ -77,6 +76,15 @@ No specification includes the behavior of an assessment.
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
 | saved work | A snapshot that is in the mirror. |
 | login | A credential for an account, or a set of credential files for a project. |
+| assessment container | A temporary container for the assessment of a skill. |
+| model service | A provider that runs models for a harness. |
+| public skill | A skill in a public repository. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| base image | The image that contains the tools that each workspace needs. |
+| publication setting | The project setting that tells if an agent can publish: `ask`, `allow` or `deny`. |
+| test run | One execution of a test command in a workspace, with its result. |
+| sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
+| screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
 
 ## 4. Concepts
 
@@ -267,7 +275,7 @@ A result without a date says little, because the product and the services change
 - **TST-13** The lifecycle tests must show that root in a nested container is an unprivileged user on the host.
 - **TST-14** The lifecycle tests must show that a workspace connects only to addresses that its network mode permits.
 - **TST-15** The lifecycle tests must show that no program from a workspace repository runs on the controller machine.
-- **TST-16** The lifecycle tests must show that publication occurs only after a person approves it.
+- **TST-16** The lifecycle tests must show that an agent with the publication setting `ask` publishes only after a person approves it.
 - **TST-17** The lifecycle tests must show that none of these stays on the host after the removal of a workspace:
 
   - a container
@@ -394,10 +402,3 @@ A result without a date says little, because the product and the services change
    - B: pin the digest, and change it in each release.
 
    Recommendation: A, and the status page tells this.
-
-3. The product takes a new version of a harness from the npm registry without a hash that the project pins.
-
-   - A: trust the integrity value of the registry.
-   - B: pin the version and hash of each harness in each release.
-
-   Recommendation: A, because harnesses change faster than the product.

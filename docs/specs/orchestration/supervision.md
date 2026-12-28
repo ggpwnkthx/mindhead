@@ -59,6 +59,10 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | engine | Podman or Docker on a host. |
 | link | The data connection between the controller and one supervisor. |
 | removal record | The record that tells who removed a workspace, when, and where its saved work is. |
+| model service | A provider that runs models for a harness. |
+| publication request | The request of an agent to publish one commit to one branch. |
+| test command | The command of a project that starts its tests. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 
 ## 4. Concepts
 
@@ -183,7 +187,7 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 - **SUP-26** If an answer or message waits for delivery, the controller must not send a notice about an absent report.
 - **SUP-27** If an agent waits for its background command, the controller must not send a notice about an unexplained stop.
 - **SUP-28** For each unexplained stop without a report, the controller must send one notice to the orchestrator.
-- **SUP-29** If a usage limit interrupts work, the controller must tell the orchestrator the end time or identify it as unknown.
+- **SUP-29** If a usage limit interrupts work, the controller must tell the orchestrator the end time or "not known".
 - **SUP-30** When the end time changes or the limit ends, the controller must send the new status to the orchestrator.
 - **SUP-31** After a usage limit interrupts work, the controller must let the orchestrator continue the task with all local changes.
 - **SUP-32** If the turn of the orchestrator fails, the controller must tell the person how to continue it.
@@ -230,7 +234,7 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 | SUP-26 | Delay delivery of an answer after a turn. Repeat with a message. Neither delay causes a notice about an absent report. |
 | SUP-27 | Run a background command with intervals of silence and output. The orchestrator receives no notice of an unexplained stop during the command. |
 | SUP-28 | End a turn without a report or a reason to wait. Restart the controller. The orchestrator receives one notice in total. |
-| SUP-29 | Cause a service refusal with an end time. Repeat without a time. The notices give the correct time and an explicit statement of uncertainty, respectively. |
+| SUP-29 | Cause a service refusal with an end time. Repeat without a time. The notices give the correct time and the words "not known". |
 | SUP-30 | Supply an end time after a refusal. Change the time. Remove the limit. The orchestrator receives each update in sequence. |
 | SUP-31 | Interrupt a task with a usage limit after a commit and a local edit. Continue the task when access returns. Both changes remain intact. |
 | SUP-32 | Cause an orchestrator turn to fail. Follow the instructions in the notice to the person. The orchestrator can continue. |

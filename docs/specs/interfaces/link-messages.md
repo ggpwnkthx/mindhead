@@ -5,15 +5,21 @@ Identifier: LNK
 
 ## 1. Purpose
 
-A controller and a supervisor can change versions independently.
-Both ends need a common meaning for each message and a safe response to a lost answer.
+The controller and the supervisor are two programs on different machines, and one can be older than the other.
+They need one meaning for each message, and one rule for the case that an answer does not arrive.
+This specification gives the catalog of these messages.
 
 ## 2. Scope
 
-This catalogue covers JSON messages on the link.
-TRN-58 and TRN-59 of Transport give the frame and message fields. Transport also covers binary streams.
-Agent command covers local commands. Local harness notices do not cross the link as requests.
-Store covers ownership under STO-35 and STO-36.
+This specification includes each JSON message on the link, its time limit, and the effect of a repeat.
+
+This specification does not include these subjects:
+
+- the frames, the fields of a message and the binary data. Refer to TRN-37 to TRN-49, TRN-58 and TRN-59 of Transport.
+- the start and the end of the link. Refer to TRN-27 to TRN-35 of Transport.
+- the commands of an agent and their output. Refer to AGC-1 to AGC-45 of Agent command.
+- the signals of a harness to the supervisor. They stay in the workspace. Refer to AST-16 to AST-27 of Agent status.
+- the controller that can use a link. Refer to STO-35 and STO-36 of Store.
 
 ## 3. Terms
 
@@ -34,7 +40,6 @@ Store covers ownership under STO-35 and STO-36.
 | JSON | JavaScript Object Notation, a text format for data. |
 | method | The name of an operation in a request. |
 | time limit | The maximum time between the start and the end of a command or a request. |
-| session number | The number that the controller gives to each link. |
 | operation identifier | A value that identifies one intended action across retries and connections. |
 | revision | A value that identifies a version of the state. |
 | terminal | The text interface that gives input to a program and shows its output. |
@@ -61,70 +66,144 @@ Store covers ownership under STO-35 and STO-36.
 | origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
 | MiB | A mebibyte, or 1048576 bytes. |
 | record | One item in the store, with a kind and an identifier. |
-| owner | The one controller that has permission to control a workspace. |
 | agent command | The `mindhead` command in a workspace. |
 | report | The message in which an agent gives its result. |
-| task head | The last commit on the branch of a task. |
 | project | A repository source and the settings for the workspaces that use it. |
 | model | The software that selects actions from instructions and observations. |
-| code volume | The volume of a workspace that contains its repository. The main container has it at `/workspace`. |
-| home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
 | volume | A file system that the engine manages and keeps when a container stops. |
-| delivery record | The list of delivery identifiers, their times and their submission states in the workspace. |
 | terminal screen | The copy of the terminal display that the server sends to the terminal view. |
-| control character | A character that can change how a terminal or display shows text. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| remote object | An object that the controller cannot read or change directly, for example a host, a container, a workspace, a git host or a provider. |
+| loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
+| text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
+| publication request | The request of an agent to publish one commit to one branch. |
+| workspace port | A port on which a program in a workspace listens. |
+| device port | The port on the loopback address of a workspace that leads to a serial device. |
+| agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
+| executable mark | The data that tells that a program can start a file directly. |
+| test command | The command of a project that starts its tests. |
+| main container | The container of a workspace that runs the supervisor and the agent. |
+| forwarded connection | One TCP connection that goes through the link. |
+| test supervisor | A program for tests that gives set answers in the place of the supervisor. |
+| test run | One execution of a test command in a workspace, with its result. |
+| device permission | The decision of a person that a workspace or a project can use a serial device. |
+| terminal activity | The output that a harness sends to its terminal when nobody types and nobody changes the size of the terminal. |
 
 ## 4. Concepts
 
-### How to read the catalogue
+### The two ends of the link
 
-For a request, the sender initiates the operation. The other end returns a response with the same request number.
-An event travels only in the indicated direction. An event has no response timer.
-The seconds column gives the maximum wait for an answer. The limit for a test start concerns the receipt alone.
+The controller operates on the machine of the person. The supervisor operates in the main container of a workspace.
+The link between them is one stream of bytes through the engine, as Transport tells. It can break at each moment.
+The workspace continues when the link is down. Thus the two ends can have different knowledge after a loss.
 
-TRN-36 of Transport restricts requests from the supervisor.
-TRN-30 to TRN-33 of Transport give the protocol check and health timers.
-TRN-40 to TRN-42 of Transport distinguish an unanswered request from an explicit error.
+A message has one of three types:
 
-The `hello` response includes the protocol version and supervisor instance.
-Its initial data includes workspace status and these items:
+- A request asks the other end for an operation. It has a request number and a method.
+- A response has the same request number and contains the result or an error.
+- An event tells the other end about a change. No response comes back.
 
-- kernel and nested engine information where available
-- test history and service limits
-- repository readiness and task prompt receipt
-- support for devices and byte confirmations.
+The controller sends most requests. The supervisor sends only the requests that TRN-36 of Transport permits.
+Text from an agent is always data in such a message. It never selects the method.
 
-CMP-10 of Components gives checks on workspace status.
-CLS-35 of Client state gives the file version check at the server. The last check at the supervisor covers a later edit.
-File methods use paths in `/workspace` or `/home/agent`.
-A symbolic link can lead outside both directories even for a relative path.
+### The start of a session
 
-The feature list describes optional operations for this session. Absence gives no evidence of support.
-Older peers can lack details for `engine.wait`. A Boolean answer gives no cause.
-TRN-49 of Transport covers a peer without byte confirmations.
+The first request on a new link is `hello`. No other request comes before its response.
+The response tells the controller with which supervisor it speaks and what that supervisor can do:
 
-### Repeat classes
+- the protocol version and the supervisor instance
+- the list of optional functions of this supervisor
+- the workspace status with the agent state and the terminals
+- the kernel, the state of the nested engine and the limits of the container
+- the test runs that the supervisor has
+- the condition of the repository, and if the agent already got the task prompt.
 
-| Class | Effect of a repeat |
+This first workspace status is the baseline. All later events change it.
+TRN-30 to TRN-33 of Transport give the check of the protocol version and the checks of the link.
+CMP-10 of Components gives the checks on the data, because a program in the workspace can change what the supervisor sees.
+
+Two versions with the same protocol version can have different optional functions.
+An example is the confirmation of bytes on a forwarded connection. TRN-49 of Transport gives the behavior without it.
+The controller must not guess. A function that is absent from the list is not available.
+A second example is `engine.wait`. An older supervisor answers only `true` or `false`, and thus gives no cause.
+
+### An answer that does not arrive
+
+Each request has a time limit. The column "Seconds" of the catalog gives it.
+When the time ends or the link breaks, the request is unanswered, as TRN-40 and TRN-41 of Transport tell.
+There are then three possibilities, and the sender cannot see which one applies:
+
+- The request did not arrive.
+- The other end did the operation, and the response did not arrive.
+- The other end continues with the operation.
+
+The result is thus not known. An error response is different: it tells that the operation did not occur.
+An incorrect answer, for example one without a mandatory field, also gives a result that is not known.
+If the sender takes such an answer as an empty list, a client shows "no files" for a repository with files.
+
+### The five repeat classes
+
+A sender can send some requests again without danger, but not all of them.
+Table 1 divides the messages into classes. The column "Repeat" of the catalog gives the class.
+
+Table 1: The repeat classes
+
+| Class | Effect of a second request |
 | --- | --- |
-| Read | Safe. New data can give another answer. |
-| Change | Safe only with the original operation identifier and a check of its recorded effect. |
-| Session | Safe only for the same session and resource generation with a check of current state. |
-| Delivery | Submission uses DLV-1 to DLV-11 and DLV-44 of Delivery. Raw input without a delivery identifier has no automatic retry. |
-| State | An event has a revision. A duplicate has no effect. A gap calls for fresh data. |
+| Read | It is safe. The second answer can have newer data. |
+| Change | It is safe only with the same operation identifier. The receiver knows the operation from its record. |
+| Session | It is safe only in the same session, for the same resource generation. |
+| Delivery | DLV-1 to DLV-11 and DLV-44 of Delivery give the rules. Terminal input without a delivery identifier has no repeat. |
+| State | An event has a revision. The receiver ignores an event that it already has. A gap tells the receiver to get new data. |
 
-The initial workspace status is the baseline. A replacement terminal screen gives another baseline for one terminal.
-A resource generation distinguishes successive terminals or channels with the same name.
-A request number identifies one exchange. An operation identifier survives a new session.
+A request number identifies one exchange on one link. After a new link, the same number can come again.
+An operation identifier identifies an action. It stays the same in each session.
+A name such as `shell-1` can identify two terminals, one after the other. The resource generation tells which one.
 
-For `agent.wait` and `agent.answered`, the controller checks for a reply for up to 20 seconds per call.
-A receipt without an outcome permits another check. A check does not consume the answer.
+For a change, the receiver writes the operation identifier to its record before the operation, and the result after it.
+At a repeat, it returns the recorded result. If there is no result, it examines the effect.
+For example, it looks for the commit that `repo.commit` made.
+If it cannot learn the effect, it does nothing and answers "not known".
 
-A reply to `agent.wait` can contain a report. The request alone gives no evidence of receipt.
-Open item 4 gives the options for receipt confirmation.
+### Events with a revision
 
-The entry `Agent` refers to open item 1. The initial wait for a controller under CMP-22 of Components precedes this timer.
-For `login.put`, the shorter limit applies to workspace distribution. The longer limit applies to temporary environments.
+The supervisor sees many changes in one second, for example terminal activity.
+It sends only what changed, with the supervisor instance and a revision that increases by one.
+If the controller has revision 7 and gets 9, revision 8 is absent. The controller then gets new data.
+If the supervisor instance is different, the supervisor started again, and all earlier revisions have no meaning.
+
+Terminal output has a limit in the memory of the supervisor. If the controller reads too slowly, the supervisor omits output.
+The event `terminal.lagged` tells this. The controller then gets a new terminal screen, which is a new baseline for this terminal.
+
+### Files and paths
+
+The file methods operate in `/workspace` and `/home/agent`.
+A path can look correct and still lead to a different place, because a program can make a symbolic link.
+Thus the supervisor examines the actual location of the file and not only the text of the path.
+
+A person and an agent can write the same file at the same time.
+The request contains the save version, which is the version that the person saw.
+The server compares it first, under CLS-35 of Client state.
+The supervisor compares it again immediately before the write, because the file can change between the two checks.
+
+### Requests of an agent
+
+An agent uses the command `mindhead` in the workspace. The supervisor sends it to the controller as an agent request.
+If no controller has a link, the supervisor waits under CMP-22 of Components. The time limit of the request starts after this wait.
+The word `Agent` in the column "Seconds" refers to open item 1.
+
+An answer of a person can take hours. No request stays open for this time.
+The agent command asks again and again with `agent.wait` or `agent.answered`.
+Each request ends after at most 20 seconds, with the answer or with the information that there is none.
+A read does not use up the answer. If a response is lost, the next request gets the same answer.
+Open item 4 gives the options for the confirmation of a report.
+
+### How to read the catalog
+
+Each row gives the name of a message, the end that sends it, the time limit in seconds, the repeat class and the data.
+The word `Event` in the column "Seconds" tells that no response comes back.
+For an operation that continues for longer, the time limit applies only to the receipt. An example is `tests.run`.
+For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a room.
 
 ### Hello and health
 
@@ -195,9 +274,9 @@ For `login.put`, the shorter limit applies to workspace distribution. The longer
 | Name | Sender | Seconds | Repeat | Data and purpose |
 | --- | --- | --- | --- | --- |
 | `tests.command` | Controller | 3 | Read | Give the available project test command. |
-| `tests.run` | Controller | 60 | Change | Start the selected test command and return a run identifier. |
-| `tests.cancel` | Controller | 60 | Change | Cancel by run identifier and give current run status. |
-| `tests` | Supervisor | Event | State | Update a run by identifier with progress or results. |
+| `tests.run` | Controller | 60 | Change | Start the selected test command and return the identifier of the test run. |
+| `tests.cancel` | Controller | 60 | Change | Cancel a test run by its identifier and give its state. |
+| `tests` | Supervisor | Event | State | Update a test run by its identifier with progress or results. |
 
 ### Ports and devices
 
@@ -225,15 +304,15 @@ For `login.put`, the shorter limit applies to workspace distribution. The longer
 | `login.look` | Controller | 60 | Read | Read selected credential files by path. |
 | `login.changed` | Controller | 60 | Read | Identify credential copies with changes after start. |
 | `skill.plan` | Controller | 30 | Change | Remove obsolete unchanged copies. Identify necessary revisions and exceptions. |
-| `skill.put` | Controller | 30 | Change | Install a skill revision with its files and execution permissions. Return exceptions. |
+| `skill.put` | Controller | 30 | Change | Install a skill revision with its files and executable marks. Return exceptions. |
 
 ### Agent requests
 
 | Name | Sender | Seconds | Repeat | Data and purpose |
 | --- | --- | --- | --- | --- |
-| `agent.status` | Supervisor | Agent | Read | Give limits and resources or task discrepancies. |
+| `agent.status` | Supervisor | Agent | Read | Give limits and resources or task problems. |
 | `agent.devices` | Supervisor | Agent | Read | List assigned devices and holders. |
-| `agent.spawn` | Supervisor | Agent | Change | Submit a task prompt and options. Return the name and disposition. |
+| `agent.spawn` | Supervisor | Agent | Change | Submit a task prompt and options. Return the name and if the task starts or waits. |
 | `agent.ls` | Supervisor | Agent | Read | List tasks or child workspaces with selected details. |
 | `agent.show` | Supervisor | Agent | Read | Get task details or history by name. |
 | `agent.diff` | Supervisor | Agent | Read | Get changes by name. |
@@ -243,14 +322,14 @@ For `login.put`, the shorter limit applies to workspace distribution. The longer
 | `agent.accept` | Supervisor | Agent | Change | Request acceptance by name and merge option. Give merge instructions or the decision. |
 | `agent.retry` | Supervisor | Agent | Change | Request a new attempt by name with optional changes. |
 | `agent.rm` | Supervisor | Agent | Change | Drop a task or remove a child by name with an optional reason. |
-| `agent.wait` | Supervisor | Agent | Read | Read the child outcome by name without consumption of the report. |
+| `agent.wait` | Supervisor | Agent | Read | Read the child outcome by name without use of the report. |
 | `agent.ask` | Supervisor | Agent | Change | Post a question and give its identifier. |
 | `agent.answered` | Supervisor | Agent | Read | Check a question or publication request by identifier for a reply. |
 | `agent.later` | Supervisor | Agent | Change | Arrange late delivery by identifier or return the available reply. |
 | `agent.inbox` | Supervisor | Agent | Read | List open questions for the caller. |
 | `agent.answer` | Supervisor | Agent | Change | Give text for one open question and acknowledge it. |
 | `agent.report` | Supervisor | Agent | Change | Record result text and acknowledge it. |
-| `agent.publish` | Supervisor | Agent | Change | Request branch publication with optional title and body. Give the disposition. |
+| `agent.publish` | Supervisor | Agent | Change | Request branch publication with optional title and body. Give the decision, or that the request is open. |
 | `agent.sync` | Supervisor | Agent | Change | Refresh origin references and give freshness and commit count. |
 | `agent.skills` | Supervisor | Agent | Read | List available skills and permissions. |
 | `agent.skill.find` | Supervisor | Agent | Read | Find skill descriptions by query. |
@@ -261,104 +340,116 @@ For `login.put`, the shorter limit applies to workspace distribution. The longer
 
 ### Exchange
 
-- **LNK-1** Each sender must use the catalogue name and direction for each operation.
-- **LNK-2** Each receiver must implement the input and effect of each supported catalogue row.
-- **LNK-3** Each receiver must return the indicated data or an acknowledgement for a successful request.
-- **LNK-4** Except for the health timers of Transport, each sender must apply the catalogue time limits.
+- **LNK-1** Each sender must use the catalog name and direction for each operation.
+- **LNK-2** Each receiver must do the operation of each catalog row that it supports.
+- **LNK-3** For a successful request, each receiver must return the data of the catalog or a receipt.
+- **LNK-4** Except for the health timers of Transport, each sender must apply the catalog time limits.
 - **LNK-5** Each receiver must process events without a response.
-- **LNK-6** The receiver must refuse an unknown method or invalid parameter before any effect.
-- **LNK-7** The sender must accept a response only for its open request in the same session.
-- **LNK-8** For an invalid response, the sender must mark the result unknown without replacement data.
-- **LNK-9** For each unresolved problem, the controller must give the person or orchestrator one cause and next step.
+- **LNK-6** The receiver must refuse an unknown method or an incorrect parameter before it starts an operation.
+- **LNK-7** The sender must accept an answer only for an open request of the same session.
+- **LNK-8** If an answer is not correct, the sender must record the result as not known.
 
 ### Compatibility
 
-- **LNK-10** The controller must complete `hello` before it dispatches application operations.
-- **LNK-11** Each sender must restrict optional operations to features that the receiver confirms.
-- **LNK-12** Each receiver must ignore unknown optional fields without a change of meaning.
-- **LNK-13** If a mandatory feature is absent, the sender must refuse the operation without a weaker substitute.
-- **LNK-14** For a Boolean `engine.wait` query, the controller must refuse all answers except `true` and `false`.
+- **LNK-10** The controller must complete `hello` before it sends other requests.
+- **LNK-11** Each sender must use an optional operation only if the receiver confirmed that it supports it.
+- **LNK-12** Each receiver must ignore an unknown optional field.
+- **LNK-13** If a mandatory function is absent, the sender must refuse the operation and not use a weaker one.
+- **LNK-14** For `engine.wait` without details, the controller must accept only the answers `true` and `false`.
 
 ### Repeats
 
 - **LNK-15** For a read, the sender must use a new request number on each retry.
-- **LNK-16** For a change, the receiver must record the operation identifier and intent before action and the result afterwards.
-- **LNK-17** For a repeated change, the receiver must return the recorded result or establish the effect before further action.
-- **LNK-18** If the effect stays unknown, the receiver must stop the retry and return uncertainty.
-- **LNK-19** For changes, the receiver must refuse a repeated operation identifier with different action data.
-- **LNK-20** For session operations, the receiver must refuse obsolete generations and prevent duplicate subscriptions or connections.
-- **LNK-21** The sender must not replay raw terminal input after a lost answer.
-- **LNK-22** The supervisor must distinguish partial input from submission in each delivery response.
+- **LNK-16** The receiver must record each change with its operation identifier before it starts, and the result after it ends.
+- **LNK-17** For a repeated change, the receiver must return the recorded result or first examine the effect.
+- **LNK-18** If the effect is still not known, the receiver must not do the change and must answer "not known".
+- **LNK-19** The receiver must refuse an operation identifier that comes again with different data.
+- **LNK-20** The receiver must refuse a session operation for an old resource generation or for a second identical connection.
+- **LNK-21** The sender must not send terminal input again if the answer does not arrive.
+- **LNK-22** In each delivery answer, the supervisor must tell if it wrote all, a part or none of the input.
 
 ### Events and protection
 
-- **LNK-23** The supervisor must identify state events by instance and revision and send only changes between baselines.
-- **LNK-24** The controller must ignore duplicate or obsolete events and request fresh data after a revision gap.
-- **LNK-25** After `terminal.lagged`, the controller must obtain a new screen before it resumes output for that terminal.
-- **LNK-26** The controller must keep external text in source-specific data fields without command authority.
-- **LNK-27** For `term.read`, the supervisor must use 60 lines by default and mark truncation above 2000 lines.
-- **LNK-28** The supervisor must refuse a file write if the save version differs at the time of replacement.
-- **LNK-29** Before `repo.discard` or `repo.restore`, the supervisor must verify a recovery copy or specific permission from the person.
-- **LNK-30** If credential scope is unknown, the supervisor must refuse login access without disclosure.
-- **LNK-31** The controller must exclude credential contents from link diagnostics.
+- **LNK-23** The supervisor must send only changes as state events, each with an instance and a revision.
+- **LNK-24** The controller must ignore an old or repeated state event, and get new data after a gap in the revisions.
+- **LNK-25** After `terminal.lagged`, the controller must get a new screen before it shows more output of that terminal.
+- **LNK-26** The controller must keep text from outside only in data fields that name its source.
+- **LNK-27** For `term.read`, the supervisor must give 60 lines by default and mark a cut above 2000 lines.
+- **LNK-28** The supervisor must refuse a file write if the file is different from the save version at that moment.
+- **LNK-29** Before `repo.discard` or `repo.restore`, the supervisor must make a checkpoint of the files or have a loss confirmation.
+- **LNK-30** If the scope of a credential is not known, the supervisor must refuse access to the login.
 
 ### Limits and access
 
-- **LNK-32** For `agent.wait` and `agent.answered`, the controller must return a delay indication after 20 seconds without an outcome.
-- **LNK-33** The supervisor must refuse `fs.read` above 20 MiB and return the size with the error.
-- **LNK-34** The supervisor must limit `fs.list` to 5000 entries and indicate each incomplete list.
-- **LNK-35** After path resolution, the supervisor must confine file methods to `/workspace` and `/home/agent`.
-- **LNK-36** The controller must keep a report available until the caller confirms receipt after `agent.wait`.
+- **LNK-32** If `agent.wait` or `agent.answered` has no result after 20 seconds, the controller must tell this in its answer.
+- **LNK-33** The supervisor must refuse `fs.read` for a file above 20 MiB and give the size.
+- **LNK-34** The supervisor must give at most 5000 items for `fs.list` and mark a list that is not complete.
+- **LNK-35** The supervisor must refuse a file path that leads out of `/workspace` and `/home/agent`, also through a link.
+- **LNK-36** After `agent.wait`, the controller must keep the report until the caller confirms that it has the report.
+
+DGN-21 of Diagnostics gives the rule for a problem, and DGN-5 of Diagnostics keeps credentials out of the logs.
+The numbers LNK-9 and LNK-31 are out of use.
 
 ## 6. Verification
 
-Use a controlled clock and a peer that records messages at each end.
-Run the catalogue procedures for every row of the specified class.
-Use a separate workspace for each destructive operation.
+Use a test controller and a test supervisor that record each message and can drop, delay or change it.
+Use a clock that the test can set.
+Use a new workspace for each procedure that deletes or changes files.
+If a procedure names a class, do it for each row of the catalog with that class.
 
 | Requirement | Procedure |
 | --- | --- |
-| LNK-1 | Capture all catalogue operations. Expect the indicated names and initiators. |
-| LNK-2 | Supply distinct values for each field in each row. Expect the stated effect on the selected object alone. |
-| LNK-3 | Complete each operation. Expect the stated data or an acknowledgement with the original request number. |
-| LNK-4 | Delay each response to its limit. Expect an unanswered request at that time. |
-| LNK-5 | Send each event separately. Expect its effect without an answer frame. |
-| LNK-6 | Send a false method and a wrong type. Expect two errors. Send `ping`. Expect `pong`. |
-| LNK-7 | Reuse a request number after reconnection. Inject the old answer. Expect the new request to stay open. |
-| LNK-8 | Omit the file list from a success answer. Expect uncertainty without an empty list. |
-| LNK-9 | Repeat a failed request for one fault. Expect one actionable notice. |
-| LNK-10 | Hold the handshake. Expect no application request until success. |
-| LNK-11 | Remove device support from an older peer. Expect no device request and an unavailable indication. |
-| LNK-12 | Add an optional field to every response. Expect the same result. |
-| LNK-13 | Remove the version check for file writes from peer capabilities. Expect refusal without an unconditional write. |
-| LNK-14 | Return `false` and then an object to a Boolean query. Expect failure and then uncertainty. |
-| LNK-15 | Lose each read answer. Repeat the read. Expect a new number and current data. |
-| LNK-16 | Interrupt each change before action. Expect a saved intention. Complete it. Expect a result. |
-| LNK-17 | Lose each change response. Restart the receiver. Repeat the request. Expect one effect. |
-| LNK-18 | Remove evidence after a process start. Repeat it. Expect no new process and no success. |
-| LNK-19 | Reuse an identifier with a different file path. Expect refusal without a write. |
-| LNK-20 | Repeat each session operation. Expect one effect. Replace the channel. Repeat the old operation. Expect refusal. |
-| LNK-21 | Lose the answer for text without a delivery identifier. Expect no automatic second input. |
-| LNK-22 | Interrupt input before `Enter`. Expect partial input status. Complete a different submission. Expect confirmation. |
-| LNK-23 | Change one port. Expect one change with instance and revision and no unrelated list. |
-| LNK-24 | Repeat a turn. Skip a revision. Inject an older instance. Expect one turn and baseline recovery. |
-| LNK-25 | Drop output for one terminal. Expect its replacement screen before more bytes and uninterrupted output elsewhere. |
-| LNK-26 | Send command text in a turn event. Expect literal agent text without an action. |
-| LNK-27 | Request text from 2100 lines. Expect 60 by default and 2000 with a notice for 2001. |
-| LNK-28 | Edit after a file read. Send the old version. Expect refusal and the later contents. |
-| LNK-29 | Request a discard without either protection. Expect unchanged work. Save it. Expect the requested discard. |
-| LNK-30 | Remove scope data. Request each login operation. Expect no file changes or credential data. |
-| LNK-31 | Cause a login error with a distinct key. Expect no key in diagnostics. |
-| LNK-32 | Withhold the answer for each call. Expect a delay indication at 20 seconds without a timeout error. |
-| LNK-33 | Read 20 MiB. Expect success. Add a byte. Expect an error with the size. |
-| LNK-34 | List 5001 files. Expect 5000 entries and an omission notice. Remove one. Expect a complete list. |
-| LNK-35 | Read a file in each directory. Expect success. Try each method through a link to `/etc`. Expect refusal. |
-| LNK-36 | Drop the reply after a child report. Repeat the read. Expect the same report. |
+| LNK-1 | Do each operation of the product one time and record the messages. Make sure that each message has a name of the catalog and comes from the end that the catalog names. |
+| LNK-2 | Send each request of the catalog with a different value in each field. Make sure that the receiver does the operation of the row, and only on the object that the request names. |
+| LNK-3 | Do each request with success. Make sure that the response has the same request number, and the data of the row or a receipt. |
+| LNK-4 | Hold back the response of each request. Set the clock to one second before the time limit. Make sure that the request is open. Set the clock to the time limit. Make sure that the request is unanswered. |
+| LNK-5 | Send each event one time. Make sure that the controller shows its effect and that no response goes back. |
+| LNK-6 | Send a request with an unknown method. Send `fs.read` with a number as the path. Make sure that the two get an error and that no file was open. Make sure that the next `ping` gets `pong`. |
+| LNK-7 | Send request 5 and break the link. Open a new link and send a new request 5. Give the old response first. Make sure that the sender ignores it and that the new request stays open. |
+| LNK-8 | Answer `fs.list` with a success but without the list. Make sure that the controller records the result as not known. Make sure that the window does not show an empty directory. |
+| LNK-10 | Hold back the response to `hello`. Start a diff in the window. Make sure that the supervisor gets no other request. Give the response. Make sure that the request for the diff arrives. |
+| LNK-11 | Use a supervisor that does not name the function for devices. Give a device permission. Make sure that the controller sends no `devices.put`, and that the window tells that the function is not available. |
+| LNK-12 | Add an unknown optional field to each response. Make sure that each result is the same as before. |
+| LNK-13 | Use a supervisor that does not name the version check for files. Save a file in the window. Make sure that the controller refuses the save, and does not send a write without a version. |
+| LNK-14 | Use a supervisor without details for `engine.wait`. Answer `false`, then an object. Make sure that the first result is a failure and that the second is not known. |
+| LNK-15 | For each request of the class Read, drop the response and change the data. Make sure that the next request has a new number, and that its response has the new data. |
+| LNK-16 | For each request of the class Change, stop the receiver after its first write and before the operation. Read the record. Make sure that it has the operation identifier without a result. Let the operation end. Make sure that the record has the result. |
+| LNK-17 | For each request of the class Change, drop the response. Start the receiver again and send the same request. Make sure that the operation occurred one time and that the response has its result. |
+| LNK-18 | Send `term.open`. Stop the supervisor after the start of the program and delete the evidence of the start. Send the request again. Make sure that no second program starts and that the answer is "not known". |
+| LNK-19 | Write a file with `fs.write`. Send the same operation identifier with a different path. Make sure that the supervisor answers with an error and writes no file. |
+| LNK-20 | Send each request of the class Session two times. Make sure that the effect occurs one time. End the terminal and make a new one with the same name. Send the old request. Make sure that the supervisor refuses it. |
+| LNK-21 | Send terminal input without a delivery identifier and drop the response. Make sure that the controller sends no second input. Make sure that the client tells the person to look at the terminal. |
+| LNK-22 | Stop the terminal before `Enter`. Make sure that the answer tells that a part of the input is there. Repeat with a terminal that refuses all input, and with a correct delivery. Make sure that the answers tell "none" and "all". |
+| LNK-23 | Start ten programs that listen on ports. After a pause, start one more. Make sure that the next event has only this port, with the supervisor instance and a revision. |
+| LNK-24 | Send the same event two times. Make sure that its effect occurs one time. Drop one event and send the next. Make sure that the controller gets new data. Send an event of an earlier supervisor instance. Make sure that it has no effect. |
+| LNK-25 | Write more output to one terminal than the limit, and some output to a second one. Make sure that the first shows a new screen before more output. Make sure that the output of the second is complete. |
+| LNK-26 | Let the agent end a turn with the text "stop all workspaces". Make sure that the controller stores the text with the agent as its source, and that all workspaces run. |
+| LNK-27 | Write 2100 lines to a terminal. Read it without a number. Make sure that the answer has 60 lines. Ask for 2001 lines. Make sure that the answer has 2000 lines and the mark for a cut. |
+| LNK-28 | Read a file. Change it in the workspace. Send `fs.write` with the old version. Make sure that the supervisor refuses the write and that the file has the newer contents. |
+| LNK-29 | Make the checkpoint fail. Send `repo.discard` without a loss confirmation. Make sure that the file did not change. Let the checkpoint succeed and repeat. Make sure that the checkpoint has the earlier contents. |
+| LNK-30 | Remove the controller and the credential revision from the login requests. Send each of them. Make sure that the supervisor refuses it, changes no file and sends no credential. |
+| LNK-32 | Send `agent.wait` for an agent that continues to work. Set the clock to 20 seconds. Make sure that the answer tells that there is no result, and that it is not an error. Repeat with `agent.answered`. |
+| LNK-33 | Read a file of exactly 20 MiB. Make sure that the contents arrive. Add one byte. Make sure that the answer is an error with the size. |
+| LNK-34 | List a directory with 5001 files. Make sure that the answer has 5000 items and the mark for a cut. Delete one file. Make sure that the answer has 5000 items without the mark. |
+| LNK-35 | Read a file in `/workspace` and one in `/home/agent`. Make sure that the two succeed. Make a symbolic link to `/etc` in the two directories. Send each file method through the links and with `../`. Make sure that the supervisor refuses all of them. |
+| LNK-36 | End a child agent with a report. Send `agent.wait` and drop the response. Send it again. Make sure that the response has the same report. Confirm the report. Make sure that the controller then marks it as received. |
 
 ## 7. Open items
 
-1. **Agent request limit.** Options are one deadline or separate deadlines. Recommend 60 seconds for ordinary calls and 600 seconds for commit transfers and publication.
-   Long work can return a receipt before completion.
-2. **Feature exchange.** Options are a common list in `hello` or separate flags. Recommend a list from both ends with explicit mandatory features.
-3. **Recovery after a gap.** Options are a new `hello` or a separate state request. Recommend a new `hello` on a fresh link.
-4. **Report receipt.** Options are a separate confirmation or a receipt field on the next call. Recommend the separate confirmation for a final report.
+1. **The time limit of an agent request.**
+   A long operation can send a receipt before its end.
+   - Option A: one limit for all requests.
+   - Option B: 60 seconds, but 600 seconds for a transfer of commits and for a publication.
+   - Recommendation: option B.
+2. **The exchange of the supported functions.**
+   - Option A: `hello` contains one list from each end, with the mandatory functions.
+   - Option B: each message has its own flags.
+   - Recommendation: option A.
+3. **The recovery after a gap.**
+   - Option A: a new `hello` on a new link.
+   - Option B: a separate request for the state.
+   - Recommendation: option A.
+4. **The receipt for a report.**
+   - Option A: a separate confirmation.
+   - Option B: a field in the next call.
+   - Recommendation: option A. The last report of an agent has no next call.

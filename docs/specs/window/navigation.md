@@ -24,17 +24,17 @@ This specification includes:
 
 This specification does not include:
 
-- the state connection, the stale mark, the words for states, the terminal view and open files. Refer to Client state.
-- the contents of the Chat view. Refer to Chat.
-- the contents of the Preview view. Refer to Preview.
-- the contents of the Files, Changes and Tests views, and the comparison of agents. Refer to Review.
-- the search and the contents of the Timeline view. Refer to Search.
-- the use of the window with a keyboard or a screen reader. Refer to Accessibility.
-- the server token and the sign-in code. Refer to Components.
-- the rules for a publication, a login, a skill, a host and the use of a service. Refer to Git flow, Logins, Skills, Hosts and Usage.
-- the status of a task and the problems of a task. Refer to Supervision.
-- the values that a project gives to a new agent. Refer to Projects.
-- the sequence of messages to an agent. Refer to Delivery.
+- the state connection, the stale mark, the words for states, the terminal view and open files. Refer to CLS-1 to CLS-47 of Client state.
+- the contents of the Chat view. Refer to CHT-1 to CHT-34 of Chat.
+- the contents of the Preview view. Refer to PRV-1 to PRV-39 of Preview.
+- the contents of the Files, Changes and Tests views, and the comparison of agents. Refer to REV-1 to REV-50 of Review.
+- the search and the contents of the Timeline view. Refer to SRC-1 to SRC-47 of Search.
+- the use of the window with a keyboard or a screen reader. Refer to ACC-1 to ACC-50 of Accessibility.
+- the server token and the sign-in code. Refer to CMP-12 to CMP-14 of Components.
+- the rules for a publication, a login, a skill, a host and the use of a service. Refer to GIT-31 to GIT-46 of Git flow, SKL-20 to SKL-26 of Skills, HST-1 to HST-50 of Hosts and USG-1 to USG-41 of Usage. LGN-1 to LGN-42 of Logins give the rules for a login.
+- the status of a task and the problems of a task. Refer to SUP-6 and SUP-20 to SUP-24 of Supervision.
+- the values that a project gives to a new agent. Refer to PRJ-13 to PRJ-18 of Projects.
+- the sequence of messages to an agent. Refer to DLV-23 to DLV-35 of Delivery.
 
 ## 3. Terms
 
@@ -76,7 +76,7 @@ This specification does not include:
 | usage limit | A limit of a service that makes the service refuse more requests. |
 | checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
 | terminal view | The part of the window that shows a terminal and accepts input for it. |
-| Inbox | The list of items from agents that need a person, for example a question or a report. |
+| Inbox | The part of the window with the needs list and the finished list. |
 | needs list | The list of items that need action from the person. |
 | Agents page | The page with a table of agents. |
 | loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
@@ -85,7 +85,7 @@ This specification does not include:
 | saved work | A snapshot that is in the mirror. |
 | archived mark | A stored value that puts a workspace out of use. An archived workspace cannot start. |
 | local storage | The browser storage that keeps values for a site after the window closes. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | preview | The part of the window that shows a port of a workspace. |
 | page | The full contents of the window at one page address. |
 | view | A part of the page of an agent or a project that a person selects, for example the chat. |
@@ -97,6 +97,12 @@ This specification does not include:
 | task graph | The picture of the tasks of a project with their dependencies. |
 | notification | A message of the browser that the operating system shows outside the browser tab. |
 | setup command | The command of a project that prepares a new workspace before the agent starts. |
+| agent request | A request that an agent sends to the controller through the supervisor. |
+| public skill | A skill in a public repository. |
+| agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
+| test run | One execution of a test command in a workspace, with its result. |
+| screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
+| CSS pixel | The unit of length of the browser. Its size on the screen changes with the zoom. |
 
 ## 4. Concepts
 
@@ -111,7 +117,7 @@ Table 1. The sections of the window
 | Section | Contents |
 | --- | --- |
 | Overview | Each project with its goal, its progress, its agents and the causes that hold tasks. |
-| Inbox | The needs list and the finished list. |
+| Inbox | The part of the window with the needs list and the finished list. |
 | Usage | How much of each plan or key the agents used. |
 | Agents | The Agents page: all agents in a table. |
 | Projects | All projects. The page of one project has the board view, the task graph, issues, the comparison and its settings. |
@@ -441,12 +447,7 @@ Use a test server that sends a known state and refuses or delays requests when t
    - Option B: the browser asks the person before it closes the page.
    - Recommendation: option A. The browser does not always ask, for example after a crash or on a phone.
      CMP-17 of Components then needs an addition for this data.
-7. **The definition of the Inbox.**
-   The glossary limits the Inbox to items from agents. Table 2 also has entries for a login and a host.
-   - Option A: change the definition to "The list of entries that need a person, and of results that no person examined".
-   - Option B: show the entries for logins and hosts on a different page.
-   - Recommendation: option A. The person then has only one place to examine.
-8. **Entries that the person cannot repair now, for NAV-10.**
+7. **Entries that the person cannot repair now, for NAV-10.**
    SUP-24 of Supervision puts a task with an `unreachable` workspace on the needs list. The number of NAV-8 then includes it.
    - Option A: count these entries.
    - Option B: show them, but do not count them until the loss of contact continues for 5 minutes.

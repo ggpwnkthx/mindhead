@@ -23,12 +23,12 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the user, the capabilities and the mounts of a container: Containers
+- the user, the capabilities and the mounts of a container: ISO-1 to ISO-17 of Containers
 - the special contents of the engine image: NST-14 to NST-19 of Nested engine
-- the selection of a harness version, and the tests of a new version: Harnesses
+- the selection of a harness version, and the tests of a new version: HRN-15 to HRN-31 of Harnesses
 - the exact versions and the hashes of downloads: TST-30, TST-31, TST-47, TST-48 and TST-51 of Tests
-- the format of the settings that have an effect on a build: Projects
-- the results of the engine commands, for example `image inspect`: Engine results
+- the format of the settings that have an effect on a build: PRJ-12 and PRJ-22 of Projects
+- the results of the engine commands, for example `image inspect`: ENG-1 to ENG-6 of Engine results
 - the start of a workspace: Lifecycle.
 
 ## 3. Terms
@@ -46,12 +46,12 @@ These subjects are in other specifications:
 | store | The database in which the controller keeps its records. |
 | image | The initial files for a container. |
 | custom image | An image that a project selects in the place of the base image of Mindhead. |
-| package registry | The server from which a build gets packages of the npm type. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
 | certificate file | A file in the PEM format with more certificate authorities that the product trusts. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
 | engine image | The image from which the controller makes an engine container. |
 | nested engine | The rootless Podman service of one workspace. |
-| result | What the controller knows after one engine command. It is a success, a failure or not known. |
+| result | What the controller knows after one operation on a remote object. It is a success, a failure or not known. |
 | engine command | One call of the engine program on a host. |
 | base image | The image that contains the tools that each workspace needs. |
 | harness image | The base image together with one version of one harness. |
@@ -66,21 +66,17 @@ These subjects are in other specifications:
 | move to a newer image | A restart that makes the containers of a workspace from the current image. |
 | current image | An image with the name that the present build inputs give. |
 | volume | A file system that the engine manages and keeps when a container stops. |
-| turn | The work of an agent in response to one input. |
 | workspace server | A program in a workspace that answers HTTP requests on a port. |
-| nested container | A container that the nested engine creates. |
 | terminal | The text interface that gives input to a program and shows its output. |
-| terminal client | A window or a command that shows a terminal of a workspace through the controller. |
 | last good image | The newest image of a harness on a host that was complete and that started a workspace. |
 | time limit | The maximum time between the start and the end of a command or a request. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | image builder | The part of the controller that makes images through the engine of a host. |
 | secret | A value with a name that Mindhead gives to a process as an environment variable and does not show. |
 | login | A credential for an account, or a set of credential files for a project. |
 | label | A name and a value that the engine keeps on a container. |
-| failure | The result when the answer of the engine shows that the engine did not do the command. |
+| failure | The result when the answer shows that the operation did not occur. |
 | record | One item in the store, with a kind and an identifier. |
-| test supervisor | A program for tests that gives set answers in the place of the supervisor. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
 
 ## 4. Concepts
@@ -190,18 +186,7 @@ The controller can start such a workspace again by itself, but this ends all pro
 The agent, a build or a development server then stops in the middle of its work.
 Thus the controller does this only when it knows that nothing is lost.
 
-Table 3: The conditions for a move without a command
-
-| Condition | Reason |
-| --- | --- |
-| A structured signal of the harness shows that the turn ended 60 seconds ago or more. | Text on a screen can be out of date. |
-| The first turn of the agent is complete. | The harness can have no conversation to continue. |
-| No message waits for the agent. | A message can go into a harness that ends. |
-| No other process runs in the workspace, for example a shell or a workspace server. | The restart ends it. |
-| The workspace has no nested engine. | Nested containers do not start again by themselves. |
-| No terminal client types in the workspace. | The person loses the typed text. |
-
-If the controller cannot get one of these facts, the condition is not true.
+Table 3 of Harnesses gives the conditions. HRN-28 of Harnesses also keeps the version before the current one on each host.
 The person can move a workspace at any time with `mindhead restart <workspace>`.
 
 ### 4.7 A new version that does not install
@@ -225,7 +210,7 @@ A person starts a full removal of old images with `mindhead prune [<host>]`.
 The output of a build can have thousands of lines, and the cause is frequently not in the last line.
 A person who reads only "exit code 1" cannot repair the problem.
 
-Table 4: The causes of a failed build
+Table 3: The causes of a failed build
 
 | Cause | Example of the next step |
 | --- | --- |
@@ -287,11 +272,7 @@ ENG-11 of Engine results applies if the engine does not tell that an image is ab
 
 ### Newer images
 
-- **IMG-27** At each start, the controller must use the current image, except for IMG-28.
-- **IMG-28** If the build of a current image fails, the controller must use the last good image of that harness.
-- **IMG-29** When the controller uses the last good image, it must tell the person the two versions and the cause.
-- **IMG-30** The controller must move a `running` workspace without a command only if each condition of table 3 is true.
-- **IMG-31** If a condition of table 3 is not known, the controller must not move the workspace.
+- **IMG-27** At each start, the controller must use the current image, except for a pinned version or a failed build.
 - **IMG-32** Before a move on a command of a person, the client must show the processes that the move ends.
 - **IMG-33** The client must show each workspace whose image is not the current image.
 
@@ -299,7 +280,7 @@ LFC-16 of Lifecycle tells that the harness continues its conversation after a mo
 
 ### Removal of images
 
-- **IMG-34** For `mindhead prune`, the controller must remove each Mindhead image that is not current and that no container uses.
+- **IMG-34** On `mindhead prune`, the controller must remove unused Mindhead images, except current images and those of IMG-36 and HRN-28.
 - **IMG-35** The controller must not remove an image with a force option.
 - **IMG-36** The controller must keep the last good image of each harness until a newer image starts a workspace.
 - **IMG-37** The controller must not remove an image that Mindhead did not make.
@@ -308,10 +289,14 @@ LFC-16 of Lifecycle tells that the harness continues its conversation after a mo
 ### Failures
 
 - **IMG-39** During a build, the client must show the type of the image and the last line of the output.
-- **IMG-40** If a build fails, the client must show the image type, the cause of table 4 and the next step.
+- **IMG-40** If a build fails, the client must show the image type, the cause of table 3 and the next step.
 - **IMG-41** If a build fails, the client must also show the last 40 lines of the output.
 - **IMG-42** If the output does not show the cause, the client must show that the cause is not known.
 - **IMG-43** After a failed build, the controller must do the build again when a person requests it.
+
+The numbers IMG-28 to IMG-31 are out of use.
+HRN-25 and HRN-26 of Harnesses give the rules for a version that a host cannot install.
+HRN-32 to HRN-34 of Harnesses give the conditions for a move without a command.
 
 ## 6. Verification
 
@@ -342,9 +327,6 @@ Do the other procedures on a host with a real engine.
 | IMG-23, IMG-24 | Start two workspaces at the same time on a host without images. Stop the first start during the build. Make sure that one build runs and that the second workspace starts. |
 | IMG-25, IMG-26 | Use a test clock and servers that send one byte in each minute. Make sure that the controller stops the build after 45 minutes and the download after 30 minutes. |
 | IMG-27 | Stop a workspace, install a new harness version, and start the workspace. Make sure that it has the new version. |
-| IMG-28, IMG-29 | Set the test package registry to give a bad package for the new version. Start a workspace. Make sure that it has the old version and that the client shows the two versions and the cause. |
-| IMG-30 | Make each condition of table 3 false, one at a time. Make sure that no workspace moves. Then make all conditions true. Make sure that the workspace moves. |
-| IMG-31 | Set the test supervisor to give no answer about the processes. Make sure that the workspace does not move. |
 | IMG-32 | Start a workspace server and a shell in a workspace. Run `mindhead restart <workspace>`. Make sure that the client names the two processes before the restart. |
 | IMG-33 | Install a new version during the work of an agent. Make sure that the client marks the workspace. |
 | IMG-34, IMG-35 | Make images of two versions, and keep one stopped workspace on the old version. Run `mindhead prune`. Make sure that only the unused old images go away and that no command has a force option. |
@@ -352,7 +334,7 @@ Do the other procedures on a host with a real engine.
 | IMG-37 | Put an image of a different program on the host. Run `mindhead prune`. Make sure that the image stays. |
 | IMG-38 | Set the test engine to refuse one removal. Run `mindhead prune`. Make sure that the client shows the removed images and the refused one with its cause. |
 | IMG-39 | Start a workspace on a host without images. Make sure that the client shows each image type and that the line changes. |
-| IMG-40, IMG-41 | Cause each condition of table 4. Make sure that the client shows the correct cause, the next step and the last 40 lines. |
+| IMG-40, IMG-41 | Cause each condition of table 3. Make sure that the client shows the correct cause, the next step and the last 40 lines. |
 | IMG-42 | Make a build end with exit code 1 and an unknown text. Make sure that the client shows the cause not known. |
 | IMG-43 | Let a build fail through a network failure. Repair the network. Request the start again. Make sure that a new build starts. |
 
@@ -362,22 +344,17 @@ Do the other procedures on a host with a real engine.
    - Option A: the controller gets new contents only when a person requests it.
    - Option B: the controller asks the container registry at each first start of a workspace.
    - Recommendation: option A. All agents of a project then have the same tools, and a change has a clear cause.
-2. **The move without a command, for IMG-30.**
-   - Option A: the controller moves workspaces that obey table 3.
-   - Option B: the controller only marks the workspace, and the person moves it.
-   - Option C: option A, with a global setting that sets it to off.
-   - Recommendation: option C. Old supervisors disappear quickly, and a person with special needs can prevent the move.
-3. **Requirements for the contents of images.**
+2. **Requirements for the contents of images.**
    Containers gives the limits of a container but does not tell what an image must not contain.
    IMG-5 and IMG-6 give this rule here.
    - Option A: the rule stays in this specification.
    - Option B: the rule moves to Containers, because it is a security limit.
    - Recommendation: option A. The image builder makes the images, and one specification then has all rules for it.
-4. **A package registry that needs a sign-in, for IMG-7.**
+3. **A package registry that needs a sign-in, for IMG-7.**
    - Option A: Mindhead supports only a package registry without a sign-in for a build.
    - Option B: the build gets the login through a build secret, which the engine does not keep in the image.
    - Recommendation: option A for the first version, because the two engines have different functions for a build secret.
-5. **A different operating system image.**
+4. **A different operating system image.**
    A person can set the operating system image for the base image. The build needs `apt-get` and the package names of Ubuntu.
    - Option A: the setting permits only images of the same distribution, and the build tells this.
    - Option B: the setting goes away, and a person uses a custom image.

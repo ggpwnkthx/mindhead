@@ -24,11 +24,11 @@ This specification includes:
 This specification does not include:
 
 - the client path of demo mode in the window. Refer to CLS-37 of Client state.
-- the server token, the web origin and the other rules for access. Refer to Components.
-- the operations of the server and the form of their errors. Refer to Server interface.
-- the command that starts demo mode and its flags. Refer to Command line.
-- the tests that use demo mode. Refer to Tests.
-- the size and the speed of the reference workload. Refer to Performance.
+- the server token, the web origin and the other rules for access. Refer to CMP-11 to CMP-14 of Components.
+- the operations of the server and the form of their errors. Refer to API-10 to API-12 and API-40 of Server interface.
+- the command that starts demo mode and its flags. Refer to CLI-7 of Command line.
+- the tests that use demo mode. Refer to TST-20 to TST-22 of Tests.
+- the size and the speed of the reference workload. Refer to PRF-1 of Performance.
 
 ## 3. Terms
 
@@ -67,13 +67,14 @@ This specification does not include:
 | conversation | The history that a harness keeps and can continue after a new start. |
 | preview proxy | The HTTP server in front of a forward that adds the script. |
 | CLI | The `mindhead` command on the machine of the person. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | server interface | The set of requests, answers and messages between the server and its clients. |
 | sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
 | sample controller | The part of demo mode that has the sample data and answers in the place of the controller. |
 | real installation | The controller, the store, the workspaces and the logins with which a person works. |
 | unsupported operation | An operation of the server interface that demo mode cannot do. |
 | session | The time from the start of demo mode to its end. |
+| test engine | An engine for tests that gives a set answer to each engine command. |
 
 ## 4. Concepts
 

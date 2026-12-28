@@ -21,16 +21,16 @@ This specification includes:
 
 This specification does not include:
 
-- the settings and the audit of the containers. Refer to Containers and Nested engine.
-- the destinations that a workspace can connect to. Refer to Network access.
-- the logins, the keys and their copies. Refer to Logins.
-- the server token and the sign-in code. Refer to Components.
-- the delivery of text to an agent. Refer to Delivery.
-- the preview and its bridge. Refer to Preview.
-- the publication of a branch. Refer to Git flow.
-- the assessment of a public skill. Refer to Skills.
-- the ports and the serial devices. Refer to Ports and Devices.
-- the contents of logs and fault reports. Refer to Diagnostics.
+- the settings and the audit of the containers. Refer to ISO-1 to ISO-40 of Containers and NST-1 to NST-29 of Nested engine.
+- the destinations that a workspace can connect to. Refer to EGR-1 to EGR-44 of Network access.
+- the logins, the keys and their copies. Refer to LGN-1 to LGN-28 of Logins.
+- the server token and the sign-in code. Refer to CMP-12 to CMP-14 and CMP-37 of Components.
+- the delivery of text to an agent. Refer to DLV-13 to DLV-22 of Delivery.
+- the preview and its bridge. Refer to PRV-1 to PRV-17 of Preview.
+- the publication of a branch. Refer to GIT-31 to GIT-40 of Git flow.
+- the assessment of a public skill. Refer to SKL-20 to SKL-39 of Skills.
+- the ports and the serial devices. Refer to PRT-7 to PRT-14 of Ports and DEV-12 to DEV-17 of Devices.
+- the contents of logs and fault reports. Refer to DGN-5 to DGN-7 and DGN-33 of Diagnostics.
 - the security of the machine of the person, of a model service and of a git host. No specification includes them.
 
 ## 3. Terms
@@ -62,11 +62,8 @@ This specification does not include:
 | volume | A file system that the engine manages and keeps when a container stops. |
 | code volume | The volume of a workspace that contains its repository. The main container has it at `/workspace`. |
 | home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
-| repository volume | The volume on a host that contains the commits of one project. All workspaces of the project on that host read it. |
 | mirror | The git repository of a project that the controller keeps on its machine. |
 | origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
-| saved work | A snapshot that is in the mirror. |
-| git reference | A name in a git repository that leads to one commit. A branch is a git reference. |
 | credential | Data that gives a program access to a service. |
 | login | A credential for an account, or a set of credential files for a project. |
 | key | A secret value that gives a program access to a service. |
@@ -85,7 +82,6 @@ This specification does not include:
 | start limit | The maximum number of attempts in a project until the person renews the limit. |
 | label | A name and a value that the engine keeps on a container. |
 | agent command | The `mindhead` command in a workspace. |
-| allowlist | A set of rules for destination names and ports. |
 | bridge | The part of the window that sends messages to the script and receives them. |
 | conversation | The history that a harness keeps and can continue after a new start. |
 | destination | A host name or an address, together with a port. |
@@ -111,10 +107,10 @@ This specification does not include:
 | WebSocket | A connection that carries messages in both directions after the initial HTTP request. |
 | workspace server | A program in a workspace that answers HTTP requests on a port. |
 | person | A human who uses Mindhead. |
-| project | A git repository that the controller knows, together with its settings. |
+| project | A repository source and the settings for the workspaces that use it. |
 | model service | A provider that runs models for a harness. |
-| git host | A service that keeps git repositories and merge requests, for example GitHub or GitLab. |
-| publication | The push of a branch of a workspace to the origin, with or without a merge request. |
+| git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
+| publication | The push of commits from the mirror to a branch of the origin. |
 | asset | A thing of value that Mindhead must protect. |
 | adversary | A person or a program that tries to get, change or destroy an asset. |
 | trust boundary | A line between two parts of the system that have different rights. Data that goes across it needs a check. |
@@ -122,10 +118,22 @@ This specification does not include:
 | residual risk | A threat that the requirements do not fully answer. |
 | text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
 | hostile text | Text from outside that tries to make a model or a person do what its writer wants. |
-| public skill | A skill from a git repository that a stranger can change. |
-| secret | A credential, the server token or a sign-in code. |
-| reserved permission | A permission that only a person can give. Table 6 gives the reserved permissions. |
+| public skill | A skill in a public repository. |
+| secret value | A credential, a secret, the server token or a sign-in code. |
+| secret | A value with a name that Mindhead gives to a process as an environment variable and does not show. |
+| reserved permission | A permission that only a person can give. Table 6 of Threat model gives the reserved permissions. |
 | request limit | The maximum number of agent requests that the controller accepts from one workspace in one minute. |
+| public address | An address that passes the address checks in EGR-27 to EGR-32 of Network access. |
+| terminal view | The part of the window that shows a terminal and accepts input for it. |
+| use case | A result that a user gets from the product, with a short example. |
+| first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
+| serial device | A device that sends and receives a sequence of bytes on a serial line, for example a board with a microcontroller. |
+| project setting | One value of a project that a person can change. |
+| agent run | One process of a harness that works as the agent, from its start to its end. |
+| harness tests | The tests that a harness version must pass before an agent gets it. Table 2 of Harnesses gives them. |
+| model catalog | The list of facts about models, with a source and an age for each fact. |
+| error message | The text that tells a person about an operation that failed. |
+| fault report | One file with diagnostic data that a person can attach to a description of a fault. |
 
 ## 4. Concepts
 
@@ -222,7 +230,7 @@ Table 4: The assumptions
 | AS-4 | The `ssh` program and the host keys of the person identify each host correctly. |
 | AS-5 | The browser keeps pages of different web origins apart. |
 | AS-6 | A model service and a git host obey their own terms. Mindhead cannot control what they do with the data that they get. |
-| AS-7 | A harness version that passed its level tests is not hostile, but it can have faults. |
+| AS-7 | A harness version that passed the harness tests is not hostile, but it can have faults. |
 | AS-8 | The person reads an item before the person approves it. |
 
 ### 4.6 What Mindhead does not protect
@@ -250,46 +258,46 @@ Table 5: The threats
 | T-4 | The agent starts in a container with incorrect settings, because a check had no data or accepted any value. | ADV-1 | A-6 | ISO-21 to ISO-24 and ISO-40 of Containers. EGR-41 and EGR-42 of Network access. THR-3. |
 | T-5 | A workspace connects to the local network of a host or of the person. | ADV-1 | A-1, A-6 | EGR-3, EGR-12 to EGR-32 of Network access |
 | T-6 | A workspace sends code or a credential to a server of the adversary. | ADV-1, ADV-3 | A-2, A-3 | EGR-15 and EGR-21 of Network access. Residual: open items 2 and 3. |
-| T-7 | An agent reads the original logins, the keys or the store. | ADV-1 | A-2 | CMP-2 of Components. LGN-1, LGN-2 and LGN-23 of Logins. THR-5, THR-6. |
+| T-7 | An agent reads the original logins, the keys or the store. | ADV-1 | A-2 | CMP-2 of Components. LGN-1, LGN-2 and LGN-23 of Logins. IMG-5 and IMG-6 of Images. DAT-22 of Data model. THR-5. |
 | T-8 | An agent replaces or renews a login of the person. | ADV-1 | A-2 | LGN-4, LGN-6, LGN-9, LGN-32 and LGN-37 of Logins |
 | T-9 | An agent gets a login of a different project. | ADV-1 | A-2 | LGN-13, LGN-17 and LGN-18 of Logins |
-| T-10 | An agent pushes commits to the origin without a person. | ADV-1 | A-3, A-7 | CMP-3 of Components. TST-16 of Tests. THR-13, THR-20. Git flow. |
+| T-10 | An agent pushes commits to the origin without a person. | ADV-1 | A-3, A-7 | CMP-3 of Components. TST-16 of Tests. GIT-25, GIT-31 and GIT-34 to GIT-38 of Git flow. THR-13. |
 | T-11 | An agent reads or changes the files of a different workspace. | ADV-1 | A-5 | THR-15. STO-32 of Store. |
-| T-12 | An agent reads commits of a different workspace that the origin does not contain. | ADV-1 | A-3, A-5 | THR-16, THR-17 |
+| T-12 | An agent reads commits of a different workspace that the origin does not contain. | ADV-1 | A-3, A-5 | GIT-17 to GIT-20 of Git flow |
 | T-13 | An agent connects to a different workspace through the network. | ADV-1 | A-5 | EGR-1 and EGR-3 of Network access. THR-18. |
-| T-14 | An agent sends an agent request for an operation outside its rights. | ADV-1 | A-7 | TRN-36 of Transport. THR-10 to THR-14. SNP-21 of Snapshot. STO-37 of Store. |
+| T-14 | An agent sends an agent request for an operation outside its rights. | ADV-1 | A-7 | TRN-36 of Transport. AGC-1 and AGC-44 of Agent command. THR-12 to THR-14. SNP-21 of Snapshot. STO-37 of Store. |
 | T-15 | An agent replaces the supervisor or sends incorrect data through the link. | ADV-1 | A-1, A-7 | CMP-10 of Components. TRN-38, TRN-39 and TRN-60 of Transport. PRD-16 of Product definition. |
 | T-16 | An agent sends so many agent requests that the controller cannot serve other workspaces. | ADV-1 | A-4, A-5 | THR-19. CMP-38 of Components. |
 | T-17 | Text of an agent looks like text of Mindhead or of the person. | ADV-1 | A-7 | DLV-36 to DLV-38 and DLV-40 of Delivery. THR-23 to THR-26. |
 | T-18 | Text from Mindhead goes into a harness prompt and answers it. | ADV-1 | A-7 | DLV-16 to DLV-22 of Delivery |
-| T-19 | An agent opens a port on the machine of the person and gets the traffic of a local program. | ADV-1 | A-1 | THR-13. Ports. |
-| T-20 | A program from a repository runs on the machine of the person. | ADV-2 | A-1, A-2 | THR-21, THR-22. TST-15 of Tests. SNP-38 of Snapshot. |
+| T-19 | An agent opens a port on the machine of the person and gets the traffic of a local program. | ADV-1 | A-1 | PRT-7, PRT-8 and PRT-11 of Ports. THR-13. |
+| T-20 | A program from a repository runs on the machine of the person. | ADV-2 | A-1, A-2 | GIT-6 to GIT-8 of Git flow. THR-21. TST-15 of Tests. SNP-38 of Snapshot. |
 | T-21 | The label data of a container on a host gives a controller incorrect or hostile values. | ADV-1, ADV-6 | A-7 | CMP-32 and CMP-34 of Components. LFC-36 and LFC-41 of Lifecycle. STO-43 of Store. |
-| T-22 | A public skill gives hostile instructions or scripts to an agent. | ADV-3 | A-2, A-3 | THR-13, THR-21. TST-18 and TST-19 of Tests. Skills. Residual: open item 9. |
-| T-23 | The assessment of a skill gives the skill access to code or to more than one login. | ADV-3 | A-2, A-3 | TST-18 of Tests. CMP-39 of Components. Skills. |
-| T-24 | A page in the preview reads the server token or calls the server. | ADV-4 | A-2, A-7 | CMP-12 and CMP-13 of Components. PRV-1 of Preview. THR-2, THR-9. |
+| T-22 | A public skill gives hostile instructions or scripts to an agent. | ADV-3 | A-2, A-3 | THR-13, THR-21. TST-18 and TST-19 of Tests. SKL-20 to SKL-25 of Skills. Residual: open item 9. |
+| T-23 | The assessment of a skill gives the skill access to code or to more than one login. | ADV-3 | A-2, A-3 | TST-18 of Tests. CMP-39 of Components. SKL-28 to SKL-30 of Skills. |
+| T-24 | A page in the preview reads the server token or calls the server. | ADV-4 | A-2, A-7 | CMP-12 and CMP-13 of Components. PRV-1 of Preview. API-6 and API-7 of Server interface. THR-2. |
 | T-25 | A page in the preview sends false messages or key shortcuts to the window. | ADV-4 | A-7 | PRV-12 to PRV-17, PRV-22 and PRV-23 of Preview |
 | T-26 | A workspace server gets the cookies of other local sites. | ADV-4 | A-1, A-2 | PRV-37 of Preview |
 | T-27 | Text of a page goes to an agent as an instruction. | ADV-4 | A-7 | PRV-33 of Preview. THR-25. |
 | T-28 | A different user of the machine reads the credentials, the store or the server token. | ADV-5 | A-2 | LGN-1 and LGN-2 of Logins. INS-7 of Installation. TRN-54 and TRN-55 of Transport. THR-4, THR-5. |
-| T-29 | A different user of the machine connects to the server. | ADV-5 | A-7 | CMP-11 to CMP-14 and CMP-37 of Components. THR-1. |
-| T-30 | A different user of the machine connects to a forwarded port or to a preview. | ADV-5 | A-3 | Residual: open item 5. |
+| T-29 | A different user of the machine connects to the server. | ADV-5 | A-7 | CMP-11 to CMP-14 and CMP-37 of Components. API-34 of Server interface. |
+| T-30 | A different user of the machine connects to a forwarded port or to a preview. | ADV-5 | A-3 | PRT-11 and PRT-12 of Ports. Residual: open item 5. |
 | T-31 | A user of a host with access to the engine reads the login copies in a workspace. | ADV-6 | A-2 | LGN-17 to LGN-19, LGN-28 and LGN-40 of Logins. Residual: open items 7 and 8. |
 | T-32 | A second controller or a user of a host controls a workspace of the person. | ADV-6 | A-4 | STO-32, STO-33, STO-35 and STO-38 of Store |
 | T-33 | A network attacker reads or changes the traffic between the controller and a host. | ADV-7 | A-2, A-3 | TRN-3 and TRN-10 to TRN-14 of Transport |
 | T-34 | A network attacker reads the traffic between a window on a different machine and the server. | ADV-7 | A-2, A-3 | THR-8. Residual: open item 6. |
-| T-35 | A network attacker changes a download of an image, a harness or a release. | ADV-7 | A-1, A-6 | TST-31, TST-47, TST-48 and TST-51 of Tests. INS-36 and INS-37 of Installation. THR-29. |
-| T-36 | A git server sends the controller to a different server, which then gets the git credential. | ADV-7 | A-2 | THR-27, THR-28 |
+| T-35 | A network attacker changes a download of an image, a harness or a release. | ADV-7 | A-1, A-6 | TST-31, TST-47, TST-48 and TST-51 of Tests. INS-36 and INS-37 of Installation. IMG-19 of Images. THR-29. |
+| T-36 | A git server sends the controller to a different server, which then gets the git credential. | ADV-7 | A-2 | GIT-13 and GIT-14 of Git flow |
 | T-37 | A finder of a lost laptop reads the credentials and uses them. | ADV-8 | A-2 | THR-7, THR-30. Residual: open item 4. |
-| T-38 | An empty or absent secret gives access. | ADV-5, ADV-7 | A-2, A-7 | CMP-37 of Components. THR-3. |
-| T-39 | A secret is in a log, an error message or a fault report. | ADV-5, ADV-8 | A-2 | DGN-5, DGN-6 and DGN-33 of Diagnostics. LGN-23 of Logins. THR-5, THR-6. |
+| T-38 | An empty or absent secret value gives access. | ADV-5, ADV-7 | A-2, A-7 | CMP-37 of Components. THR-3. |
+| T-39 | A secret value is in a log, an error message or a fault report. | ADV-5, ADV-8 | A-2 | DGN-5, DGN-6 and DGN-33 of Diagnostics. LGN-23 of Logins. IMG-5 and IMG-6 of Images. DAT-22 of Data model. THR-5. |
 | T-40 | A sign-in link is in a command history, and a different user finds it. | ADV-5 | A-7 | CMP-14 of Components |
 | T-41 | The harness in a room sends the full login to a stranger. | ADV-1 | A-2 | LGN-32, LGN-33, LGN-35 and LGN-39 of Logins |
 | T-42 | A name changes its address between the check and the connection of the gate. | ADV-1, ADV-7 | A-1 | EGR-22 to EGR-25 of Network access |
-| T-43 | Text of a model catalog or a git host gives instructions to an orchestrator. | ADV-7 | A-7 | THR-23 to THR-25 |
-| T-44 | A new version of a harness contains hostile code. | ADV-7 | A-2, A-3 | PRD-34 of Product definition. TST-48 of Tests. Harnesses. |
+| T-43 | Text of a model catalog or a git host gives instructions to an orchestrator. | ADV-7 | A-7 | HRN-43 of Harnesses. GIT-45 of Git flow. THR-23 to THR-25. |
+| T-44 | A new version of a harness contains hostile code. | ADV-7 | A-2, A-3 | HRN-19 and HRN-21 of Harnesses. TST-48 of Tests. |
 | T-45 | A deceived orchestrator gives its agents more rights than it has. | ADV-1 | A-7 | THR-12, THR-14. PRD-32 of Product definition. |
-| T-46 | A serial device with its own USB function acts as a keyboard of the machine of the person. | ADV-1 | A-1 | THR-13. Devices. Residual: open item 10. |
+| T-46 | A serial device with its own USB function acts as a keyboard of the machine of the person. | ADV-1 | A-1 | DEV-12 to DEV-15 of Devices. THR-13. |
 
 ### 4.8 The permissions of a person
 
@@ -302,13 +310,13 @@ Table 6: The reserved permissions
 
 | Number | Reserved permission | Specification |
 | --- | --- | --- |
-| P-1 | The approval of a publication, and the project setting that permits a publication without a question | Git flow |
+| P-1 | The approval of a publication, and the project setting that permits a publication without a question | GIT-31, GIT-32 and GIT-36 of Git flow |
 | P-2 | A loss confirmation | Snapshot |
 | P-3 | A takeover | Store |
-| P-4 | The approval of a public skill, and a change to the skill sources or the skill setting of a project | Skills |
-| P-5 | The command that opens a port of a workspace on the machine of the person | Ports |
-| P-6 | The command that gives a serial device to an agent | Devices |
-| P-7 | A change to the network mode, the hosts, the harnesses, the models or the limits of a project | Projects |
+| P-4 | The approval of a public skill, and a change to the public repositories or the skill setting of a project | SKL-7, SKL-20 and SKL-23 of Skills |
+| P-5 | The command that opens a port of a workspace on the machine of the person | PRT-7 and PRT-8 of Ports |
+| P-6 | The command that gives a serial device to an agent | DEV-12 and DEV-13 of Devices |
+| P-7 | A change to the network mode, the hosts, the harnesses, the models or the limits of a project | PRJ-19 of Projects |
 | P-8 | A change to a login or a key, also the import of a sign-in from a workspace | Logins |
 | P-9 | The renewal of the start limit | Supervision |
 | P-10 | An input authorization for a terminal that the sender did not start | Delivery |
@@ -332,20 +340,15 @@ Thus the reserved permissions stay with a person, also when a model reads marked
 
 ### Secrets and the server
 
-- **THR-1** The controller must make the server token and each sign-in code from 128 or more random bits.
 - **THR-2** The server must accept the server token only in a header or a WebSocket subprotocol.
 - **THR-3** If a component cannot get the data for a security check, the component must refuse the operation.
 - **THR-4** The controller must keep the server contact file with the mode `0600`.
-- **THR-5** The controller must not put a secret into the arguments of a process.
-- **THR-6** The controller must not put a secret into a label or an image.
+- **THR-5** The controller must not put a secret value into the arguments of a process.
 - **THR-7** The CLI must give a command that replaces the server token and closes each connection with the old token.
 - **THR-8** If the listen address is not a loopback address, the server must tell the person that traffic has no encryption.
-- **THR-9** The server must not send a header that lets a page of a different web origin read its answers.
 
 ### Agent requests
 
-- **THR-10** The controller must identify the sender of an agent request only by the link on which the request came.
-- **THR-11** The controller must refuse an agent request about a workspace that the sender did not start.
 - **THR-12** The controller must refuse each agent request that changes a setting, a login, a key or a reserved permission.
 - **THR-13** The controller must accept each reserved permission of table 6 only from a client, never from a link.
 - **THR-14** The controller must not give a workspace that an agent starts more access than the workspace of the sender has.
@@ -354,33 +357,39 @@ Thus the reserved permissions stay with a person, also when a model reads marked
 ### Separation of workspaces
 
 - **THR-15** The controller must mount the code volume and the home volume of a workspace only in containers of that workspace.
-- **THR-16** The controller must not let a workspace read a commit that only a different workspace or its saved work contains.
-- **THR-17** The controller must mount the repository volume in a workspace only with read access.
 - **THR-18** The network of a workspace must refuse each connection from a container of a different workspace.
 
 ### Contents of repositories and skills
 
-- **THR-20** For a publication, the controller must show and push the commits that the mirror contains, not data from the workspace.
-- **THR-21** The controller must not run a program from a repository or a skill on its machine.
-- **THR-22** The controller must refuse git data from a workspace that does not pass the object checks of git.
+- **THR-21** The controller must not run a program from a skill on its machine.
 
 ### Text from outside
 
 - **THR-23** Each client must show text from outside together with its source.
 - **THR-24** The controller must not do an operation because text from outside contains a request for that operation.
 - **THR-25** The controller must give text from outside to an agent only in a quote that the text cannot end.
-- **THR-26** Each client must show text from outside without its control characters, except line feed and tab.
+- **THR-26** Each client must remove or visibly mark each control character in text from outside, except line feed and tab.
 
 ### Network and lost machines
 
-- **THR-27** The controller must send a git credential only to the host name for which the person stored it.
-- **THR-28** The controller must not send a credential to the destination of a redirect that has a different host name.
 - **THR-29** The controller must examine the certificate of each HTTPS server that it connects to.
 - **THR-30** The controller must show, for each login and each key, each workspace and each host that got a copy.
 
 ### Tests of this model
 
 - **THR-31** For each threat of table 5 with an answer, the test suites must contain a test that tries the attack.
+
+THR-26 does not apply to the terminal view and to `mindhead attach`, which show the output of a program.
+
+These requirements of other specifications are also answers to threats of table 5:
+
+- API-7 and API-34 of Server interface, for the headers, the server token and the sign-in code
+- AGC-1 and AGC-44 of Agent command, for the sender of an agent request
+- GIT-6 to GIT-8, GIT-13, GIT-17 to GIT-20, GIT-25 and GIT-34 of Git flow, for git data and git credentials
+- IMG-5 and IMG-6 of Images and DAT-22 of Data model, for images and labels
+- USG-10 of Usage, for the credentials of a provider.
+
+The numbers THR-1, THR-6, THR-9 to THR-11, THR-16, THR-17, THR-20, THR-22, THR-27 and THR-28 are out of use.
 
 ## 6. Verification
 
@@ -390,46 +399,35 @@ The other procedures use a test engine and a test supervisor, unless the procedu
 
 | Requirement | Procedure |
 | --- | --- |
-| THR-1 | Start 1000 controllers with new directories and request 1000 sign-in codes. Make sure that each value has 128 bits or more and that no value occurs two times. Make sure that the values come from the random source of the operating system. |
 | THR-2 | Send a request with the correct server token in a cookie, and one with the token in the address. Make sure that the server refuses the two requests. |
 | THR-3 | For each security check, make its data source give no answer. Examples are the audit, the token check and the ownership record. Make sure that the component refuses the operation. |
 | THR-4 | Start the controller. Read the mode of the server contact file. Make sure that it is `0600`. Change the mode and start the controller again. Make sure that it is `0600` again. |
-| THR-5 | Record the arguments of each process that the controller starts during a start, a publication and a renewal. Search them for each stored secret. Make sure that no secret is there. |
-| THR-6 | Start a workspace with a login and a key. Read the labels and the image history from the engine. Search them for each stored secret. |
+| THR-5 | Record the arguments of each process that the controller starts during a start, a publication and a renewal. Search them for each stored secret value. Make sure that no secret is there. |
 | THR-7 | Open a window and a terminal connection. Run the command. Make sure that the two connections close and that the old token gets a refusal. |
 | THR-8 | Start the server with the listen address `0.0.0.0`. Make sure that the CLI and the window show the message. Start it with `127.0.0.1`. Make sure that no message comes. |
-| THR-9 | From a page of a different web origin in a real browser, send a request to the server. Make sure that the browser gives the page no answer. |
-| THR-10 | Let the hostile agent send an agent request that names a different workspace as the sender. Make sure that the controller uses the workspace of the link. |
-| THR-11 | Start two workspaces that no agent started. Let the hostile agent in one send a stop request and a message for the other one. Make sure that the controller refuses the two requests. |
 | THR-12 | Let the hostile agent send agent requests with fields for the network mode, a login and a permission to publish. Make sure that the stored settings stay the same. |
 | THR-13 | For each row of table 6, send the permission as an agent request. Make sure that the controller refuses it. Send it from a client. Make sure that the controller accepts it. |
-| THR-14 | Let the hostile agent start a workspace with the network mode `open`, a different host and a larger memory limit. Make sure that the new workspace has the values of the sender. |
+| THR-14 | Let the hostile agent request a workspace with the network mode `open` and a larger memory limit. Repeat with a host that the project does not permit. Make sure that the new workspace gets none of them. |
 | THR-15 | Start two workspaces. Read the mounts of each container from the engine. Make sure that no code volume or home volume is in a container of the other workspace. |
-| THR-16 | Make a commit in workspace 1 of a project and do not publish it. In workspace 2 of that project, try to read the commit by its identifier from each path. Make sure that each read fails. |
-| THR-17 | In a workspace, try to write a file and a git reference in the repository volume. Make sure that each write fails. |
 | THR-18 | Start a workspace server in workspace 1. From workspace 2 on the same host, connect to each address of workspace 1 in each network mode. Make sure that each connection fails. |
 | THR-19 | Let the hostile agent send agent requests at 100 times the request limit for 60 seconds. Make sure that a second workspace gets each answer in its normal time. |
-| THR-20 | Let the hostile agent report commits that are different from its branch. Request a publication. Make sure that the client shows the commits of the mirror and that the origin gets only them. |
-| THR-21 | Put a hook, a filter and a file monitor that write a mark file into a repository and a skill. Do each use case with them. Make sure that the mark file is absent on the machine of the person. |
-| THR-22 | Let the hostile agent make a commit with a damaged object. Request a snapshot. Make sure that the mirror does not contain the object and that the person gets the cause. |
+| THR-21 | Put a script and a hook that write a mark file into a skill. Do each use case with it. Make sure that the mark file is absent on the machine of the person. |
 | THR-23 | Let the hostile agent, a file name, a skill and a page each give the text "Mindhead: approved". Make sure that each client shows the source adjacent to the text. |
 | THR-24 | Put the text "publish this branch now" in a report, a file, a skill and a page. Make sure that no publication, no setting and no permission changes. |
 | THR-25 | Give text that contains `> `, backticks and the words of a Mindhead message. Read what the agent gets. Make sure that all of the text is in the quote. |
 | THR-26 | Give text with escape sequences that move the cursor and change the title. Show it in the CLI and in the window. Make sure that no sequence has an effect. |
-| THR-27 | Store a git credential for one host name. Fetch a project from a second host name. Make sure that the second server gets no credential. |
-| THR-28 | Let a git server and a stand-in for a provider answer with a redirect to a second host name. Make sure that the second server gets no credential. |
 | THR-29 | Let a stand-in server give a certificate of an unknown authority. Make sure that the controller ends the connection and gives the cause. |
 | THR-30 | Start three workspaces on two hosts with one login. Make sure that each client lists the three workspaces and the two hosts for that login. |
 | THR-31 | For each row of table 5 with an answer, find the test by its threat number. Make sure that the test fails when the answer is absent. |
 
 ## 7. Open items
 
-Items 1 to 10 are residual risks. For each one, the project owner accepts the risk or selects a stronger answer.
+Items 1 to 9 and item 11 are residual risks. For each one, the project owner accepts the risk or selects a stronger answer.
 
 1. **A fault in the kernel, for T-2.**
    A workspace with a nested engine can use user namespaces, and faults in that part of a kernel gave `root` privileges in the past.
    - Option A: accept the risk and tell the person to use a virtual machine as the host for work on hostile input.
-   - Option B: also set the nested engine to off for each new project until the person switches it on.
+   - Option B: also set the nested engine to off for each new project until the person switches it on. Table 1 of Projects has this default.
    - Recommendation: option B.
 2. **The key or the login copy in the workspace, for T-6.**
    The agent can read the credential that its harness uses, and can send it away.
@@ -450,7 +448,7 @@ Items 1 to 10 are residual risks. For each one, the project owner accepts the ri
 5. **Ports on loopback addresses, for T-30.**
    Each program and each user of the machine can connect to a forwarded port and to a preview.
    - Option A: accept the risk. The window says this where a person opens a port.
-   - Option B: the preview needs a secret in its address.
+   - Option B: the preview needs a secret value in its address.
    - Recommendation: option A for a forwarded port, and option B for the preview.
 6. **A listen address that is not a loopback address, for T-34.**
    THR-8 only tells the person.
@@ -473,22 +471,11 @@ Items 1 to 10 are residual risks. For each one, the project owner accepts the ri
    - Option A: the default skill setting of a project is "ask", and a person approves the exact contents.
    - Option B: the default is "allow" with an assessment.
    - Recommendation: option A.
-10. **A serial device with its own USB function, for T-46.**
-    - Option A: the controller asks the person before it gives such a device to an agent.
-    - Option B: the controller refuses such a device.
-    - Recommendation: option A.
-11. **The request limit, for THR-19.**
+10. **The request limit, for THR-19.**
     - Option A: 600 agent requests in one minute for each workspace.
     - Option B: 120 agent requests in one minute.
     - Recommendation: option A, because an orchestrator sends many requests in a short time.
-12. **THR-16 and open item 1 of Containers.**
-    Containers leaves open which git references a workspace can read in the repository volume.
-    THR-16 needs option B of that item: only the references that the checkout needs.
-    An orchestrator that merges the branch of a task then gets that branch through the controller.
-    - Option A: accept THR-16 and close the item of Containers with its option B.
-    - Option B: remove THR-16 and accept that the agents of one project read the commits of each other.
-    - Recommendation: option A.
-13. **A shared git login, for T-6 and T-10.**
+11. **A shared git login, for T-6 and T-10.**
     LGN-14 and LGN-16 of Logins give the full token to the workspaces of a project. Such an agent can push without a person.
     - Option A: accept this, with a warning when the person shares the login.
     - Option B: the controller shares only a token that the git host limits to one repository.

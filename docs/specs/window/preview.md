@@ -22,7 +22,7 @@ This specification includes:
 It does not include these subjects:
 
 - The forwarded connections on the link. Transport includes them.
-- The local listener of a forward. No specification includes it.
+- The local listener of a forward. Ports includes it.
 - The screenshot editor, except for PRV-34 and PRV-35. No specification includes it.
 - How the controller sends a message to an agent. Delivery includes it.
 
@@ -52,6 +52,8 @@ It does not include these subjects:
 | WebSocket | A connection that carries messages in both directions after the initial HTTP request. |
 | MiB | A mebibyte, or 1048576 bytes. |
 | loopback address | The address of the local network interface in a network namespace. |
+| local port | The port of a forward on the machine of the person. |
+| screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
 
 ## 4. Concepts
 

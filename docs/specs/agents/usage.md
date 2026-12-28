@@ -24,11 +24,11 @@ This specification includes:
 This specification does not include:
 
 - the notices to an orchestrator about a usage limit, and the continuation of a task. Refer to SUP-29 through SUP-31 of Supervision.
-- the credentials and their renewal. Refer to Logins.
-- the state `limited` of an agent and its source. Refer to Agent status.
-- the prices in the model catalogue. Refer to Harnesses.
-- the start limit and the limit of parallel tasks. Refer to Supervision.
-- the use of processor, memory and disk on a host. Refer to Hosts.
+- the credentials and their renewal. Refer to LGN-29 to LGN-41 of Logins.
+- the state `limited` of an agent and its source. Refer to AST-1 to AST-3 of Agent status.
+- the prices in the model catalog. Refer to HRN-39 to HRN-42 of Harnesses.
+- the start limit and the limit of parallel tasks. Refer to SUP-10 and SUP-15 to SUP-18 of Supervision.
+- the use of processor, memory and disk on a host. Refer to HST-41 to HST-44 of Hosts.
 
 ## 3. Terms
 
@@ -63,7 +63,7 @@ This specification does not include:
 | structured source | An event interface or a record of a harness. |
 | screen text | The characters that a terminal shows at one time. |
 | agent run | One process of a harness that works as the agent, from its start to its end. |
-| model catalogue | The list of facts about models, with a source and an age for each fact. |
+| model catalog | The list of facts about models, with a source and an age for each fact. |
 | usage figure | One value that tells how much of a plan or of a balance is used or available. |
 | limit period | The time after which a provider starts its count again, for example 5 hours or one week. |
 | plan | An account with a provider that includes an amount of use for a fixed price. |
@@ -73,6 +73,9 @@ This specification does not include:
 | held task | A task that waits in the task queue because its provider has the status `limited`. |
 | preference | The selection of a person that tells orchestrators to use a provider more or less. |
 | documented interface | An interface that the provider describes for other programs in its public documents. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
+| access token | A value that gives access to an account. |
+| project setting | One value of a project that a person can change. |
 
 ## 4. Concepts
 
@@ -164,7 +167,7 @@ The project settings give the providers and the models that an orchestrator can 
 There are three different amounts, and they look the same:
 
 - the balance or the spent amount that a provider gives
-- the price for one million tokens from the model catalogue
+- the price for one million tokens from the model catalog
 - an estimate from the number of tokens and the price.
 
 Only the first amount is money of the person. The other two do not apply to a plan.
@@ -233,8 +236,8 @@ SUP-29 and SUP-30 of Supervision give the messages to an orchestrator. SUP-31 gi
 
 ### Amounts of money
 
-- **USG-40** Each client must show if an amount comes from the provider, from the model catalogue or from an estimate.
-- **USG-41** If an agent uses a plan, the client must not show a catalogue price as a cost of that agent.
+- **USG-40** Each client must show if an amount comes from the provider, from the model catalog or from an estimate.
+- **USG-41** If an agent uses a plan, the client must not show a catalog price as a cost of that agent.
 
 ## 6. Verification
 
@@ -308,7 +311,7 @@ The procedures use a test clock, a stand-in for the model and a test server for 
    - Option B: a setting of the person for the value of `near`.
    - Recommendation: option A.
 5. **The estimated cost of an agent or a task.**
-   - Option A: Mindhead shows only the figures of a provider and the prices of the model catalogue.
+   - Option A: Mindhead shows only the figures of a provider and the prices of the model catalog.
    - Option B: Mindhead also shows an estimate for each task from the number of tokens in the record of the harness.
    - Recommendation: option A for the first version. Option B is of use only if the record of each harness has the tokens.
 6. **A maximum amount for a project.**

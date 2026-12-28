@@ -41,7 +41,7 @@ It does not include these subjects:
 | workspace | The containers, the volumes and the network of one agent. |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | task | A unit of work for an agent. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. |
 | shown state | The state that a client shows. It is the stored state or `unreachable`. |
 | Agents page | The page with a table of agents. |
 | state connection | The connection that carries state from the server to a window. |
@@ -74,6 +74,11 @@ It does not include these subjects:
 | MiB | A mebibyte, or 1048576 bytes. |
 | engine | Podman or Docker on a host. |
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| engine command | One call of the engine program on a host. |
+| host check | One examination of a host by the controller. The controller does it again and again. |
+| agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
+| sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
+| error message | The text that tells a person about an operation that failed. |
 
 ## 4. Concepts
 
@@ -144,7 +149,7 @@ The shown state is the stored state, or `unreachable` when the controller cannot
 | `unreachable` | The controller cannot tell if the workspace operates. The stored state does not change. |
 
 In a `running` workspace, the agent also has a state.
-Examples are an agent that does work, an agent that waits for the person and an agent that ended.
+Agent status gives the agent states.
 
 A host has the state `online`, `connecting` or `offline`.
 An `online` host can answer the controller but give no list of its containers.
