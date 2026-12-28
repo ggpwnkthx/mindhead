@@ -242,7 +242,7 @@ A person who uses a screen reader each day finds the other faults.
 ### Text, contrast, motion and touch
 
 - **ACC-37** At a zoom of 200 %, the window must show all text and controls without a cut or an overlap.
-- **ACC-38** At a width of 320 CSS pixels, only the parts that are necessarily wide can scroll sideways, and the page must not.
+- **ACC-38** At a width of 320 CSS pixels, the page must not scroll sideways, but its necessarily wide parts can.
 - **ACC-39** In each theme, usual text must have a contrast of at least 4.5:1.
 - **ACC-40** In each theme, large text, signs and the edges of controls must have a contrast of at least 3:1.
 - **ACC-41** If the system replaces the colors, the window must still show the focus, the selection and each status.
