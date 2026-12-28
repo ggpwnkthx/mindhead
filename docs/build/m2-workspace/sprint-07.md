@@ -5,7 +5,7 @@ Sprint: M2-S7
 Depends on: M2-S6
 Requirements: ENG 21, 23; GIT 17-24; LFC 1-24, 37-40, 42, 44-46, 52, 54-57
 Specifications: docs/specs/hosts/engine-results.md, docs/specs/workspaces/git-flow.md, docs/specs/workspaces/lifecycle.md
-Tasks: 15
+Tasks: 21
 New dependencies: none
 
 ## Goal
@@ -28,8 +28,8 @@ Expected: exit code 0; `true`; `0 requirements without a test`.
 
 ## Deliveries
 
-- D1: `startWorkspace` writes its intention to the store, makes the objects, runs the audit, opens the link and reaches the state `running` (LFC-10 to LFC-16, LFC-42, LFC-44) (M2-S7-T01, M2-S7-T02, M2-S7-T03, M2-S7-T04, M2-S7-T11)
-- D2: The repository of the project is in `/workspace` on the workspace branch (GIT-17 to GIT-24) (M2-S7-T06, M2-S7-T07, M2-S7-T08, M2-S7-T09)
+- D1: `startWorkspace` writes its intention to the store, makes the objects, runs the audit, opens the link and reaches the state `running` (LFC-10 to LFC-16, LFC-42, LFC-44) (M2-S7-T01, M2-S7-T01b, M2-S7-T01c, M2-S7-T02, M2-S7-T02b, M2-S7-T02c, M2-S7-T03, M2-S7-T04, M2-S7-T11)
+- D2: The repository of the project is in `/workspace` on the workspace branch (GIT-17 to GIT-24) (M2-S7-T06, M2-S7-T07, M2-S7-T07b, M2-S7-T08, M2-S7-T09)
 - D3: A controller that stops during a start continues from the store after its restart (LFC-17 to LFC-24, LFC-45, LFC-46) (M2-S7-T07, M2-S7-T12, M2-S7-T13)
 - D4: The shown state never says `stopped` because a read failed (LFC-7 to LFC-9, ENG-21, ENG-23) (M2-S7-T14)
 - D5: A failed start gives the explanation of LFC-37 to LFC-40 (M2-S7-T04, M2-S7-T05)
@@ -43,72 +43,220 @@ Expected: exit code 0; `true`; `0 requirements without a test`.
 - Depends on: none
 - Implements: LFC-3
 - Read: docs/specs/workspaces/lifecycle.md sections 4.1, 4.2 and 4.5
-- Files: create `src/controller/lifecycle/start.ts`; create `src/controller/lifecycle/start-steps.ts`; create `src/controller/lifecycle/start.test.ts`; create `src/testing/lifecycle-bench.ts`; create `src/testing/test-agent.sh`; create `tests/e2e/start.test.ts`
+- Files: create `src/shared/records/lifecycle-data.ts`; change `src/shared/records/projects.ts`; create `src/controller/lifecycle/start.ts`; create `src/controller/lifecycle/start.test.ts`; create `src/testing/lifecycle-bench.ts`; create `src/testing/test-agent.sh`
+- Gives:
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }`
+  - `StopCause` in `src/shared/records/lifecycle-data.ts`: `type StopCause = "failed_start" | "stop_command" | "removal_command"`
+  - `MainEnd` in `src/shared/records/lifecycle-data.ts`: `type MainEnd = { exitCode: number | null; outOfMemory: boolean; endedAt: number }`
+  - `StartStep` in `src/controller/lifecycle/start.ts`: `type StartStep = { name: "images" | "repository" | "containers" | "audit" | "checkout" | "nested_engine" | "setup" | "agent"; run(context: StartContext): Promise<Outcome<true>> }`
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; hello?: HelloAnswer; targets: AuditTarget[] }`
+  - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }`
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[] }`
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>`
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: BenchEngine; directory: string; addWorkspace(change?: Partial<WorkspaceRecord>): Promise<string>; read(workspaceId: string): WorkspaceRecord; stop(): Promise<void> }`
+  - `BenchEngine` in `src/testing/lifecycle-bench.ts`: `class BenchEngine implements HostEngine { calls(): string[][]; hold(words: string[]): () => void; answer(words: string[], outcome: Outcome<unknown>, times?: number): void; setContainer(name: string, state: { running: boolean; exitCode?: number; outOfMemory?: boolean } | "absent"): void }`
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>`
+- Uses:
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
+  - `Store` in `src/controller/store/store.ts`: `type Store = { get(kind, parts): Found<T>; list(kind): readonly { parts, value, revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): ProjectRecord[]; get(id: string): Found<ProjectRecord>; update(id: string, change: (old: ProjectRecord) => ProjectRecord): Promise<Outcome<ProjectRecord, string>>; remove(id: string): Promise<Outcome<true, string>> }` (M1-S5-T04)
+  - `Refresher` in `src/controller/git/refresh.ts`: `type Refresher = { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; baseForStart(projectId: string, branch: string): Promise<Outcome<{ commit: string; stale?: { cause: string; at: number } }, "no_base_commit">>; start(): void; stop(): void }` (M1-S5-T09)
+  - `HostRecord` in `src/controller/hosts/host-records.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M1-S2-T01)
+  - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; mark?: Known<string>; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
+  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { protocol: number; instance: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S5-T02)
+  - `StartKind` in `src/controller/images/select-image.ts`: `type StartKind = "first_start" | "restart_by_person" | "other_start"` (M1-S4-T07)
+  - `AuditTarget` in `src/controller/containers/startup-sequence.ts`: `type AuditTarget = { name: string; role: ContainerRole }` (M2-S1-T14)
 
-**Goal.** One function makes the record and the containers of a workspace, runs the audit, opens the link and stores `running`.
+**Goal.** One function runs the steps of a start and stores each state before the first engine command that belongs to it, and a bench makes each later test of the lifecycle possible.
 
 **Steps**
-1. In `start.ts`, export `type StepName = "images" | "repository" | "containers" | "audit" | "checkout" | "nested_engine" | "setup" | "agent"` and `type StartStep = { name: StepName; run(context: StartContext): Promise<Outcome<true>> }`.
-2. Export `createWorkspace(deps: LifecycleDeps, input: { projectId; hostId; name?; taskPrompt }): Promise<Outcome<{ workspaceId: string }, string>>`. It does a refresh of the mirror (GIT-1), stores the record with the base commit and the state `creating` in one transaction, writes the base git reference (GIT-5), then calls `startWorkspace`.
-3. Export `startWorkspace(deps, workspaceId, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>`. It stores `creating` before the first engine command, runs the steps in sequence, and stores `running` after the last one.
-4. In `start-steps.ts`, export `makeStartSteps(deps): StartStep[]`. This file is the only place that calls the parts of earlier sprints: the image check and build (M1-S3), `createWorkspaceObjects` (M2-S1), the audit (M2-S2), the network and the gate (M2-S3), and the link (M2-S5).
-5. Give the list the steps `images`, `containers` and `audit` now. The step `containers` ends when `hello` has its answer. A `failure` or an `unknown` of a step ends the list and goes back to the caller with the step name.
-6. In `lifecycle-bench.ts`, export `makeLifecycleBench(options)`. It has a store in a temporary directory, the stand-in `fake-engine`, the test supervisor of M2-S5, a `TestClock`, and the list of engine commands with their times. Also export `runControllerChild(script)`, which runs a script in a child process that the test can end with `SIGKILL`.
-7. `test-agent.sh` is the stand-in for an agent program until M3-S3. It appends its arguments to `/home/agent/test-agent.log`. With `--continue` it exits with 1 if `/home/agent/test-agent.conversation` is absent. Else it makes that file and waits for input.
+1. In `lifecycle-data.ts`, export the three types and a `zod` schema. In `projects.ts`, add the field `lifecycle` with this schema to the kind `workspace` (addition to the specification: the names of these fields). `attempt` starts at 1.
+2. In `start.ts`, export the four types and `startWorkspace`. It gets the host with `hostOf`; its failure `host_not_online` ends the call. It stores the state `creating`, then runs `deps.steps` in sequence, and stores `running` after the last one. The next cards add the rules between these parts.
+3. A `failure` or an `unknown` of a step ends the list and goes back to the caller, with the message `<step name>: <message>`. A write of the store that fails ends the start before the next engine command.
+4. In `lifecycle-bench.ts`, `BenchEngine` keeps its objects and its call list in files of the bench directory, thus a second process sees them. `create`, `start`, `stop`, `rm` and `inspect` have their usual effect; each other command succeeds with an empty output. `hold` stops at the first call that starts with these words until its result is called. `answer` sets an outcome.
+5. `makeLifecycleBench` has a real store, a `TestClock`, one host that is online, one project with a local git repository, and the steps of its parameter. With `directory`, it opens the data of an earlier bench again. `stop` closes the store and removes the directory, unless the caller gave it.
+6. `test-agent.sh` appends its arguments as one line to `/home/agent/test-agent.log`. With `--continue` it exits with 1 if `/home/agent/test-agent.conversation` is absent. Else it makes that file and waits for input.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-3: the store has creating before the first engine command` | `src/controller/lifecycle/start.test.ts` | The test engine holds its first command. The test ends the controller child with `SIGKILL` and opens the store: the state is `creating`. |
-| `LFC-3: a step that is not known does not give running` | same | For each step, `failure` and then `unknown` in turn. The result names the step, and the stored state is not `running`. |
-| `LFC-3: a workspace of a project reaches running on a real engine` | `tests/e2e/start.test.ts` | `createWorkspace` with a local project gives `success`. The store has `running`, the audit result is stored, and `hello` answers. |
+| `LFC-3: a step that is not known does not give running` | `src/controller/lifecycle/start.test.ts` | For each of three steps, the step gives `failure("x", "text")` and then `unknown("timeout", "text")`. The message is `<step name>: text`, the later steps ran 0 times, and the state is not `running`. |
+| `LFC-3: running comes after the last step` | same | Three steps give `success`. The changes of the state are `creating`, `running` in this sequence, and the result is `success`. |
 
 **Acceptance**
 
 ```sh
 bun test src/controller/lifecycle/start.test.ts
-bun test tests/e2e/start.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `start.ts` imports no engine code: it knows only `StartStep`.
-- [ ] The bench has no wait for real time.
+- [ ] `start.ts` contains no engine command: it knows only `StartStep`.
+- [ ] The bench waits for no real time.
 
-**Out of scope.** The guard of the transitions (T02), the failed start (T04), the checkout (T07) and the agent (T11).
+**Out of scope.** The links and the end of the process (M2-S7-T01b). The production steps (M2-S7-T01c). The guard of the transitions (M2-S7-T02). The failed start (M2-S7-T04).
 
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
-
-### M2-S7-T02 Guard each change of the stored state
+### M2-S7-T01b Give each workspace one link
 
 - Size: medium
 - Depends on: M2-S7-T01
-- Implements: LFC-1, LFC-2, LFC-5, LFC-6
-- Read: docs/specs/workspaces/lifecycle.md section 4.4 with table 1, and section 5 table 3 with the text below it
-- Files: create `src/controller/lifecycle/transitions.ts`; create `src/controller/lifecycle/transitions.test.ts`; create `src/controller/lifecycle/workspace-lock.ts`; create `src/controller/lifecycle/workspace-lock.test.ts`; change `src/controller/lifecycle/start.ts`; change the workspace record below `src/shared/records/`
+- Implements: none
+- Secondary: LFC-3, LFC-11
+- Read: docs/specs/workspaces/lifecycle.md section 4.2
+- Files: create `src/controller/lifecycle/workspace-links.ts`; create `src/controller/lifecycle/workspace-links.test.ts`; change `src/controller/lifecycle/start.ts`; change `src/testing/lifecycle-bench.ts`; create `src/testing/fixtures/lifecycle/controller-child.ts`
+- Gives:
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }`
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks }`
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: BenchEngine; directory: string; setSupervisor(s: SupervisorScript): void; received(): Promise<LinkCall[]>; addWorkspace(more?: Partial<WorkspaceRecord>): Promise<string>; read(id: string): WorkspaceRecord; stop(): Promise<void> }`
+  - `LinkCall` in `src/testing/lifecycle-bench.ts`: `type LinkCall = { method: string; id: number; params: unknown }`
+  - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(directory: string, words: string[]): { waitFor(line: string): Promise<void>; kill(): Promise<void> }`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[] }` (M2-S7-T01)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: BenchEngine; directory: string; addWorkspace(change?: Partial<WorkspaceRecord>): Promise<string>; read(workspaceId: string): WorkspaceRecord; stop(): Promise<void> }` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `BenchEngine` in `src/testing/lifecycle-bench.ts`: `class BenchEngine implements HostEngine { calls(): string[][]; hold(words: string[]): () => void; answer(words: string[], outcome: Outcome<unknown>, times?: number): void; setContainer(name: string, state: { running: boolean; exitCode?: number; outOfMemory?: boolean } | "absent"): void }` (M2-S7-T01)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { protocol: number; instance: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S5-T02)
+  - `ByteProcess` in `src/controller/containers/host-engine.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(f: (bytes: Uint8Array) => void): void; onEnd(f: (cause: string) => void): void; kill(): void }` (M2-S5-T07)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `SupervisorScript` in `src/testing/test-supervisor.ts`: `type SupervisorScript = { protocol: number; instance: string; supports: string[]; needs: string[]; answers: Record<string, ScriptedAnswer[]>; onStart?: ScriptedStep[] }` (M2-S5-T04)
 
-**Goal.** The stored state changes only through a row of table 3, and one workspace has one sequence at a time.
+**Goal.** The lifecycle has one link for each workspace, and a test can end a controller process at each moment.
 
 **Steps**
-1. In `transitions.ts`, export `STORED_STATES` with the six stored values of table 1, and `TRANSITIONS`, a constant with one entry for each of T1 to T18: `{ id, from, to }`. `from` is a list; `none` stands for "No record".
-2. Export `changeState(store, workspaceId, transition: TransitionId, more: Partial<WorkspaceStateData>): Promise<Outcome<true, "not_permitted" | "not_saved">>`. It reads the record and writes the new state in one transaction. A stored state that is not in `from` gives `failure("not_permitted", ...)` and changes nothing.
-3. Make `changeState` the only writer of the field for the stored state. The record writer of the store refuses a change of this field from other code: remove the field from the type of the general update.
-4. In `workspace-lock.ts`, export `class WorkspaceLocks` with `run<T>(workspaceId, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>`. Work for the same workspace waits in sequence. Different workspaces do not wait for each other. A `throw` in the work frees the lock.
-5. Let `startWorkspace` run inside the lock. After it has the lock, it reads the record again.
-6. Before the first engine command, refuse a start with `failure("archived", ...)` for the archived mark and `failure("removing", ...)` for the state `removing` (LFC-6).
+1. In `workspace-links.ts`, export `WorkspaceLinks`. Its constructor gets `{ clock: Clock; open: (workspaceId: string) => Outcome<ByteProcess> }`. It keeps one `WorkspaceLink` for each workspace. `get` gives it if it is there.
+2. `connect` starts the link, or uses the one that is there, and resolves with the answer to `hello` at the state `open`. Without this state in 60000 ms (addition to the specification), or at the state `refused`, it gives `unknown("no_answer", <cause>)` and closes the link.
+3. `close` ends the link and forgets it. `onEnd` gets a link that went from `open` to `down`, with the cause. A link that `close` ended calls no `onEnd`.
+4. Add `links` to `LifecycleDeps`. In the bench, each link gets the streams of `startTestSupervisor` with the script of `setSupervisor`. The default script answers each request of a start with a success, and `hello` has no terminal. `received` has all requests of all links in sequence.
+5. `controller-child.ts` gets a directory, then optionally `--hold <word>`, then `start <id>`. It opens this bench with one step `containers` that calls `change(["create", "x"])`. `--hold` holds the first engine command or link request with this first word.
+6. The child prints `ready`, `state <state>` at each change of a stored state, and `held` at a held command. `runControllerChild` starts it, and `kill` sends `SIGKILL`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-1: a workspace has one stored state of table 1` | `src/controller/lifecycle/transitions.test.ts` | The schema of the record refuses `unreachable`, an absent state and an unknown word. |
-| `LFC-2: only the rows of table 3 change the state` | same | For each pair of `from` and transition, 6 states and `none` by 18 rows: a permitted pair succeeds, each other pair gives `not_permitted` and the record stays the same. |
-| `LFC-5: two sequences of one workspace do not mix` | `src/controller/lifecycle/workspace-lock.test.ts` | Two starts come at the same moment. All engine commands of the first come before those of the second. A start of a different workspace runs at the same time. |
-| `LFC-5: a fault in one sequence frees the lock` | same | The first work throws. The second one runs. |
-| `LFC-6: an archived workspace and a removal refuse a start` | same | The two starts give an error, and the engine got no command. |
+| `LFC-3: the store has creating before the first engine command` | `src/controller/lifecycle/workspace-links.test.ts` | The child runs with `--hold create` and `start <id>`. After the line `held`, `kill()` ends the child. The store of the directory has the state `creating`. |
+| `LFC-3: a workspace has one link` | same | Two calls of `connect` for one workspace give the same `hello` instance, and `received()` has one `hello`. |
+| `LFC-11: a supervisor without an answer is not known` | same | `hello` has the answer `{ silent: true }`. After `clock.advance(60000)`, `connect` gives `unknown` with the kind of cause `no_answer`, and `get` finds nothing. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/lifecycle/workspace-links.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `onEnd` runs one time for each link that ends.
+
+### M2-S7-T01c Give the start its first steps
+
+- Size: medium
+- Depends on: M2-S7-T01b
+- Implements: none
+- Secondary: LFC-3
+- Read: docs/specs/hosts/images.md requirements IMG-27 and IMG-48 to IMG-50
+- Files: create `src/controller/lifecycle/start-steps.ts`; create `src/controller/lifecycle/start-images.ts`; create `src/controller/lifecycle/start-images.test.ts`; change `src/testing/lifecycle-bench.ts`; change `src/testing/fixtures/lifecycle/controller-child.ts`
+- Gives:
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]`
+  - `StartImages` in `src/controller/lifecycle/start-images.ts`: `type StartImages = (context: StartContext) => Promise<Outcome<{ workspace: string; helper: string }>>`
+  - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: () => { settings: BuildSettings; programs: MindheadFiles }): StartImages`
+- Uses:
+  - `StartStep` in `src/controller/lifecycle/start.ts`: `type StartStep = { name: "images" | "repository" | "containers" | "audit" | "checkout" | "nested_engine" | "setup" | "agent"; run(context: StartContext): Promise<Outcome<true>> }` (M2-S7-T01)
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T01)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks }` (M2-S7-T01b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: { hostId: string; engine: EngineAccess; settings: BuildSettings; programs: MindheadFiles; signal?: AbortSignal; onProgress: (progress: ImageProgress) => void }): Promise<Outcome<{ base: string; helper: string; workspace: string }, BuildRefusal>>` (M1-S3-T15)
+  - `selectImage` in `src/controller/images/select-image.ts`: `selectImage(question: { start: StartKind; newerImages: boolean; currentName: string; lastName?: string; lastImage: "present" | "absent" | "not_known" }): Outcome<{ name: string; moves: boolean }, "last_image_absent" | "last_image_not_known">` (M1-S4-T07)
+  - `createWorkspaceObjects` in `src/controller/containers/workspace-objects.ts`: `createWorkspaceObjects(engine: HostEngine, input: WorkspaceObjectsInput): Promise<Outcome<{ main: string }, ObjectReason>>` (M2-S1-T10)
+  - `createAudit` in `src/controller/containers/audit.ts`: `createAudit(deps: { engine: HostEngine; kernelReport: KernelReportSource; clock: Clock; record: (r: AuditResult) => Promise<Outcome<true>> }): Audit` (M2-S2-T07)
+  - `auditRecorder` in `src/controller/containers/audit-record.ts`: `auditRecorder(store: Store, workspaceId: string): (r: AuditResult) => Promise<Outcome<true>>` (M2-S2-T08)
+  - `linkKernelReport` in `src/controller/containers/kernel-report.ts`: `linkKernelReport(link: WorkspaceLink): KernelReportSource` (M2-S5-T14)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+
+**Goal.** The first three steps of a start use the parts of the earlier sprints.
+
+**Steps**
+1. In `start-images.ts`, export `StartImages` and `productImages`. For the kind `other_start` of a project that does not permit newer images, with `lifecycle.images`, use only `selectImage`: `currentName` and `lastName` are the stored workspace name, and `lastImage` comes from `inspect` of it. A read without an answer is `not_known`. Its `success` gives the two stored names without a build.
+2. In each other case, call `ensureWorkspaceImages` with `context.signal` and the two parts of `values()`, and use its names. Write each `ImageProgress` line to the logger with the level `debug`. In each case, store the two names in `lifecycle.images` before the result.
+3. In `start-steps.ts`, export `makeStartSteps` with the steps `images`, `containers` and `audit`. It is the only file of the lifecycle that calls these parts of earlier sprints. `images` calls the function of the parameter.
+4. `containers` calls `createWorkspaceObjects` with the labels, the limits and the network mode of the record, puts the audit targets into the context, and then calls `links.connect`. Its `HelloAnswer` goes into `context.hello`. Do not store its instance here: the step `agent` does it.
+5. `audit` calls the audit of `createAudit` with `linkKernelReport(link)` and `auditRecorder(store, workspaceId)` for the targets of the context.
+6. Let the bench and its child use `makeStartSteps` if no steps are given, with the images `w1` and `h1` from a stand-in. The bench replaces the steps with the names `audit` and `repository` by steps that give `success`, because `BenchEngine` runs no container. `repository` comes in M2-S7-T06.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `LFC-3: the images of a start are in the record` | `src/controller/lifecycle/start-images.test.ts` | With a stand-in for the images that gives `w1` and `h1`, `lifecycle.images` is `{ workspace: "w1", helper: "h1" }` before the step `containers` sends its first engine command. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/lifecycle/start-images.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `start-steps.ts` is the only file of `src/controller/lifecycle/` that imports `createWorkspaceObjects`.
+
+**Out of scope.** The start on a real engine (M2-S7-T02c). The rules for the image of a later start have their tests in M2-S8-T02b.
+
+### M2-S7-T02 Guard each change of the stored state
+
+- Size: medium
+- Depends on: M2-S7-T01b
+- Implements: LFC-1, LFC-2, LFC-5, LFC-6
+- Read: docs/specs/workspaces/lifecycle.md section 4.4 with table 1, and section 5 table 3 with the text below it
+- Files: create `src/controller/lifecycle/transitions.ts`; create `src/controller/lifecycle/transitions.test.ts`; create `src/controller/lifecycle/workspace-lock.ts`; create `src/controller/lifecycle/workspace-lock.test.ts`; change `src/controller/lifecycle/start.ts`; change `src/testing/lifecycle-bench.ts`
+- Gives:
+  - `TransitionId` in `src/controller/lifecycle/transitions.ts`: `type TransitionId = "T1" | "T2" | "T3" | "T4" | "T5" | "T6" | "T7" | "T8" | "T9" | "T10" | "T11" | "T12" | "T13" | "T14" | "T15" | "T16" | "T17" | "T18"`
+  - `StateChange` in `src/controller/lifecycle/transitions.ts`: `type StateChange = { lifecycle?: Partial<LifecycleData>; explanation?: { text: string }; networkFault?: null; supervisorInstance?: string }`
+  - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(deps: LifecycleDeps, workspaceId: string, transition: TransitionId, more?: StateChange): Promise<Outcome<true, "not_permitted" | "not_saved">>`
+  - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>`
+  - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }`
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks }` (M2-S7-T01b)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
+  - `Store` in `src/controller/store/store.ts`: `type Store = { get(kind, parts): Found<T>; list(kind): readonly { parts, value, revision }[]; put(kind, parts, value): Promise<Outcome<number, string>>; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>>; close(): Promise<void> }` (M0-S2-T03)
+  - `workspace` in `src/shared/records/projects.ts`: `const workspace: RecordKind<WorkspaceRecord>` (M0-S3-T02)
+  - `workspaceStateEvent` in `src/controller/diagnostics/events.ts`: `workspaceStateEvent(input: { workspace: string; from: string; to: string; cause: string }): LogInput` (M0-S4-T04)
+
+**Goal.** The stored state changes only through a row of table 3, and one workspace has one sequence at a time.
+
+**Steps**
+1. In `transitions.ts`, define `TRANSITIONS`, a constant with one entry `{ id, from, to }` for each of T1 to T18 of table 3. `from` is a list of states; `none` stands for "No record", also in `to`.
+2. Export `changeState`. In one transaction, read the record and write the new state with `more`. A state that is not in `from` gives `failure("not_permitted", "<transition> is not permitted from <state>.")` and changes nothing. After the write, log `workspaceStateEvent`. T1, T2, T3, T16 and T18 throw a `Bug` here: other functions make and delete records.
+3. Export `updateWorkspace` for each other field. It keeps the present state, whatever the function gives. In `src/controller/lifecycle/`, only `changeState` and the code that makes a record write the field `state`.
+4. In `workspace-lock.ts`, export `WorkspaceLocks`. Work for the same workspace waits in sequence, and different workspaces do not wait for each other. A throw in the work frees the lock and goes to the caller. `busy` gives the name of the sequence that has the lock. `abort` ends the signal of this sequence with `cause` as its reason, and resolves when it left the lock.
+5. Let `startWorkspace` run in the lock with the sequence name `start`. After it has the lock, it reads the record again. It uses T11 or T12 before the steps and T4 after them. For the state `creating` of a new record it does no transition before the steps.
+6. Before the first engine command, refuse with `failure("archived", "The workspace is archived. Remove the archived mark first.")` for the archived mark, and `failure("removing", "The workspace is in removal.")` for the state `removing` (LFC-6).
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `LFC-1: a workspace has one stored state of table 1` | `src/controller/lifecycle/transitions.test.ts` | The schema of the kind `workspace` refuses the state `unreachable`, an absent state and the word `x`, and accepts each of the six stored values. |
+| `LFC-2: only the rows of table 3 change the state` | same | For each of the 6 states and each of the 13 transitions that `changeState` accepts: a pair of table 3 gives `success` and its `to`; each other pair gives `not_permitted`, and the record stays equal. |
+| `LFC-5: two sequences of one workspace do not mix` | `src/controller/lifecycle/workspace-lock.test.ts` | Two calls of `run` for `w1` write `a1 a2 b1 b2` into a list. A call for `w2` ends while the first one of `w1` still waits. |
+| `LFC-5: a fault in one sequence frees the lock` | same | The first work throws. The second one runs and gives its value. |
+| `LFC-6: an archived workspace and a removal refuse a start` | same | `startWorkspace` of the two gives `archived` and `removing`, and `engine.calls()` is empty. |
 
 **Acceptance**
 
@@ -117,40 +265,169 @@ bun test src/controller/lifecycle/transitions.test.ts src/controller/lifecycle/w
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `grep -rn 'storedState' src/controller` shows writes only in `transitions.ts`.
 - [ ] `TRANSITIONS` has 18 entries in the sequence of the table.
+- [ ] `grep -rn 'state: "' src/controller/lifecycle --include=*.ts` shows no write of a stored state outside `transitions.ts`.
 
-**Common mistakes.** T14 has all states but `removing` in `from`, and T18 has all states. Do not add a row that table 3 does not have. An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+**Common mistakes.** T14 has all states but `removing` in `from`, and T18 has all states. Do not add a row that table 3 does not have.
 
-### M2-S7-T03 Read the main container before a start
+### M2-S7-T02b Make the record of a new workspace
 
-- Size: medium
+- Size: small
 - Depends on: M2-S7-T02
-- Implements: LFC-10, LFC-11, LFC-12, LFC-13
-- Read: docs/specs/workspaces/lifecycle.md sections 4.1 and 4.2; docs/specs/hosts/engine-results.md section 4 "Why not known is not absent"
-- Files: create `src/controller/lifecycle/read-before-start.ts`; create `src/controller/lifecycle/read-before-start.test.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/start-steps.ts`
+- Implements: none
+- Secondary: GIT-1, GIT-5
+- Read: docs/specs/workspaces/git-flow.md section 4.2
+- Files: create `src/controller/lifecycle/create-workspace.ts`; create `src/controller/lifecycle/create-workspace.test.ts`
+- Gives:
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; values?: Partial<WorkspaceValues>; known?: KnownValues }`
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>`
+  - `CreatedStart` in `src/controller/lifecycle/create-workspace.ts`: `type CreatedStart = { workspaceId: string; stale?: { cause: string; at: number } }`
+  - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
+  - `mayStartProject` in `src/controller/projects/setting-problems.ts`: `mayStartProject(project: ProjectRecord, request: Partial<WorkspaceValues>, known: KnownValues): Outcome<true, "setting_not_correct">` (M1-S5-T07)
+  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceRecord): Promise<Outcome<string, string>>` (M0-S3-T02)
+  - `uniqueWorkspaceName` in `src/controller/data-model/names.ts`: `uniqueWorkspaceName(text: string, taken: ReadonlySet<string>): Outcome<string, "empty">` (M0-S3-T04)
+  - `Refresher` in `src/controller/git/refresh.ts`: `type Refresher = { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; baseForStart(projectId: string, branch: string): Promise<Outcome<{ commit: string; stale?: { cause: string; at: number } }, "no_base_commit">>; start(): void; stop(): void }` (M1-S5-T09)
+  - `keepBase` in `src/controller/git/workspace-refs.ts`: `keepBase(clock: Clock, mirror: string, workspaceId: string, commit: string): Promise<Outcome<true, GitRefusal | "base_is_different">>` (M1-S5-T10)
+  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `valuesForWorkspace` in `src/controller/projects/workspace-values.ts`: `valuesForWorkspace(request: Partial<WorkspaceValues>, project: ProjectRecord): WorkspaceValues` (M1-S5-T06)
 
-**Goal.** A start never removes containers whose agent works, and never acts on a read that gave no answer.
+**Goal.** A new workspace has a record with the base commit of a fresh mirror before the first engine command.
 
 **Steps**
-1. In `read-before-start.ts`, export `readBeforeStart(deps, workspaceId): Promise<Outcome<BeforeStart>>` with `type BeforeStart = { main: "absent" | "stopped" } | { main: "running"; agent: "running" | "none"; supervisorInstance: string }`.
-2. Read the main container with `inspect`. If it runs, open the link and read the terminals of the `hello` answer. An agent terminal whose process did not end gives `agent: "running"`.
-3. A read that gives `failure` or `unknown`, or a container that runs without an answer to `hello`, gives `unknown`. `startWorkspace` then returns an error with the cause before it changes the stored state (LFC-11).
-4. For `agent: "running"` and a start command, do T11 or T12 and then T4, and connect the link. Send no engine command that changes an object (LFC-12).
-5. For each other answer, do T11 or T12. The step `containers` then removes the old containers of the workspace and makes new ones. The volumes and the network stay.
-6. Put the removal of containers into one function `replaceContainers(deps, workspaceId, reason: "start" | "stop" | "restart" | "removal")`. For `start` it demands the `BeforeStart` value as an argument, and throws a `Bug` for an agent that runs.
+1. In `create-workspace.ts`, export `makeWorkspaceRecord`. First call `mayStartOn` with the host and its status, and `mayStartProject` if `known` is there. A failure of one ends the call.
+2. Then call `refresher.baseForStart(projectId, branch)`, which does the refresh of the mirror (GIT-1). `branch` is that of the input, else the main branch of the project. Its failure ends the call, and no record is there. Its `stale` goes into the result.
+3. The name is `uniqueWorkspaceName` of `name`, else of the first line of `taskPrompt`, else of the text `workspace`. `taken` has the names of all workspaces of the store.
+4. Store the record with `createWorkspaceRecord`: the base commit, the branch `mindhead/<name>`, the values of `valuesForWorkspace` as `startSettings`, the state `creating`, the mark `none`, and `lifecycle` with the task prompt, `attempt: 1`, `adopted: false` and `promptTyped: false`.
+5. Then write the git reference of the base commit with `keepBase` at `mirrorPath` below `dirs` (GIT-5). If it does not succeed, delete the record and give its result.
+6. Export `createWorkspace`: `makeWorkspaceRecord`, then `startWorkspace` with the kind `first_start`. A start that fails keeps the record.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-10: a read comes before the first removal` | `src/controller/lifecycle/read-before-start.test.ts` | A start from `stopped`. In the list of engine commands, `inspect` of the main container comes before the first `rm`. |
-| `LFC-11: no answer to the read changes nothing` | same | The engine gives no answer to `inspect`. The start gives an error, no `rm` and no `create` went out, and the state is still `stopped`. |
-| `LFC-11: a container that runs without an answer of its supervisor is not known` | same | `inspect` shows a container that runs, and the link gets no answer. The start gives an error and changes no object. |
-| `LFC-12 LFC-13: a start keeps a container with an agent that runs` | same | The store has `stopped`, and the test supervisor has an agent terminal. After the start, the engine got only reads, the agent process stays, and the state is `running`. |
+| `GIT-1: the refresh comes before the record` | `src/controller/lifecycle/create-workspace.test.ts` | The origin of the bench project gets a new commit. After `createWorkspace`, `baseCommit` of the record is this commit. |
+| `GIT-1: a branch that the mirror does not have makes no record` | same | `branch: "absent"` gives `failure` with `no_base_commit`. The store has 0 workspaces, and `engine.calls()` is empty. |
+| `GIT-5: the mirror keeps the base commit` | same | `git rev-parse refs/mindhead/<id>/base` in the mirror gives `baseCommit`. |
+| `GIT-5: a second workspace with the same prompt gets its own name` | same | Two calls with the task prompt `Fix it` give the names `fix-it` and `fix-it-2` and the branches `mindhead/fix-it` and `mindhead/fix-it-2`. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/lifecycle/create-workspace.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The task prompt is in no log line and in no label.
+
+### M2-S7-T02c Start a workspace on a real engine
+
+- Size: medium
+- Depends on: M2-S7-T01c, M2-S7-T02b
+- Implements: none
+- Secondary: LFC-3
+- Read: docs/specs/workspaces/lifecycle.md section 4.5
+- Files: create `src/controller/lifecycle/open-lifecycle.ts`; change `src/controller/components/start-controller.ts`; create `tests/e2e/start.test.ts`
+- Gives:
+  - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps`
+  - `LifecycleParts` in `src/controller/lifecycle/open-lifecycle.ts`: `type LifecycleParts = { clock: Clock; ids: IdSource; hosts: HostService; projects: ProjectRecords; refresher: Refresher; builder: ImageBuilder; images(): { settings: BuildSettings; programs: MindheadFiles }; accessOf: HostServiceDeps["accessOf"] }`
+- Uses:
+  - `DEFAULT_OS_IMAGE` in `src/controller/images/pins.ts`: `const DEFAULT_OS_IMAGE: string` (M1-S3-T02)
+  - `DEFAULT_GLOBAL_SETTINGS` in `src/shared/global-settings.ts`: `const DEFAULT_GLOBAL_SETTINGS: GlobalSettings` (M1-S5-T11)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
+  - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
+  - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: () => { settings: BuildSettings; programs: MindheadFiles }): StartImages` (M2-S7-T01c)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `HostService` in `src/controller/hosts/host-service.ts`: `type HostService = { add(input: NewHost): Promise<Outcome<{ host: HostRecord; status: HostStatus }, HostRefusal | "same_engine">>; change(hostId: string, change: HostChange): Outcome<HostRecord, HostRefusal>; status(hostId: string): HostStatus }` (M1-S2-T08)
+  - `readLastAudit` in `src/controller/containers/audit-record.ts`: `readLastAudit(store: Store, workspaceId: string): Outcome<Found<AuditResult>>` (M2-S2-T08)
+  - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
+
+**Goal.** The controller has the lifecycle, and a workspace of a project reaches `running` on a real engine.
+
+**Steps**
+1. In `open-lifecycle.ts`, export `openLifecycle`. `hostOf` gives the host only in the state `online`, with the access of `accessOf` and one `HostEngine` for each host. The open function of `WorkspaceLinks` runs `exec -i <main container> /opt/mindhead/bin/mindhead connect` through `openStream`.
+2. In `start-controller.ts`, add the field `lifecycle: LifecycleDeps` to `Controller`, made by `openLifecycle` after the host service and the project service. `stop` closes each link and stops no container.
+3. There, `images()` gives `DEFAULT_OS_IMAGE`, the registry of `DEFAULT_GLOBAL_SETTINGS`, no certificates and the processor type of `process.arch` as `settings`. `programs` has one file: `dist/mindhead-container` at `/opt/mindhead/bin/mindhead` with the mode `0o755`. M2-S11-T01 takes the values from the settings file of the person.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `LFC-3: a workspace of a project reaches running on a real engine` | `tests/e2e/start.test.ts` | `createWorkspace` with a local git repository gives `success`. The store has the state `running`, `readLastAudit` has `passed: true`, and `ping` on the link gives `pong`. |
+
+**Acceptance**
+
+```sh
+bun test tests/e2e/start.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `start.test.ts` removes each object of its workspaces, also after a failed test.
+- [ ] `bun run check` finds no import cycle between `start.ts` and `start-steps.ts`.
+
+### M2-S7-T03 Read the main container before a start
+
+- Size: medium
+- Depends on: M2-S7-T01c, M2-S7-T02
+- Implements: LFC-10, LFC-11, LFC-12, LFC-13
+- Read: docs/specs/workspaces/lifecycle.md sections 4.1 and 4.2; docs/specs/hosts/engine-results.md section 4 "Why not known is not absent"
+- Files: create `src/controller/lifecycle/read-before-start.ts`; create `src/controller/lifecycle/read-before-start.test.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/start-steps.ts`
+- Gives:
+  - `BeforeStart` in `src/controller/lifecycle/read-before-start.ts`: `type BeforeStart = { main: "absent" | "stopped" } | { main: "running"; agent: "running" | "none"; hello: HelloAnswer }`
+  - `readBeforeStart` in `src/controller/lifecycle/read-before-start.ts`: `readBeforeStart(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<BeforeStart>>`
+  - `readMain` in `src/controller/lifecycle/read-before-start.ts`: `readMain(engine: HostEngine, workspaceId: string): Promise<Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>>`
+  - `replaceContainers` in `src/controller/lifecycle/read-before-start.ts`: `replaceContainers(engine: HostEngine, workspaceId: string, why: { reason: "start"; before: BeforeStart } | { reason: "stop" | "restart" | "removal" }): Promise<Outcome<true, string>>`
+  - `AGENT_TERMINAL` in `src/controller/lifecycle/read-before-start.ts`: `const AGENT_TERMINAL = "agent"`
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T01)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
+  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { protocol: number; instance: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S5-T02)
+  - `MainEnd` in `src/shared/records/lifecycle-data.ts`: `type MainEnd = { exitCode: number | null; outOfMemory: boolean; endedAt: number }` (M2-S7-T01)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
+  - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(deps: LifecycleDeps, workspaceId: string, transition: TransitionId, more?: StateChange): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `removeWorkspaceContainers` in `src/controller/containers/workspace-objects.ts`: `removeWorkspaceContainers(engine: HostEngine, workspaceId: string): Promise<Outcome<true, ObjectReason>>` (M2-S1-T10)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+
+**Goal.** A start never removes containers whose agent works, and never acts on a read that gave no answer.
+
+**Steps**
+1. In `read-before-start.ts`, export `readMain`. It calls `inspect` for the main container. `State.Running` gives `running` or `stopped`, with `State.ExitCode`, `State.OOMKilled` and `State.FinishedAt` in `end`. A report without `State.Running` gives `unknown("bad_answer", ...)`.
+2. Export `readBeforeStart`. For `running`, call `links.connect`. The terminal `AGENT_TERMINAL` with the state `running` in its answer gives `agent: "running"`. A read or a `connect` without a success gives `unknown`.
+3. In `startWorkspace`, call `readBeforeStart` before the first transition. An `unknown` ends the start with this result: the stored state and each object stay (LFC-11).
+4. For `agent: "running"`, do T11 or T12 and then T4, and give `success`. Run no step and send no engine command that changes an object (LFC-12).
+5. Else put the value into `context.before`. The step `containers` calls `replaceContainers` first, and then makes the containers. The volumes and the network stay.
+6. Export `replaceContainers`. It calls `removeWorkspaceContainers`. For the reason `start` with `agent: "running"`, it throws a `Bug`. No other function of the lifecycle removes a container (LFC-13).
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `LFC-10: a read comes before the first removal` | `src/controller/lifecycle/read-before-start.test.ts` | A start from `stopped` with an old main container. In `engine.calls()`, `container inspect` of the main container comes before the first call that starts with `rm`. |
+| `LFC-11: no answer to the read changes nothing` | same | `answer(["container", "inspect"], unknown("timeout", "x"))`. The start gives `unknown`, no call starts with `rm` or `create`, and the state is `stopped`. |
+| `LFC-11: a container that runs without an answer of its supervisor is not known` | same | The container runs, and `hello` has the answer `{ silent: true }`. After `clock.advance(60000)`, the start gives `unknown`, and no call changed an object. |
+| `LFC-12 LFC-13: a start keeps a container with an agent that runs` | same | The state is `stopped`, the container runs, and `hello` has the terminal `agent` with the state `running`. After the start, each engine call is a read, and the state is `running`. |
 
 **Acceptance**
 
@@ -159,13 +436,13 @@ bun test src/controller/lifecycle/read-before-start.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `replaceContainers` is the only function of `lifecycle/` that removes a container.
+- [ ] `replaceContainers` is the only function of `src/controller/lifecycle/` that calls `removeWorkspaceContainers`.
 - [ ] The stored state does not change when the read gives `unknown`.
 
-**Common mistakes.** An error text of `inspect` that the code does not know is `unknown`, not `absent`. An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+**Common mistakes.** An error text of `inspect` that the code does not know is `unknown`, not `absent`.
 
 ### M2-S7-T04 End a failed start
 
@@ -173,25 +450,39 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 - Depends on: M2-S7-T02, M2-S7-T03
 - Implements: LFC-4, LFC-44
 - Read: docs/specs/workspaces/lifecycle.md section 5 table 3, rows T5, T9 and T10
-- Files: create `src/controller/lifecycle/stop-containers.ts`; create `src/controller/lifecycle/failed-start.ts`; create `src/controller/lifecycle/failed-start.test.ts`; change `src/controller/lifecycle/start.ts`; change the workspace record below `src/shared/records/`
+- Files: create `src/controller/lifecycle/stop-containers.ts`; create `src/controller/lifecycle/failed-start.ts`; create `src/controller/lifecycle/failed-start.test.ts`; change `src/controller/lifecycle/start.ts`
+- Gives:
+  - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(engine: HostEngine, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>`
+  - `FailedStep` in `src/controller/lifecycle/failed-start.ts`: `type FailedStep = { step: StartStep["name"]; since: number; result: Outcome<never> }`
+  - `endFailedStart` in `src/controller/lifecycle/failed-start.ts`: `endFailedStart(deps: LifecycleDeps, workspaceId: string, failed: FailedStep): Promise<Outcome<true, string>>`
+  - `continueStopping` in `src/controller/lifecycle/failed-start.ts`: `continueStopping(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" | "error" }, string>>`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `StartStep` in `src/controller/lifecycle/start.ts`: `type StartStep = { name: "images" | "repository" | "containers" | "audit" | "checkout" | "nested_engine" | "setup" | "agent"; run(context: StartContext): Promise<Outcome<true>> }` (M2-S7-T01)
+  - `StopCause` in `src/shared/records/lifecycle-data.ts`: `type StopCause = "failed_start" | "stop_command" | "removal_command"` (M2-S7-T01)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(deps: LifecycleDeps, workspaceId: string, transition: TransitionId, more?: StateChange): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
 
 **Goal.** A start whose step failed or gave no answer stops its containers, and the store gets `error` only after the engine showed that none runs.
 
 **Steps**
-1. In `stop-containers.ts`, export `stopContainers(deps, workspaceId): Promise<Outcome<{ allStopped: true }, "still_running">>`. It sends `stop` with 10 seconds of grace to the engine container, the main container and the gate, in this sequence. An absent container counts as stopped.
-2. After each `stop` that gave `failure` or `unknown`, read this container. Only a read that shows that it does not run or is absent counts. A container that runs gives `failure("still_running", <text of the engine>)`. A read without an answer gives `unknown`.
-3. In `failed-start.ts`, export `endFailedStart(deps, workspaceId, failed: { step: StepName; cause: Outcome<never> })`. It does T5 with the cause of the stop `failed_start` in the record, calls `stopContainers`, and does T10 only after `success`.
-4. If `stopContainers` gives `failure` or `unknown`, the state stays `stopping`. Export `continueStopping(deps, workspaceId)`, which calls `stopContainers` again and then does T10 for the stored cause `failed_start`, or T9 for the causes `stop_command` and `removal_command`.
-5. Let `startWorkspace` call `endFailedStart` for a `failure` and for an `unknown` of each step (LFC-44). The caller gets the error text of the step.
+1. In `stop-containers.ts`, export `stopContainers`. List the containers of the workspace with `ps --all --filter label=mindhead.workspace=<id> --format {{.Names}}`. Send `stop --time 10` to the engine container, the main container, the gate and each other name, in this sequence.
+2. Read each container after its `stop`, with each result of the `stop`. Only a read that shows that it does not run, or that it is absent, counts. A container that runs gives `failure("still_running", <text of the stop command>)`. A list or a read without an answer gives its `unknown`.
+3. In `failed-start.ts`, export `endFailedStart`: T5 with `lifecycle: { stopCause: "failed_start" }`, then `links.close`, then `stopContainers`. Only after its `success`, do T10. Else the state stays `stopping`.
+4. Export `continueStopping`. It calls `stopContainers` again. After its `success`, it does T10 for the stored cause `failed_start`, and T9 for `stop_command` and `removal_command`. Its caller has the lock of the workspace.
+5. Let `startWorkspace` call `endFailedStart` for a `failure` and for an `unknown` of each step, before it gives the result of the step to its caller (LFC-44).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-44: a create without an answer ends the start` | `src/controller/lifecycle/failed-start.test.ts` | The engine gives no answer to `create`. The start ends, and the state is `stopping`. Then the engine answers, and `continueStopping` gives the state `error`. |
-| `LFC-4: a stop without an answer does not give error or stopped` | same | `stop` and all reads give no answer. The state is `stopping` after three calls of `continueStopping`. |
-| `LFC-4: a container that still runs keeps stopping` | same | `stop` gives an error, and the read shows a container that runs. The result is `failure` `still_running`, and the state stays `stopping`. |
-| `LFC-4: running comes only after the last step` | same | The test holds the last step. The state is `creating`. After its success the state is `running`. |
+| `LFC-44: a create without an answer ends the start` | `src/controller/lifecycle/failed-start.test.ts` | `create`, `stop` and `inspect` give `unknown`. The start ends, and the state is `stopping`. Then `inspect` gives an absent container, and `continueStopping` gives the state `error`. |
+| `LFC-4: a stop without an answer does not give error or stopped` | same | `stop` and all reads give `unknown`. After three calls of `continueStopping`, the state is `stopping`. |
+| `LFC-4: a container that still runs keeps stopping` | same | `stop` gives a failure with the text `cannot stop`, and the read shows that it runs. The result is `failure` with `still_running` and this text, and the state is `stopping`. |
+| `LFC-4: running comes only after the last step` | same | The test holds the last step: the state is `creating`. After its success, the state is `running`. |
 
 **Acceptance**
 
@@ -200,15 +491,15 @@ bun test src/controller/lifecycle/failed-start.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] No volume and no network goes away in a failed start.
-- [ ] The cause of a stop is a stored field with the three values `failed_start`, `stop_command` and `removal_command`.
+- [ ] No call in a failed start contains `volume rm` or `network rm`.
+- [ ] `stopContainers` finds the containers by their label, not by a list of the start.
 
-**Out of scope.** The stop command (M2-S8). The host check that calls `continueStopping` (M2-S8).
+**Out of scope.** The stop command and the host check that calls `continueStopping` (M2-S8).
 
-**Common mistakes.** Do not store `error` first and stop the containers later. An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+**Common mistakes.** Do not store `error` first and stop the containers later.
 
 ### M2-S7-T05 Explain a failed start
 
@@ -217,26 +508,43 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 - Implements: LFC-37, LFC-38, LFC-39, LFC-40
 - Read: docs/specs/workspaces/lifecycle.md section 4.11 and section 5 table 4
 - Files: create `src/controller/lifecycle/explanation.ts`; create `src/controller/lifecycle/explanation.test.ts`; change `src/controller/lifecycle/failed-start.ts`
+- Gives:
+  - `StartFacts` in `src/controller/lifecycle/explanation.ts`: `type StartFacts = { step: string; waitedMs: number; error: string; main: Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>; output: Outcome<OutsideText>; linkCause?: string; load: Outcome<HostLoad> }`
+  - `collectFacts` in `src/controller/lifecycle/explanation.ts`: `collectFacts(deps: LifecycleDeps, workspaceId: string, failed: FailedStep): Promise<StartFacts>`
+  - `writeExplanation` in `src/controller/lifecycle/explanation.ts`: `writeExplanation(facts: StartFacts): string`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `FailedStep` in `src/controller/lifecycle/failed-start.ts`: `type FailedStep = { step: StartStep["name"]; since: number; result: Outcome<never> }` (M2-S7-T04)
+  - `endFailedStart` in `src/controller/lifecycle/failed-start.ts`: `endFailedStart(deps: LifecycleDeps, workspaceId: string, failed: FailedStep): Promise<Outcome<true, string>>` (M2-S7-T04)
+  - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(engine: HostEngine, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
+  - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(deps: LifecycleDeps, workspaceId: string, transition: TransitionId, more?: StateChange): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
+  - `readMain` in `src/controller/lifecycle/read-before-start.ts`: `readMain(engine: HostEngine, workspaceId: string): Promise<Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>>` (M2-S7-T03)
+  - `HostLoad` in `src/controller/hosts/load.ts`: `type HostLoad = { processorLoad: Known<number>; freeMemoryBytes: Known<number>; freeVolumeBytes: Known<number>; startsInProgress: number; failedStarts: number }` (M1-S2-T11)
+  - `readLoad` in `src/controller/hosts/load.ts`: `readLoad(route: HostRoute, clock: Clock, volumeLocation: Known<string>, starts: { inProgress: number; failedInLastHour: number }): Promise<HostLoad>` (M1-S2-T11)
+  - `recordFailedStart` in `src/controller/diagnostics/failed-starts.ts`: `recordFailedStart(store: Store, clock: Clock, workspaceId: string, explanation: string): Promise<Outcome<true, string>>` (M0-S4-T05)
+  - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
 
 **Goal.** A person gets the cause of a failed start with the facts of that moment.
 
 **Steps**
-1. In `explanation.ts`, export the constants `EXPLANATION_LIMIT_MS = 8000 // LFC-38`, `READS_LIMIT_MS = 6000`, `OUTPUT_LINES = 40`, `OUTPUT_LINE_LENGTH = 300` and `OUTPUT_LENGTH = 6000`.
-2. Export `collectFacts(deps, workspaceId, failed): Promise<StartFacts>`. It reads the container state, the last output of the container, the number of starts in progress, the load, the free memory and the free space for volumes, all at the same time. Each read is an `Outcome`. At `READS_LIMIT_MS`, each read without an answer becomes `unknown` with the cause `timeout`.
-3. Export the pure function `writeExplanation(facts: StartFacts): string` with the parts of table 4 in their sequence. A container state that is `unknown` gives the line `The state of the container is not known: <cause>`. A load value that is `unknown` gives no line.
-4. Cut the output of part 7 to the newest `OUTPUT_LINES` lines, each line to `OUTPUT_LINE_LENGTH` characters, and the whole to `OUTPUT_LENGTH`. Remove control characters with `stripControlCharacters` of `src/shared/outside-text.ts`, because the output is text from outside.
-5. In `endFailedStart` of `failed-start.ts`, collect the facts before `stopContainers`. Keep the text in the record with T5, and store it together with `error` in the transaction of T10 (LFC-40).
-6. If `collectFacts` or `writeExplanation` throws, catch it at this one place, log it, and use the error text of the failed step as the explanation (LFC-39).
+1. In `explanation.ts`, export `EXPLANATION_LIMIT_MS = 8000 // LFC-38` and `collectFacts`. At the same time, read the main container with `readMain`, and its last output with `logs --tail 40 <main container>`. `readLoad` gives the load. Its location of the volumes is that of the host facts, and its number of starts in progress is the number of other `creating` records of the host.
+2. Give the reads 6000 ms (addition to the specification) with `clock.after`. At this limit, each read without an answer becomes `unknown("timeout", "time limit")`.
+3. Export `writeExplanation`, a pure function with one line or block for each part of table 4, in its sequence: `The start failed in the step <step>: <error>`; `Step: <step>. The controller waited <n> seconds.`; the error text only if the first line does not contain it; `Container: running`, `Container: stopped, exit code <n>` or `Container: absent`.
+4. Then: `Link: <cause>` if it is there; `Host: <n> starts in progress, load <x>, free memory <n> MiB, free space <n> MiB`, each value only if it is known; and `Last output:` with the lines. A container state that is not known gives `The state of the container is not known: <cause>`.
+5. The output has the newest 40 lines, at most 300 characters for each line and 6000 in total, without control characters. An empty output gives `Last output: empty`, and one that is not known gives `Last output: not readable: <cause>`. There is no such part for an absent container.
+6. In `endFailedStart`, call `collectFacts` before `stopContainers`. Put the text into `lifecycle.pendingExplanation` with T5. With T10, store it as `explanation` in the same transaction (LFC-40), then call `recordFailedStart`.
+7. If one of the two functions throws, catch it at this one place, log it with the level `error`, and use the error text of the failed step as the explanation (LFC-39).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-37: the explanation has the parts of table 4` | `src/controller/lifecycle/explanation.test.ts` | The main container exits at the start with 100 lines of output, one of them with 1000 characters. The parts come in sequence, part 7 has at most 40 lines, 300 characters for a line and 6000 characters. |
-| `LFC-37: part 3 is absent if part 1 contains it` | same | The error text is equal to the text of part 1. It is there one time. |
-| `LFC-38: reads without an answer do not hold the explanation` | same | All reads hang. After less than 8 seconds of the test clock, the text is there and says that the state is not known. |
-| `LFC-39: a fault in the explanation gives the error text` | same | A stand-in for `writeExplanation` throws. The stored text is the error text of the failed step. |
-| `LFC-40: the explanation stays with the state error` | same | After a failed start, a new controller on the same store reads `error` and the same text. |
+| `LFC-37: the explanation has the parts of table 4` | `src/controller/lifecycle/explanation.test.ts` | The output has 100 lines, one with 1000 characters. The parts come in the sequence of table 4. The last part has at most 40 lines, 300 characters for a line and 6000 characters. |
+| `LFC-37: part 3 is absent if part 1 contains it` | same | With the error `no space left`, this text is in the explanation one time. |
+| `LFC-38: reads without an answer do not hold the explanation` | same | `inspect` and `logs` are held. After `clock.advance(6000)` the text is there, and it contains `The state of the container is not known: time limit`. |
+| `LFC-39: a fault in the explanation gives the error text` | same | `hostOf` of the bench gives a host whose `status()` throws from the second call on. The stored explanation is the error text of the failed step. |
+| `LFC-40: the explanation stays with the state error` | same | After a failed start, a new store on the same directory gives the state `error` and the same text in `explanation`. |
 
 **Acceptance**
 
@@ -245,134 +553,217 @@ bun test src/controller/lifecycle/explanation.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The facts are read before the first `stop`.
 - [ ] `writeExplanation` reads no clock, no file and no engine.
 
-**Common mistakes.** Do not write `0` or an empty list for a value without an answer. An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+**Common mistakes.** Do not write `0` or an empty list for a value without an answer.
 
 ### M2-S7-T06 Copy the commits of the origin to the host
 
 - Size: medium
-- Depends on: M2-S7-T01
+- Depends on: M2-S7-T02c, M2-S7-T03
 - Implements: GIT-17, GIT-18
 - Read: docs/specs/workspaces/git-flow.md sections 4.1, 4.3 and 4.4, and section 4.7 table 2
-- Files: create `src/controller/git-flow/repository-volume.ts`; create `src/controller/git-flow/repository-volume.test.ts`; change `src/controller/lifecycle/start-steps.ts`; create `tests/e2e/repository-volume.test.ts`
+- Files: change `src/controller/git/run-git.ts`; create `src/controller/git-flow/engine-push.ts`; create `src/controller/git-flow/engine-push.test.ts`; create `src/controller/git-flow/repository-volume.ts`; change `src/controller/lifecycle/start-steps.ts`; create `src/testing/exec-engine.ts`; create `tests/e2e/repository-volume.test.ts`
+- Gives:
+  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> } }): Promise<Outcome<CommandOutput, GitRefusal>>`
+  - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>`
+  - `updateRepositoryVolume` in `src/controller/git-flow/repository-volume.ts`: `updateRepositoryVolume(deps: LifecycleDeps, input: { projectId: string; host: LifecycleHost; helperImage: string }): Promise<Outcome<true, string>>`
+  - `makeExecEngine` in `src/testing/exec-engine.ts`: `makeExecEngine(containers: Record<string, Record<string, string>>): Promise<{ engine: EngineAccess; calls(): string[][]; loseNext(when: "before" | "after"): void; remove(): Promise<void> }>`
+- Uses:
+  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
+  - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
+  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `repositoryVolumeName` in `src/controller/data-model/object-names.ts`: `repositoryVolumeName(projectId: string): string` (M2-S1-T08)
+  - `repositoryLabels` in `src/controller/data-model/object-labels.ts`: `repositoryLabels(projectId: string): Record<string, string>` (M2-S1-T08)
+  - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, "bad_volume" | "refused">>` (M2-S1-T06)
+  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, "bad_name" | "role_not_ready" | "refused">>` (M2-S1-T05)
+  - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, "refused">>` (M2-S1-T05)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
 
 **Goal.** The repository volume of a project has the branches and tags of the origin, and nothing of an agent.
 
 **Steps**
-1. In `repository-volume.ts`, export `updateRepositoryVolume(deps, projectId, hostId): Promise<Outcome<{ references: number }, "refused">>`.
-2. Make the volume `mindhead-repo-<project identifier>` with its labels if it is absent. Start the helper container of M2-S1 with this volume at `/mindhead/repo`, and run `git init --bare /mindhead/repo` in it if there is no repository. Set `gc.auto=0` and `receive.autogc=false` there: workspaces use its objects, thus git must delete none.
-3. Push from the mirror through the standard input and output of `<engine> exec -i <helper> git-receive-pack /mindhead/repo`. Use the `ext::` transport of git, with `-c protocol.ext.allow=always` for this one command.
-4. The references are exactly `+refs/heads/*:refs/heads/*` and `+refs/tags/*:refs/tags/*`, with `--prune`. Never use `--mirror` or `--all`: the mirror has the work of agents below `refs/mindhead/`.
-5. After an `unknown` result, compare the output of `git ls-remote` for the two sides. Equal lists are a `success`. Lists that differ, or a read that fails, stay `unknown`.
-6. Remove the helper container in each case. Two updates of one volume wait for each other.
-7. Add the step `repository` between `images` and `containers` in `makeStartSteps`.
+1. In `run-git.ts`, add `ext` to the call. With it, `GIT_ALLOW_PROTOCOL` is `ext` for this one command, and `ext.env` is added to the environment. Without it, `ext` stays refused.
+2. In `engine-push.ts`, export `enginePush`. It runs `push`, with `--prune` if asked, from the mirror to `ext::<words> %S <directory>`. The words are the program, `exec`, `-i` and the container; for a route of the kind `shell`, its prefix and then one quoted word. In a word, write a space as `% ` and a percent sign as `%%`.
+3. After `unknown`, compare `ls-remote` of the same `ext::` address with `for-each-ref` of the mirror for the pushed names. Equal lists give `success(true)`. Lists that differ, or a read that fails, give the first `unknown`.
+4. In `repository-volume.ts`, define `REPOSITORY_REFERENCES = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"] // GIT-17` and export `updateRepositoryVolume`. Never use `--mirror` or `--all`: the mirror has the work of agents below `refs/mindhead/`. Two updates of one volume wait for each other.
+5. It makes the volume with `ensureVolume`, and a container of the role `helper` with the volume at `/mindhead/repo`, no network and the command `sleep infinity`. With `exec`, run `git init --bare --quiet /mindhead/repo`, and set `gc.auto=0` and `receive.autogc=false`: workspaces use these objects. Then call `enginePush`. Stop and remove the container in each case.
+6. In `makeStartSteps`, add the step `repository` between `images` and `containers`. `makeExecEngine` is an engine program that runs the command of `exec` on this machine and replaces each path by the directory of the parameter. `loseNext` ends one call without its answer, before or after its work.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-17: only the branches and tags of the origin go to the volume` | `src/controller/git-flow/repository-volume.test.ts` | The stand-in engine runs `git-receive-pack` on a local directory. The mirror also has a commit below `refs/mindhead/x/head`. After the update, `git cat-file -e` for this commit fails in the target, and the branches agree. |
-| `GIT-17: a branch that the origin deleted goes away in the volume` | same | A second update without the branch removes its git reference. |
-| `GIT-17: a lost answer is examined` | same | The push ends without an answer. Equal references give `success`; different ones give `unknown`. |
-| `GIT-18: the main container cannot write to the repository volume` | `tests/e2e/repository-volume.test.ts` | `touch /mindhead/repo/x` in the main container fails. `git -C /mindhead/repo log -1` shows the commit of the origin. |
+| `GIT-17: only the branches and tags of the origin go to the volume` | `src/controller/git-flow/engine-push.test.ts` | The mirror has a commit below `refs/mindhead/x/head`. After `enginePush` with `REPOSITORY_REFERENCES`, `git cat-file -e` of this commit fails in the target with the exit code 1 or 128, and `for-each-ref refs/heads` is equal on the two sides. |
+| `GIT-17: a branch that the origin deleted goes away in the volume` | same | The mirror loses the branch `old`. After a push with `prune: true`, the target has no `refs/heads/old`. |
+| `GIT-17: a lost answer is examined` | same | `loseNext("after")` gives `success`. `loseNext("before")` gives `unknown`. |
+| `GIT-18: the main container cannot write to the repository volume` | `tests/e2e/repository-volume.test.ts` | After `createWorkspace`, `touch /mindhead/repo/x` in the main container has an exit code other than 0 and an error text with `Read-only file system`. `git -C /mindhead/repo rev-parse refs/heads/<main branch>` prints the commit of the origin. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/git-flow/repository-volume.test.ts
+bun test src/controller/git-flow/engine-push.test.ts
 bun test tests/e2e/repository-volume.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The two reference patterns are constants with `// GIT-17`.
+- [ ] `ext` is permitted only in the calls of `engine-push.ts`.
 - [ ] No program of the repository runs on the controller machine.
 
 **Out of scope.** Git LFS data and submodules (M3-S10).
 
-**Common mistakes.** The words of an `ext::` address are cut at spaces. Write a space in a word as `% ` and a percent sign as `%%`. An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
-
 ### M2-S7-T07 Make the checkout on the workspace branch
 
 - Size: medium
-- Depends on: M2-S7-T06
+- Depends on: none
 - Implements: GIT-21, GIT-22, LFC-24
 - Read: docs/specs/workspaces/git-flow.md section 4.4; docs/specs/workspaces/lifecycle.md section 4.5 item 5; docs/specs/interfaces/link-messages.md table "Repository and checkpoints" row `repo.init`
-- Files: create `src/supervisor/repository-init.ts`; create `src/supervisor/repository-init.test.ts`; change the method table of the supervisor below `src/supervisor/`; change `src/controller/lifecycle/start-steps.ts`; change `tests/e2e/start.test.ts`
+- Files: change `src/shared/link/catalog.ts`; create `src/supervisor/repository-init.ts`; create `src/supervisor/repository-init.test.ts`; change `src/supervisor/supervisor.ts`
+- Gives:
+  - `RepositoryInit` in `src/shared/link/catalog.ts`: `type RepositoryInit = { branch: string; base: string; mainBranch: string; authorName?: string; authorEmail?: string }`
+  - `initRepository` in `src/supervisor/repository-init.ts`: `initRepository(places: { root: string; source: string }, input: RepositoryInit): Promise<Outcome<{ head: string; made: boolean }, "base_absent" | "git_failed">>`
+- Uses:
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
+  - `changeAnswerSchema` in `src/shared/link/change-answer.ts`: `const changeAnswerSchema: z.ZodType<ChangeAnswer>` (M2-S6-T04)
+  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { protocol: number; instance: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S5-T02)
+  - `runRecordedChange` in `src/supervisor/run-recorded-change.ts`: `runRecordedChange(record: OperationRecord, request: { op: string; method: string; params: unknown }, examine: () => Promise<Outcome<Found<unknown>>>, act: () => Promise<Outcome<unknown>>): Promise<Outcome<ChangeAnswer>>` (M2-S6-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S6-T05b)
 
-**Goal.** The repository of the project is in `/workspace` on the branch `mindhead/<workspace name>`, and a second start does not make it again.
+**Goal.** The supervisor makes the repository of the project in `/workspace` one time, on the branch of the workspace.
 
 **Steps**
-1. In `src/supervisor/repository-init.ts`, export `initRepository(input: { root; source; branch; base; authorName; authorEmail; originMain }): Promise<Outcome<{ head: string; made: boolean }, "base_absent" | "git_failed">>`. The product passes `/workspace` and `/mindhead/repo`.
-2. Write the mark file `<root>/.git/mindhead-checkout-open` before the first change and delete it after the last one. If the mark is there at the start, delete all contents of `<root>` and make the checkout again. If `.git` is there without the mark, change nothing and answer `made: false` (LFC-24).
-3. If `<root>` has files but no `.git`, answer `git_failed` with the cause and delete nothing: the files can be work.
-4. Make the repository with `git init`, write `<source>/objects` to `.git/objects/info/alternates`, and copy the branches of the source to `refs/remotes/origin/<branch>`. Copy the tags.
-5. Make the branch `mindhead/<workspace name>` at the base commit and check it out. A base commit that is absent gives `base_absent`.
-6. Set `user.name` and `user.email` in the configuration of this repository with the values of the request (GIT-22). The controller reads them with `git config --get` from the git configuration of the person. If one is absent, omit it and add a line to the start result.
-7. Register the method `repo.init` through `runChange` of `src/supervisor/run-change.ts`, with the time limit of 1200 seconds. Its `examine` finds the effect if `.git` is there without the mark and the branch exists.
-8. Add the step `checkout` after `audit` in `makeStartSteps`. An `unknown` of the request ends the start.
+1. In `catalog.ts`, `repo.init` has the parameters of `RepositoryInit` with `op`, and the answer `changeAnswerSchema`. In `supervisor.ts`, its handler goes through `runRecordedChange` with the places `/workspace` and `/mindhead/repo`. `examine` finds the effect if `initRepository` would change nothing.
+2. In `repository-init.ts`, export `initRepository`. If `<root>/.git` is there without the file `<root>/.git/mindhead-checkout-open`, change nothing and give `made: false` with the present `HEAD` (LFC-24). With this file, delete all contents of the root and make the checkout again.
+3. If the root has files and no `.git`, give `failure("git_failed", "The workspace has files but no repository.")` and delete nothing: the files can be work.
+4. Run `git init` in the root and write the mark file immediately after it. Write `<source>/objects` into `.git/objects/info/alternates`. Read the references of the source with `for-each-ref`, and write each branch as `refs/remotes/origin/<branch>` and each tag with `update-ref --stdin`. Copy no object.
+5. If `cat-file -e <base>^{commit}` fails, give `failure("base_absent", "The base commit <base> is not in the repository volume.")`. Else run `checkout -b <branch> <base>`.
+6. Set `user.name` and `user.email` in this repository from the input, each one only if it is there (GIT-22). Keep the base and the main branch as `mindhead.base` and `mindhead.main` in its configuration. Delete the mark file as the last action.
+7. Run git with an environment of only `PATH`, `HOME`, `LC_ALL=C` and `GIT_CONFIG_NOSYSTEM=1`, and with `core.hooksPath=/dev/null`. In the answer of `hello`, `repository` is `complete` for a `.git` without the mark file, else `not_complete`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-21: the branch starts at the base commit` | `src/supervisor/repository-init.test.ts` | A source with 3 commits and the second one as base. `git symbolic-ref HEAD` is `refs/heads/mindhead/<name>`, and `HEAD` is the base commit. |
-| `GIT-22: a new commit has the author of the person` | same | A commit in the checkout has the name and the address of the request. |
-| `LFC-24: a complete checkout stays` | same | The test changes a file and calls the function again. The change is there, and the answer has `made: false`. |
-| `LFC-24: an incomplete checkout is made again` | same | The mark file is there with half of the files. After the call, `git status --porcelain` is empty and the mark is absent. |
-| `GIT-21: files without a repository are not deleted` | same | A file in an empty root without `.git` stays, and the result is `git_failed`. |
-| `GIT-21: a started workspace has its branch` | `tests/e2e/start.test.ts` | After `createWorkspace`, `git branch --show-current` in `/workspace` prints `mindhead/<name>`. |
+| `GIT-21: the branch starts at the base commit` | `src/supervisor/repository-init.test.ts` | The source has 3 commits, and the base is the second. `git symbolic-ref HEAD` prints `refs/heads/mindhead/demo`, and `git rev-parse HEAD` prints the base. |
+| `GIT-22: a new commit has the author of the person` | same | After `git commit --allow-empty`, `git log -1 --format='%an <%ae>'` prints `Ada <ada@example.org>`, the values of the input. |
+| `LFC-24: a complete checkout stays` | same | The test changes `a.txt` and calls the function again. The answer has `made: false`, and `a.txt` has the change. |
+| `LFC-24: an incomplete checkout is made again` | same | The mark file is there, and `a.txt` is absent. After the call, `git status --porcelain` prints nothing, and the mark file is absent. |
+| `GIT-21: files without a repository are not deleted` | same | A root with `x.txt` and no `.git` gives `failure` with `git_failed`, and `x.txt` is there. |
+| `GIT-21: an absent base commit is refused` | same | The base `0123456789012345678901234567890123456789` gives `failure` with `base_absent`. |
 
 **Acceptance**
 
 ```sh
 bun test src/supervisor/repository-init.test.ts
-bun test tests/e2e/start.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] The workspace has its own objects only for new commits: `.git/objects` has no pack of the origin after the first checkout.
-- [ ] `initRepository` runs git with a clean environment and no hook of the source.
+- [ ] After the first checkout, `.git/objects` has no pack file.
+- [ ] `initRepository` starts no program of the repository.
 
 **Out of scope.** The recovery of saved work (M3-S11).
 
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+### M2-S7-T07b Do the checkout in the start sequence
 
-### M2-S7-T08 Hand commits over to a second workspace
+- Size: small
+- Depends on: M2-S7-T06, M2-S7-T07
+- Implements: none
+- Secondary: GIT-21, GIT-22
+- Read: nothing more
+- Files: create `src/controller/git-flow/author.ts`; create `src/controller/git-flow/author.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `tests/e2e/start.test.ts`
+- Gives:
+  - `readAuthor` in `src/controller/git-flow/author.ts`: `readAuthor(clock: Clock): Promise<{ authorName?: string; authorEmail?: string }>`
+- Uses:
+  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> } }): Promise<Outcome<CommandOutput, GitRefusal>>` (M2-S7-T06)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T03)
+  - `RepositoryInit` in `src/shared/link/catalog.ts`: `type RepositoryInit = { branch: string; base: string; mainBranch: string; authorName?: string; authorEmail?: string }` (M2-S7-T07)
+  - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
+  - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord = z.infer<typeof project.schema>` (M1-S5-T04)
 
-- Size: medium
-- Depends on: M2-S7-T07
-- Implements: GIT-19, GIT-20
-- Read: docs/specs/workspaces/git-flow.md section 4.3 and table 1
-- Files: create `src/controller/git-flow/handover.ts`; create `src/controller/git-flow/handover.test.ts`; create `src/controller/git-flow/engine-push.ts`; change `src/controller/git-flow/repository-volume.ts`
-
-**Goal.** Commits of one workspace go from the mirror into the code volume of exactly one other workspace, and only for somebody who has the relation.
+**Goal.** A started workspace has the code of the project on its branch, with the name of the person as the author.
 
 **Steps**
-1. In `handover.ts`, export `type HandoverActor = { kind: "person" } | { kind: "agent"; workspaceId: string }` and the pure function `mayHandOver(actor, sender: WorkspaceRecord, receiver: WorkspaceRecord): Outcome<true, "no_relation">`.
-2. A person has permission. An agent has it if its workspace is the orchestrator of the project of the two workspaces, or the parent workspace of the sender and also the receiver or the parent of the receiver. Each other case, and an actor whose record is absent, gives `failure("no_relation", ...)`.
-3. Export `handOver(deps, actor, senderId, receiverId): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | "refused">>`. It takes the commit of `refs/mindhead/<sender identifier>/head` in the mirror. An absent git reference gives `failure("no_commits", ...)`.
-4. Push this one commit through `<engine> exec -i <main container of the receiver> git-receive-pack /workspace` to `refs/remotes/mindhead/<sender name>`. Use the same push function as `src/controller/git-flow/repository-volume.ts`; move it to `src/controller/git-flow/engine-push.ts`.
-5. After an `unknown` push, read the git reference in the receiver with an engine command. The same commit is a `success`; a different answer stays `unknown`.
+1. In `author.ts`, export `readAuthor`. It runs `git config --get --default "" user.name` and the same for `user.email` with `runGit`. An empty output and a result other than `success` omit the value.
+2. In `makeStartSteps`, add the step `checkout` after `audit`. It sends `repo.init` with `requestChange` and a new operation identifier. The values are the branch and the base commit of the record, the main branch of the project, and the result of `readAuthor`.
+3. If one of the two values of the author is absent, write a log entry with the level `warn` and the message `The git configuration has no name or no address. Commits of the workspace need one.`
+4. A `failure` and an `unknown` of the request end the step with this result.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-19: only the receiver gets the commits` | `src/controller/git-flow/handover.test.ts` | Three local directories stand for the code volumes of two workspaces and the repository volume. After the handover, `git cat-file -e` finds the commit in the receiver only. |
-| `GIT-20: an agent without a relation is refused` | same | An agent of the same project that is not the parent and not the orchestrator gets `no_relation`, and no push started. |
-| `GIT-20: the person, the parent and the orchestrator can hand over` | same | One case for each of the three gives `success`. |
-| `GIT-19: a lost answer is examined` | same | The push ends without an answer. The commit in the receiver gives `success`, an unreadable git reference gives `unknown`. |
+| `GIT-22: a configuration without an author omits the values` | `src/controller/git-flow/author.test.ts` | With `GIT_CONFIG_GLOBAL=/dev/null` the result is `{}`. With a file that sets `user.name=Ada`, it is `{ authorName: "Ada" }`. |
+| `GIT-21: a started workspace has its branch` | `tests/e2e/start.test.ts` | After `createWorkspace` with the name `demo`, `git -C /workspace branch --show-current` in the main container prints `mindhead/demo`, and `git status --porcelain` prints nothing. |
+
+**Acceptance**
+
+```sh
+bun test src/controller/git-flow/author.test.ts
+bun test tests/e2e/start.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The step `checkout` comes after `audit` in the list of `makeStartSteps`.
+
+### M2-S7-T08 Hand commits over to a second workspace
+
+- Size: small
+- Depends on: M2-S7-T06
+- Implements: GIT-19, GIT-20
+- Read: docs/specs/workspaces/git-flow.md section 4.3 and table 1
+- Files: create `src/controller/git-flow/handover.ts`; create `src/controller/git-flow/handover.test.ts`
+- Gives:
+  - `mayHandOver` in `src/controller/git-flow/handover.ts`: `mayHandOver(actor: Caller, sender: WorkspaceRecord & { id: string }, receiver: WorkspaceRecord & { id: string }, orchestratorId: string | undefined): Outcome<true, "no_relation">`
+  - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(deps: LifecycleDeps, actor: Caller, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | GitRefusal>>`
+- Uses:
+  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T07)
+  - `WorkspaceRecord` in `src/shared/records/projects.ts`: `type WorkspaceRecord = z.infer<typeof workspace.schema>` (M0-S3-T02)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
+  - `readMain` in `src/controller/lifecycle/read-before-start.ts`: `readMain(engine: HostEngine, workspaceId: string): Promise<Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>>` (M2-S7-T03)
+  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> } }): Promise<Outcome<CommandOutput, GitRefusal>>` (M2-S7-T06)
+  - `GitRefusal` in `src/controller/git/run-git.ts`: `type GitRefusal = "git_refused" | "git_absent"` (M1-S5-T01)
+  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `workspaceRef` in `src/controller/git/workspace-refs.ts`: `workspaceRef(workspaceId: string, name: "base" | "head"): string` (M1-S5-T10)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `makeExecEngine` in `src/testing/exec-engine.ts`: `makeExecEngine(containers: Record<string, Record<string, string>>): Promise<{ engine: EngineAccess; calls(): string[][]; loseNext(when: "before" | "after"): void; remove(): Promise<void> }>` (M2-S7-T06)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+
+**Goal.** Commits of one workspace go from the mirror into the code volume of exactly one other workspace, and only for somebody who has the relation.
+
+**Steps**
+1. In `handover.ts`, export the pure function `mayHandOver`. A person has permission. An agent has it if its workspace is `orchestratorId`, the orchestrator of the project of the two workspaces.
+2. An agent also has it if its workspace is the parent of the sender, and is the receiver or the parent of the receiver. Each other case, also two workspaces of different projects, gives `failure("no_relation", "This agent cannot hand over commits between these workspaces.")`.
+3. Export `handOver`. Read the two records, and call `mayHandOver` before all else. Read the commit of `workspaceRef(senderId, "head")` in the mirror with `rev-parse --verify --quiet`. An absent one gives `failure("no_commits", "The controller has no commits of the workspace <sender name>.")`.
+4. Push this one commit with `enginePush` to the main container of the receiver, the directory `/workspace` and the reference `<commit>:refs/remotes/mindhead/<sender name>` with a leading `+`, without `prune`. The result has this reference and the commit.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `GIT-19: only the receiver gets the commits` | `src/controller/git-flow/handover.test.ts` | `makeExecEngine` has the directories of two main containers and of `/mindhead/repo`. After `handOver`, `git cat-file -e <commit>` succeeds in the receiver and fails in the repository volume and in the third directory. |
+| `GIT-20: an agent without a relation is refused` | same | An agent of the same project that is not the parent and not the orchestrator gets `failure` with `no_relation`, and `calls()` of the engine is empty. |
+| `GIT-20: the person, the parent and the orchestrator can hand over` | same | One case for each of the three gives `success`. A parent of the sender only gives `no_relation`. |
+| `GIT-19: a lost answer is examined` | same | `loseNext("after")` gives `success`, and `loseNext("before")` gives `unknown`. |
 
 **Acceptance**
 
@@ -381,40 +772,52 @@ bun test src/controller/git-flow/handover.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `mayHandOver` runs before each push.
-- [ ] The repository volume is not in the code path of a handover.
+- [ ] `handover.ts` does not contain the name of the repository volume.
 
 **Out of scope.** The copy of the commits of a workspace into the mirror (M3-S9). The agent command `take` (M5-S4).
-
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
 
 ### M2-S7-T09 Refresh the main branch in a workspace
 
 - Size: small
-- Depends on: M2-S7-T08
+- Depends on: M2-S7-T06
 - Implements: GIT-23, GIT-24
 - Read: docs/specs/workspaces/git-flow.md sections 4.2 and 4.3
 - Files: create `src/controller/git-flow/sync.ts`; create `src/controller/git-flow/sync.test.ts`
+- Gives:
+  - `SyncAnswer` in `src/controller/git-flow/sync.ts`: `type SyncAnswer = { reference: string; commit: string; missing: Outcome<number>; refreshed: { ok: true } | { ok: false; cause: string; ageMs: number | "not_known" } }`
+  - `syncWorkspace` in `src/controller/git-flow/sync.ts`: `syncWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<SyncAnswer, string>>`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `Refresher` in `src/controller/git/refresh.ts`: `type Refresher = { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; baseForStart(projectId: string, branch: string): Promise<Outcome<{ commit: string; stale?: { cause: string; at: number } }, "no_base_commit">>; start(): void; stop(): void }` (M1-S5-T09)
+  - `ProjectRecords` in `src/controller/projects/project-records.ts`: `type ProjectRecords = { list(): ProjectRecord[]; get(id: string): Found<ProjectRecord>; update(id: string, change: (old: ProjectRecord) => ProjectRecord): Promise<Outcome<ProjectRecord, string>>; remove(id: string): Promise<Outcome<true, string>> }` (M1-S5-T04)
+  - `updateRepositoryVolume` in `src/controller/git-flow/repository-volume.ts`: `updateRepositoryVolume(deps: LifecycleDeps, input: { projectId: string; host: LifecycleHost; helperImage: string }): Promise<Outcome<true, string>>` (M2-S7-T06)
+  - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
+  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> } }): Promise<Outcome<CommandOutput, GitRefusal>>` (M2-S7-T06)
+  - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `makeExecEngine` in `src/testing/exec-engine.ts`: `makeExecEngine(containers: Record<string, Record<string, string>>): Promise<{ engine: EngineAccess; calls(): string[][]; loseNext(when: "before" | "after"): void; remove(): Promise<void> }>` (M2-S7-T06)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
 
 **Goal.** A workspace gets the newest commit of the main branch, and a failed refresh tells the age of the commits.
 
 **Steps**
-1. In `sync.ts`, export `syncWorkspace(deps, workspaceId): Promise<Outcome<SyncAnswer, "refused">>` with `type SyncAnswer = { reference: string; commit: string; missing: Outcome<number>; refreshed: { ok: true } | { ok: false; cause: string; ageMs: number | "not_known" } }`.
-2. Do a refresh of the mirror with the function of M1-S5. Continue after a refresh that gave `failure` or `unknown`, and put its cause and the age into `refreshed`. The age is the present time minus the time of the last successful refresh of the project record. Without such a time it is `not_known`.
-3. Update the repository volume with `updateRepositoryVolume`, then push the main branch of the mirror to `refs/remotes/origin/<main branch>` in `/workspace` with the push function of `src/controller/git-flow/engine-push.ts`. Push no other git reference.
-4. Calculate `missing` with `git rev-list --count HEAD..refs/remotes/origin/<main branch>` in the workspace. A command that fails gives `unknown`, never the number 0.
-5. Wait for a different sync of the same workspace, and then use its result.
+1. In `sync.ts`, export `syncWorkspace`. Call `refresher.refresh(projectId)`. After a `failure` or an `unknown`, continue, and put its message and the age into `refreshed`. The age is `clock.now()` minus `refreshedAt` of the project record, or `not_known` without this field.
+2. Call `updateRepositoryVolume` with the helper image of `lifecycle.images`. Then call `enginePush` for the main container, `/workspace` and the one reference `+refs/heads/<main branch>:refs/remotes/origin/<main branch>`, without `prune`. A result other than `success` of one of the two ends the function.
+3. `commit` is the commit of the main branch in the mirror, and `reference` is `refs/remotes/origin/<main branch>`.
+4. Calculate `missing` with `exec <main container> git -C /workspace rev-list --count HEAD..<reference>`. A command that fails, and an output that is not a number, give `unknown`, never the number 0.
+5. A second call for the same workspace during a sync waits for the first one and gives its result.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-23: only the git reference of the main branch changes` | `src/controller/git-flow/sync.test.ts` | The origin gets a commit on the main branch and one on a second branch. The workspace has a changed file. After the sync, `git for-each-ref` differs in one line, and `git status --porcelain` is the same. |
-| `GIT-24: a failed refresh gives the cause and the age` | same | The origin is not available, and the last refresh was 10 minutes before on the test clock. The answer has the cause and `ageMs` 600000. |
-| `GIT-24: a count that git cannot make is not known` | same | The `rev-list` command fails. `missing` is `unknown`. |
+| `GIT-23: only the git reference of the main branch changes` | `src/controller/git-flow/sync.test.ts` | The origin gets a commit on `main` and one on `other`, and the workspace has a changed file. After the sync, `git for-each-ref` of the workspace differs only in `refs/remotes/origin/main`, `git status --porcelain` is equal, and `missing` is 1. |
+| `GIT-24: a failed refresh gives the cause and the age` | same | The origin directory is moved away, and `refreshedAt` is 600000 ms before `clock.now()`. `refreshed` has `ok: false`, a `cause` that is not empty, and `ageMs: 600000`. |
+| `GIT-24: a count that git cannot make is not known` | same | The workspace has no `HEAD` commit. `missing` has the kind `unknown`. |
 
 **Acceptance**
 
@@ -423,7 +826,7 @@ bun test src/controller/git-flow/sync.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The answer has the condition of the refresh in each case.
@@ -431,33 +834,49 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 
 **Out of scope.** The agent command `mindhead sync` (M5-S4).
 
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
-
 ### M2-S7-T10 Run the setup command one time
 
 - Size: medium
-- Depends on: M2-S7-T07
+- Depends on: M2-S7-T02, M2-S7-T07b
 - Implements: none
+- Secondary: PRJ-20, PRJ-21, LFC-24
 - Read: docs/specs/workspaces/lifecycle.md section 4.5 item 7; docs/specs/controller/projects.md requirements PRJ-20 and PRJ-21
-- Files: create `src/controller/lifecycle/setup-command.ts`; create `src/controller/lifecycle/setup-command.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change the workspace record below `src/shared/records/`
+- Files: change `src/shared/records/lifecycle-data.ts`; create `src/controller/lifecycle/setup-command.ts`; create `src/controller/lifecycle/setup-command.test.ts`; change `src/controller/lifecycle/start-steps.ts`
+- Gives:
+  - `runSetupCommand` in `src/controller/lifecycle/setup-command.ts`: `runSetupCommand(context: StartContext): Promise<Outcome<true>>`
+  - `SetupMark` in `src/shared/records/lifecycle-data.ts`: `type SetupMark = { state: "started" | "still_running" } | { state: "ended"; exitCode: number }`
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; setup?: SetupMark; setupNotice?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }`
+- Uses:
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T03)
+  - `LifecycleData` in `src/shared/records/lifecycle-data.ts`: `type LifecycleData = { taskPrompt: string; attempt: number; adopted: boolean; promptTyped: boolean; stopCause?: StopCause; pendingExplanation?: string; agentOp?: string; images?: { workspace: string; helper: string }; mainEnd?: MainEnd }` (M2-S7-T01)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
+  - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
+  - `setupCommandStart` in `src/shared/setup-command.ts`: `setupCommandStart(command: string): { argv: string[]; directory: string; terminal: string }` (M1-S5-T14)
+  - `setupResultText` in `src/shared/setup-command.ts`: `setupResultText(exitCode: number): Found<{ person: string; agent: string }>` (M1-S5-T14)
+  - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: { known: true; text: string } | { known: false }; next: string; request: string; external?: string }): ErrorBody` (M0-S4-T06)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
 
 **Goal.** The setup command of a project prepares a new workspace before its agent starts, and a failure of it reaches a person.
 
 **Steps**
-1. In `setup-command.ts`, export `SETUP_LIMIT_MS = 900000` (15 minutes, Lifecycle section 4.5) and `runSetupCommand(context): Promise<Outcome<SetupResult>>` with `type SetupResult = { ran: false } | { ran: true; exitCode: number } | { ran: true; exitCode: "still_running" }`.
-2. Skip the step if the project has no setup command, or if the workspace record has a value in the field `setupResult`. Store `setupResult: "started"` before the command and the result after it. A start that continues with `started` looks for the terminal `setup` in the `hello` answer and does not open a second one.
-3. Open the terminal `setup` with `term.open`, the program `bash`, the arguments `-c <setup command>` and the directory `/workspace`. Read its end with `term.state`.
-4. At `SETUP_LIMIT_MS`, continue the start and let the command run. An exit code other than 0 does not end the start: add a problem with the exit code to the record, and keep the text for the agent in `setupNotice`.
-5. An `unknown` answer to `term.open` ends the start as a failed start. Add the step `setup` after `nested_engine`, which is a step without work until M2-S10.
+1. Add `setup` and `setupNotice` to `LifecycleData` with `SetupMark` and its schema. In `setup-command.ts`, export `runSetupCommand`. Without a setup command in the project, or with `lifecycle.setup` in the state `ended` or `still_running`, give `success(true)` and do nothing. Store `{ state: "started" }` before the first request.
+2. Send `term.open` with `requestChange`: the terminal, the arguments and the directory of `setupCommandStart`, 80 columns and 24 rows. If `lifecycle.setup` was already `started` and `hello` has the terminal `setup`, open no second one. A `failure` and an `unknown` of `term.open` end the start.
+3. Read `term.state` each 1000 ms of the `Clock` until it has an exit code. Define `SETUP_LIMIT_MS = 900000` (Lifecycle section 4.5). At this limit, store `still_running` and give `success(true)`: the command continues to run.
+4. At the end, store `{ state: "ended", exitCode }`. If `setupResultText(exitCode)` is found, store its text `agent` in `lifecycle.setupNotice`. Raise the problem `setup:<workspaceId>` with `makeError`, the code `internal-error` and the text `person` as the cause. The start continues.
+5. In `makeStartSteps`, add the step `setup` after `checkout`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-20: the setup command runs with bash in the workspace directory` | `src/controller/lifecycle/setup-command.test.ts` | The command `pwd; echo $BASH_VERSION` in a real process prints the directory of the workspace and a version. |
-| `PRJ-21: the exit code reaches the person and the agent` | same | The command `exit 3` gives a problem in the record with the number 3, and `setupNotice` contains it. The start continues. |
-| `the setup command runs only at the first start` | same | After a second start, a counter file has one line. A start that continues with `started` opens no second terminal. |
-| `the start continues after 15 minutes` | same | The command does not end. After 900 seconds of the test clock the next step starts, and the process still runs. |
+| `PRJ-20: the setup command runs with bash in the workspace directory` | `src/controller/lifecycle/setup-command.test.ts` | The project has the command `pwd; echo $BASH_VERSION`. The recorded `term.open` has `argv` `["bash", "-c", "pwd; echo $BASH_VERSION"]`, `cwd` `/workspace` and the terminal `setup`. |
+| `PRJ-21: the exit code reaches the person and the agent` | same | `term.state` gives the exit code 3. `problems.present()` has the key `setup:<id>` with a cause that contains `3`, `setupNotice` contains `3`, and the result is `success`. |
+| `LFC-24: the setup command runs only at the first start` | same | After two starts, `received()` has one `term.open` for `setup`. A start with the mark `started` and the terminal `setup` in `hello` opens none. |
+| `PRJ-20: the start continues after 15 minutes` | same | `term.state` always gives `running`. After `clock.advance(900000)`, the result is `success` and `lifecycle.setup` is `{ state: "still_running" }`. |
 
 **Acceptance**
 
@@ -466,42 +885,61 @@ bun test src/controller/lifecycle/setup-command.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The command text comes from the project settings and goes to `bash` as one argument.
-- [ ] The step has no effect on the state other than its own fields.
-
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+- [ ] The step changes only its own fields of `lifecycle`.
 
 ### M2-S7-T11 Start the agent with its mark
 
 - Size: medium
-- Depends on: M2-S7-T07, M2-S7-T10
+- Depends on: M2-S7-T07b, M2-S7-T10
 - Implements: LFC-14, LFC-15, LFC-16, LFC-42
 - Read: docs/specs/workspaces/lifecycle.md sections 4.3, 4.6 and 4.7
-- Files: create `src/controller/lifecycle/agent-start.ts`; create `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `tests/e2e/start.test.ts`; change the workspace record below `src/shared/records/`
+- Files: create `src/controller/lifecycle/agent-start.ts`; create `src/controller/lifecycle/agent-start.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/lifecycle/open-lifecycle.ts`; change `src/controller/components/start-controller.ts`; change `tests/e2e/start.test.ts`
+- Gives:
+  - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(text: string): string[]; resume(): string[]; env: Record<string, string>; promptRoute: "argument" | "terminal" }`
+  - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: StartContext, commands: AgentCommands): Promise<Outcome<true>>`
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: StartContext, commands: AgentCommands, argv: string[]): Promise<Outcome<true>>`
+  - `setAgentStartMark` in `src/controller/lifecycle/agent-start.ts`: `setAgentStartMark(deps: LifecycleDeps, workspaceId: string, mark: "asked" | "started", more?: { instance: string; operation: string }): Promise<Outcome<true, string>>`
+  - `LifecycleParts` in `src/controller/lifecycle/open-lifecycle.ts`: `type LifecycleParts = { clock: Clock; ids: IdSource; hosts: HostService; projects: ProjectRecords; refresher: Refresher; builder: ImageBuilder; images(): { settings: BuildSettings; programs: MindheadFiles }; accessOf: HostServiceDeps["accessOf"]; agent: AgentCommands }`
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]`
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>`
+- Uses:
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T03)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
+  - `AGENT_TERMINAL` in `src/controller/lifecycle/read-before-start.ts`: `const AGENT_TERMINAL = "agent"` (M2-S7-T03)
+  - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
+  - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(directory: string, words: string[]): { waitFor(line: string): Promise<void>; kill(): Promise<void> }` (M2-S7-T01b)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
 
 **Goal.** The store shows at each moment if the command that starts the agent went out, and the agent gets its task prompt one time.
 
 **Steps**
-1. In `agent-start.ts`, export `type AgentCommands = { first(taskPrompt: string): string[]; resume(): string[]; promptRoute: "argument" | "terminal" }`. A sprint with harness definitions gives this value later. The tests use `src/testing/test-agent.sh` with the prompt as its argument and `--continue`.
-2. Export `startAgent(context, commands: AgentCommands): Promise<Outcome<{ started: true }>>`. Read the terminals of the last `hello` answer. If there is an agent terminal, only store `started`.
-3. Before the request, store the supervisor instance and the agent-start mark `asked` in one transaction, unless the mark is `started`. If this write fails, do not send the request.
-4. Send `term.open` for the terminal `agent` with `requestChange` of the link and a stored operation identifier. The program is `first(taskPrompt)` for the mark `none`, and `resume()` for the mark `started`.
-5. After the answer, store `started` (LFC-15). A `failure` and an `unknown` end the start and leave the mark as it is.
-6. Write the mark only through `setAgentStartMark(store, workspaceId, mark: "asked" | "started")` of this file. Its type has no `none`, and `asked` after `started` gives a `Bug` (LFC-42).
+1. In `agent-start.ts`, export `AgentCommands`. A later sprint makes it from a harness definition. The tests use `test-agent.sh` with the text as its argument and `--continue` for `resume()`; `start.test.ts` first writes the script to `/home/agent/test-agent.sh`. Add `agent` to `LifecycleParts` and to `makeStartSteps`.
+2. Give `startController` the option `agent`, which goes to `openLifecycle`. Without it, `first` and `resume` give `["bash"]`, `env` is empty and `promptRoute` is `terminal`, until M3-S3 gives the commands of a harness.
+3. Export `setAgentStartMark`, the only writer of the mark after the record was made. `asked` after `started` throws a `Bug`. Its type has no `none` (LFC-42). `more` goes into `supervisorInstance` and `lifecycle.agentOp` in the same transaction.
+4. Export `openAgentTerminal`. Make a new operation identifier. Before the request, store the instance of `context.hello`, the identifier and the mark `asked`; with the mark `started`, store only the first two (LFC-14). If this write fails, give its result and send no request.
+5. Then send `term.open` with `requestChange` for the terminal `AGENT_TERMINAL`, `argv`, `env` and the directory `/workspace`. After `success`, store `started` (LFC-15). A `failure` and an `unknown` end the start, and the mark stays as it is.
+6. Export `runAgentStep`. If `context.hello` has the terminal `AGENT_TERMINAL` with the state `running`, store only `started`. Else open it with `first(taskPrompt)` for the mark `none`, and with `resume()` for the other two marks (LFC-16). M2-S7-T13 makes the decision for `asked` exact.
 7. Add the step `agent` as the last one in `makeStartSteps`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-14: the store has asked and the instance before the command` | `src/controller/lifecycle/agent-start.test.ts` | The test ends the controller child at the `term.open` of the agent. The store has `asked`, the supervisor instance and the operation identifier. With the mark `started` before, it stays `started`. |
-| `LFC-16: a later start tells the program to continue` | same | With the mark `started`, the arguments of `term.open` are those of `resume()` and do not contain the task prompt. |
-| `LFC-42: the mark never goes back to none` | same | A first start, a stopped container, a start that fails and a second start. After each one, the mark is `asked` or `started`. |
-| `LFC-14: a mark that the store refuses stops the start` | same | The store refuses the write. The supervisor got no `term.open`. |
-| `LFC-15: a full start on a real engine gives started` | `tests/e2e/start.test.ts` | The store has the mark `started` and the state `running`. `/home/agent/test-agent.log` has one line with the task prompt. |
+| `LFC-14: the store has asked and the instance before the command` | `src/controller/lifecycle/agent-start.test.ts` | The child runs with `--hold term.open` in a project without a setup command, and gets `SIGKILL` at `held`. The record has the mark `asked`, the instance of `hello`, and an `agentOp` of 32 digits. With the mark `started` before, the mark stays `started`. |
+| `LFC-16: a later start tells the program to continue` | same | With the mark `started`, `argv` of `term.open` is equal to `resume()` and does not contain the task prompt. |
+| `LFC-42: the mark never goes back to none` | same | A first start, a start that fails in the step `audit`, and a further start. After each one, the mark is `asked` or `started`. `setAgentStartMark(..., "asked")` after `started` throws. |
+| `LFC-14: a mark that the store refuses stops the start` | same | The store refuses the write with its fault `refuseCommit`. `received()` has no `term.open` for `agent`, and the result is not `success`. |
+| `LFC-15: a full start on a real engine gives started` | `tests/e2e/start.test.ts` | The mark is `started` and the state `running`. `cat /home/agent/test-agent.log` prints one line, the task prompt. |
 
 **Acceptance**
 
@@ -511,7 +949,7 @@ bun test tests/e2e/start.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `agent-start.ts` names no harness.
@@ -519,34 +957,50 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 
 **Out of scope.** The harness definitions and the agent state (M3-S3). Text that the supervisor types into the terminal (M3-S5).
 
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
-
 ### M2-S7-T12 Continue an interrupted start
 
 - Size: medium
-- Depends on: M2-S7-T11
+- Depends on: M2-S7-T04, M2-S7-T11
 - Implements: LFC-17, LFC-18, LFC-45, LFC-46
 - Read: docs/specs/workspaces/lifecycle.md section 4.7
-- Files: create `src/controller/lifecycle/interrupted-start.ts`; create `src/controller/lifecycle/interrupted-start.test.ts`; change `src/controller/lifecycle/start.ts`; change the start sequence of the controller of M0-S4; change the workspace record below `src/shared/records/`
+- Files: create `src/controller/lifecycle/interrupted-start.ts`; create `src/controller/lifecycle/interrupted-start.test.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/components/start-controller.ts`
+- Gives:
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; keep: boolean; hello?: HelloAnswer; targets: AuditTarget[] }`
+  - `runSteps` in `src/controller/lifecycle/start.ts`: `runSteps(deps: LifecycleDeps, workspaceId: string, run: { kind: StartKind; before: BeforeStart; keep: boolean; signal: AbortSignal }): Promise<Outcome<{ state: "running" }, string>>`
+  - `continueStart` in `src/controller/lifecycle/start.ts`: `continueStart(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "running" }, string>>`
+  - `continueInterruptedStarts` in `src/controller/lifecycle/interrupted-start.ts`: `continueInterruptedStarts(deps: LifecycleDeps, hostId: string): Promise<void>`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T03)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]` (M2-S7-T11)
+  - `BeforeStart` in `src/controller/lifecycle/read-before-start.ts`: `type BeforeStart = { main: "absent" | "stopped" } | { main: "running"; agent: "running" | "none"; hello: HelloAnswer }` (M2-S7-T03)
+  - `readBeforeStart` in `src/controller/lifecycle/read-before-start.ts`: `readBeforeStart(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<BeforeStart>>` (M2-S7-T03)
+  - `endFailedStart` in `src/controller/lifecycle/failed-start.ts`: `endFailedStart(deps: LifecycleDeps, workspaceId: string, failed: FailedStep): Promise<Outcome<true, string>>` (M2-S7-T04)
+  - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
+  - `ReconcileHost` in `src/controller/hosts/host-check.ts`: `type ReconcileHost = (hostId: string, containers: readonly ContainerData[]) => Promise<void>` (M1-S2-T09)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(directory: string, words: string[]): { waitFor(line: string): Promise<void>; kill(): Promise<void> }` (M2-S7-T01b)
 
 **Goal.** A new controller process continues each start that the end of the last one interrupted, without a command and without a new attempt.
 
 **Steps**
-1. In `interrupted-start.ts`, export `continueInterruptedStarts(deps): Promise<void>`. The controller calls it one time at its start. It takes each workspace with the stored state `creating`.
-2. For each of them, wait until the state of its host is `online`, then run the steps again inside the lock of the workspace. Do not store `creating` a second time and do not write a new attempt number.
-3. The step `containers` first reads the main container. If it runs and its supervisor answers, keep it and go to the next step. If it does not run or is absent, make the containers again. A read without an answer goes back to the wait for the host (LFC-45).
-4. Store the times of the steps `images` and `audit` in the record, but do an audit again in each continued start: a stored result can be from different containers.
-5. When the controller ends by itself with a stop signal, abort the start without `endFailedStart` (LFC-18). A start that a new controller continues has the field `continued: true` in its log lines.
-6. A step that fails for a cause other than a host without an answer ends the continued start as a failed start.
+1. In `start.ts`, move the part of `startWorkspace` from the first step up to T4 into `runSteps`. Its caller has the lock and did the transition to `creating`. In the step `containers`, `keep` with a `before` that has a `hello` uses this container and makes none. `startWorkspace` gives `keep: false`.
+2. Export `continueStart`. In the lock, a state other than `creating` gives `success` for `running`, else `failure("not_permitted", ...)`. Then it calls `readBeforeStart` and `runSteps` with `other_start` and `keep: true`. It does not change `attempt`. The step `audit` always runs again. `startWorkspace` of a `first_start` that finds `running` gives `success`.
+3. A `readBeforeStart` with `unknown`, or `hostOf` with `host_not_online`, ends `continueStart` with this result, and the state stays `creating` (LFC-45). A step that fails ends the start with `endFailedStart` only if `engine.read(["version", "--format", "json"])` then succeeds. Else the state stays `creating`.
+4. `runSteps` races each step with its signal. The abort reason `controller_end` gives `unknown("interrupted", "controller_end")`, does not call `endFailedStart` and changes no state (LFC-18).
+5. In `interrupted-start.ts`, export `continueInterruptedStarts`. For each workspace of the host with the state `creating`, `adopted: false` and no sequence in `locks.busy`, call `continueStart`, all at the same time. A throw of one is logged and does not stop the others.
+6. In `start-controller.ts`, give the host service a `ReconcileHost` function that calls `continueInterruptedStarts`, in the place of the function that does nothing. It does not wait for the starts. `stop` of the controller first calls `locks.abort` with `controller_end` for each busy workspace.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-17: a new controller continues a start` | `src/controller/lifecycle/interrupted-start.test.ts` | The store has a workspace in `creating` with the mark `none`. After the start of a controller, the test agent has the task prompt, and the state is `running`. |
-| `LFC-18: the end of the controller records no failed start` | same | The test ends the controller child at each step in separate trials and starts a new one. The number of failed starts is 0, and the state never was `error`. |
-| `LFC-45: a host without an answer holds the start` | same | The host gives no answer for 5 minutes of the test clock. The state stays `creating`, and nothing failed. Then the host answers, and the start ends with `running`. |
-| `LFC-46: a continued start is the same attempt` | same | The attempt number in the record is the same before and after. |
+| `LFC-17: a new controller continues a start` | `src/controller/lifecycle/interrupted-start.test.ts` | The store has a workspace in `creating` with the mark `none`. After `continueInterruptedStarts`, `term.open` for `agent` has the task prompt, and the state is `running`. |
+| `LFC-18: the end of the controller records no failed start` | same | For each step that sends a command, the child is held in it with `--hold` and gets `SIGKILL`. A new bench on the same directory continues. The state becomes `running`, and the store has 0 failed starts. |
+| `LFC-45: a host without an answer holds the start` | same | `hostOf` gives `host_not_online` during `clock.advance(300000)`. The state is `creating`, and the store has 0 failed starts. Then the host is online, and a new call gives `running`. |
+| `LFC-46: a continued start is the same attempt` | same | `lifecycle.attempt` is 1 before and after. |
 
 **Acceptance**
 
@@ -555,15 +1009,13 @@ bun test src/controller/lifecycle/interrupted-start.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] One workspace whose continuation fails does not stop the continuation of the others.
 - [ ] No timer other than `Clock` waits for the host.
 
-**Out of scope.** The answer that the supervisor gives after a lost answer (T13).
-
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+**Out of scope.** The decision after a lost answer (M2-S7-T13).
 
 ### M2-S7-T13 Decide a lost answer of the agent start
 
@@ -572,28 +1024,42 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 - Implements: LFC-19, LFC-20, LFC-21, LFC-22, LFC-23
 - Read: docs/specs/workspaces/lifecycle.md sections 4.6 and 4.7 with table 2
 - Files: create `src/controller/lifecycle/lost-answer.ts`; create `src/controller/lifecycle/lost-answer.test.ts`; change `src/controller/lifecycle/agent-start.ts`; change `tests/e2e/start.test.ts`
+- Gives:
+  - `AgentStartDecision` in `src/controller/lifecycle/lost-answer.ts`: `type AgentStartDecision = "already_started" | "first" | "resume_then_first" | "resume_then_lost_text"`
+  - `decideAgentStart` in `src/controller/lifecycle/lost-answer.ts`: `decideAgentStart(input: { mark: "none" | "asked" | "started"; storedInstance: string | undefined; instance: string; agentTerminal: boolean; promptTyped: boolean }): AgentStartDecision`
+  - `LOST_CONVERSATION_TEXT` in `src/controller/lifecycle/lost-answer.ts`: `const LOST_CONVERSATION_TEXT: string`
+- Uses:
+  - `runAgentStep` in `src/controller/lifecycle/agent-start.ts`: `runAgentStep(context: StartContext, commands: AgentCommands): Promise<Outcome<true>>` (M2-S7-T11)
+  - `openAgentTerminal` in `src/controller/lifecycle/agent-start.ts`: `openAgentTerminal(context: StartContext, commands: AgentCommands, argv: string[]): Promise<Outcome<true>>` (M2-S7-T11)
+  - `setAgentStartMark` in `src/controller/lifecycle/agent-start.ts`: `setAgentStartMark(deps: LifecycleDeps, workspaceId: string, mark: "asked" | "started", more?: { instance: string; operation: string }): Promise<Outcome<true, string>>` (M2-S7-T11)
+  - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(text: string): string[]; resume(): string[]; env: Record<string, string>; promptRoute: "argument" | "terminal" }` (M2-S7-T11)
+  - `AGENT_TERMINAL` in `src/controller/lifecycle/read-before-start.ts`: `const AGENT_TERMINAL = "agent"` (M2-S7-T03)
+  - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(directory: string, words: string[]): { waitFor(line: string): Promise<void>; kill(): Promise<void> }` (M2-S7-T01b)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
 
 **Goal.** A start after a lost answer never gives two agents and never leaves a task without an agent.
 
 **Steps**
-1. In `lost-answer.ts`, export the pure function `decideAgentStart(input: { mark; storedInstance: string | null; instance: string; agentTerminal: boolean; promptTyped: boolean }): AgentStartDecision` with `type AgentStartDecision = "already_started" | "first" | "resume_then_first" | "resume_then_lost_text"`.
-2. The rules, in sequence: an agent terminal gives `already_started`. The mark `none` gives `first`. The mark `asked` with the stored instance gives `first`, but `resume_then_lost_text` if `promptTyped` is `true`. The mark `asked` with a new or an absent stored instance gives `resume_then_first`, or `resume_then_lost_text` if `promptTyped` is `true`. The mark `started` follows the same two values as a new instance.
-3. Export `NO_CONVERSATION_LIMIT_MS = 10000`. After `resume()`, watch the agent terminal. An end in this time with an exit code other than 0 means that there is no conversation (LFC-22).
-4. For `resume_then_first`, then open the agent terminal with `first(taskPrompt)`, with a new operation identifier that is stored first. For `resume_then_lost_text`, open it with `first(LOST_CONVERSATION_TEXT)` (LFC-23).
-5. Export `LOST_CONVERSATION_TEXT`. It tells the agent that its conversation is lost, that it must read the history of its branch with `git log`, and that it can ask a question if the rest of the work is not clear.
-6. An exit code of 0, and an end after the limit, start nothing more. A second end of the program in the limit ends the start as a failed start.
-7. Let `startAgent` use `decideAgentStart`. Keep the decision in the log line of the start.
+1. In `lost-answer.ts`, export the pure function `decideAgentStart`. Rules in sequence: an agent terminal gives `already_started`. The mark `none` gives `first`. The mark `asked` with the stored instance equal to `instance` gives `first`, or `resume_then_lost_text` if `promptTyped`.
+2. Each other case (the mark `asked` with a new or an absent stored instance, and the mark `started`) gives `resume_then_first`, or `resume_then_lost_text` if `promptTyped`.
+3. Export `LOST_CONVERSATION_TEXT` with the value `Your conversation is lost. Read the history of your branch with "git log" to see your work. If the rest of the work is not clear, ask a question.`
+4. In `agent-start.ts`, let `runAgentStep` use the decision and write it into the log entry of the start. `already_started` stores `started` and opens nothing. An agent terminal is one with the state `running`.
+5. For the two `resume` decisions, open the terminal with `resume()`. Define `NO_CONVERSATION_LIMIT_MS = 10000` (addition to the specification). Read `term.state` each 500 ms up to this limit. An exit code other than 0 before it means that there is no conversation (LFC-22).
+6. Then send `term.close` for the ended terminal, and open it again: with `first(taskPrompt)` for `resume_then_first`, and with `first(LOST_CONVERSATION_TEXT)` for `resume_then_lost_text` (LFC-23). The new request has a new operation identifier.
+7. An exit code of 0, and an end after the limit, open nothing more and end the step with `success`. If the second program also ends before the limit with a code other than 0, give `failure("agent_ended", "The agent ended with the exit code <n>.")`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-19: an agent terminal means started` | `src/controller/lifecycle/lost-answer.test.ts` | The mark is `asked`, and the test supervisor has an agent terminal. The mark becomes `started`, and no `term.open` went out. The same with the mark `started`. |
-| `LFC-20: the stored instance without a terminal gets the task prompt` | same | The first `term.open` has the task prompt. |
-| `LFC-21: a new instance first gets the command to continue` | same | The first `term.open` has the arguments of `resume()`. |
-| `LFC-22: a program without a conversation then gets the task prompt` | same | The resumed program exits with 1 after 2 seconds. The next `term.open` has the task prompt. An exit after 11 seconds opens nothing. |
-| `LFC-23: a typed task prompt is not given again` | same | The same with `promptTyped: true`. The next `term.open` has `LOST_CONVERSATION_TEXT` and not the task prompt. |
-| `LFC-22: a real container without a conversation gets the task prompt` | `tests/e2e/start.test.ts` | The test ends the controller child after `asked` and restarts the main container with the engine. A new controller continues. The log of the test agent has `--continue` and then the task prompt. |
+| `LFC-19: an agent terminal means started` | `src/controller/lifecycle/lost-answer.test.ts` | The mark is `asked`, and `hello` has the terminal `agent` with the state `running`. The mark becomes `started`, and `received()` has no `term.open`. |
+| `LFC-20: the stored instance without a terminal gets the task prompt` | same | The mark is `asked`. The first `term.open` has `argv` equal to `first(taskPrompt)`. |
+| `LFC-21: a new instance first gets the command to continue` | same | The stored instance differs. The first `term.open` has `argv` equal to `resume()`. |
+| `LFC-22: a program without a conversation then gets the task prompt` | same | `term.state` gives the exit code 1 after 2 seconds. The second `term.open` has `first(taskPrompt)`. With an exit after 11 seconds, there is one `term.open`. |
+| `LFC-23: a typed task prompt is not given again` | same | With `promptTyped: true`, the second `term.open` has `first(LOST_CONVERSATION_TEXT)`. |
+| `LFC-22: a real container without a conversation gets the task prompt` | `tests/e2e/start.test.ts` | The test sets the mark `asked` with a different instance, removes `/home/agent/test-agent.conversation` and starts the workspace. The log of the test agent ends with the lines `--continue` and the task prompt. |
 
 **Acceptance**
 
@@ -603,13 +1069,11 @@ bun test tests/e2e/start.test.ts
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `5 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `decideAgentStart` has a test case for each combination of its inputs that the rules name.
-- [ ] An answer of the supervisor that is `unknown` leads to no decision: the start waits or fails.
-
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+- [ ] `lost-answer.test.ts` also has a table of all 24 combinations of the inputs in the test for LFC-20.
+- [ ] An `unknown` of the supervisor leads to no decision: the step gives this `unknown`.
 
 ### M2-S7-T14 Calculate the shown state
 
@@ -618,28 +1082,43 @@ Expected: each test of the table passes with `0 fail`; `bun run check` exits wit
 - Implements: LFC-7, LFC-8, LFC-9, LFC-52, LFC-55, ENG-21, ENG-23
 - Read: docs/specs/workspaces/lifecycle.md sections 4.4, 4.9 and 4.14; docs/specs/hosts/engine-results.md section 4 "Host checks"
 - Files: create `src/shared/shown-state.ts`; create `src/shared/shown-state.test.ts`; create `src/controller/lifecycle/workspace-view.ts`; create `src/controller/lifecycle/workspace-view.test.ts`
+- Gives:
+  - `StoredState` in `src/shared/shown-state.ts`: `type StoredState = "creating" | "running" | "stopping" | "stopped" | "error" | "removing"`
+  - `ShownStateInput` in `src/shared/shown-state.ts`: `type ShownStateInput = { stored: StoredState; adopted: boolean; main: Known<"running" | "stopped" | "absent">; mainReadAt: number | null; link: "open" | "down"; linkCause: string | null; networkFault: { cause: string } | null }`
+  - `ShownState` in `src/shared/shown-state.ts`: `type ShownState = { state: StoredState | "unreachable"; stored: StoredState; cause: string | null; lastAnswerAt: number | null; adopted: boolean; networkFault: { cause: string } | null }`
+  - `shownState` in `src/shared/shown-state.ts`: `shownState(input: ShownStateInput): ShownState`
+  - `WorkspaceView` in `src/controller/lifecycle/workspace-view.ts`: `type WorkspaceView = { workspaceId: string; name: string; hostId: string; projectId: string; shown: ShownState; explanation: string | null; mainEnd: MainEnd | null }`
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>): WorkspaceView[]`
+- Uses:
+  - `Known` in `src/shared/known.ts`: `type Known<T> = { known: true; value: T; at: number } | { known: false; cause: string }` (M1-S2-T02)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `MainEnd` in `src/shared/records/lifecycle-data.ts`: `type MainEnd = { exitCode: number | null; outOfMemory: boolean; endedAt: number }` (M2-S7-T01)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
+  - `ContainerData` in `src/controller/engine-results/container-list.ts`: `type ContainerData = ObjectData & { running: boolean }` (M1-S1-T09)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `updateNetworkFault` in `src/controller/network-access/network-fault.ts`: `updateNetworkFault(store: Store, workspaceId: string, result: Outcome<{ fault: false } | { fault: true; cause: string }>): Promise<Outcome<true, string>>` (M2-S4-T10)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
 
 **Goal.** One function gives each client the state of a workspace, and a read without an answer never looks like a stop.
 
 **Steps**
-1. In `src/shared/shown-state.ts`, export the pure function `shownState(input: ShownStateInput): ShownState`. The input has `stored`, `controlled: boolean`, `main: Outcome<"running" | "stopped" | "absent">`, `mainReadAt: number | null`, `link: "open" | "down"`, `linkCause: string | null` and `networkFault: { cause: string } | null`.
-2. The result is `{ state: StoredState | "unreachable"; stored: StoredState; cause: string | null; lastAnswerAt: number | null; adopted: boolean; networkFault: { cause: string } | null }`.
-3. `main` with `failure` or `unknown` gives `unreachable` with the text of the cause (LFC-7). For a controlled workspace with the stored state `running` whose main container runs, a link that is down gives `unreachable` (LFC-8).
-4. An adopted workspace gives `adopted: true` and the state of its main container: `running` or `stopped`. A link that is down has no effect on it (LFC-52).
-5. The network fault is a separate field and never changes `state` (LFC-55).
-6. In `workspace-view.ts`, export `readWorkspaceViews(deps): WorkspaceView[]`. It joins the record, the last container list of the host with its time, and the link. Each client uses this function.
-7. A container list that is `unknown` makes `main` of each workspace of this host `unknown` and keeps `mainReadAt` of the last answer. It writes nothing to the store (ENG-21).
+1. In `shown-state.ts`, export the types and the pure function `shownState`. `stored`, `adopted` and `networkFault` go into the result unchanged, and `lastAnswerAt` is `mainReadAt`. The network fault never changes `state` (LFC-55).
+2. If `main` is not known, the state is `unreachable` with the cause of `main` (LFC-7).
+3. For an adopted workspace, the state is `running` for `main` `running`, else `stopped`. Its link has no effect (LFC-52).
+4. For another workspace with the stored state `running` whose `main` is `running`, a link that is `down` gives `unreachable` with `linkCause`, or `The link is down.` without one (LFC-8). In each other case, the state is `stored` and the cause is `null`.
+5. In `workspace-view.ts`, export `readWorkspaceViews`. It joins each record of the store, the container list of its host and its link. A host without an entry in the map has a list that is not known, with the cause `no host check since the start`.
+6. A successful list without the main container gives `main` `absent`. A list that is not known makes `main` of each workspace of this host not known. The function writes nothing (ENG-21).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-7 ENG-23: a list that is not known gives unreachable` | `src/controller/lifecycle/workspace-view.test.ts` | Two workspaces are `running`. The engine gives not known for the list. The two views have `unreachable`, and none has `stopped`. |
-| `ENG-21: a list that is not known changes no stored state` | same | The store file has the same two records before and after the host check. |
-| `LFC-8: a link that is down gives unreachable` | `src/shared/shown-state.test.ts` | A controlled workspace with a container that runs and a link that is down. |
-| `LFC-9: unreachable has the stored state, the cause and the time` | same | The result has `stored`, a `cause` that is not empty, and the time of the last answer. |
-| `LFC-52: an adopted workspace shows its container` | same | A container that runs gives `running` and `adopted: true` without a link. A read without an answer gives `unreachable`. |
-| `LFC-55: a network fault is separate` | same | The state is `running`, and `networkFault` has the cause. |
+| `LFC-7 ENG-23: a list that is not known gives unreachable` | `src/controller/lifecycle/workspace-view.test.ts` | Two workspaces are `running`, and the list of their host is not known. The two views have the state `unreachable`, and none has `stopped`. |
+| `ENG-21: a list that is not known changes no stored state` | same | The two records are equal before and after the call. |
+| `LFC-8: a link that is down gives unreachable` | `src/shared/shown-state.test.ts` | The stored state is `running`, `main` is `running`, and the link is `down` with the cause `x`. The state is `unreachable`, and the cause is `x`. |
+| `LFC-9: unreachable has the stored state, the cause and the time` | same | `main` is not known with the cause `time limit`, and `mainReadAt` is 5000. The result has `stored: "running"`, `cause: "time limit"` and `lastAnswerAt: 5000`. |
+| `LFC-52: an adopted workspace shows its container` | same | `main` `running` with the link `down` gives `running` and `adopted: true`. `main` that is not known gives `unreachable`. |
+| `LFC-55: a network fault is separate` | same | With `networkFault: { cause: "no route" }`, the state is `running`, and the result has the same fault. |
 
 **Acceptance**
 
@@ -648,61 +1127,113 @@ bun test src/controller/lifecycle/workspace-view.test.ts src/shared/shown-state.
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; `bun run check` exits with 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `shownState` has a table test over all stored states and the three kinds of `main`.
+- [ ] The test for LFC-9 also runs all six stored states with the three forms of `main`.
 - [ ] No other code compares a stored state with a container state for a client.
 
 **Out of scope.** The texts, signs and colors (M3-S2 and M4-S2).
 
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
-
 ### M2-S7-T15 Set the archived mark and show the start
 
-- Size: medium
-- Depends on: M2-S7-T13, M2-S7-T14
+- Size: small
+- Depends on: M2-S7-T04, M2-S7-T14
 - Implements: LFC-54, LFC-56, LFC-57
-- Read: docs/specs/workspaces/lifecycle.md sections 4.10 and 4.14; docs/build/conventions.md section 8
-- Files: create `src/controller/lifecycle/marks.ts`; create `src/controller/lifecycle/marks.test.ts`; create `scripts/dev/demo-m2-s7.ts`; change the report of the gate below `src/controller/network-access/`
+- Read: docs/specs/workspaces/lifecycle.md sections 4.10 and 4.14
+- Files: create `src/controller/lifecycle/marks.ts`; create `src/controller/lifecycle/marks.test.ts`
+- Gives:
+  - `archiveWorkspace` in `src/controller/lifecycle/marks.ts`: `archiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ archived: true; stopped: Outcome<true> }, string>>`
+  - `unarchiveWorkspace` in `src/controller/lifecycle/marks.ts`: `unarchiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, string>>`
+- Uses:
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(deps: LifecycleDeps, workspaceId: string, transition: TransitionId, more?: StateChange): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
+  - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
+  - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(engine: HostEngine, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
+  - `updateNetworkFault` in `src/controller/network-access/network-fault.ts`: `updateNetworkFault(store: Store, workspaceId: string, result: Outcome<{ fault: false } | { fault: true; cause: string }>): Promise<Outcome<true, string>>` (M2-S4-T10)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
 
-**Goal.** The two marks of a workspace change nothing in its stored state, and one script shows the deliveries of the sprint.
+**Goal.** The two marks of a workspace change nothing in its stored state.
 
 **Steps**
-1. In `marks.ts`, export `setNetworkFault(store, workspaceId, fault: { cause: string } | null)`. Connect it to the report of the gate of M2-S4 for a workspace without a route. It never writes the stored state (LFC-54).
-2. Export `archiveWorkspace(deps, workspaceId): Promise<Outcome<{ archived: true; stopped: Outcome<true> }>>`. It sets the mark first. If the host is not `online`, it sends no engine command and keeps the stored state (LFC-57). Else it calls `stopContainers` of `src/controller/lifecycle/stop-containers.ts` with T7 and T9.
-3. Export `unarchiveWorkspace(store, workspaceId)`. It removes only the mark and sends no engine command (LFC-56).
-4. Create `scripts/dev/demo-m2-s7.ts` with a temporary `MINDHEAD_HOME`, a local git repository as the project and `src/testing/test-agent.sh` as the agent. Step 1 makes a workspace and prints each stored state with its time.
-5. Step 2 prints the branch and the last commit in `/workspace`. Step 3 prints the log of the test agent with one task prompt. Step 4 ends a controller child during a second start, starts a new one, and prints `running` and the attempt number.
-6. Step 5 starts a workspace with an image whose main program exits, and prints the state `error` and the explanation. Step 6 archives the first workspace, prints `stopped`, and removes the mark.
-7. Print `STEP <n> OK: <text>` for each step and `M2-S7 DEMO PASSED` at the end. Remove all engine objects in each case.
+1. In `marks.ts`, export `archiveWorkspace`. In the lock, set the archived mark with `updateWorkspace` first. If `hostOf` gives `host_not_online`, give `stopped` as `unknown("no_answer", "The host does not answer.")`, send no engine command and keep the stored state (LFC-57).
+2. If the host is online and the state is `running`, do T7 with the stop cause `stop_command`, close the link, call `stopContainers`, and do T9 after its `success`. Its result goes into `stopped`. In each other state, `stopped` is `success(true)`.
+3. Export `unarchiveWorkspace`. It removes only the mark, sends no engine command and starts nothing (LFC-56).
+4. A network fault has its writer already: `updateNetworkFault`. Write no second one. Add only the test of LFC-54.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-54: a network fault keeps the state running` | `src/controller/lifecycle/marks.test.ts` | The gate report says that there is no route. The stored state is `running`, and the fault with its cause is in the store. A gate that answers removes the fault. |
-| `LFC-56: the removal of the mark starts nothing` | same | The state is `stopped`, and the engine got no command. |
-| `LFC-57: an archive on a host without an answer sets only the mark` | same | The mark is set, and the stored state is still `running`. |
+| `LFC-54: a network fault keeps the state running` | `src/controller/lifecycle/marks.test.ts` | `updateNetworkFault` with `{ fault: true, cause: "no route" }` for a `running` workspace. The state is `running`, and `networkFault` has the cause `no route`. `{ fault: false }` removes the fault. |
+| `LFC-56: the removal of the mark starts nothing` | same | An archived workspace in `stopped`. After `unarchiveWorkspace`, the mark is absent, the state is `stopped`, and `engine.calls()` is empty. |
+| `LFC-57: an archive on a host without an answer sets only the mark` | same | The host is not online. The mark is set, the state is `running`, and `engine.calls()` is empty. |
 
 **Acceptance**
 
 ```sh
 bun test src/controller/lifecycle/marks.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The archived mark is a field of its own and not a value of the stored state.
+
+**Out of scope.** The stop of an archived workspace when its host answers again (M2-S8). The demonstration (M2-S7-T15b).
+
+### M2-S7-T15b Add the demonstration of the start
+
+- Size: small
+- Depends on: M2-S7-T05, M2-S7-T07b, M2-S7-T12, M2-S7-T13, M2-S7-T15
+- Implements: none
+- Read: docs/build/conventions.md section 8
+- Files: create `scripts/dev/demo-m2-s7.ts`; create `scripts/dev/demo-controller.ts`
+- Gives:
+  - `openDemoController` in `scripts/dev/demo-controller.ts`: `openDemoController(options: { home: string; agent: AgentCommands }): Promise<Controller & { lifecycle: LifecycleDeps }>`
+- Uses:
+  - `makeWorkspaceRecord` in `src/controller/lifecycle/create-workspace.ts`: `makeWorkspaceRecord(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<CreatedStart, string>>` (M2-S7-T02b)
+  - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
+  - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
+  - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
+  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `continueInterruptedStarts` in `src/controller/lifecycle/interrupted-start.ts`: `continueInterruptedStarts(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S7-T12)
+  - `archiveWorkspace` in `src/controller/lifecycle/marks.ts`: `archiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ archived: true; stopped: Outcome<true> }, string>>` (M2-S7-T15)
+  - `unarchiveWorkspace` in `src/controller/lifecycle/marks.ts`: `unarchiveWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, string>>` (M2-S7-T15)
+  - `AgentCommands` in `src/controller/lifecycle/agent-start.ts`: `type AgentCommands = { first(text: string): string[]; resume(): string[]; env: Record<string, string>; promptRoute: "argument" | "terminal" }` (M2-S7-T11)
+  - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>): WorkspaceView[]` (M2-S7-T14)
+
+**Goal.** One script shows the deliveries of the sprint on a real engine.
+
+**Steps**
+1. In `demo-controller.ts`, export `openDemoController`: a controller of `startController` with the given `MINDHEAD_HOME` and the option `agent`. It waits until the local host is `online`. With the words `<home> start <workspaceId>` as arguments, the file is a program that starts this workspace and prints `state <state>` for each change.
+2. Create `demo-m2-s7.ts` with a temporary `MINDHEAD_HOME` and a local git repository as the project. Step 1 makes a workspace and prints each stored state with its time. Step 2 prints the branch and the last commit in `/workspace`.
+3. Step 3 prints the log of the test agent with one task prompt. Step 4 starts the workspace again in `demo-controller.ts`, ends this process with `SIGKILL` at `state creating`, calls `continueInterruptedStarts`, and prints `running` and the attempt number 1.
+4. Step 5 makes a record with `makeWorkspaceRecord`, sets its `baseCommit` to 40 zeros with `updateWorkspace`, starts it with `first_start`, and prints the state `error` and the explanation, which has the step `checkout`. Step 6 archives the first workspace, prints `stopped`, and removes the mark.
+5. Print `STEP <n> OK: <text>` for each step and `M2-S7 DEMO PASSED` at the end. Exit with 1 at the first step that fails. Remove all engine objects in each case.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| (none) | | The commands of Acceptance show the result. |
+
+**Acceptance**
+
+```sh
 bun scripts/dev/demo-m2-s7.ts
 bun run trace M2-S7
 bun run check
 ```
 
-Expected: each test of the table passes with `0 fail`; six lines `STEP <n> OK` and the last line `M2-S7 DEMO PASSED`; the trace prints `0 requirements without a test`; `bun run check` exits with 0.
+Expected: six lines that start with `STEP 1 OK` to `STEP 6 OK` and the last line `M2-S7 DEMO PASSED`; `0 requirements without a test`; exit code 0.
 
 **Done when**
-- [ ] The archived mark is a field of its own and not a value of the stored state.
-- [ ] The demonstration leaves no container, volume or network.
-
-**Out of scope.** The stop of an archived workspace when its host answers again (M2-S8).
-
-**Common mistakes.** An earlier sprint made some files that this card names. If a name is different there, find it with `grep -rn '^export' src/controller src/supervisor src/shared src/testing`, use it, and do not make a second one.
+- [ ] The demonstration leaves no container, volume or network that it made.
+- [ ] Step 1 prints `creating` and then `running`.
 
 ## Carried
 
