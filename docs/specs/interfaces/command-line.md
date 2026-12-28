@@ -17,7 +17,7 @@ This specification does not include these subjects:
 
 - the behavior of each operation. The last column of the catalog names the specification.
 - the command `mindhead` in a workspace. Refer to AGC-1 to AGC-51 of Agent command.
-- the calls between the CLI and the server. Refer to API-10 to API-17, API-40 and API-46 to API-54 of Server interface.
+- the calls between the CLI and the server. Refer to API-10 to API-17, API-40 and API-46 to API-58 of Server interface.
 - the installation and the start of the program for the first time. Refer to INS-1 to INS-13 of Installation.
 - the pages of the window. Refer to NAV-7 and NAV-39 of Navigation.
 
@@ -186,16 +186,17 @@ Table 1: Start, examination and hosts
 | Command | Effect | Rules |
 | --- | --- | --- |
 | `mindhead [--tab]` | Starts the server if none runs. Opens the window in a browser of its own, or in a tab. | CMP-11 of Components |
-| `serve [--port n] [--listen address]` | Starts the server without a window. | CMP-11 of Components, THR-8 of Threat model |
+| `serve [--port n] [--listen address] [--encrypted-route]` | Starts the server without a window. With `--encrypted-route`, the person confirms an encrypted route to the listen address. | CMP-11 of Components, THR-8 and THR-36 of Threat model |
+| `serve --new-controller` | Makes a new controller identifier for a copy of the Mindhead directories, then starts the server. | STO-46 and STO-56 of Store |
 | `serve --demo [--port n]` | Starts demo mode. | DMO-1 to DMO-4 of Demo mode |
 | `status` | Lists the hosts, the projects and the workspaces with their states. | ENG-28 of Engine results |
 | `doctor [host] [--deep]` | Examines a host. With `--deep`, starts test containers there. | HST-27 to HST-33 of Hosts, DGN-25 of Diagnostics |
 | `doctor <workspace>` | Does a workspace examination. | DGN-30 and DGN-31 of Diagnostics |
-| `host add <SSH target> [--name] [--port] [--identity file] [--engine podman/docker]` | Adds a host. | HST-2 to HST-9 of Hosts |
-| `host set <host> [--name] [--engine] [--logins on/off]` | Changes the name, the engine or the login policy. | HST-15 and HST-40 of Hosts, LGN-17 and LGN-40 of Logins |
+| `host add <SSH target> [--name] [--port] [--identity file] [--engine podman/docker] [--logins on/off]` | Adds a host. Without `--logins`, the CLI asks if account logins can go to the host. | HST-2 to HST-9, HST-52, HST-54 and HST-55 of Hosts |
+| `host set <host> [--name] [--engine] [--logins on/off] [--max-workspaces n]` | Changes the name, the engine, the login policy or the workspace maximum. | HST-15 and HST-40 of Hosts, LGN-17 and LGN-40 of Logins, PRF-28 and PRF-39 of Performance |
 | `host login <host> [--workspaces n]` | Opens shared connections, with the questions of `ssh` in the terminal. | HST-34 to HST-38 of Hosts |
-| `host rm <host>` | Forgets a host that is not in use. | HST-49 and HST-50 of Hosts |
-| `host lost <host>` | Tells the controller that a host does not come back. This is a loss confirmation for each of its workspaces. | CLI-56, HST-49 of Hosts |
+| `host rm <host>` | Forgets a host that is not in use. | HST-49, HST-50 and HST-58 to HST-60 of Hosts |
+| `host lost <host>` | Tells the controller that a host does not come back. This is a loss confirmation for each of its workspaces. | CLI-56, HST-61 to HST-66 of Hosts |
 | `prune [host]` | Removes old Mindhead objects that no workspace uses. | IMG-34 to IMG-38 of Images |
 
 Table 2: Projects, orchestration and tasks
@@ -205,6 +206,7 @@ Table 2: Projects, orchestration and tasks
 | `project add <address or directory> [--name] [--host] [--harness] [--network mode]` | Adds a project. | PRJ-1 to PRJ-8 of Projects, CLI-61 |
 | `project set <project> <options>` | Changes project settings. Table 1 of Projects gives the options and their values. | PRJ-9 to PRJ-16 of Projects |
 | `project rm <project> [--agents]` | Removes a project. With `--agents`, removes its workspaces first. | PRJ-41 to PRJ-50 of Projects |
+| `project image <project>` | Gets the newest digest of the custom image. | IMG-14 of Images |
 | `orchestrate ["<goal>"] [--project]` | Starts the orchestrator of the project, or sends it a goal. | SUP-1 of Supervision |
 | `orchestrate --issue <numbers>` | Gives up to 10 issues of the git host as goals. | GIT-45 of Git flow |
 | `orchestrate --pause`, `orchestrate --resume` | Stops new starts, or permits them and renews the start limit. | SUP-15 to SUP-18 of Supervision |
@@ -218,7 +220,8 @@ These options of `orchestrate` change the settings:
 - `--harness` and `--model` for the orchestrator itself
 - `--agents` and `--models` for the harnesses and the models of its agents
 - `--hosts` and `--at-once` for the hosts and the number of agents at one time
-- `--public-skills` with `off`, `ask` or `allow`, and `--assess-skills` with `on` or `off`.
+- `--public-skills` with `off` or `ask`
+- `--assessor` and `--assessor-model` for the harness and the model that do the assessment of a public skill.
 
 Table 3: Workspaces
 
@@ -267,6 +270,7 @@ Table 5: Review, checkpoints, publication, ports and devices
 | `forward <workspace> [port[:local port]] [--off]` | Opens or closes a forward. Without a port, it applies to all workspace ports. | PRT-10 to PRT-23 of Ports |
 | `devices` | Lists the serial devices, their states and their permissions. | DEV-5 and DEV-38 of Devices |
 | `device share <device> <workspace> [--off]`, `device share <device> --project <project> [--off]` | Gives or ends a device permission. | DEV-12 to DEV-17 and DEV-39 of Devices |
+| `device end <device>` | Ends the device session and keeps the device permission. | DEV-45 to DEV-48 of Devices |
 
 Table 6: Usage, logins and secrets
 
@@ -274,6 +278,7 @@ Table 6: Usage, logins and secrets
 | --- | --- | --- |
 | `usage [--now]` | Shows the usage figures, or asks the providers first. | USG-1 to USG-4 and USG-17 of Usage |
 | `usage bias <provider> <more/less/none>`, `usage bias --reset` | Sets one preference, or sets all to `none`. | USG-36 to USG-39 of Usage |
+| `usage interface <provider> <on/off>` | Permits questions through an interface that the provider does not document, or stops them. | USG-42 and USG-43 of Usage |
 | `login` | Lists the logins and what each one is for. | THR-30 of Threat model |
 | `login <provider> [--device] [--key] [--token]` | Signs in to a provider: in a browser, with a code from a different device, or with a secret value. | LGN-3 of Logins |
 | `login <address>` | Stores a token for a git host. | GIT-13 of Git flow |
@@ -297,6 +302,7 @@ Table 7: Skills and harnesses
 | `skill repo add <owner/repo>`, `skill repo update <owner/repo>` | Pins a commit, or moves to a newer one. | SKL-8 to SKL-15 of Skills |
 | `skill repo share <owner/repo> --project <project> [--off]`, `skill repo rm <owner/repo>` | Changes the projects of a repository, or removes it. | SKL-16 of Skills |
 | `harness`, `harness update [name]` | Lists the harnesses and versions, or looks for new versions. | HRN-15 to HRN-24 of Harnesses |
+| `harness except <name> <version>` | Lets the harness tests of one version start without the wait after its publication. | HRN-55 to HRN-58 of Harnesses |
 
 Table 9: Decisions of a person and maintenance
 
@@ -304,15 +310,17 @@ Table 9: Decisions of a person and maintenance
 | --- | --- | --- |
 | `inbox` | Lists the entries of the needs list with their identifiers. | NAV-10 of Navigation |
 | `answer <entry> "<text>"` | Answers a question of an agent. | AGC-15 of Agent command |
-| `approve <entry>`, `refuse <entry> [--reason text]` | Decides about a publication request, a public skill or a confirmation request. | GIT-31 to GIT-36 of Git flow, SKL-20 to SKL-24 of Skills |
+| `approve <entry>`, `refuse <entry> [--reason text]` | Decides about a publication request, a public skill, an external address or a confirmation request. | GIT-31 to GIT-36 and GIT-59 of Git flow, SKL-20 to SKL-24 of Skills |
 | `takeover <workspace>`, `takeover --owner <identifier>` | Gets control of one workspace, or of all workspaces of one owner. | STO-37 to STO-43 of Store |
-| `removed` | Lists the removal records with the location and the size of the saved work. | SNP-25 to SNP-28 of Snapshot |
-| `removed rm <workspace> [--work]` | Deletes a removal record. With `--work`, also deletes its saved work. | DAT-37 of Data model |
-| `new --from-removed <workspace> "<task>"` | Starts a new agent on the saved work of a removed workspace. | SNP-25 of Snapshot |
-| `backup <file> [--credentials] [--move]` | Writes a backup file. The options add the logins and the keys, or start a machine move. | INS-24 to INS-29 and INS-34 of Installation |
-| `recover <file>` | Does a backup recovery. | INS-30 to INS-33 of Installation |
-| `downgrade` | Puts the store copy in the place of the store. | INS-23 of Installation |
-| `uninstall` | Does the uninstallation after a list of its effects. | INS-43 to INS-50 of Installation |
+| `removed` | Lists the removal records with the location and the size of the saved work. | SNP-25 to SNP-28 and SNP-62 of Snapshot |
+| `removed --projects` | Lists the mirrors of removed projects. | PRJ-59 of Projects |
+| `removed rm <workspace> [--work]` | Deletes a removal record. With `--work`, also deletes its saved work. | DAT-37 and DAT-38 of Data model, SNP-69 of Snapshot |
+| `new --from-removed <workspace> "<task>"` | Starts a new agent on the saved work of a removed workspace. | SNP-64 to SNP-66 of Snapshot |
+| `backup <file> [--credentials] [--move]` | Writes a backup file. The options add the logins and the keys with a passphrase, or start a machine move. | INS-24 to INS-29, INS-34, INS-52, INS-53 and INS-55 of Installation |
+| `backup --cancel-move` | Cancels a machine move on the old machine after a confirmation. | INS-57 of Installation |
+| `recover <file>` | Does a backup recovery. | INS-30 to INS-33 and INS-54 of Installation |
+| `downgrade` | Puts the newest store copy in the place of the store. | INS-23 of Installation |
+| `uninstall [--delete-work]` | Does the uninstallation after a list of its effects. With `--delete-work`, also deletes the saved work. | INS-43 to INS-50 and INS-60 to INS-62 of Installation |
 | `logs [workspace] [--host host] [--request identifier]` | Prints the log entries of the selected object. | DGN-13 of Diagnostics |
 | `logs --level <level>` | Changes the level of the log. | DGN-14 of Diagnostics |
 | `report-fault <file> [--names] [--workspace name]` | Writes a fault report to a file. With `--names`, it contains the real names. | DGN-33 to DGN-38 of Diagnostics |
@@ -336,12 +344,14 @@ Table 10: More operations on workspaces, texts and tests
 | `test <workspace> ["<command>"]`, `test cancel <workspace>` | Starts a test run and shows its result, or ends it. | REV-34 to REV-45 of Review |
 | `tests <workspace> [n]` | Lists the test runs, or shows one. | REV-41 of Review |
 | `task accept <task>`, `task drop <task>` | Tells the orchestrator that the person accepts a task, or drops the task. | SUP-34 to SUP-39 and SUP-7 of Supervision |
+| `task except <task> <commit> "<reason>"` | Records a test exception for the candidate with this commit. | SUP-51 to SUP-53 of Supervision |
 | `orchestrate --remove [--agents]` | Removes the orchestrator, or also its agents. | SNP-17 to SNP-26 of Snapshot |
 | `issues [project]` | Lists the open issues of the git host. | GIT-44 to GIT-46 of Git flow |
 | `template put <name> [--project]`, `template rm <name>` | Stores a template from standard input, or deletes it. | TPL-1 to TPL-8 of Prompts |
 | `command put <name> "<text>" [--project] [--at-start]`, `command rm <name>` | Stores a saved command, or deletes it. | TPL-5, TPL-6 and TPL-25 of Prompts |
 | `schedule` | Lists the schedules with their next times and last results. | TPL-28 and TPL-44 of Prompts |
-| `schedule put <name> --cron <expression> --project <project> "<text>"` | Stores a schedule. | TPL-27 to TPL-29 of Prompts |
+| `schedule put <name> <times> --project <project> "<text>"` | Stores a schedule that starts an agent. `<times>` is `--cron <expression>` or `--at <date and time>`. | TPL-27 to TPL-29 and TPL-45 to TPL-49 of Prompts |
+| `schedule put <name> <times> --workspace <workspace> "<text>"` | Stores a schedule that sends a text to an agent. | TPL-40 to TPL-42 of Prompts |
 | `schedule <run/on/off/rm> <name>` | Starts a schedule run, switches the schedule on or off, or deletes it. | TPL-31 to TPL-43 of Prompts |
 | `skill approve <owner/repo/name> --project <project>`, `skill refuse` | Changes an earlier decision about a public skill. | SKL-20 to SKL-26 of Skills |
 | `login import <workspace>`, `login renew <name>` | Imports the sign-in of a workspace, or renews a login now. | LGN-5 and LGN-32 of Logins |
@@ -353,6 +363,7 @@ These operations have no command, because they change only how a window shows so
 - the seen mark of an agent
 - the hold of a queue entry during its change, and the return of a deleted entry
 - the open and the close of a preview. A person uses `forward` for the same port.
+- the comparison of agents. A person uses `diff` and `test` for each agent.
 - the calculation of scheduled times before a save.
 
 ### Output
@@ -557,7 +568,7 @@ The mode `open` also permits the local network of the host. A person gets it onl
 ### Other operations
 
 - **CLI-66** Except for the list after table 10, the CLI must have a command for each operation of a person.
-- **CLI-67** The CLI must do the operation of each row of tables 9 and 10 and show its result.
+- **CLI-67** The CLI must do the operation of each row of the catalog and show its result.
 
 PRJ-41 of Projects gives the rule for the removal of a project that has workspaces.
 TPL-21 and TPL-22 of Prompts give the exit code and the output of a saved command.
@@ -580,7 +591,7 @@ For a procedure without an answer, a test proxy between the CLI and the server d
 | CLI-7 | Stop the server. Run `mindhead`, `mindhead --tab` and `mindhead serve`, each with a new installation. Make sure that each one starts one server. Make sure that only the first two open a browser. |
 | CLI-8 | Stop the server and run `status`. Make sure that one server starts. Stop the answers of the server but keep its process. Run `status` again. Make sure that the CLI gives an error and starts no second server. |
 | CLI-9 | Run `status` with one workspace that runs. Make sure that it shows the host, the project and the workspace with their states. Run `doctor`. Make sure that each check has a result. Repeat with `--deep` and make sure that a test container started. |
-| CLI-10 | Run `host add` with each option. Run `host set --logins off`. Make sure that the host has each value and that a new workspace there gets no account login. |
+| CLI-10 | Run `host add` with each option. Make sure that `host add` without `--logins` asks for the login policy. Run `host set --logins off` and `host set --max-workspaces 3`. Make sure that the host has each value and that a new workspace there gets no account login. |
 | CLI-11 | Run `host login` for a host that asks for a code. Type the code. Make sure that the number of open connections agrees with HST-35 of Hosts. Run `host rm`. Make sure that the host is absent from `status`. |
 | CLI-12 | Run `project add` with a directory. Run `project set --host` with the second host. Run `new`. Make sure that the workspace is on that host. |
 | CLI-14 | Run `orchestrate "a"` and `orchestrate "b"`. Make sure that one orchestrator has the two goals. Run `orchestrate --issue` with 11 numbers. Make sure that the CLI refuses it and that no goal is new. |
@@ -634,4 +645,4 @@ For a procedure without an answer, a test proxy between the CLI and the server d
 | CLI-64 | Stop the controller. Run `backup`, `logs` and `report-fault`. Make sure that each file or output has its contents. Repeat with a controller that runs. |
 | CLI-65 | Open a window. Run `token replace`. Make sure that the window shows the sign-in screen, and that the new link gives access. |
 | CLI-66 | Compare the methods of Server interface that a person can start with the catalog. Make sure that each one has a command or is in the list after table 10. |
-| CLI-67 | Run each command of tables 9 and 10 one time. Do the procedure of the specification in the last column through this command. |
+| CLI-67 | Run each command of tables 1 to 7, 9 and 10 one time. Do the procedure of the specification in the last column through this command. |

@@ -17,8 +17,8 @@ This specification does not include these subjects:
 
 - the command `mindhead` on the machine of the person. Refer to CLI-1 to CLI-67 of Command line.
 - the messages between the supervisor and the controller. Refer to LNK-15 to LNK-40 of Link messages.
-- the rules for tasks, attempts and acceptance. Refer to SUP-1 to SUP-39 of Supervision.
-- the instructions for an orchestrator. Refer to GDE-1 to GDE-24 of Orchestrator guide.
+- the rules for tasks, attempts and acceptance. Refer to SUP-1 to SUP-58 of Supervision.
+- the instructions for an orchestrator. Refer to GDE-1 to GDE-47 of Orchestrator guide.
 - the publication of a branch. Refer to GIT-31 to GIT-46 of Git flow.
 - the assessment of a skill. Refer to SKL-27 to SKL-39 of Skills.
 - the input of a text into a terminal. Refer to DLV-13 to DLV-22 of Delivery.
@@ -209,8 +209,8 @@ The command `accept` can also do the merge. If two branches changed the same lin
 The orchestrator then corrects the files and sends `accept` again.
 With `--no-merge`, the task is `done` without a merge, for example because it only answered a question.
 The controller refuses this option if the branch of the orchestrator lacks a change of the task.
-SUP-34 to SUP-39 of Supervision give the checks before the acceptance.
-GDE-21 to GDE-24 of Orchestrator guide give the instructions for these steps.
+SUP-34 to SUP-39 and SUP-50 to SUP-56 of Supervision give the checks before the acceptance.
+GDE-21 to GDE-24, GDE-41 and GDE-47 of Orchestrator guide give the instructions for these steps.
 
 The commits of the origin change also. The command `sync` gets them under GIT-23 and GIT-24 of Git flow.
 It changes only the git reference of the main branch of the origin. The agent then decides about a merge.
@@ -243,6 +243,8 @@ Table 4: The maximum lengths
 | Skill identifier | 512 |
 | Publication body | 60000 |
 | Branch argument | 200 |
+
+THR-39 of Threat model gives the maximum number of agent requests in one minute. A refusal under this limit tells the agent to wait.
 
 ## 5. Requirements
 

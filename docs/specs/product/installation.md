@@ -27,7 +27,7 @@ This specification does not include:
 - the schema version, the migration and the refusal of newer data. Refer to STO-12 to STO-19 of Store.
 - the images of workspaces and how the controller builds them. Refer to IMG-20 to IMG-27 of Images.
 - the versions of harnesses. Refer to HRN-15 to HRN-31 of Harnesses.
-- how a person adds, examines and removes one host. Refer to HST-1 to HST-15 and HST-49 of Hosts.
+- how a person adds, examines and removes one host. Refer to HST-1 to HST-15 and HST-49 to HST-66 of Hosts.
 - the removal of one workspace and its snapshot. Refer to LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot.
 - the form, the options and the output of each command. Refer to table 1 and CLI-9 of Command line.
 - the records and the stored files in detail. Refer to DAT-9 and DAT-34 of Data model.
@@ -122,7 +122,7 @@ This specification does not include:
 | public signature record | A public record to which a person can only add, and that lists each signature of a release. |
 | passphrase | Secret text that a person types and from which a program makes an encryption key. |
 | machine-move mark | The record in a store that tells that a different machine controls the workspaces. |
-| view preference | A value in the local storage that changes only how the window shows data. |
+| view preference | A choice of a person about the display, for example the width of a panel. |
 
 ## 4. Concepts
 
@@ -153,8 +153,8 @@ Table 1: The locations of the data
 | Location | Default path | Contents |
 | --- | --- | --- |
 | Configuration directory | `$XDG_CONFIG_HOME/mindhead`, or `~/.config/mindhead` | The settings files, the logins and the keys |
-| State directory | `$XDG_STATE_HOME/mindhead`, or `~/.local/state/mindhead` | The store, the store copies, the server contact file, the logs |
-| Data directory | `$XDG_DATA_HOME/mindhead`, or `~/.local/share/mindhead` | The mirrors, with the saved work |
+| State directory | `$XDG_STATE_HOME/mindhead`, or `~/.local/state/mindhead` | The store, the store copies, the controller identity file, the server contact file, the logs |
+| Data directory | `$XDG_DATA_HOME/mindhead`, or `~/.local/share/mindhead` | The mirrors, with the saved work, and the data of Git LFS and submodules |
 | Directory of control sockets | Below `$XDG_RUNTIME_DIR`, or in the temporary directory | The control sockets of `ssh`. They go away when the connections close. |
 | Browser | The local storage for the address of the server | The view preferences of the window, and text that the person did not send |
 | Each host | The engine of the host | The objects with the label `mindhead.managed`: containers, volumes, networks and images |
@@ -392,7 +392,7 @@ HRN-32 to HRN-34 of Harnesses give the conditions for a move. INS-16 does not ap
 PRJ-24 to PRJ-27 of Projects give the rules for a settings file that is not correct.
 TRN-30 of Transport gives the protocol versions that the controller accepts. INS-17 gives only what the clients show.
 SNP-21 of Snapshot lets only a person give the loss confirmation of INS-44.
-Table 1 of Command line gives the options of the commands in INS-23, INS-24, INS-30, INS-34, INS-43 and INS-57.
+Table 9 of Command line gives the options of the commands in INS-23, INS-24, INS-30, INS-34, INS-43 and INS-57.
 CMP-17 of Components gives the values that the window can keep in the local storage.
 The numbers INS-19 and INS-21 are out of use.
 

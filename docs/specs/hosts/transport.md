@@ -339,8 +339,8 @@ The busy connections divide 1 MiB between them, and each connection can always u
 With more than 32 busy connections, the total is thus more than 1 MiB.
 
 The two ends tell each other if they confirm data.
-The supervisor does this with the field `confirms` in its response to `hello`.
-A supervisor from an old version does not have this field and does not confirm data.
+Each end does this in the list of functions that it gives in `hello`, as LNK-37 of Link messages tells.
+An end whose list does not have this function does not confirm data.
 
 ## 5. Requirements
 
@@ -478,7 +478,7 @@ Such a program obeys tables 1 to 3 and gives a set answer to each request.
 | TRN-46 | Open 12 connections that send without a limit, and confirm the data at a steady rate. Make sure that the total of the unconfirmed data becomes 1 MiB or less and stays there. |
 | TRN-47 | Start a large download and do not read it. Make sure that a second connection on the same link gets its answer. |
 | TRN-48 | Send more than 4 MiB on a connection whose socket accepts no data, and ignore the confirmations. Make sure that the receiver breaks the connection. |
-| TRN-49 | Remove `confirms` from the `hello` response of the test supervisor. Make sure that a request and an answer go through a forwarded connection. |
+| TRN-49 | Remove the function for confirmations from the `hello` response of the test supervisor. Make sure that a request and an answer go through a forwarded connection. |
 | TRN-50 | Run a command that takes longer than its time limit. Make sure that its local process ends. |
 | TRN-51, TRN-53 | Do the procedure for TRN-19. Make sure that command 8 gives a result after 30 seconds, and that no process starts for it later. |
 | TRN-52, TRN-53 | Do the procedure for TRN-19. Cancel command 8. Make sure that the caller gets a result immediately, and that no process starts for the command later. |

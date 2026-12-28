@@ -26,9 +26,9 @@ This specification does not include:
 - the requirements of each use case. Table 7 gives the specifications that have them.
 - the assets, the adversaries and the trust boundaries. Refer to THR-2 to THR-41 of Threat model.
 - how a person gets, upgrades and deletes Mindhead. Refer to INS-1 to INS-63 of Installation.
-- the limits of time and capacity. Refer to PRF-1 to PRF-22 of Performance.
-- the tests and the status page. Refer to TST-1 to TST-51 of Tests.
-- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-50 of Harnesses.
+- the limits of time and capacity. Refer to PRF-1 to PRF-40 of Performance.
+- the tests and the status page. Refer to TST-1 to TST-64 of Tests.
+- the definitions and the versions of harnesses. Refer to HRN-1 to HRN-65 of Harnesses.
 - the price of the product and its license. No specification includes them.
 
 ## 3. Terms

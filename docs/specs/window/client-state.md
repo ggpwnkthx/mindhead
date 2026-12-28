@@ -82,7 +82,7 @@ It does not include these subjects:
 | sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
 | error message | The text that tells a person about an operation that failed. |
 | sign | A word, a shape and a color that together show one state. |
-| network fault | The condition of a workspace that runs but has no route to its network. |
+| network fault | The condition of a `running` workspace that has no route to its network. |
 | local storage | The browser storage that keeps values for a site after the window closes. |
 | text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
 | takeover | The operation that makes a controller the owner of a workspace that it did not own. |

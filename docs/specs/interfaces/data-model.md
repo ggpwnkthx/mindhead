@@ -22,7 +22,7 @@ This specification gives all data that Mindhead keeps:
 This specification does not include these subjects:
 
 - how the store saves a change, a migration and bad records. STO-1 to STO-29 of Store give them.
-- the owner of a workspace. STO-30 to STO-43 of Store give the rules.
+- the owner of a workspace. STO-30 to STO-54 and STO-56 of Store give the rules.
 - the transitions between the states of a workspace. Refer to LFC-1 to LFC-4 of Lifecycle.
 - the contents of a snapshot. Refer to SNP-1 to SNP-16 of Snapshot.
 - the protection of credentials. Refer to LGN-1 to LGN-3 of Logins.
@@ -107,7 +107,7 @@ No specification gives the tables of the database, because no other program read
 | agent-start mark | A stored value that tells if the controller sent the command that starts the agent. |
 | archived mark | A stored value that puts a workspace out of use. An archived workspace cannot start. |
 | agent run | One process of a harness that works as the agent, from its start to its end. |
-| undo point | The checkpoint that the supervisor makes immediately before a restore. |
+| undo point | The checkpoint that the supervisor makes immediately before a restore or the undo of a change. |
 | omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. |
 | server token | A secret value that gives a client access to the server. The client sends it with each request. |
 | agent command | The `mindhead` command in a workspace. |
@@ -242,9 +242,9 @@ Table 2: Records about hosts and harnesses
 | Kind | Key and relations | Contents | Rules |
 | --- | --- | --- | --- |
 | Controller identity | One for each store | The controller identifier and the schema version | STO-12 and STO-30 of Store |
-| Machine move | One for each store | The mark that a different machine has the records | INS-14 and INS-35 of Installation |
-| Host | Host identifier | Name, SSH target, port, identity file and selected engine. Login policy. The time of the last successful host check. | HST-1 to HST-15 and HST-48 of Hosts |
-| Harness version | Harness and version | The result of each harness test and the mark of the current version. The time of the last package registry answer. | HRN-18 to HRN-24 of Harnesses |
+| Machine move | One for each store | The machine-move mark, with the machine identifier of the old machine | INS-14, INS-35 and INS-55 to INS-57 of Installation |
+| Host | Host identifier | Name, SSH target, port, identity file and selected engine. Login policy, workspace maximum and host mark. The time of the last successful host check. | HST-1 to HST-15, HST-48 and HST-51 to HST-55 of Hosts |
+| Harness version | Harness and version | The result of each harness test and the mark of the current version. The publication time and the exception of a person. The integrity value. The time of the last package registry answer. | HRN-18 to HRN-24 and HRN-55 to HRN-57 of Harnesses, TST-63 of Tests |
 | Harness version on a host | Host and harness | The versions on the host, the last version that operated and the cause of a failure. The last good image. | HRN-25 to HRN-28 of Harnesses, IMG-36 of Images |
 | Host cleanup | Host and engine object | An object that the controller must delete when the host is `online` again | PRJ-48 of Projects |
 
@@ -252,7 +252,7 @@ Table 3: Records about projects and workspaces
 
 | Kind | Key and relations | Contents | Rules |
 | --- | --- | --- | --- |
-| Project | Project identifier | Name, source address and project settings. The time of the last successful refresh and the cause of a later failure. | Table 1 of Projects, GIT-4 of Git flow |
+| Project | Project identifier | Name, source address and project settings. The digest of the custom image, with its time. The approved external addresses. The time of the last successful refresh and the cause of a later failure. | Table 1 of Projects, IMG-14 of Images, GIT-4 and GIT-59 of Git flow |
 | Workspace | Workspace identifier, one host and one project | Name, branch, base commit, role and parent workspace. The settings from its start. | PRJ-13 and PRJ-14 of Projects |
 | Same record | Same key | Stored state, archived mark, pin, agent-start mark, supervisor instance and explanation | Table 1 of Lifecycle, LFC-14 and LFC-40 |
 | Agent run | Workspace and run identifier | Exact harness version, model, start time and end | HRN-29 of Harnesses, AST-16 of Agent status |
@@ -273,7 +273,7 @@ Table 4: Records about tasks and messages
 | Goal | Project and goal | The text of the goal and its progress, outside the conversation | SUP-1 and SUP-2 of Supervision |
 | Task | Project and task identifier | Prompt, status and position in the plan. Dependencies, and separate reasons. Current attempt. | SUP-3 to SUP-9 of Supervision |
 | Attempt | Task and attempt number | Selected host, harness, model and skills. Result of the start. Workspace, if the start made one. | SUP-11 to SUP-15 of Supervision |
-| Task history | Task and event number | Time, actor and type of each change, with its evidence | AGC-22 of Agent command |
+| Task history | Task and event number | Time, actor and type of each change, with its evidence. Each test exception. | AGC-22 of Agent command, SUP-53 of Supervision |
 | Queue entry | Workspace and entry identifier | Text, source, position and time. Mark of Send now. Delivery identifier and delivery status. | DLV-1 and DLV-23 to DLV-26 of Delivery |
 | Queue status | Workspace | If the person paused the message queue | CLI-24 of Command line |
 | Agent message | Receiver and message identifier | Text, source, time and group of a Mindhead news message | DLV-29 and DLV-30 of Delivery |
@@ -296,7 +296,7 @@ Table 5: Records about credentials, skills and use
 | Secret | Secret range and secret name | The change time and a reference to the private value | PRJ-31 to PRJ-38 of Projects |
 | Credential copy | Login or key, and workspace | The host, the credential revision and the time of the copy | THR-30 of Threat model |
 | Usage | Provider and limit period | Usage figure, source, time and end time. The provider status. | USG-1 to USG-9 and USG-22 of Usage |
-| Usage preference | Provider | `more`, `less` or `none` | USG-36 to USG-39 of Usage |
+| Usage interface | Provider | The permission of a person for questions through an interface that is not documented | USG-42 of Usage |
 | Library skill | Skill name | Source, content revision and projects. The files with their executable marks. | SKL-1 to SKL-6 of Skills |
 | Skill repository | Address of the repository | Pinned commit and projects | SKL-13 to SKL-16 of Skills |
 | Kept skill | Content revision | The files of a public skill, which a task or a decision needs | SKL-19 and SKL-45 of Skills |
@@ -310,7 +310,7 @@ Table 6: Records about texts, settings and operations
 | --- | --- | --- | --- |
 | Template | Template identifier | Name, projects and text with fields | TPL-1 to TPL-8 of Prompts |
 | Saved command | Saved command identifier | Name, projects and text. The mark for the start. | TPL-5, TPL-6 and TPL-25 of Prompts |
-| Schedule | Schedule identifier and project | Cron expression, time zone, action and text. If it is on. | TPL-27 to TPL-30 and TPL-43 of Prompts |
+| Schedule | Schedule identifier and project | Cron expression, or one date and time. Action, text and optional workspace. If it is on. | TPL-27 to TPL-30, TPL-43 and TPL-45 to TPL-49 of Prompts |
 | Schedule run | Schedule and scheduled time | Result, cause and number of missed times | TPL-31 to TPL-35 of Prompts |
 | Setting | Setting name | A value that the controller keeps and that is not in the global settings file | TPL-8 of Prompts |
 | Operation | Operation identifier | Method, object and a hash of the parameters. Intention, result or the mark `not known`. | API-15 to API-17, API-47 and API-48 of Server interface |
@@ -377,18 +377,20 @@ Table 9: Files of the controller
 | File | Directory | Contents | Rules |
 | --- | --- | --- | --- |
 | Store | State | All records of tables 2 to 6 | STO-12 to STO-29 of Store |
-| Store copy | State | The store before a migration | STO-14 of Store |
+| Store copies | State | The store before each of the three newest migrations | STO-14 and STO-55 of Store |
+| Controller identity file | State | The controller identifier, the machine and the state directory | STO-44 to STO-47 of Store |
 | Server contact file | State | The address of the server and the server token | CMP-21 of Components, THR-4 of Threat model |
-| Log files | State | The log entries of the controller | DGN-1 to DGN-9 of Diagnostics |
+| Log files | State | The log entries of the controller | DGN-1 to DGN-9 and DGN-45 to DGN-48 of Diagnostics |
 | Copy of the model catalog | State | The last readable answer of the public catalog, with its time | HRN-41 of Harnesses |
 | Global settings file | Configuration | The settings that apply to all projects | PRJ-22 to PRJ-28 of Projects |
 | Harness definitions file | Configuration | The custom harness definitions of table 10 | HRN-2 and HRN-8 to HRN-12 of Harnesses |
 | Login file | Configuration | The private values of the logins | LGN-1 of Logins |
 | Key file | Configuration | The keys and the secrets | LGN-2 of Logins, PRJ-39 and PRJ-40 of Projects |
 | Mirror | Data | One git repository for each project, with the saved work below `refs/mindhead/<workspace identifier>/` | SNP-25 of Snapshot, GIT-5 of Git flow |
+| Git LFS data and submodules | Data, adjacent to the mirror | The data that the normal objects do not contain | GIT-56 to GIT-60 of Git flow |
 | Copy of a skill repository | Data | The commits of one public repository | SKL-8 to SKL-15 of Skills |
 | Control sockets | Control sockets | The shared connections of `ssh` | TRN-54 and TRN-55 of Transport |
-| Backup file | The path that the person gives | The parts of table 2 of Installation | INS-24 to INS-32 of Installation |
+| Backup file | The path that the person gives | The parts of table 2 of Installation | INS-24 to INS-32 and INS-52 to INS-54 of Installation |
 | Fault report | The path that the person gives | Diagnostic data without secret values | DGN-33 to DGN-38 of Diagnostics |
 
 The harness definitions file is `harnesses.json`. It contains a JSON list with one object for each definition.
@@ -435,6 +437,7 @@ Table 11: The labels
 | `mindhead.room` | Room for a sign-in and its network | The identifier of the room |
 | `mindhead.renews` | Room for a renewal and its network | The provider |
 | `mindhead.assessment` | Assessment container and its network | The identifier of the assessment |
+| `mindhead.host` | The host mark | The random value that identifies the engine of the host |
 | `mindhead.image` | Images that Mindhead made | The type of the image. IMG-37 of Images protects all other images. |
 | `mindhead.harness`, `mindhead.version` | Images with a harness | The harness and its exact version |
 
@@ -452,11 +455,13 @@ Table 12: The names
 | --- | --- |
 | Main container, and the network of the workspace | `mindhead-<workspace identifier>` |
 | Gate | `mindhead-<workspace identifier>-gate` |
+| New gate, until a gate replacement is complete | `mindhead-<workspace identifier>-gate-new` |
 | Engine container | `mindhead-<workspace identifier>-engine` |
 | Volumes of the workspace | The names of table 13 |
 | Repository volume | `mindhead-repo-<project identifier>` |
 | Shared network of the gates | `mindhead-out` |
-| Image | `mindhead/<type>:<hash>` under IMG-20 of Images |
+| Host mark | `mindhead-host` |
+| Image | `localhost/mindhead/<type>:<hash>` under IMG-20 of Images |
 
 The main container and the network can have the same name, because an engine keeps their names apart.
 

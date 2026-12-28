@@ -22,11 +22,11 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the mirror, the branches and the publication of commits: GIT-1 to GIT-49 of Git flow
+- the mirror, the branches and the publication of commits: GIT-1 to GIT-65 of Git flow
 - the hosts and the images: HST-1 to HST-66 of Hosts and IMG-1 to IMG-52 of Images
 - the effect of the network mode and the allowlist: EGR-1 to EGR-25 of Network access
 - the settings of an orchestrator, for example its limits: SUP-10 and SUP-15 to SUP-18 of Supervision
-- the harnesses and their models: HRN-1 to HRN-50 of Harnesses
+- the harnesses and their models: HRN-1 to HRN-65 of Harnesses
 - the preferences for services: USG-36 to USG-39 of Usage
 - the public skill repositories: SKL-7 to SKL-16 of Skills
 - account logins and the files that contain keys: LGN-1 to LGN-16 of Logins
@@ -207,6 +207,9 @@ Table 2: The global settings
 | `allow` | The names that each workspace in the mode `allowlist` can connect to | The names of table 3 |
 | `modelCatalog` | The address of the list of models. Refer to Harnesses. | `https://models.dev/api.json` |
 | `usageBias` | The preferences for services. Refer to Usage. | No preference |
+| `automaticMoves` | The automatic moves of agents to a new harness version. Refer to Harnesses. | On |
+| `releaseCheck` | The release check. Refer to Product definition. | Off |
+| `keptTextDays` | The days for which the controller keeps the text of a removed workspace, from 0 to 3650. Refer to SRC-51 of Search. | 90 |
 | `defaultSkillRepos` | The use of the public skill repositories of Mindhead. Refer to Skills. | Skills gives the default. |
 
 Table 3: The default names of `allow`

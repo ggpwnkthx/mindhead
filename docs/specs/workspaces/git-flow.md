@@ -26,7 +26,7 @@ This specification includes:
 
 These subjects are in other specifications:
 
-- the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-68 of Snapshot
+- the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-69 of Snapshot
 - the source address, the main branch and the publication setting: PRJ-1 to PRJ-9 of Projects
 - the route of the git data to a host, and the limits of a command: TRN-1 to TRN-25 of Transport
 - the sign-in to a git host, and a login that the person shares with agents: LGN-13 to LGN-16 of Logins
@@ -324,7 +324,7 @@ The commit that the agent publishes contains only the pointer to it. The files a
 ### Credentials
 
 - **GIT-10** The controller must do each git operation with the origin on the machine of the person.
-- **GIT-11** The controller must send no git credential to a host or a workspace, except for a login that LGN-13 permits.
+- **GIT-11** The controller must send no git credential to a host or a workspace, except under LGN-13 of Logins.
 - **GIT-12** The controller must give a login to git only in the environment of one git process.
 - **GIT-13** The controller must send a login only to the git host of that login, also after a redirect.
 - **GIT-14** The controller must not send a login through a connection without encryption, except to a loopback address.

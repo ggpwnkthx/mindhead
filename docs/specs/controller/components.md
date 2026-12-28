@@ -51,6 +51,7 @@ For the values of the agent state, refer to AST-1 of Agent status.
 | demo mode | The mode that uses sample data for the product. |
 | server contact file | A private file in the state directory of the controller that contains the address and the server token. |
 | local storage | The browser storage that keeps values for a site after the window closes. |
+| session storage | The browser storage that keeps values for one tab until that tab closes. |
 | view preference | A choice of a person about the display, for example the width of a panel. |
 | seen mark | The time at which a person last examined an agent in the window. |
 | agent command | The `mindhead` command in a workspace. |
@@ -132,7 +133,7 @@ The default listen address is the loopback address `127.0.0.1`, and the default 
 Demo mode uses sample data and has no connection to a real controller.
 A page or a program on the same machine can try to use demo mode without a permission.
 Thus demo mode has a server token of its own, and the rules for the server token are the same as in normal mode.
-The start command of demo mode puts this token in the link that it shows. Demo mode gives the details.
+The start command of demo mode prints a sign-in link with a sign-in code of the demo server. Demo mode gives the details.
 
 The server token identifies a client with access to the operations of the controller.
 The controller keeps the token in private configuration data so a window can reconnect after a restart.
@@ -140,10 +141,11 @@ The server also puts its address and token in the server contact file for the lo
 API requests carry the token in the `Authorization` header with the prefix `Bearer `.
 For a WebSocket, the client offers `mindhead` and then the token as the two subprotocol values.
 
-Outside demo mode, a sign-in link carries a sign-in code in its `#code=` fragment.
+A sign-in link carries a sign-in code in its `#code=` fragment. This also applies to demo mode.
 The code gives access for one exchange, so the link contains no server token.
 The CLI can get a new code through an authenticated call to `login.code`.
 The browser sends the code to `POST /login` and gets the token if the code is valid.
+The window keeps the token for a reload of its tab. The local storage keeps its values after the tab closes, thus the token does not go there.
 The server can refuse a request without any change to the process or the other connections.
 
 ### Link and agent requests
@@ -233,6 +235,7 @@ The controller identifier lets a controller distinguish its temporary containers
 - **CMP-16** The window must get the state of hosts, projects and workspaces from the server.
 - **CMP-17** The window must keep its view preferences in the local storage of the browser.
 - **CMP-40** In the local storage, the window must keep only view preferences and text that the person did not send.
+- **CMP-43** The window must keep the server token only in the session storage of its tab.
 - **CMP-41** The controller must keep the seen marks in its store.
 - **CMP-37** The server must refuse API and WebSocket access if its token is absent or empty.
 - **CMP-38** The server must continue to serve other requests after an error in one request.
@@ -299,6 +302,7 @@ Use a temporary store and a host for tests. Use a real controller.
 | CMP-16 | Open a new browser session. Make a host, project and workspace available through the server. Make sure that all three appear in the window. |
 | CMP-17 | Change a view preference. Make sure that the browser stores the value in local storage. Close the tab. Open a new tab on the same site. Make sure that the preference stays. |
 | CMP-40 | Use each page of the window. Type text and do not send it. Change a view preference. Read the local storage. Make sure that it contains only view preferences and the text. |
+| CMP-43 | Sign in and read the local storage, the cookies and the session storage. Make sure that only the session storage has the server token. Reload the page. Make sure that the window stays signed in. Open a new tab. Make sure that it shows the sign-in screen. |
 | CMP-41 | Examine the result of an agent in one browser. Restart the controller. Open the window in a different browser. Make sure that the seen mark has the same time there. |
 | CMP-18, CMP-19 | Record both ends of a new link. Make sure that only the controller starts the link. Send a request in each direction. Make sure that each receiver accepts the request. |
 | CMP-20 | Open a window with no connections. Record its API and WebSocket connections. Make sure that the window starts each connection. |

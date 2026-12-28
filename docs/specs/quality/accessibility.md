@@ -25,13 +25,13 @@ This specification includes:
 This specification does not include:
 
 - the pages, their addresses and their layout at each width. Refer to NAV-7 and NAV-39 of Navigation.
-- the words for states. Refer to CLS-41 to CLS-47 of Client state.
+- the words and the signs for states. Refer to CLS-41 to CLS-47 and CLS-50 to CLS-53 of Client state.
 - the focus after the chat finds a hit. Refer to CHT-32 and CHT-33 of Chat.
 - the selection of an element of the preview with the arrow keys. Refer to PRV-36 of Preview.
 - the machines, the browsers and the start of the screen reader suite. Refer to TST-23 to TST-27 of Tests.
 - the accessibility of the page that an agent builds. The project of the person decides it.
 - the output of the CLI. Refer to CLI-41 to CLI-45 of Command line.
-- the languages of the window. No specification includes them.
+- the language of the window. Refer to CLS-56 of Client state and PRD-40 of Product definition.
 
 ## 3. Terms
 

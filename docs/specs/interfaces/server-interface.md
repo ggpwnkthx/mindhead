@@ -238,7 +238,7 @@ Thus the server accepts only `application/json`, which a form cannot send.
 The server has no encryption of its own. On a loopback address, no other machine can read the traffic.
 A person on a different machine uses a private tunnel to the loopback address, for example the port forward of `ssh`.
 The tunnel has the encryption and the identity check that the server does not have.
-THR-8 of Threat model gives the rule for a listen address that is not a loopback address.
+THR-8 and THR-36 of Threat model give the rules for a listen address that is not a loopback address.
 
 ### Calls, results and errors
 
@@ -406,16 +406,17 @@ Table 5: State, search and examination
 | `log.level` | Change the level of the log | Level | Confirmation | Record | DGN-14 of Diagnostics |
 | `record.delete` | Delete a bad record | Kind and identifier | Confirmation | Record | STO-21 of Store |
 | `setting.put` | Change one global setting | Name and value | The stored value | Record | PRJ-22 to PRJ-28 of Projects |
-| `backup.create` | Write a backup file | Path, and optional passphrase and mark for a machine move | The parts of the file and the workspaces that are not in it | Record | INS-24 to INS-29 and INS-34 of Installation |
+| `backup.create` | Write a backup file | Path, and optional passphrase and mark for a machine move | The parts of the file and the workspaces that are not in it | Record | INS-24 to INS-29, INS-34, INS-52 and INS-55 of Installation |
+| `move.cancel` | Cancel a machine move on the old machine | The confirmation of the person | Confirmation | Record | INS-57 of Installation |
 
 Table 6: Hosts
 
 | Method | Purpose | Input | Result | Class | Rules |
 | --- | --- | --- | --- | --- | --- |
-| `host.add` | Add a host | SSH target, optional name, port, identity file and engine | The host. The host examination continues. | Host | HST-2 to HST-9 of Hosts |
-| `host.update` | Change the name, the engine or the login policy | Host and new values | The host | Record | HST-5, HST-15 and HST-40 of Hosts |
-| `host.remove` | Forget a host that is not in use | Host | Confirmation | Record | HST-49 and HST-50 of Hosts |
-| `host.lost` | Confirm that a host does not come back | Host, the confirmed effect and the loss confirmation | A removal record for each workspace | Record | HST-49 of Hosts, SNP-20 of Snapshot |
+| `host.add` | Add a host | SSH target, optional name, port, identity file, engine and login policy | The host. The host examination continues. | Host | HST-2 to HST-9 and HST-52 to HST-55 of Hosts |
+| `host.update` | Change the name, the engine, the login policy or the workspace maximum | Host and new values | The host | Record | HST-5, HST-15 and HST-40 of Hosts, PRF-28 and PRF-39 of Performance |
+| `host.remove` | Forget a host that is not in use | Host | Confirmation, and each object that stays there | Host | HST-49, HST-50 and HST-58 to HST-60 of Hosts |
+| `host.lost` | Confirm that a host does not come back | Host, the confirmed effect and the loss confirmation | A removal record for each workspace | Record | HST-61 to HST-66 of Hosts, SNP-58 to SNP-60 of Snapshot |
 | `host.probe` | Do a host examination, or a deep examination | Host, and if it is deep | A check result for each check | Host | HST-16 to HST-33 of Hosts, DGN-25 of Diagnostics |
 | `host.prune` | Remove old Mindhead objects that no workspace uses | Host | Each removed object and each failure | Host | IMG-34 to IMG-38 of Images |
 
@@ -427,6 +428,8 @@ Table 7: Projects
 | `project.add` | Add a project | Source address, optional name, host and harness | The project, after the first copy | External | PRJ-1 to PRJ-8 of Projects |
 | `project.update` | Change project settings and orchestrator settings | Project and the new values | The project | Record | PRJ-9 to PRJ-16 of Projects |
 | `project.remove` | Remove a project | Project, if its workspaces go too, and the confirmed effect | Mirror path and git references of the saved work | Host | PRJ-41 to PRJ-50 of Projects |
+| `project.image` | Get the digest of the custom image again | Project | The new digest and its time | External | IMG-14 of Images |
+| `project.removed` | List the mirrors of removed projects | None | Path, size and number of saved works of each mirror | Read | PRJ-59 of Projects |
 | `project.branches` | List the branches of the origin | Project | Branches, with the time of the refresh | Read | GIT-4 of Git flow |
 | `project.issues` | List the open issues at the git host | Project | Issues, with a mark if the list is incomplete | Read | GIT-44 to GIT-46 of Git flow |
 
@@ -436,7 +439,7 @@ Table 8: Workspaces
 | --- | --- | --- | --- | --- | --- |
 | `workspace.create` | Start a new agent | Project and task prompt or template. Optional name, base, host, harness, model, skills and limits. | The workspace. The start continues. | Host | T1 of Lifecycle, TPL-16 of Prompts |
 | `workspace.fromIssue` | Start a new agent for one issue | The same input, with the number of the issue | The workspace. The start continues. | Host | GIT-45 of Git flow |
-| `workspace.fromRemoval` | Start a new agent on the saved work of a removed workspace | Removed workspace and task prompt | The workspace. The start continues. | Host | SNP-25 of Snapshot |
+| `workspace.fromRemoval` | Start a new agent on the saved work of a removed workspace | Removed workspace and task prompt | The workspace. The start continues. | Host | SNP-64 to SNP-66 of Snapshot |
 | `workspace.start` | Start a workspace that does not run | Workspace | The start continues. | Host | LFC-6 to LFC-16 of Lifecycle |
 | `workspace.renew` | Replace the containers | Workspace and the confirmed effect | The restart continues. | Host | LFC-13 of Lifecycle, IMG-32 of Images |
 | `workspace.others` | List the processes and drafts that a restart ends | Workspace | Processes and drafts | Read | IMG-32 of Images |
@@ -444,8 +447,8 @@ Table 8: Workspaces
 | `workspace.archive` | Stop a workspace and set its archived mark, or remove the mark | Workspace, and if it is archived | The workspace with its new mark | Host | Section 4.10 of Lifecycle, NAV-22 of Navigation |
 | `workspace.remove` | Remove a workspace | Workspace, and the loss confirmation if it is necessary | Saved work and omitted items | Host | SNP-17 to SNP-26 of Snapshot |
 | `workspace.takeover` | Get control of adopted workspaces | One or more workspaces and the confirmed effect | Each workspace and its earlier owner | Host | STO-37 to STO-43 of Store |
-| `removal.list` | List the removal records with their saved work | None | Records, with the size of the saved work | Read | SNP-25 to SNP-28 of Snapshot |
-| `removal.delete` | Delete a removal record, and optionally its saved work | Removed workspace, and the confirmed effect | Confirmation | Record | DAT-37 of Data model |
+| `removal.list` | List the removal records with their saved work | None | Records, with the size of the saved work | Read | SNP-25 to SNP-28 and SNP-62 of Snapshot |
+| `removal.delete` | Delete a removal record, and optionally its saved work | Removed workspace, and the confirmed effect | Confirmation | Record | DAT-37 and DAT-38 of Data model, SNP-69 of Snapshot |
 | `workspace.rename` | Change the display name | Workspace and name | The name | Record | DAT-1, DAT-3 and DAT-21 of Data model |
 | `workspace.pin` | Set or remove the pin | Workspace, and if the pin is set | Confirmation | Record | CLI-17 of Command line |
 | `workspace.model` | Change the model of the agent | Workspace and model | The model. The start of the harness continues. | Host | HRN-46 to HRN-50 of Harnesses |
@@ -508,10 +511,11 @@ Table 11: Tests, ports, previews and devices
 | `tests.get` | Read one test run | Workspace and test run | Failed tests, output and marks for cut data | Read | REV-38 to REV-44 of Review |
 | `port.open` | Open a forward | Workspace, workspace port and optional local port | The local port | Host | PRT-10 to PRT-23 of Ports |
 | `port.close` | Close a forward | Workspace and workspace port | Confirmation | Record | PRT-29 and PRT-33 of Ports |
-| `preview.open` | Open a preview | Workspace and workspace port | The preview address | Host | PRV-1 and PRV-11 of Preview |
+| `preview.open` | Open a preview | Workspace and workspace port | The preview address | Host | PRV-1, PRV-11 and PRV-40 to PRV-42 of Preview |
 | `preview.close` | Close a preview | Workspace and workspace port | Confirmation | Record | PRV-10 of Preview |
 | `device.add` | Add a serial device by its path | Path | The device | Record | DEV-3 of Devices |
 | `device.share` | Give or end a device permission | Device, workspace or project, confirmation, and if it is on | The permissions of the device | Record | DEV-12 to DEV-17 and DEV-39 of Devices |
+| `device.end` | End a device session and keep the device permission | Device | The device | Record | DEV-45 to DEV-48 of Devices |
 | `device.forget` | Delete an additional identity | Device and identity | The other identities | Record | DEV-11 of Devices |
 
 Table 12: Orchestrators, tasks, answers and publication
@@ -525,10 +529,12 @@ Table 12: Orchestrators, tasks, answers and publication
 | `orchestrator.reset` | Replace an orchestrator that has no work | Project | The removal of the old one continues. | Host | CLI-14 of Command line |
 | `orchestrator.remove` | Remove the orchestrator | Project, if its agents go too, and the confirmed effect | Saved work of each workspace | Host | SNP-17 to SNP-26 of Snapshot |
 | `task.accept` | Tell the orchestrator that the person accepts a task | Task | Delivery status. The acceptance waits for the orchestrator. | Delivery | NAV-34 of Navigation, SUP-34 to SUP-39 of Supervision |
+| `task.except` | Record a test exception | Task, commit of the candidate and reason | Confirmation | Record | SUP-51 to SUP-53 of Supervision |
 | `task.drop` | Drop a task | Task and the confirmed effect | The removal of its workspace continues. | Host | SUP-7 of Supervision |
 | `inbox.answer` | Answer a question | Question and text | The recorded answer | Record | AGC-15 of Agent command, NAV-18 to NAV-21 of Navigation |
 | `inbox.publish` | Approve or refuse a publication request | Request, commit, decision and optional reason | The publication continues, or the refusal | External | GIT-31 to GIT-36 of Git flow |
 | `inbox.skill` | Approve or refuse a public skill | Request, content revision, decision and optional reason | The recorded decision | Record | SKL-20 to SKL-24 of Skills |
+| `inbox.address` | Approve or refuse an external address | Request, decision and optional reason | The recorded decision | Record | GIT-59 of Git flow |
 | `inbox.confirm` | Confirm or refuse a confirmation request | Entry, decision, effect identifier and optional reason | The operation continues, or the refusal | Host | API-51, CLI-53 of Command line |
 | `confirmation.add` | Make a confirmation request | Method, its parameters and the effect identifier | The entry | Record | API-51 and API-52, CLI-53 of Command line |
 | `workspace.publish` | Publish the branch of a workspace | Workspace, commit, branch, title, body, and if a pull request is necessary. Optional force. | Branch and pull request, each with its result | External | GIT-37 to GIT-43 of Git flow |
@@ -560,7 +566,9 @@ Table 13: Logins, secrets, use and harnesses
 | `usage.refresh` | Ask the providers for their usage | Optional provider | Usage figures with their time | External | USG-13 to USG-18 of Usage |
 | `usage.bias` | Set the preference for a provider | Provider and preference | The preference | Record | USG-36 to USG-39 of Usage |
 | `usage.resetBias` | Set all preferences to `none` | None | Confirmation | Record | USG-37 of Usage |
+| `usage.interface` | Permit or stop questions through an interface that is not documented | Provider, and if it is on | The new value | Record | USG-42 and USG-43 of Usage |
 | `harness.update` | Look for new harness versions | Optional harness | The harness tests continue. | External | HRN-15 to HRN-24 of Harnesses |
+| `harness.except` | Let the tests of one version start without the wait | Harness and version | The harness tests continue. | Record | HRN-55 to HRN-58 of Harnesses |
 | `token.replace` | Replace the server token | None | The new server token | Record | THR-7 of Threat model |
 
 Table 14: Skills, templates, saved commands and schedules
@@ -585,9 +593,9 @@ Table 14: Skills, templates, saved commands and schedules
 | `template.delete` | Delete a template | Template | Confirmation | Record | TPL-8 of Prompts |
 | `command.put` | Add or change a saved command | Name, projects, text and mark for the start | The saved command | Record | TPL-5, TPL-6 and TPL-25 of Prompts |
 | `command.delete` | Delete a saved command | Saved command | Confirmation | Record | TPL-6 of Prompts |
-| `schedule.put` | Add or change a schedule | Project, cron expression, time zone, action and text | The schedule and its next three scheduled times | Record | TPL-27 to TPL-29 and TPL-43 of Prompts |
-| `schedule.next` | Calculate scheduled times before a save | Cron expression and time zone | The next three scheduled times | Read | TPL-28 of Prompts |
-| `schedule.run` | Do a schedule run now | Schedule | The schedule run | Host | TPL-31 to TPL-42 of Prompts |
+| `schedule.put` | Add or change a schedule | Project, cron expression or date, action and text. A workspace, for a text to an agent. | The schedule and its next scheduled times | Record | TPL-27 to TPL-29, TPL-43 and TPL-45 to TPL-49 of Prompts |
+| `schedule.next` | Calculate scheduled times before a save | Cron expression or date | The next three scheduled times, or the one time | Read | TPL-28 of Prompts |
+| `schedule.run` | Do a schedule run now | Schedule | The schedule run | Host | TPL-31 to TPL-42 and TPL-51 to TPL-60 of Prompts |
 | `schedule.delete` | Delete a schedule | Schedule | Confirmation | Record | TPL-30 of Prompts |
 
 Demo mode answers the same methods from its sample data. Table 1 of Demo mode gives the three types of operations there.
@@ -629,12 +637,12 @@ Table 16: The types with fields
 | `Effect` | `effect: Text`, `items: { kind: Text, id: Text, name: Text, action: "delete", "replace" or "stop" }[]`, `losses: OmittedItem[]`, `failure?: Text` |
 | `OmittedItem` | `path: Text`, `type: Text`, `size?: Integer`, `cause: Text` |
 | `Check` | `id: Text`, `label: Text`, `result: "ok", "fail" or "not known"`, `cause?: Text` |
-| `Host` | `id: Id`, `name: Text`, `ssh?: { target: Text, port?: Integer, identityFile?: Text }`, `engine?: Text`, `logins: Boolean`, `state: Text`, `cause?: Text`, `facts?: HostFacts`, `lastCheck?: Time`, `containersKnown: Boolean` |
-| `HostFacts` | `engine: Text`, `engineVersion: Text`, `rootless: Boolean`, `userns: Boolean`, `cgroup: Text`, `arch: "x64" or "arm64"`, `os: Text`, `cpus: Integer`, `memoryBytes: Integer`, `seccomp: Boolean`, `apparmor: Boolean`, `selinux: Boolean`, `nesting: { ok: Boolean, reason?: Text }` |
+| `Host` | `id: Id`, `name: Text`, `ssh?: { target: Text, port?: Integer, identityFile?: Text }`, `engine?: Text`, `logins: Boolean`, `maxWorkspaces: Integer`, `state: Text`, `cause?: Text`, `facts?: HostFacts`, `lastCheck?: Time`, `containersKnown: Boolean` |
+| `HostFacts` | `engine?: Text`, `engineVersion?: Text`, `rootless?: Boolean`, `userns?: Boolean`, `cgroup?: Text`, `arch?: "x64" or "arm64"`, `os?: Text`, `cpus?: Integer`, `memoryBytes?: Integer`, `seccomp?: Boolean`, `apparmor?: Boolean`, `selinux?: Boolean`, `nesting?: { ok: Boolean, reason?: Text }`. An absent field is a host fact that is not known. |
 | `Egress` | `mode: "open", "public" or "allowlist"`, `allow: Text[]` |
 | `Limits` | `memoryMb?: Integer`, `cpus?: Number`, `pids?: Integer` |
-| `Project` | `id: Id`, `name: Text`, `source: Text`, `defaultBranch: Text`, `image?: Text`, `setup?: Text`, `testCommand?: Text`, `testMinutes?: Integer`, `ports?: Integer[]`, `publish: "ask", "allow" or "deny"`, `defaults: { host: Id, harness: Text, model?: Text, nested: Boolean, egress: Egress, limits: Limits }`, `orchestrator?: Crew` |
-| `Crew` | `harness: Text`, `model?: Text`, `harnesses: Text[]`, `allowedModels?: Map of Text[]`, `hosts: Id[]`, `atOnce: Integer`, `publicSkills: "off", "ask" or "allow"`, `assessSkills: Boolean`, `assessor?: { harness: Text, model?: Text }`, `paused?: "person" or "limit"` |
+| `Project` | `id: Id`, `name: Text`, `source: Text`, `defaultBranch: Text`, `image?: Text`, `imageDigest?: Text`, `imageAt?: Time`, `newerImages: Boolean`, `setup?: Text`, `testCommand?: Text`, `testMinutes?: Integer`, `ports?: Integer[]`, `publish: "ask", "allow" or "deny"`, `defaults: { host: Id, harness: Text, model?: Text, nested: Boolean, egress: Egress, limits: Limits }`, `orchestrator?: Crew` |
+| `Crew` | `harness: Text`, `model?: Text`, `harnesses: Text[]`, `allowedModels?: Map of Text[]`, `hosts: Id[]`, `atOnce: Integer`, `publicSkills: "off" or "ask"`, `assessor?: { harness: Text, model?: Text }`, `paused?: "person" or "limit"` |
 | `Workspace` | `id: Id`, `name: Text`, `projectId: Id`, `hostId: Id`, `harness: Text`, `model?: Text`, `branch: Text`, `base: Text`, `role?: "orchestrator"`, `parentId?: Id`, `state: Text`, `shown: Text`, `stateAt: Time`, `cause?: Text`, `controlled: Boolean`, `archivedAt?: Time`, `pinnedAt?: Time`, `route: "ok", "fail" or "not known"`, `agent?: AgentStatus`, `progress?: Step[]`, `terminals: TerminalInfo[]` |
 | `AgentStatus` | `state: Text`, `source: Text`, `ageMs: Integer`, `message?: Text`, `cause?: Text` |
 | `Step` | `id: Text`, `label: Text`, `state: "todo", "doing", "done" or "failed"`, `startedAt?: Time`, `ms?: Integer` |
@@ -644,7 +652,7 @@ Table 16: The types with fields
 | `TakenOut` | `items: QueueEntry[]`, `order: Id[]` |
 | `Removal` | `id: Id`, `name: Text`, `projectId: Id`, `hostId: Id`, `taskId?: Id`, `at: Time`, `by: Text`, `why?: Text`, `state: Text`, `hostLost: Boolean`, `mirror: Text`, `saved?: Text`, `omitted: OmittedItem[]`, `lossConfirmed: Boolean` |
 | `Hit` | `workspaceId: Id`, `by: Text`, `source?: Text`, `kind: Text`, `at?: Time`, `snippet: { text: Text, hit?: Boolean }[]`, `passage: { text: Text, hit?: Boolean }[]`, `find?: { terminal: Text, line: Integer, term: Text }` |
-| `ActivityEvent` | `id: Text`, `at: Time`, `updatedAt?: Time`, `approximate?: Boolean`, `kind: Text`, and the fields of table 2 of Chat for this kind |
+| `ActivityEvent` | `id: Text`, `at: Time`, `updatedAt?: Time`, `approximate?: Boolean`, `kind: Text`, and the fields of table 1 of Chat for this kind |
 | `ChangedFile` | `path: Text`, `oldPath?: Text`, `status: Text`, `additions: Integer`, `deletions: Integer`, `binary: Boolean`, `hash: Text` |
 | `Commit` | `id: Text`, `subject: Text`, `at: Time` |
 | `Checkpoint` | `n: Integer`, `why: "before", "after", "hand" or "undo"`, `at: Time`, `id: Text`, `head: Text`, `branch: Text`, `prompt?: Text`, `label?: Text` |
@@ -661,7 +669,7 @@ Table 16: The types with fields
 | `PublicSkill` | `id: Text`, `name: Text`, `description: Text`, `license?: Text`, `repository: Text`, `commit: Text`, `path: Text`, `rev: Text`, `files: { path: Text, size: Integer }[]`, `why?: Text` |
 | `SkillRepository` | `id: Text`, `url: Text`, `commit: Text`, `projects: Id[]`, `skills: PublicSkill[]` |
 | `SkillDecision` | `projectId: Id`, `rev: Text`, `approved: Boolean`, `reason?: Text`, `at: Time` |
-| `Schedule` | `id: Id`, `name: Text`, `projectId: Id`, `cron: Text`, `zone: Text`, `action: Text`, `text: Text`, `enabled: Boolean`, `lastRunAt?: Time` |
+| `Schedule` | `id: Id`, `name: Text`, `projectId: Id`, `workspaceId?: Id`, `cron?: Text`, `date?: Time`, `zone: Text` with the time zone of the controller machine, `action: Text`, `text: Text`, `enabled: Boolean`, `lastRunAt?: Time` |
 
 Table 17: Parameters and results of state, search and examination
 
@@ -679,14 +687,15 @@ Table 17: Parameters and results of state, search and examination
 | `record.delete` | `kind: Text`, `id: Text`, `effect: Text` | `null` |
 | `setting.put` | `name: Text`, `value: Value` | `name: Text`, `value: Value` |
 | `backup.create` | `path: Text`, `passphrase?: Text`, `move?: Boolean` | `path: Text`, `bytes: Integer`, `parts: Text[]`, `left: { workspaceId: Id, hostId: Id }[]` |
+| `move.cancel` | `confirmed: true` | `null` |
 
 Table 18: Parameters and results of hosts
 
 | Method | Parameters | Result |
 | --- | --- | --- |
-| `host.add` | `target: Text`, `name?: Text`, `port?: Integer`, `identityFile?: Text`, `engine?: "podman" or "docker"` | `Host` |
-| `host.update` | `id: Id`, `name?: Text`, `engine?: "podman" or "docker"`, `logins?: Boolean` | `Host` |
-| `host.remove` | `id: Id` | `null` |
+| `host.add` | `target: Text`, `name?: Text`, `port?: Integer`, `identityFile?: Text`, `engine?: "podman" or "docker"`, `logins?: Boolean` | `Host` |
+| `host.update` | `id: Id`, `name?: Text`, `engine?: "podman" or "docker"`, `logins?: Boolean`, `maxWorkspaces?: Integer` from 1 to 100 | `Host` |
+| `host.remove` | `id: Id` | `stayed: { name: Text, cause: Text }[]` |
 | `host.lost` | `id: Id`, `effect: Text`, `loss: true` | `removed: Removal[]` |
 | `host.probe` | `id: Id`, `deep?: Boolean` | `checks: Check[]`, `facts?: HostFacts` |
 | `host.prune` | `id: Id` | `removed: Text[]`, `failed: { name: Text, cause: Text }[]` |
@@ -699,6 +708,8 @@ Table 19: Parameters and results of projects
 | `project.add` | `source: Text`, `name?: Text`, `host?: Id`, `harness?: Text`, `egress?: Egress` | `Project` |
 | `project.update` | `id: Id`, `patch: Object` with fields of `Project` | `Project` |
 | `project.remove` | `id: Id`, `agents?: Boolean`, `effect: Text`, `loss?: Boolean` | `mirror: Text`, `saved: Text[]` |
+| `project.image` | `id: Id` | `imageDigest: Text`, `imageAt: Time` |
+| `project.removed` | None | `mirrors: { name: Text, path: Text, bytes: Integer, saved: Integer }[]` |
 | `project.branches` | `id: Id` | `branches: Text[]`, `at: Time`, `stale?: Text` |
 | `project.issues` | `id: Id` | `issues: Issue[]`, `more: Boolean` |
 
@@ -784,6 +795,7 @@ Table 23: Parameters and results of tests, ports, previews and devices
 | `preview.close` | `id: Id`, `port: Integer` | `null` |
 | `device.add` | `path: Text` | `Device` |
 | `device.share` | `id: Text`, `workspaceId?: Id`, `projectId?: Id`, `on: Boolean`, `confirmed?: Boolean` | `Device` |
+| `device.end` | `id: Text` | `Device` |
 | `device.forget` | `id: Text`, `identity: Text` | `identities: Text[]` |
 
 Table 24: Parameters and results of orchestrators, tasks, answers and publication
@@ -797,10 +809,12 @@ Table 24: Parameters and results of orchestrators, tasks, answers and publicatio
 | `orchestrator.reset` | `projectId: Id`, `effect: Text`, `loss?: Boolean` | `Workspace` |
 | `orchestrator.remove` | `projectId: Id`, `agents?: Boolean`, `effect: Text`, `loss?: Boolean` | `removed: Removal[]` |
 | `task.accept` | `id: Id` | `Delivery` |
+| `task.except` | `id: Id`, `commit: Text`, `reason: Text` | `at: Time` |
 | `task.drop` | `id: Id`, `effect: Text`, `loss?: Boolean` | `null` |
 | `inbox.answer` | `id: Id`, `answer: Text` | `id: Id`, `answer: Text`, `at: Time` |
 | `inbox.publish` | `id: Id`, `commit: Text`, `approve: Boolean`, `reason?: Text` | `approved: Boolean`, `at: Time` |
 | `inbox.skill` | `id: Id`, `rev: Text`, `approve: Boolean`, `reason?: Text` | `SkillDecision` |
+| `inbox.address` | `id: Id`, `approve: Boolean`, `reason?: Text` | `approved: Boolean`, `at: Time` |
 | `inbox.confirm` | `id: Id`, `approve: Boolean`, `effect: Text`, `loss?: Boolean`, `reason?: Text` | `approved: Boolean`, `at: Time` |
 | `confirmation.add` | `method: Text`, `params: Object`, `effect: Text` | `id: Id`, `expiresAt: Time` |
 | `workspace.publish` | `id: Id`, `commit: Text`, `branch?: Text`, `title?: Text`, `body?: Text`, `pr?: Boolean`, `replaces?: Text` | `branch: Text`, `head: Text`, `pr?: PullRequest`, `prError?: Error` |
@@ -832,7 +846,9 @@ Table 25: Parameters and results of logins, secrets, use and harnesses
 | `usage.refresh` | `provider?: Text` | `usage: ProviderUsage[]` |
 | `usage.bias` | `provider: Text`, `bias: "more", "less" or "none"` | `provider: Text`, `bias: Text` |
 | `usage.resetBias` | None | `null` |
+| `usage.interface` | `provider: Text`, `on: Boolean` | `provider: Text`, `on: Boolean` |
 | `harness.update` | `id?: Text` | `null` |
+| `harness.except` | `id: Text`, `version: Text` | `null` |
 | `token.replace` | None | `token: Text` |
 
 Table 26: Parameters and results of skills, templates, saved commands and schedules
@@ -857,8 +873,8 @@ Table 26: Parameters and results of skills, templates, saved commands and schedu
 | `template.delete` | `id: Id` | `null` |
 | `command.put` | `id?: Id`, `name: Text`, `command: Text`, `projects?: Projects`, `onStart?: Boolean` | `id: Id`, `name: Text`, `command: Text`, `projects: Projects`, `onStart: Boolean`, `at: Time` |
 | `command.delete` | `id: Id` | `null` |
-| `schedule.put` | `id?: Id`, `name: Text`, `projectId: Id`, `cron: Text`, `zone?: Text`, `action: "start" or "send"`, `text: Text`, `workspaceId?: Id`, `harness?: Text`, `model?: Text`, `enabled: Boolean` | `Schedule`, with `next: Time[]` |
-| `schedule.next` | `cron: Text`, `zone?: Text` | `next: Time[]` with 3 items |
+| `schedule.put` | `id?: Id`, `name: Text`, `projectId: Id`, `cron?: Text`, `date?: Time`, `action: "start" or "send"`, `text: Text`, `workspaceId?: Id`, `harness?: Text`, `model?: Text`, `enabled: Boolean` | `Schedule`, with `next: Time[]` |
+| `schedule.next` | `cron?: Text`, `date?: Time` | `next: Time[]` with 3 items, or 1 item for a date |
 | `schedule.run` | `id: Id` | `scheduleId: Id`, `at: Time`, `result: Text`, `cause?: Text` |
 | `schedule.delete` | `id: Id` | `null` |
 
@@ -946,7 +962,7 @@ Table 28: The error codes
 | `settings-not-valid` | `500` | The global settings file is not correct. |
 | `result-not-known` | `500` | The effect is not known, and no other code gives the cause. |
 | `not-available-in-demo` | `500` | Demo mode cannot do the operation. |
-| `internal-error` | `500` | An error that the program did not expect. The log has the cause. |
+| `internal-error` | `500` | An error without a code of its own. The log has the cause. |
 
 ## 5. Requirements
 

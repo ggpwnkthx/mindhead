@@ -247,7 +247,7 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 - **SUP-51** If a person records a test exception for a candidate, the controller must accept this candidate without a passed result.
 - **SUP-52** The controller must refuse a test exception from an agent, an orchestrator or an automatic operation.
 - **SUP-53** The controller must keep each test exception with its candidate, its reason and its time in the task history.
-- **SUP-54** If the controller cannot learn if a test command exists, it must refuse acceptance without a test exception.
+- **SUP-54** If the controller cannot learn if there is a test command, it must refuse acceptance without a test exception.
 - **SUP-39** The agent command must report acceptance only after the controller records the task as `done`.
 
 ## 6. Verification

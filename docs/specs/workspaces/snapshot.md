@@ -72,7 +72,7 @@ This specification does not include:
 | saved work | A snapshot that is in the mirror. |
 | checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
 | automatic checkpoint | A checkpoint that the supervisor makes before or after a turn, without a command from a person. |
-| undo point | The checkpoint that the supervisor makes immediately before a restore or before the undo of a change. |
+| undo point | The checkpoint that the supervisor makes immediately before a restore or the undo of a change. |
 | restore | The operation that makes the working tree and the index the same as in a checkpoint. |
 | nested repository | A git repository in a directory of the working tree. A submodule is also a nested repository. |
 | unreadable file | A file or a directory that the supervisor cannot read. |

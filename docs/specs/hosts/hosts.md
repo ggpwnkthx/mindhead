@@ -27,7 +27,7 @@ These subjects are in other specifications:
 - the results of engine commands, the host checks and the definition of the host states: ENG-1 to ENG-31 of Engine results
 - the words for the host states in the window: CLS-46 and CLS-47 of Client state
 - the logins that go to a workspace: LGN-17 to LGN-23 of Logins
-- the containers of a workspace, and the audit: ISO-1 to ISO-40 of Containers and NST-1 to NST-29 of Nested engine
+- the containers of a workspace, and the audit: ISO-1 to ISO-44 of Containers and NST-1 to NST-32 of Nested engine
 - the images that a host needs: IMG-20 to IMG-27 of Images
 - the removal of a workspace: LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot
 - the default host of a project: Projects.
