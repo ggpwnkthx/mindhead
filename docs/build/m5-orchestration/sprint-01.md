@@ -2,8 +2,8 @@
 
 Milestone: M5 orchestration
 Sprint: M5-S1
-Depends on: M4-S11
-Requirements: CMP 22; AGC 1-18, 37-45, 47-51
+Depends on: M4-S13
+Requirements: CMP 9, 22; AGC 1-18, 37-45, 47-51
 Specifications: docs/specs/controller/components.md, docs/specs/interfaces/agent-command.md
 Tasks: 15
 New dependencies: none

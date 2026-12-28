@@ -3,8 +3,8 @@
 Milestone: M6 release
 Sprint: M6-S5
 Depends on: M6-S4
-Requirements: INS 1-6, 14-18, 20, 22-35, 43-57, 60-63
-Specifications: docs/specs/product/installation.md
+Requirements: INS 1-6, 14-18, 20, 22-35, 43-57, 60-63; CLI 63
+Specifications: docs/specs/interfaces/command-line.md, docs/specs/product/installation.md
 Tasks: 15
 New dependencies: age-encryption 0.4.0 (the age file format with a passphrase for the credentials in a backup; the runtime has no function for this format, and Mindhead has no cryptography of its own)
 

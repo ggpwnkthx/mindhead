@@ -3,8 +3,8 @@
 Milestone: M4 window
 Sprint: M4-S2
 Depends on: M4-S1
-Requirements: CMP 20; TST 20-21, 38, 43; CLS 1-15, 36-53, 56; NAV 1-6
-Specifications: docs/specs/controller/components.md, docs/specs/quality/testing.md, docs/specs/window/client-state.md, docs/specs/window/navigation.md
+Requirements: CMP 17, 20, 40, 43; TST 20-21, 38, 43; CLS 1-15, 36-53, 56; NAV 1-6; API 4
+Specifications: docs/specs/controller/components.md, docs/specs/interfaces/server-interface.md, docs/specs/quality/testing.md, docs/specs/window/client-state.md, docs/specs/window/navigation.md
 Tasks: 12
 New dependencies: react, react-dom (window library, conventions.md section 2), @types/react, @types/react-dom (their types), happy-dom, @happy-dom/global-registrator (page model for unit tests), @testing-library/react, @testing-library/dom (drive components in unit tests), puppeteer-core (browser tests)
 
@@ -551,7 +551,7 @@ Expected: `2 pass`, `0 fail`; `STEP 1 OK` to `STEP 5 OK` and the last line `M4-S
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| CLS-37 | The window meets the requirements of Client state in demo mode through the same client path. | M6-S3 |
+| CLS-37 | The window meets the requirements of Client state in demo mode through the same client path. | M6-S8b |
 | CLS-40 | The unit tests for the five cases of the terminal connection. | M4-S5 |
 | CLS-39 | The input stays below 100 ms during a terminal burst. | M4-S5 |
 | CLS-38 | The traffic of the reference workload with real supervisors, on the reference machine. | M6-S6 |

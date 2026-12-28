@@ -494,12 +494,12 @@ Expected: the script prints six lines `STEP <n> OK` and `M3-S3 DEMO PASSED`; `bu
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| HRN-4 | An orchestrator with the agent command asks for a change of a definition. | M5-S2 |
-| HRN-6 | The harness of the first complete case does not update itself. | M3-S6 |
-| HRN-7 | The window shows the fact at the selection of a harness. | M4-S3 |
+| HRN-4 | An orchestrator with the agent command asks for a change of a definition. | M5-S12 |
+| HRN-6 | The harness of the first complete case does not update itself. | M3-S16 |
+| HRN-7 | The window shows the fact at the selection of a harness. | M4-S12 |
 | HRN-64 | `mindhead spawn` with such a harness is refused. | M5-S2 |
 | HRN-65 | A planned task with such a harness is refused. | M5-S2 |
-| HRN-66 | The window shows the notice about the terms. | M4-S3 |
+| HRN-66 | The window shows the notice about the terms. | M4-S12 |
 
 ## Not by test
 

@@ -3,8 +3,8 @@
 Milestone: M5 orchestration
 Sprint: M5-S10
 Depends on: M5-S9
-Requirements: TPL 1-26, 60
-Specifications: docs/specs/agents/prompts.md
+Requirements: TPL 1-26, 60; CLI 22
+Specifications: docs/specs/agents/prompts.md, docs/specs/interfaces/command-line.md
 Tasks: 11
 New dependencies: none
 

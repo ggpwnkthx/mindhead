@@ -681,7 +681,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; `STEP 1 OK` to `STEP 5 OK` and
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| CHT-35 | The search reads the same records with the same readers (SRC-52). | M4-S10 |
+| CHT-35 | The search reads the same records with the same readers (SRC-52). | M4-S13 |
 | CHT-35 | A real run of the harness of the first complete case is compared with its chat, in the real-model test. | M6-S9 |
 
 ## Not by test

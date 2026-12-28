@@ -3,7 +3,7 @@
 Milestone: M3 agent
 Sprint: M3-S12
 Depends on: M3-S11
-Requirements: PRJ 41-50, 57-59; TST 17; LFC 28, 43, 58-59; SNP 17-24, 48-49, 53-54
+Requirements: PRJ 41-50, 57-59; TST 17; LFC 28, 43, 58-59; SNP 17-24, 30, 48-49, 53-54
 Specifications: docs/specs/controller/projects.md, docs/specs/quality/testing.md, docs/specs/workspaces/lifecycle.md, docs/specs/workspaces/snapshot.md
 Tasks: 13
 New dependencies: none
@@ -593,13 +593,13 @@ Expected: the last line `M3-S12 DEMO PASSED`; `STEP 1 OK` to `STEP 6 OK`, `M3 DE
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| SNP-20 | The window shows the failure or all omitted items before it asks for the loss confirmation. | M4-S3 |
-| SNP-53 | The window shows the ignored files before a removal. | M4-S3 |
-| SNP-54 | The window shows the size of each other volume before a removal. | M4-S3 |
-| PRJ-59 | The window lists the mirrors of removed projects. | M4-S3 |
-| SNP-21 | An agent request with a loss confirmation is refused at the agent command. The controller function refuses it now. | M5-S1 |
-| PRJ-42 | A real orchestrator with open tasks is removed first and starts nothing. A record with the role shows it now. | M5-S2 |
-| PRJ-46 | The permission for a real serial device goes away with the project. A record in the store shows it now. | M6-S2 |
+| SNP-20 | The window shows the failure or all omitted items before it asks for the loss confirmation. | M4-S12 |
+| SNP-53 | The window shows the ignored files before a removal. | M4-S12 |
+| SNP-54 | The window shows the size of each other volume before a removal. | M4-S12 |
+| PRJ-59 | The window lists the mirrors of removed projects. | M4-S12 |
+| SNP-21 | An agent request with a loss confirmation is refused at the agent command. The controller function refuses it now. | M5-S12 |
+| PRJ-42 | A real orchestrator with open tasks is removed first and starts nothing. A record with the role shows it now. | M5-S12 |
+| PRJ-46 | The permission for a real serial device goes away with the project. A record in the store shows it now. | M6-S8b |
 
 ## Not by test
 

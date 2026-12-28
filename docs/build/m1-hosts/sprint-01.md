@@ -637,24 +637,24 @@ Expected: `4 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M1-S1 
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| ENG-1 | A call to a supervisor gives one of the three results: one success, one refusal and one without an answer. | M2-S5 |
+| ENG-1 | A call to a supervisor gives one of the three results: one success, one refusal and one without an answer. | M2-S11 |
 | ENG-1 | A git operation with the origin gives one of the three results. | M1-S5 |
-| ENG-1 | A question to a provider gives one of the three results. | M5-S6 |
-| ENG-2 | The recorded limits of all engine commands of a start and a removal of a workspace. | M3-S12 |
-| ENG-11 | A start of a workspace sends no `network create` and no `build` after a read without an answer. | M2-S7 |
+| ENG-1 | A question to a provider gives one of the three results. | M5-S12 |
+| ENG-2 | The recorded limits of all engine commands of a start and a removal of a workspace. | M3-S16 |
+| ENG-11 | A start of a workspace sends no `network create` and no `build` after a read without an answer. | M2-S11 |
 | ENG-16 | The stored state of a workspace stays `stopping` after a refused stop. | M2-S8 |
 | ENG-20 | The record of a workspace stays after a removal, also with `--force`, that leaves a volume. | M3-S12 |
-| ENG-20 | The host-loss confirmation of a person ends the record. | M3-S13 |
-| ENG-32 | A collected command that reaches its wait limit of 30 seconds (TRN-51). | M3-S13 |
-| ENG-35 | A supervisor without an answer. | M2-S5 |
-| ENG-35 | A git host without an answer. | M3-S10 |
-| ENG-35 | A package registry without an answer. | M3-S6 |
-| ENG-35 | A provider without an answer. | M5-S6 |
+| ENG-20 | The host-loss confirmation of a person ends the record. | M3-S16 |
+| ENG-32 | A collected command that reaches its wait limit of 30 seconds (TRN-51). | M3-S16 |
+| ENG-35 | A supervisor without an answer. | M2-S11 |
+| ENG-35 | A git host without an answer. | M3-S16 |
+| ENG-35 | A package registry without an answer. | M3-S16 |
+| ENG-35 | A provider without an answer. | M5-S12 |
 | TRN-2 | The list of files, processes and services of a remote host before and after a workspace. | M3-S13 |
-| TRN-4 | Only a host with SSH settings starts `ssh` (together with TRN-3). | M3-S13 |
+| TRN-4 | Only a host with SSH settings starts `ssh` (together with TRN-3). | M3-S16 |
 | TRN-6 | The profile and the build context reach a remote host. | M3-S13 |
 | TST-10 | The lifecycle tests with the scripted harness run on each test target. | M3-S3 |
-| TST-58 | The workflow `e2e.yml` also runs `bun run test:browser`. | M4-S2 |
+| TST-58 | The workflow `e2e.yml` also runs `bun run test:browser`. | M4-S13 |
 
 ## Not by test
 

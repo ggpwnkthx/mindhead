@@ -2,8 +2,8 @@
 
 Milestone: M3 agent
 Sprint: M3-S1
-Depends on: M2-S10
-Requirements: CMP 4, 11-14, 16-17, 37-38, 40-43; API 1-12, 14-18, 34-36, 58
+Depends on: M2-S11
+Requirements: CMP 4, 11-14, 16, 37-38, 41-42; API 1-3, 5-12, 14-18, 34-36, 58
 Specifications: docs/specs/controller/components.md, docs/specs/interfaces/server-interface.md
 Tasks: 11
 New dependencies: none
@@ -509,15 +509,11 @@ Expected: the script prints seven lines `STEP <n> OK` and `M3-S1 DEMO PASSED`; `
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| CMP-16 | The window gets the three kinds of objects through the server in a new browser session. | M4-S2 |
-| CMP-17 | The window keeps the view preferences in the local storage. There is no window before M4-S2. | M4-S2 |
-| CMP-40 | The local storage has only view preferences and text that was not sent. | M4-S2 |
-| CMP-41 | A second browser shows the same seen mark. | M4-S4 |
+| CMP-16 | The window gets the three kinds of objects through the server in a new browser session. | M4-S13 |
+| CMP-41 | A second browser shows the same seen mark. | M4-S13 |
 | CMP-42 | Demo mode makes a new server token at each start. The procedures of CMP-12, CMP-13 and CMP-37 run again in demo mode. | M6-S3 |
-| CMP-43 | The window keeps the token only in the session storage of its tab. | M4-S2 |
-| API-2 | The state connection of the window offers `mindhead` and the token. The terminal connection of the CLI is in M3-S2. | M4-S2 |
-| API-4 | The window removes the code from the browser history. | M4-S2 |
-| API-12 | The status `413` occurs for a body above the size limit. | M4-S1 |
+| API-2 | The state connection of the window offers `mindhead` and the token. The terminal connection of the CLI is in M3-S2. | M4-S13 |
+| API-12 | The status `413` occurs for a body above the size limit. | M4-S13 |
 
 ## Not by test
 

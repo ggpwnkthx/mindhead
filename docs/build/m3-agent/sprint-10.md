@@ -669,15 +669,15 @@ Expected: the test of the table passes on each test target, with `0 fail`; seven
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| GIT-42 | The window shows the push and the pull request as two results. | M4-S7 |
-| GIT-43 | The window shows a part of the pull request state as not known. | M4-S7 |
-| GIT-44 | The window marks an incomplete list of issues. | M4-S3 |
-| GIT-46 | The window shows the list of issues as not known. | M4-S3 |
-| GIT-55 | The window lets the person get each page of issues. | M4-S3 |
-| GIT-59 | An agent and an orchestrator send an approval through the agent command, and the controller refuses it. | M5-S1 |
-| SNP-68 | Undo a change of a file with `repo.discard` and `repo.restore`, and find its undo point after 50 automatic checkpoints. | M4-S7 |
-| SNP-31 | The full procedures for SNP-2 to SNP-10, SNP-12 to SNP-15 and SNP-38 run for a checkpoint and a snapshot in one test table. | M3-S11 |
-| CLI-25 | `search` also finds the kept text and gives the hits of Search with their limits. | M4-S10 |
+| GIT-42 | The window shows the push and the pull request as two results. | M4-S13 |
+| GIT-43 | The window shows a part of the pull request state as not known. | M4-S13 |
+| GIT-44 | The window marks an incomplete list of issues. | M4-S12 |
+| GIT-46 | The window shows the list of issues as not known. | M4-S12 |
+| GIT-55 | The window lets the person get each page of issues. | M4-S12 |
+| GIT-59 | An agent and an orchestrator send an approval through the agent command, and the controller refuses it. | M5-S12 |
+| SNP-68 | Undo a change of a file with `repo.discard` and `repo.restore`, and find its undo point after 50 automatic checkpoints. | M4-S13 |
+| SNP-31 | The full procedures for SNP-2 to SNP-10, SNP-12 to SNP-15 and SNP-38 run for a checkpoint and a snapshot in one test table. | M3-S16 |
+| CLI-25 | `search` also finds the kept text and gives the hits of Search with their limits. | M4-S13 |
 | CLI-26 | The two saved commands come from `mindhead command put`, and the rules TPL-18 to TPL-24 apply. | M5-S10 |
 
 ## Not by test

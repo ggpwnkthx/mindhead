@@ -668,36 +668,36 @@ Expected: `3 pass`, `0 fail`; `M1-S5 DEMO PASSED` and `M1 DEMO PASSED` as the la
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | GIT-1 | A real start of a workspace does the refresh. | M2-S7 |
-| GIT-2 | A real `running` workspace starts the interval. | M2-S7 |
-| GIT-3 | A real workspace starts while the origin is stopped. | M2-S7 |
-| GIT-4 | `mindhead` shows the cause and the time. | M3-S2 |
-| GIT-4 | The window shows the cause and the time. | M4-S3 |
+| GIT-2 | A real `running` workspace starts the interval. | M2-S11 |
+| GIT-3 | A real workspace starts while the origin is stopped. | M2-S11 |
+| GIT-4 | `mindhead` shows the cause and the time. | M3-S15 |
+| GIT-4 | The window shows the cause and the time. | M4-S12 |
 | GIT-6 | A commit with an incorrect tree from a real workspace. | M3-S9 |
-| GIT-8 | The same test for a publication and for pull requests. | M3-S9 |
-| GIT-9 | `takeCommits` from the repository of a real workspace. | M3-S9 |
-| GIT-51 | `mindhead project add` shows the branches and asks. | M3-S2 |
-| GIT-51 | The window shows the branches before the addition. | M4-S3 |
-| GIT-52 | The two clients show the text of `directoryLines`. | M4-S3 |
-| GIT-53 | A hook for a push in the git configuration of the person does not start at a publication. | M3-S9 |
-| PRJ-6 | `mindhead project add` asks for the main branch. | M3-S2 |
-| PRJ-6 | The window asks for the main branch. | M4-S3 |
-| PRJ-11 | `mindhead project set` prints the setting, the value and the permitted values. | M3-S2 |
-| PRJ-13 | The container of a real workspace has the limit. | M2-S7 |
+| GIT-8 | The same test for a publication and for pull requests. | M3-S16 |
+| GIT-9 | `takeCommits` from the repository of a real workspace. | M3-S16 |
+| GIT-51 | `mindhead project add` shows the branches and asks. | M3-S15 |
+| GIT-51 | The window shows the branches before the addition. | M4-S12 |
+| GIT-52 | The two clients show the text of `directoryLines`. | M4-S12 |
+| GIT-53 | A hook for a push in the git configuration of the person does not start at a publication. | M3-S16 |
+| PRJ-6 | `mindhead project add` asks for the main branch. | M3-S15 |
+| PRJ-6 | The window asks for the main branch. | M4-S12 |
+| PRJ-11 | `mindhead project set` prints the setting, the value and the permitted values. | M3-S15 |
+| PRJ-13 | The container of a real workspace has the limit. | M2-S11 |
 | PRJ-14 | A restart of a real workspace keeps its values. | M2-S8 |
-| PRJ-17 | The clients show the problems of a project. | M4-S3 |
-| PRJ-18 | A real start is refused with the cause. | M2-S7 |
+| PRJ-17 | The clients show the problems of a project. | M4-S12 |
+| PRJ-18 | A real start is refused with the cause. | M2-S11 |
 | PRJ-19 | Requests of a real agent, also for a secret. | M3-S8 |
 | PRJ-20 | The supervisor runs the command in a workspace. | M2-S7 |
 | PRJ-21 | The person gets the exit code of a real command. | M2-S7 |
 | PRJ-21 | The agent gets the exit code. | M3-S3 |
-| PRJ-23 | The clients show the setting and the cause. | M3-S2 |
-| PRJ-24 | A workspace that starts with a bad file gets the last values. | M2-S7 |
-| PRJ-25 | A request for a workspace gets the error with the path. | M2-S7 |
-| PRJ-26 | The clients show the unknown name. | M3-S2 |
-| PRJ-51 | `mindhead project add` offers the mode. | M3-S2 |
-| PRJ-51 | The window offers the mode. | M4-S3 |
-| PRJ-63 | `mindhead project set` shows the text. | M3-S2 |
-| PRJ-63 | The window shows the text. | M4-S3 |
+| PRJ-23 | The clients show the setting and the cause. | M3-S15 |
+| PRJ-24 | A workspace that starts with a bad file gets the last values. | M2-S11 |
+| PRJ-25 | A request for a workspace gets the error with the path. | M2-S11 |
+| PRJ-26 | The clients show the unknown name. | M3-S15 |
+| PRJ-51 | `mindhead project add` offers the mode. | M3-S15 |
+| PRJ-51 | The window offers the mode. | M4-S12 |
+| PRJ-63 | `mindhead project set` shows the text. | M3-S15 |
+| PRJ-63 | The window shows the text. | M4-S12 |
 
 ## Not by test
 

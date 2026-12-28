@@ -664,24 +664,24 @@ Expected: `2 pass`, `0 fail`; `4 pass`, `0 fail`; `STEP 1 OK` to `STEP 5 OK` and
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| IMG-2 | The harness is below `/opt/mindhead`. | M3-S6 |
-| IMG-2 | The supervisor and the agent command are below `/opt/mindhead`. | M2-S5 |
+| IMG-2 | The harness is below `/opt/mindhead`. | M3-S16 |
+| IMG-2 | The supervisor and the agent command are below `/opt/mindhead`. | M2-S11 |
 | IMG-3 | The account data of a workspace image that comes from a custom image. | M1-S4 |
-| IMG-4 | A start of a workspace on `x86_64` from these images. The build of `arm64` images is partly deferred. | M2-S7 |
-| IMG-5 | A real login and a project secret are absent from all images. | M3-S8 |
-| IMG-6 | A real login and a project secret are absent from labels and history. | M3-S8 |
+| IMG-4 | A start of a workspace on `x86_64` from these images. The build of `arm64` images is partly deferred. | M2-S11 |
+| IMG-5 | A real login and a project secret are absent from all images. | M3-S16 |
+| IMG-6 | A real login and a project secret are absent from labels and history. | M3-S16 |
 | IMG-7 | The check of the global settings file uses `parseRegistryAddress`. | M1-S5 |
-| IMG-16 | The harness package comes from `build.registry`. | M3-S6 |
+| IMG-16 | The harness package comes from `build.registry`. | M3-S16 |
 | IMG-17 | The engine image trusts the certificates. | M2-S10 |
-| IMG-18 | A start of a workspace with an absent certificate file shows the path. | M2-S7 |
-| IMG-23 | Two starts of real workspaces at the same time cause one build. | M2-S7 |
-| IMG-24 | The end of one of these starts does not stop the build. | M2-S7 |
-| IMG-39 | `mindhead` shows the type and the last line during a start. | M3-S2 |
-| IMG-39 | The window shows the type and the last line during a start. | M4-S3 |
-| IMG-40 | `mindhead` shows the text of `buildFailureText`. | M3-S2 |
-| IMG-41 | `mindhead` shows the last 40 lines. | M3-S2 |
-| IMG-42 | `mindhead` shows that the cause is not known. | M3-S2 |
-| TST-51 | The definitions of the harness image. | M3-S6 |
+| IMG-18 | A start of a workspace with an absent certificate file shows the path. | M2-S11 |
+| IMG-23 | Two starts of real workspaces at the same time cause one build. | M2-S11 |
+| IMG-24 | The end of one of these starts does not stop the build. | M2-S11 |
+| IMG-39 | `mindhead` shows the type and the last line during a start. | M3-S15 |
+| IMG-39 | The window shows the type and the last line during a start. | M4-S12 |
+| IMG-40 | `mindhead` shows the text of `buildFailureText`. | M3-S15 |
+| IMG-41 | `mindhead` shows the last 40 lines. | M3-S15 |
+| IMG-42 | `mindhead` shows that the cause is not known. | M3-S15 |
+| TST-51 | The definitions of the harness image. | M3-S16 |
 | TST-51 | The definition of the engine image. | M2-S10 |
 
 ## Not by test

@@ -3,9 +3,9 @@
 Milestone: M6 release
 Sprint: M6-S4
 Depends on: M6-S3
-Requirements: HST 27-33; CLI 40, 63-65; DGN 25, 27, 30-38, 49
+Requirements: HST 27-33; CLI 40, 64-65; DGN 25, 27, 30-38, 49
 Specifications: docs/specs/hosts/hosts.md, docs/specs/interfaces/command-line.md, docs/specs/quality/diagnostics.md
-Tasks: 13
+Tasks: 12
 New dependencies: none
 
 ## Goal
@@ -32,8 +32,8 @@ Expected: exit code 0; at least one test for each of the three requirements (the
 - D2: `mindhead doctor <host> --deep` does the seven steps with the container options of a workspace, and leaves nothing on the host (M6-S4-T05, M6-S4-T06).
 - D3: The fault report has the parts of table 5 of Diagnostics and no secret (M6-S4-T07, M6-S4-T08, M6-S4-T09).
 - D4: `mindhead prune` removes only old Mindhead objects that no workspace uses (M6-S4-T10).
-- D5: `mindhead logs` and `mindhead report-fault` work without a controller, and `mindhead token replace` prints a new sign-in link (M6-S4-T09, M6-S4-T13). `mindhead recover`, `mindhead downgrade` and `mindhead backup` come in M6-S5 with their part of CLI-63 and CLI-64.
-- D6: Two parts for M6-S5 are ready: a machine identifier that a copy of the directories does not keep, and a safe reader for backup archives (M6-S4-T11, M6-S4-T12).
+- D5: `mindhead logs` and `mindhead report-fault` work without a controller, and `mindhead token replace` prints a new sign-in link (M6-S4-T09, M6-S4-T12). `mindhead recover`, `mindhead downgrade` and `mindhead backup` come in M6-S5 with their part of CLI-63 and CLI-64.
+- D6: Two parts for M6-S5 are ready: a machine identifier that a copy of the directories does not keep, and a safe reader for backup archives (M6-S4-T11, M6-S4-T11).
 
 ## Tasks
 
@@ -452,50 +452,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail` for each test target; exit code
 
 **Common mistakes.** Do not call the prune command of the engine. It removes objects of other programs.
 
-### M6-S4-T11 Make the machine identifier
-
-- Size: medium
-- Depends on: none
-- Implements: none
-- Read: docs/specs/product/installation.md section 4.7; docs/specs/controller/store.md requirements STO-44 to STO-47 and STO-56
-- Files: create `src/controller/installation/machine-id.ts`; create `src/controller/installation/machine-id.test.ts`; change the file that reads and writes the controller identity file; change the start sequence of the controller
-
-**Goal.** The machine identifier is the same after each start on one machine, and different after a copy of the directories to a second machine.
-
-**Steps**
-1. In `machine-id.ts`, export `readMachineValue(path = "/etc/machine-id"): Promise<Outcome<Secret, "no_machine_value">>`. Remove the line end. The value must be 32 hexadecimal digits. An absent file, a file that cannot be read, an empty file and each other text give `failure`.
-2. Export `machineIdentifier(deps: { stateDir: string; ids: IdSource; readValue: () => Promise<Outcome<Secret, "no_machine_value">> }): Promise<Outcome<string, "no_machine_value" | "random_not_usable">>`.
-3. The random value has 128 bits from the `IdSource`, as 32 hexadecimal digits, in the file `machine-random` of the state directory. If the file is absent, write it with a temporary name, the mode `0600`, a sync and a rename. If it is there and has a different form, give `random_not_usable` and do not replace it.
-4. The identifier is the SHA-256, as 64 hexadecimal digits, of the machine value (32 characters) and then the random value (32 characters), with `Bun.CryptoHasher`.
-5. Use it in the controller identity file as the machine (`bun run trace STO-46` shows the code). No release has a different form of this value, thus write no conversion.
-6. Calculate it in the start sequence after the exclusive write access to the store and before the first connection to a host. A failure ends the start with the code 1 and `Mindhead cannot read the machine value in /etc/machine-id. Next step: give this machine a value, for example with "systemd-machine-id-setup".` There is no other source and no default value.
-7. Never store, print, log or send the machine value. The log can have the identifier.
-
-**Tests**
-
-| Test name | File | Asserts |
-| --- | --- | --- |
-| `STO-46: the same machine gives the same identifier` | `src/controller/installation/machine-id.test.ts` | Two calls with one state directory and one machine value give the same 64 digits. The file `machine-random` has the mode `0600`. |
-| `STO-46: a copied state directory on a different machine gives a different identifier` | same | The test copies the state directory and gives a second machine value. The identifiers differ, and the start of a controller from the copy stops with the message of STO-56 before a connection to a host. |
-| `STO-46: an unreadable machine value stops the start` | same | An absent, an unreadable, an empty and a short file each give `no_machine_value`. The start ends with 1 and the cause, `fake-engine` got no command, and no file `machine-random` is there. |
-| `STO-46: the machine value is not in a file or a message` | same | After a start, the value is absent from each file of the Mindhead directories, the output and the log. |
-
-**Acceptance**
-
-```sh
-bun test src/controller/installation/machine-id.test.ts
-bun run check
-```
-
-Expected: `4 pass`, `0 fail`; exit code 0.
-
-**Done when**
-- [ ] `/etc/machine-id` is named in `machine-id.ts` only, except for the message.
-- [ ] No environment variable or option replaces the machine value.
-
-**Common mistakes.** Tests give `readValue` or a path. Do not add a default for a container without a machine value.
-
-### M6-S4-T12 Read a backup archive safely
+### M6-S4-T11 Read a backup archive safely
 
 - Size: medium
 - Depends on: M6-S4-T07
@@ -538,7 +495,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - [ ] The reader creates no file and no directory.
 - [ ] The tests make bad archives with `tarHeader` and a changed type byte, not with a program.
 
-### M6-S4-T13 Replace the server token and add the demonstration
+### M6-S4-T12 Replace the server token and add the demonstration
 
 - Size: medium
 - Depends on: M6-S4-T04, M6-S4-T06, M6-S4-T09, M6-S4-T10
@@ -584,8 +541,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; five lines `STEP <n> OK` and `
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| CLI-63 | The commands `recover` and `downgrade` do not exist before M6-S5. Each one refuses to start if a controller has the store, before it writes a file. | M6-S5 |
 | CLI-64 | The command `backup` works without a controller and with one. `logs` and `report-fault` are complete in this sprint. | M6-S5 |
+| CLI-65 | `token replace` closes each connection with the old token (THR-7) before it prints the new sign-in link. | M6-S7 |
 
 ## Not by test
 

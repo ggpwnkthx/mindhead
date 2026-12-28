@@ -43,6 +43,7 @@ Write what is done, what is left, and the command that fails now.
 - [ ] M2-S8 Stop, restart and reconciliation
 - [ ] M2-S9 Ownership and takeover
 - [ ] M2-S10 Nested engine
+- [ ] M2-S11 Carried parts of the workspace
 - [ ] M3-S1 Server core
 - [ ] M3-S2 Command line basics
 - [ ] M3-S3 Scripted harness and agent start
@@ -57,6 +58,8 @@ Write what is done, what is left, and the command that fails now.
 - [ ] M3-S12 Removal
 - [ ] M3-S13 Remote host over SSH
 - [ ] M3-S14 Second engine: rootful Docker
+- [ ] M3-S15 Command line output for hosts, projects and workspaces
+- [ ] M3-S16 Carried parts of agents, git and removal
 - [ ] M4-S1 Server state and catalog
 - [ ] M4-S2 Window shell and client state
 - [ ] M4-S3 Pages and addresses
@@ -68,6 +71,8 @@ Write what is done, what is left, and the command that fails now.
 - [ ] M4-S9 Preview
 - [ ] M4-S10 Search and timeline
 - [ ] M4-S11 Accessibility
+- [ ] M4-S12 Pages for hosts, projects and removal, and the Environment view
+- [ ] M4-S13 Carried parts of the window
 - [ ] M5-S1 Agent command
 - [ ] M5-S2 Goals, tasks and attempts
 - [ ] M5-S3 News and interruptions
@@ -79,6 +84,7 @@ Write what is done, what is left, and the command that fails now.
 - [ ] M5-S9 Skill assessment
 - [ ] M5-S10 Templates and saved commands
 - [ ] M5-S11 Schedules
+- [ ] M5-S12 Window parts of orchestration and carried parts
 - [ ] M6-S1 Ports
 - [ ] M6-S2 Devices
 - [ ] M6-S3 Demo mode
@@ -87,6 +93,7 @@ Write what is done, what is left, and the command that fails now.
 - [ ] M6-S6 Performance
 - [ ] M6-S7 Threat model verification
 - [ ] M6-S8 Support levels and status page
+- [ ] M6-S8b Carried parts of the release milestone
 - [ ] M6-S9 Release
 
 ## Task log

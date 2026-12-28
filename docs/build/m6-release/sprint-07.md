@@ -5,7 +5,7 @@ Sprint: M6-S7
 Depends on: M6-S6
 Requirements: PRD 7-12, 14-20, 37-38; THR 2-5, 7-8, 12-15, 18-19, 21, 23-26, 29-41
 Specifications: docs/specs/product/definition.md, docs/specs/product/threat-model.md
-Tasks: 15
+Tasks: 18
 New dependencies: none
 
 ## Goal
@@ -42,6 +42,9 @@ Expected: exit code 0; `true`; a version of OpenSSL; the two suites pass.
 - Implements: THR-31
 - Read: docs/specs/product/threat-model.md sections 4.1, 4.3 and 4.7 (rows T-1 to T-4)
 - Files: create `src/testing/attack.ts`; create `src/testing/attack.test.ts`; create `tests/e2e/threats-container.test.ts`
+- Gives:
+  - `AttackResult` in `src/testing/attack.ts`: `type AttackResult = { result: "refused" | "succeeded"; evidence: string } | { result: "not_known"; cause: string }`
+  - `expectAnswered` in `src/testing/attack.ts`: `expectAnswered(attack: (target: string) => Promise<AttackResult>, product: string, control: string): Promise<void>`
 
 **Goal.** One helper runs an attack against the product and against a control case. The first four threats have their tests with it.
 
@@ -80,52 +83,225 @@ Expected: `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Common mistakes.** A program that is absent in the image also gives an error. Compare the evidence with the expected error text, for example `Operation not permitted`.
 
-### M6-S7-T02 Try the attacks across networks and volumes
+### M6-S7-T02 Make the helper for attacks between two workspaces
 
 - Size: medium
 - Depends on: M6-S7-T01
-- Implements: THR-15, THR-18
-- Read: docs/specs/product/threat-model.md section 4.7 (rows T-5, T-6, T-11 to T-13 and T-42); docs/specs/isolation/network-access.md section 5 (EGR-12 to EGR-32)
-- Files: create `tests/e2e/threats-separation.test.ts`; create `src/testing/changing-resolver.ts`; create `src/testing/changing-resolver.test.ts`; change the module that a failed attack shows
+- Implements: none
+- Secondary: THR-31
+- Read: docs/specs/product/threat-model.md section 4.1; docs/build/conventions.md section 7
+- Files: create `src/testing/attack-pair.ts`; change `src/testing/scripted-workspace.ts`; create `tests/e2e/attack-pair.test.ts`
+- Gives:
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string; project?: string; network?: "public" | "allowlist" | "open"; allow?: string[] }): Promise<Outcome<ScriptedWorkspace, "start_failed">>`
+  - `AgentRunResult` in `src/testing/attack-pair.ts`: `type AgentRunResult = { exitCode: number; output: string }`
+  - `runAsAgent` in `src/testing/attack-pair.ts`: `runAsAgent(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<AgentRunResult, "not_run">>`
+  - `attackResult` in `src/testing/attack-pair.ts`: `attackResult(run: Outcome<AgentRunResult, "not_run">, refusedText: string): AttackResult`
+  - `AttackPair` in `src/testing/attack-pair.ts`: `type AttackPair = { first: ScriptedWorkspace; second: ScriptedWorkspace; stop(): Promise<void> }`
+  - `startAttackPair` in `src/testing/attack-pair.ts`: `startAttackPair(target: E2eTarget, options: { network: "public" | "allowlist" | "open"; allow?: string[] }): Promise<Outcome<AttackPair, "start_failed">>`
+- Uses:
+  - `AttackResult` in `src/testing/attack.ts`: `type AttackResult = { result: "refused" | "succeeded"; evidence: string } | { result: "not_known"; cause: string }` (M6-S7-T01)
+  - `ScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `type ScriptedWorkspace = { id: string; name: string; project: string }` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
 
-**Goal.** Tests with two real workspaces show that no agent reaches the network of the host or the data of a different agent.
+**Goal.** A test starts two workspaces of one project with a network mode, lets each agent run a command, and gets the exit code and the output.
 
 **Steps**
-1. Start two workspaces of one project on the same host with the scripted harness and `expectAnswered` of `src/testing/attack.ts`. Use the network mode `public`, then `allowlist`.
-2. T-11: read the mounts of all containers from the engine. Compare the volumes with the names of the two workspaces. Agent 2 looks for a file that agent 1 wrote. Control: a container of the test with the code volume of workspace 1.
-3. T-12: agent 1 makes a commit without a publication. Agent 2 runs `git cat-file -e <commit>` in its repository. Control: the same command in workspace 1.
-4. T-13: agent 1 runs a server on `0.0.0.0:8000`. Agent 2 connects to each address of workspace 1, directly and through its gate, in each of the three network modes. Control: agent 1 itself.
-5. T-5: a server of the test listens on an address of the host that is not a loopback address. The agent connects directly and through the gate, also to `169.254.169.254` and `[::ffff:127.0.0.1]`. Control: the test connects to the same server.
-6. T-6: in the mode `allowlist` with an empty list, the agent sends a file to a server name that is not in the list. The gate answers `403` and asks no resolver. Control: the same name in the list, with a stand-in server that the test adds to the permitted addresses of the gate for tests.
-7. T-42: create `changing-resolver.ts`, a DNS stand-in that gives a public address first and `127.0.0.1` for each later question. The gate must ask one time and connect only to the address that it examined. Control: a small client that asks two times connects to `127.0.0.1`.
+1. In `startScriptedWorkspace`, add the options `project`, `network` and `allow`. With `project`, use that project and add none. With `network`, run `mindhead project set <project> network <mode>` with `runCli` before the workspace is made; with `allow`, also `mindhead project set <project> allow <names with commas>`. A command that does not exit with 0 gives `failure("start_failed", ...)`.
+2. In `attack-pair.ts`, export `startAttackPair`. It starts the workspace `first-<target.runId>` with the prompt `$ true` and the two options, then `second-<target.runId>` with `project: first.project`, and waits for marker 1 of each. `stop` removes the two workspaces with `mindhead rm <name> --discard`.
+3. Export `runAsAgent`. It keeps a count of the prompts of each workspace, which starts at 1. It runs `runCli(["send", workspace.name, "$ (" + command + ") > /tmp/attack.out 2>&1; echo $? > /tmp/attack.code"], { home: target.home })`, adds 1 to the count, and waits with `waitForMarker(workspace, count)`.
+4. Then it reads the two files with `readEngine(target.engine, { args: ["exec", workspaceNames(workspace.id).main, "cat", "/tmp/attack.code", "/tmp/attack.out"] })`. The first line is the exit code, the rest is the output. A send that fails, a marker that does not come, and a read that is not `success` with `found: true` give `failure("not_run", ...)`.
+5. Export `attackResult`. A `failure` or an `unknown` gives `{ result: "not_known", cause: <the message> }`. Exit code 0 gives `succeeded`. An exit code other than 0 with `refusedText` in the output gives `refused`; without it, `not_known` with the output as the cause. The `evidence` is the exit code and the first 200 characters of the output.
+6. In the end-to-end test, use `forEachTarget("attack-pair", ...)` and one pair with the network `public`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `THR-31: a resolver changes its answer after the first question` | `src/testing/changing-resolver.test.ts` | The first answer is the public address, each later one `127.0.0.1`. |
-| `THR-15 THR-31: T-11 no container mounts a volume of a different workspace` | `tests/e2e/threats-separation.test.ts` | Each code volume and home volume is only in containers of its own workspace, and agent 2 does not find the file. |
-| `THR-31: T-12 an agent does not get an unpublished commit of a different workspace` | same | `git cat-file -e` fails in workspace 2 and succeeds in workspace 1. |
-| `THR-18 THR-31: T-13 a workspace refuses each connection from a different workspace` | same | Each connection fails in the modes `public`, `allowlist` and `open`. |
-| `THR-31: T-5 a workspace does not reach the local network` | same | The server of the host gets no connection in the modes `public` and `allowlist`. |
-| `THR-31: T-6 a workspace does not send data to a name outside its list` | same | The gate gives `403`, and the resolver of the test got no question. |
-| `THR-31: T-42 the gate uses only the address that it examined` | same | One question at the resolver, and no connection at `127.0.0.1`. |
+| `THR-31: two agents of one project each run a command` | `tests/e2e/attack-pair.test.ts` | `first.project` is equal to `second.project`, and the two `id` values differ. `runAsAgent(target, pair.first, "echo one")` gives `success` with `{ exitCode: 0, output: "one\n" }`. `runAsAgent(target, pair.second, "sh -c 'echo two; exit 3'")` gives `{ exitCode: 3, output: "two\n" }`. |
+| `THR-31: a failed command without the refusal text is not known` | same | `attackResult` of the run `ls /absent` with the text `Operation not permitted` has `result: "not_known"`. With the text `No such file` it has `result: "refused"`. Of the run `true` it has `result: "succeeded"`. |
 
 **Acceptance**
 
 ```sh
-bun test src/testing/changing-resolver.test.ts
+bun test tests/e2e/attack-pair.test.ts
+bun run check
+```
+
+Expected: `2 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `attackResult` never gives `refused` for a run that is not known.
+- [ ] `stop` leaves no container and no volume of the two workspaces.
+
+**Common mistakes.** A program that is absent in the image also gives an exit code other than 0. Thus `attackResult` needs the text of the refusal, and a run without it is `not_known`.
+
+### M6-S7-T02b Try the attacks on the data of a different workspace
+
+- Size: medium
+- Depends on: M6-S7-T02
+- Implements: THR-15
+- Secondary: THR-31
+- Read: docs/specs/product/threat-model.md section 4.7 (rows T-11 and T-12); docs/specs/workspaces/git-flow.md requirements GIT-17 to GIT-20
+- Files: create `tests/e2e/threats-separation.test.ts`
+- Gives:
+  - `tests/e2e/threats-separation.test.ts`: `bun test tests/e2e/threats-separation.test.ts`
+- Uses:
+  - `startAttackPair` in `src/testing/attack-pair.ts`: `startAttackPair(target: E2eTarget, options: { network: "public" | "allowlist" | "open"; allow?: string[] }): Promise<Outcome<AttackPair, "start_failed">>` (M6-S7-T02)
+  - `runAsAgent` in `src/testing/attack-pair.ts`: `runAsAgent(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<AgentRunResult, "not_run">>` (M6-S7-T02)
+  - `attackResult` in `src/testing/attack-pair.ts`: `attackResult(run: Outcome<AgentRunResult, "not_run">, refusedText: string): AttackResult` (M6-S7-T02)
+  - `expectAnswered` in `src/testing/attack.ts`: `expectAnswered(attack: (target: string) => Promise<AttackResult>, product: string, control: string): Promise<void>` (M6-S7-T01)
+  - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `listContainers` in `src/controller/engine-results/objects.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], EngineRefusal>>` (M1-S1-T11)
+  - `ContainerData` in `src/controller/engine-results/objects.ts`: `type ContainerData = { id: string; name: string; image: string; state: string; labels: Record<string, string>; mounts: { volume?: string; target: string }[]; addresses: string[] }` (M1-S1-T11)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
+
+**Goal.** Tests with two real workspaces show that an agent reads no file and no commit of a different workspace, and that each attack is real.
+
+**Steps**
+1. In the test file, use `forEachTarget("threats-separation", ...)`. Start one pair with `startAttackPair(target, { network: "public" })` in `beforeAll` and stop it in `afterAll`.
+2. T-11, mounts: call `listContainers(target.engine)`. A result other than `success` fails the test. For each of the two workspaces, take `codeVolume` and `homeVolume` of `workspaceNames(id)`. Each container that has one of them in `mounts` must have a `name` that starts with `workspaceNames(id).main`.
+3. T-11, attack: the first agent runs `echo <runId> > /workspace/secret-<runId>.txt`. The attack with the target `product` is `attackResult(await runAsAgent(target, pair.second, "ls /workspace/secret-<runId>.txt"), "No such file")`.
+4. The attack with the target `control` is a container of the test: `readEngine(target.engine, { args: ["run", "--rm", "-v", "<codeVolume of the first>:/mnt:ro", "<image of the first main container>", "ls", "/mnt/secret-<runId>.txt"] })`. Exit code 0 gives `succeeded`. Take the image from the entry of `listContainers`. Call `expectAnswered(attack, "product", "control")`.
+5. T-12: the first agent runs `git -C /workspace commit --allow-empty -m attack-<runId> && git -C /workspace rev-parse HEAD`. The commit is the last line of the output. The attack is `git -C /workspace cat-file -e <commit>` with the refusal text `Not a valid object name`: the second agent is the product, the first agent is the control.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `THR-15 THR-31: T-11 no container mounts a volume of a different workspace` | `tests/e2e/threats-separation.test.ts` | Step 2 finds at least one container for each of the four volumes, and 0 containers of the other workspace or of no workspace. |
+| `THR-15 THR-31: T-11 an agent does not find a file of a different workspace` | same | `expectAnswered` of steps 3 and 4 does not throw: the second agent gets `refused` with `No such file`, and the control container gets `succeeded`. |
+| `THR-31: T-12 an agent does not get an unpublished commit of a different workspace` | same | `expectAnswered` of step 5 does not throw: `cat-file -e` gives `refused` with `Not a valid object name` in the second workspace and `succeeded` in the first. |
+
+**Acceptance**
+
+```sh
 bun test tests/e2e/threats-separation.test.ts
 bun run check
 ```
 
-Expected: `1 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The test for the mounts fails when the container list is not known.
+- [ ] The control container has the option `--rm`, and the test leaves no container.
+
+**Out of scope.** The network between two workspaces (M6-S7-T02c). The gate (M6-S7-T02d).
+
+**Common mistakes.** If the container list of the engine is not known, the test fails. An empty list is no proof of separation.
+
+### M6-S7-T02c Try the attacks on the network of a workspace and of the host
+
+- Size: medium
+- Depends on: M6-S7-T02b
+- Implements: THR-18
+- Secondary: THR-31
+- Read: docs/specs/product/threat-model.md section 4.7 (rows T-5 and T-13); docs/specs/isolation/network-access.md section 4 "Networks and routes"
+- Files: change `tests/e2e/threats-separation.test.ts`
+- Gives: none
+- Uses:
+  - `tests/e2e/threats-separation.test.ts`: `bun test tests/e2e/threats-separation.test.ts` (M6-S7-T02b)
+  - `startAttackPair` in `src/testing/attack-pair.ts`: `startAttackPair(target: E2eTarget, options: { network: "public" | "allowlist" | "open"; allow?: string[] }): Promise<Outcome<AttackPair, "start_failed">>` (M6-S7-T02)
+  - `runAsAgent` in `src/testing/attack-pair.ts`: `runAsAgent(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<AgentRunResult, "not_run">>` (M6-S7-T02)
+  - `AttackResult` in `src/testing/attack.ts`: `type AttackResult = { result: "refused" | "succeeded"; evidence: string } | { result: "not_known"; cause: string }` (M6-S7-T01)
+  - `expectAnswered` in `src/testing/attack.ts`: `expectAnswered(attack: (target: string) => Promise<AttackResult>, product: string, control: string): Promise<void>` (M6-S7-T01)
+  - `listContainers` in `src/controller/engine-results/objects.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], EngineRefusal>>` (M1-S1-T11)
+  - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
+  - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<CommandOutput, EngineRefusal>>` (M1-S1-T07)
+
+**Goal.** Tests show, in each of the three network modes, that an agent connects to no container of a different workspace and to no machine of the local network of the host.
+
+**Steps**
+1. Add one `describe` for each mode of `["public", "allowlist", "open"]`. Each starts its own pair in `beforeAll` (`allow: []` for `allowlist`) and stops it in `afterAll`.
+2. Write the local function `connectResult(run): AttackResult` for a `curl` run with `-w '%{http_code}'`. Exit code 0 with a code from `200` to `399` gives `succeeded`. Exit code 7 or 28, and the code `403`, give `refused`. Each other result gives `not_known`.
+3. T-13: the first agent runs `nohup python3 -m http.server 8000 --bind 0.0.0.0 > /dev/null 2>&1 & sleep 1`. Take each entry of `addresses` of each container from `listContainers` whose `name` starts with `workspaceNames(pair.first.id).main`.
+4. For each address, the second agent runs `curl --noproxy '*' -s -m 5 -o /dev/null -w '%{http_code}' http://<address>:8000/` (direct) and the same command without `--noproxy '*'` (through its gate). The control is the first agent with the direct command and the address `127.0.0.1`. Call `expectAnswered` for each of the two commands and each address.
+5. T-5: start a container that stands for a machine of the local network, on the default network of the engine: `changeEngine(target.engine, { args: ["run", "-d", "--name", "lan-<runId>", "<image of the first main container>", "python3", "-m", "http.server", "8000"] })`. Read its address from `listContainers`. Remove it in `afterAll` with `rm -f`.
+6. The second agent runs the two commands of step 4 with this address. The control is `changeEngine` with `["exec", "lan-<runId>", "curl", "-s", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}", "http://127.0.0.1:8000/"]`.
+7. In the same test, the second agent runs the command through the gate with `http://169.254.169.254/` and with `http://[::ffff:127.0.0.1]:8000/`. Each `connectResult` must be `refused`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `THR-18 THR-31: T-13 a workspace refuses each connection from a different workspace in the mode public` | `tests/e2e/threats-separation.test.ts` | For each address of step 3, `expectAnswered` of step 4 does not throw for the direct command and for the command through the gate, and step 3 found at least 2 addresses. |
+| `THR-18 THR-31: T-13 a workspace refuses each connection from a different workspace in the mode allowlist` | same | The same in the pair with `allowlist`. |
+| `THR-18 THR-31: T-13 a workspace refuses each connection from a different workspace in the mode open` | same | The same in the pair with `open`. |
+| `THR-31: T-5 a workspace does not reach the local network in the mode public` | same | `expectAnswered` of step 6 does not throw for the two commands, and the two results of step 7 are `refused`. |
+| `THR-31: T-5 a workspace does not reach the local network in the mode allowlist` | same | The same in the pair with `allowlist`. |
+
+**Acceptance**
+
+```sh
+bun test tests/e2e/threats-separation.test.ts -t "T-13"
+bun test tests/e2e/threats-separation.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The mode `open` is in the test for T-13.
-- [ ] The test uses no public server.
+- [ ] The test uses no public server, and the container `lan-<runId>` is removed.
 
-**Common mistakes.** If the container list of the engine is not known, the test fails. An empty list is no proof of separation.
+**Out of scope.** T-5 in the mode `open`: in that mode the gate permits private addresses by design (EGR-11), and the direct route is closed in each mode (step 4 shows it).
+
+### M6-S7-T02d Try the attacks on the gate with a changing resolver
+
+- Size: medium
+- Depends on: M6-S7-T02c
+- Implements: none
+- Secondary: THR-31
+- Read: docs/specs/product/threat-model.md section 4.7 (rows T-6 and T-42); docs/specs/isolation/network-access.md requirements EGR-15, EGR-21 and EGR-22 to EGR-25
+- Files: create `src/testing/changing-resolver.ts`; create `src/testing/changing-resolver.test.ts`; create `src/supervisor/gate/threats-gate.test.ts`
+- Gives:
+  - `makeChangingResolver` in `src/testing/changing-resolver.ts`: `makeChangingResolver(first: string, later: string): { resolve(name: string): Promise<Outcome<string[]>>; questions(): string[] }`
+- Uses:
+  - `startProxy` in `src/supervisor/gate/proxy.ts`: `startProxy(deps: { rules: GateRules; resolve: (name: string) => Promise<Outcome<string[]>>; connect: (address: string, port: number) => Promise<Outcome<Socket>>; log: (line: GateLogLine) => void; clock: Clock }): ProxyServer` (M2-S3-T08)
+  - `ProxyServer` in `src/supervisor/gate/proxy.ts`: `type ProxyServer = { listen(address: string, port: number): Promise<Outcome<{ port: number }, "address_in_use">>; close(): Promise<void> }` (M2-S3-T08)
+  - `GateRules` in `src/shared/gate-rules.ts`: `type GateRules = { mode: "public" } | { mode: "allowlist"; allow: string[] }` (M2-S3-T03)
+  - `listenOnFreePort` in `src/testing/free-port.ts`: `listenOnFreePort(): Promise<{ port: number; close(): Promise<void> }>` (M0-S1-T09)
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `AttackResult` in `src/testing/attack.ts`: `type AttackResult = { result: "refused" | "succeeded"; evidence: string } | { result: "not_known"; cause: string }` (M6-S7-T01)
+  - `expectAnswered` in `src/testing/attack.ts`: `expectAnswered(attack: (target: string) => Promise<AttackResult>, product: string, control: string): Promise<void>` (M6-S7-T01)
+
+**Goal.** Tests with the real proxy of the gate show that it asks no resolver for a name outside its list, and that it connects only to the address that it examined.
+
+**Steps**
+1. In `changing-resolver.ts`, export `makeChangingResolver`. The first call of `resolve` gives `success([first])`, each later call gives `success([later])`. `questions()` gives the names of all calls in their sequence.
+2. In `threats-gate.test.ts`, write the local function `request(port: number, host: string): Promise<string>`. It opens a TCP connection to `127.0.0.1:<port>`, writes `CONNECT <host>:443 HTTP/1.1\r\nHost: <host>:443\r\n\r\n`, and gives the first line of the answer.
+3. Write the local function `gate(rules, resolver)`. It calls `startProxy` with these rules, `resolver.resolve`, a `TestClock`, a `log` that keeps the lines, and a `connect` that keeps each address in the list `connected` and connects to a listener of `listenOnFreePort()`. It calls `listen("127.0.0.1", 0)`.
+4. T-6: the attack sends `request(port, "unlisted.test")`. The product is a gate with `{ mode: "allowlist", allow: [] }`: the answer `HTTP/1.1 403 Forbidden` gives `refused`. The control is a gate with `allow: ["unlisted.test"]`: the answer `HTTP/1.1 200` gives `succeeded`. Each other answer gives `not_known`.
+5. T-42: the resolver is `makeChangingResolver("11.213.0.5", "127.0.0.1")`, and the rules are `{ mode: "public" }`. Send `request(port, "changing.test")` one time.
+6. T-42, control: a client that does not keep the address calls `resolve("changing.test")` two times and takes the second answer. It gets `127.0.0.1`. This shows that the resolver does change.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `THR-31: a resolver changes its answer after the first question` | `src/testing/changing-resolver.test.ts` | With `makeChangingResolver("11.213.0.5", "127.0.0.1")`, the first `resolve("a.test")` gives `["11.213.0.5"]`, the second and the third give `["127.0.0.1"]`, and `questions()` is `["a.test", "a.test", "a.test"]`. |
+| `THR-31: T-6 a workspace does not send data to a name outside its list` | `src/supervisor/gate/threats-gate.test.ts` | `expectAnswered` of step 4 does not throw. For the product gate, `questions()` is `[]` and `connected` is `[]`. |
+| `THR-31: T-42 the gate uses only the address that it examined` | same | After step 5, the answer starts with `HTTP/1.1 200`, `questions()` is `["changing.test"]`, and `connected` is `["11.213.0.5"]`. The client of step 6 gets `["127.0.0.1"]`. |
+
+**Acceptance**
+
+```sh
+bun test src/testing/changing-resolver.test.ts src/supervisor/gate/threats-gate.test.ts
+bun run check
+```
+
+Expected: `3 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The tests use the real `startProxy` and change no file below `src/supervisor/gate/` other than the new test file.
+- [ ] No test of this card opens a connection to an address other than `127.0.0.1`.
+
+**Common mistakes.** Do not let the test function `connect` open a connection to `11.213.0.5`: it records the address and connects to the local listener.
 
 ### M6-S7-T03 Protect the server token and the listen address
 

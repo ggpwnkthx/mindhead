@@ -5,7 +5,7 @@ Do exactly one task of the build plan.
 
 1. Run `git status --short`. If it lists changes that are not yours, stop and report them.
 2. Run `python3 docs/build/tools/plan.py next`.
-3. If the line starts with `TASK`, do the working loop of AGENTS.md for that task, from step 1 to step 11.
+3. If the line starts with `TASK`, do the working loop of AGENTS.md for that task, from step 1 to step 10.
 4. If the line starts with a different word, do what the table "Start of a session" of AGENTS.md says for that word.
 
 Rules for this session:

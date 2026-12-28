@@ -682,8 +682,8 @@ Expected: `2 pass`, `0 fail`; five lines `STEP <n> OK` and the last line `M5-S2 
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| AGC-19 | `--skill` puts the real files of a skill into the workspace of the task. | M5-S8 |
-| AGC-21 | The activity of an agent whose provider is at a usage limit has the provider and the end time. | M5-S6 |
+| AGC-19 | `--skill` puts the real files of a skill into the workspace of the task. | M5-S12 |
+| AGC-21 | The activity of an agent whose provider is at a usage limit has the provider and the end time. | M5-S12 |
 
 ## Not by test
 

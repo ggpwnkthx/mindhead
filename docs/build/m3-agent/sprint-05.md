@@ -3,9 +3,9 @@
 Milestone: M3 agent
 Sprint: M3-S5
 Depends on: M3-S4
-Requirements: DLV 1-49; CLI 21-24
+Requirements: DLV 1-49; CLI 21, 23-24
 Specifications: docs/specs/agents/delivery.md, docs/specs/interfaces/command-line.md
-Tasks: 15
+Tasks: 17
 New dependencies: none
 
 ## Goal
@@ -41,15 +41,24 @@ Expected: exit code 0 for each command; the trace prints `0 requirements without
 - Depends on: none
 - Implements: DLV-1, DLV-13, CLI-21
 - Read: docs/specs/agents/delivery.md section 4 "The harness and its terminal"; docs/specs/interfaces/server-interface.md table 16 row `Delivery` and table 21 row `agent.say`
-- Files: create `src/shared/delivery.ts`; create `src/supervisor/delivery/deliver.ts`; create `src/supervisor/delivery/deliver.test.ts`; create `src/controller/delivery/say.ts`; create `src/cli/commands/messages.ts`; create `tests/e2e/delivery.test.ts`; change `src/controller/server-interface/state.ts` and `src/cli/command.ts` (one line each)
+- Files: create `src/shared/delivery.ts`; create `src/shared/api/messages.ts`; create `src/supervisor/delivery/deliver.ts`; create `src/supervisor/delivery/deliver.test.ts`; create `src/controller/delivery/say.ts`; create `src/cli/commands/messages.ts`; create `tests/e2e/delivery.test.ts`; change `src/controller/server-interface/state.ts`; change `src/cli/command.ts`
+- Gives:
+  - `TellRequest` in `src/shared/delivery.ts`: `type TellRequest = { deliveryId: string; terminal: string; text: string; automatic: boolean; recordCheck: boolean; retry: boolean; authorization?: string }`
+  - `TellAnswer` in `src/shared/delivery.ts`: `type TellAnswer = { status: "submitted" | "refused" | "not-known"; written: "all" | "part" | "none"; reason?: string }`
+  - `agent.say` in `src/shared/api/messages.ts`: `agent.say({ id: string; text: string; force?: string }): Delivery`
+  - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">> }`
+  - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }`
+  - `say` in `src/controller/delivery/say.ts`: `say(controller: Controller, workspaceId: string, text: string, authorization?: string): Promise<Outcome<Delivery, ErrorCode>>`
+  - `agentTerminalId` in `src/controller/delivery/say.ts`: `agentTerminalId(controller: Controller, workspaceId: string): Found<string>`
+  - `MESSAGE_COMMANDS` in `src/cli/commands/messages.ts`: `const MESSAGE_COMMANDS: CommandSpec[]`
 
 **Goal.** `mindhead send <workspace> "<text>"` puts the text into the input field of the harness and submits it.
 
 **Steps**
-1. In `src/shared/delivery.ts`, export the schemas of the link request `agent.tell`: `{ deliveryId: string; terminal: string; text: string; automatic: boolean; recordCheck: boolean; retry: boolean; authorization?: string }` and of its answer: `{ status: "submitted" | "refused" | "not-known"; written: "all" | "part" | "none"; reason?: string }` (LNK-22). Export the methods `agent.say` and the type `Delivery` of table 16.
-2. In `deliver.ts`, export `class Deliveries` with `tell(request): Promise<TellAnswer>`. If `isReadyForInput` of `src/supervisor/agent-status/machine.ts` is `false`, answer `refused`, `none` and the agent state as the reason. The supervisor registers `agent.tell` in its request table (to find it, `bun run trace LNK-2` prints the test file adjacent to it).
+1. In `src/shared/delivery.ts`, export the schemas of the link request `agent.tell`: `{ deliveryId: string; terminal: string; text: string; automatic: boolean; recordCheck: boolean; retry: boolean; authorization?: string }` and of its answer: `{ status: "submitted" | "refused" | "not-known"; written: "all" | "part" | "none"; reason?: string }` (LNK-22). Export the type `Delivery` of table 16. In `src/shared/api/messages.ts`, define the method `agent.say` with `defineMethod`; its parameter `force` goes into the field `authorization` of the link request.
+2. In `deliver.ts`, export `DeliveryDeps` and `class Deliveries` with `tell(request): Promise<TellAnswer>`. The supervisor makes the one instance with the state of the present agent run, the identifier of its terminal, and the write function of that terminal; a test gives its own three functions. If `isReadyForInput` of `src/supervisor/agent-status/machine.ts` is `false`, answer `refused`, `none` and the agent state as the reason. The supervisor registers `agent.tell` in its request table (to find it, `bun run trace LNK-2` prints the test file adjacent to it).
 3. Write the text as one bracketed paste: `ESC [ 200 ~`, the text, `ESC [ 201 ~`. Remove each ESC character from the text first, because the end mark in a text ends the paste. Wait until the terminal took the bytes, then write `Enter` (0x0D) separately.
-4. In `say.ts`, export `say(controller, workspaceId, text, authorization?): Promise<Outcome<Delivery, ErrorCode>>` and the handler of `agent.say` (class `delivery`). Make the delivery identifier with 32 hexadecimal digits from `IdSource`, store it, then send `agent.tell` with the agent terminal of the present agent run.
+4. In `say.ts`, export `say(controller, workspaceId, text, authorization?): Promise<Outcome<Delivery, ErrorCode>>` and the handler of `agent.say` (class `delivery`). Make the delivery identifier with 32 hexadecimal digits from `IdSource`, store it, then send `agent.tell` with the agent terminal of the present agent run. Export `agentTerminalId`, which gives the identifier of that terminal, or `ABSENT` for a workspace without a running agent.
 5. `submitted` gives `sent`. `refused` in the state `working` or `starting` puts nothing into the terminal and gives `failed` with the cause here; T10 makes it wait in the queue. An answer that is lost gives `maybe`.
 6. In `messages.ts`, export `MESSAGE_COMMANDS` with `send <workspace> "<text>" [--force]` and `say <workspace> "<text>"`. Print the result with `messageResult` of `src/cli/output.ts`. Until T04, `--force` gives a failure.
 
@@ -85,6 +94,10 @@ Expected: each test command prints `0 fail`, and its list has the 4 tests of thi
 - Implements: DLV-3, DLV-4, DLV-5, DLV-7, DLV-9, DLV-44
 - Read: docs/specs/agents/delivery.md section 4 "Delivery identity and retries"
 - Files: create `src/supervisor/delivery/record.ts`; create `src/supervisor/delivery/record.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/delivery/deliver.test.ts`
+- Gives:
+  - `DeliveryEntry` in `src/supervisor/delivery/record.ts`: `type DeliveryEntry = { id: string; stage: "attempt" | "submitted"; at: number }`
+  - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Promise<Outcome<true, "not-saved">>; submitted(id: string): Promise<Outcome<true, "not-saved">>; restore(id: string): void }`
+  - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord }`
 
 **Goal.** The supervisor knows after its own restart which deliveries it submitted.
 
@@ -129,6 +142,10 @@ Expected: each test command prints `0 fail`, and its list has the 5 tests of thi
 - Implements: DLV-6, DLV-8, DLV-41
 - Read: docs/specs/agents/delivery.md section 4 "Delivery identity and retries"
 - Files: change `src/shared/delivery.ts`; change `src/supervisor/delivery/record.ts`; change `src/supervisor/delivery/record.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/delivery/deliver.test.ts`
+- Gives:
+  - `TellRequest` in `src/shared/delivery.ts`: `type TellRequest = { deliveryId: string; terminal: string; text: string; automatic: boolean; recordCheck: boolean; retry: boolean; authorization?: string; keep?: string[] }`
+  - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Promise<Outcome<true, "not-saved">>; submitted(id: string): Promise<Outcome<true, "not-saved">>; restore(id: string): void; prune(keep: ReadonlySet<string>): void }`
+  - `KEPT_DELIVERIES` in `src/supervisor/delivery/record.ts`: `const KEPT_DELIVERIES = 500`
 
 **Goal.** The supervisor recognizes a repeat, waits for the first request, and says "not known" when it cannot tell what occurred.
 
@@ -164,43 +181,161 @@ Expected: each test command prints `0 fail`, and its list has the 3 tests of thi
 
 - Size: medium
 - Depends on: M3-S5-T03
-- Implements: DLV-16, DLV-17, DLV-18, DLV-19
-- Read: docs/specs/agents/delivery.md section 4 "The harness and its terminal"; docs/specs/interfaces/command-line.md section 4 "Confirmation and force"
-- Files: create `src/supervisor/delivery/input-check.ts`; create `src/supervisor/delivery/input-check.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/controller/delivery/say.ts`; change `src/cli/commands/messages.ts`; change `tests/e2e/delivery.test.ts`
+- Implements: DLV-16, DLV-18, DLV-19
+- Secondary: DLV-17
+- Read: docs/specs/agents/delivery.md section 4 "The harness and its terminal"
+- Files: create `src/supervisor/delivery/input-check.ts`; create `src/supervisor/delivery/input-check.test.ts`; change `src/supervisor/delivery/deliver.ts`; change `src/supervisor/delivery/deliver.test.ts`
+- Gives:
+  - `InputRefusal` in `src/supervisor/delivery/input-check.ts`: `type InputRefusal = "prompt-open" | "state-unknown" | "not-idle" | "other-terminal"`
+  - `checkInput` in `src/supervisor/delivery/input-check.ts`: `checkInput(state: MachineState, request: { authorization?: string }, terminalId: string): Outcome<true, InputRefusal>`
+- Uses:
+  - `MachineState` in `src/supervisor/agent-status/machine.ts`: `type MachineState = { state: AgentState; source: StatusSource; since: number; prompts: string[]; background: number; message?: string; cause?: string; event?: StatusSignal; record?: StatusSignal; activeSince?: number; lastOutput?: number }` (M3-S4-T03)
+  - `isReadyForInput` in `src/supervisor/agent-status/machine.ts`: `isReadyForInput(state: MachineState): boolean` (M3-S4-T02)
+  - `TellRequest` in `src/shared/delivery.ts`: `type TellRequest = { deliveryId: string; terminal: string; text: string; automatic: boolean; recordCheck: boolean; retry: boolean; authorization?: string; keep?: string[] }` (M3-S5-T03)
+  - `TellAnswer` in `src/shared/delivery.ts`: `type TellAnswer = { status: "submitted" | "refused" | "not-known"; written: "all" | "part" | "none"; reason?: string }` (M3-S5-T01)
+  - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord }` (M3-S5-T02)
+  - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }` (M3-S5-T01)
+  - `DeliveryRecord` in `src/supervisor/delivery/record.ts`: `class DeliveryRecord { load(): Promise<Outcome<true, "not-readable">>; get(id: string): Found<DeliveryEntry>; attempt(id: string): Promise<Outcome<true, "not-saved">>; submitted(id: string): Promise<Outcome<true, "not-saved">>; restore(id: string): void; prune(keep: ReadonlySet<string>): void }` (M3-S5-T03)
 
-**Goal.** A text goes into a terminal with a question or an unknown state only with the input authorization of a person for exactly this terminal.
+**Goal.** The supervisor writes a text into the agent terminal at a question, or in an unknown state, only with the input authorization for exactly this terminal.
 
 **Steps**
-1. In `input-check.ts`, export `checkInput(run: AgentRun, request, terminalId: string): Outcome<true, "prompt-open" | "state-unknown" | "not-idle" | "other-terminal">`. The terminal identifier of the agent contains the run identifier, thus a new agent terminal has a new identifier.
-2. Without `authorization`: `waiting` gives `prompt-open`, `unknown` gives `state-unknown`. With `automatic: true`, each state other than `idle` gives `not-idle`. A person can send a text during `working` only with an authorization; without one it waits in the queue (T10).
-3. With `authorization`: it must be equal to the identifier of the present agent terminal, else `other-terminal`. Then the state is not examined.
-4. Call `checkInput` immediately before the paste (DLV-18) and again immediately before `Enter` (DLV-19). There is no `await` between the check and the write. A refusal before `Enter` answers `refused` with `part`.
-5. In `say.ts`, map `prompt-open` and `state-unknown` to the error `harness-prompt-open` with the text of the question as a quote and the identifier of the terminal in the message.
-6. `send --force` reads the identifier of the agent terminal and the question from `state`, prints the question on standard error, and sends the identifier as `force`. An agent terminal that changed after this read gives a refusal.
+1. In `input-check.ts`, export `InputRefusal` and the pure function `checkInput`. `terminalId` is the identifier of the present agent terminal. It contains the run identifier, thus a new agent run has a new identifier.
+2. With `request.authorization`: give `success(true)` if it is equal to `terminalId`, else `failure("other-terminal", "The input authorization is for a different terminal.")`. Do not examine the state.
+3. Without it, examine `state.state`: `waiting` gives `failure("prompt-open", "The harness shows a question.")`, and `unknown` gives `failure("state-unknown", "The agent state is not known.")`. Each other state for which `isReadyForInput(state)` is `false` gives `failure("not-idle", "The agent is not idle.")`. Else give `success(true)`.
+4. In `Deliveries.tell`, remove the direct call of `isReadyForInput`. Call `checkInput(deps.state(), request, id)` immediately before the write of the paste (DLV-18), where `id` is `deps.terminalId()`. If `id` is `undefined`, or at a `failure`, answer `{ status: "refused", written: "none", reason }` with the reason of the failure, or `not-idle` without a terminal.
+5. Call `checkInput` with new values of `deps.state()` and `deps.terminalId()` again after the write of the paste ended and immediately before the write of `Enter` (DLV-19). At a `failure`, do not write `Enter`, call `deps.record.restore(request.deliveryId)`, and answer `{ status: "refused", written: "part", reason }`.
+6. Put no `await` between a call of `checkInput` and the call of `deps.write` that follows it.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DLV-16: at a question or in unknown nothing is written` | `src/supervisor/delivery/input-check.test.ts` | `waiting` and `unknown` without an authorization give no byte in the terminal. |
-| `DLV-17: an authorization applies only to its terminal` | same | The authorization for the first terminal, after a new agent run with a question, gives `other-terminal` and no byte. |
-| `DLV-18: a question before the text stops the text` | same | The state changes to `waiting`, and in a second run to `unknown`, after the request arrived and before the paste. No byte is written. |
-| `DLV-19: a question after the text stops Enter` | same | The state changes, in the same two ways, during the paste. The terminal has the text and no 0x0D. The answer has `part`. |
-| `DLV-16 DLV-17: send --force answers the question of the harness` | `tests/e2e/delivery.test.ts` | At `$ !ask go`, `send demo y` exits with 1 and names the question. `send demo y --force` gives `answer: y`. |
+| `DLV-16: checkInput refuses at a question and in unknown` | `src/supervisor/delivery/input-check.test.ts` | Without an authorization and with the terminal `t1`: the state `waiting` gives `failure` with `prompt-open`, `unknown` gives `state-unknown`, `working` gives `not-idle`, and `idle` with the source `event` gives `success`. |
+| `DLV-17: an authorization applies only to its terminal` | same | In the state `waiting`, `{ authorization: "t1" }` with the terminal `t1` gives `success`, and with the terminal `t2` it gives `failure` with `other-terminal`. |
+| `DLV-16: a refused request writes no byte` | `src/supervisor/delivery/deliver.test.ts` | A `Deliveries` whose `state()` gives `waiting`: `tell` answers `{ status: "refused", written: "none", reason: "prompt-open" }`, and the test function `write` was called 0 times. |
+| `DLV-18: a question before the text stops the text` | same | The test changes the state from `idle` to `waiting` after it made the `Deliveries` and before `tell`. The answer has `written: "none"`, and `write` was called 0 times. The same with `unknown` gives the reason `state-unknown`. |
+| `DLV-19: a question after the text stops Enter` | same | The test function `write` sets the state to `waiting` when it gets the paste. The answer is `{ status: "refused", written: "part", reason: "prompt-open" }`, `write` was called 1 time, no written byte is 0x0D, and `record.get` of the identifier gives `found: false`. |
 
 **Acceptance**
 
 ```sh
-bun test src/supervisor/delivery/input-check.test.ts
+bun test src/supervisor/delivery/input-check.test.ts src/supervisor/delivery/deliver.test.ts
+bun run check
+```
+
+Expected: `14 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] `checkInput` runs two times for each delivery that the supervisor submits.
+- [ ] `deliver.ts` does not call `isReadyForInput` directly.
+- [ ] `input-check.ts` imports nothing that writes or waits.
+
+**Out of scope.** The error for the person (M3-S5-T04b). The option `--force` (M3-S5-T04c). The wait in the queue for a working agent (M3-S5-T10).
+
+**Common mistakes.** Do not read the state one time and keep it in a variable for the two checks: the second check must read a new state. An authorization is the identifier of a terminal, never a Boolean value.
+
+### M3-S5-T04b Give the person the question and apply an authorization to one terminal
+
+- Size: small
+- Depends on: M3-S5-T04
+- Implements: DLV-17
+- Secondary: DLV-16
+- Read: docs/specs/interfaces/server-interface.md section "Types" (the sentence on the parameter `force`) and the table of error codes, row `harness-prompt-open`
+- Files: change `src/controller/delivery/say.ts`; create `src/controller/delivery/say.test.ts`
+- Gives:
+  - `refusalError` in `src/controller/delivery/say.ts`: `refusalError(reason: string, terminalId: string, question: string | undefined): Outcome<never, "harness-prompt-open">`
+- Uses:
+  - `say` in `src/controller/delivery/say.ts`: `say(controller: Controller, workspaceId: string, text: string, authorization?: string): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T01)
+  - `agentTerminalId` in `src/controller/delivery/say.ts`: `agentTerminalId(controller: Controller, workspaceId: string): Found<string>` (M3-S5-T01)
+  - `TellAnswer` in `src/shared/delivery.ts`: `type TellAnswer = { status: "submitted" | "refused" | "not-known"; written: "all" | "part" | "none"; reason?: string }` (M3-S5-T01)
+  - `InputRefusal` in `src/supervisor/delivery/input-check.ts`: `type InputRefusal = "prompt-open" | "state-unknown" | "not-idle" | "other-terminal"` (M3-S5-T04)
+  - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>` (M3-S4-T07)
+  - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
+
+**Goal.** A person whose text was refused at a question gets the question and the terminal, and an authorization for an ended terminal reaches no supervisor.
+
+**Steps**
+1. In `say`, when `authorization` has a value, compare it with `agentTerminalId(controller, workspaceId)` before the link request. If no agent terminal is found or the two differ, send nothing and return `refusalError("other-terminal", authorization, undefined)` (DLV-17).
+2. Export `refusalError`. The message is, by `reason`: for `prompt-open` the text `The harness asks: "<question>". Terminal: <terminalId>.`; for `state-unknown` the text `The agent state is not known. Terminal: <terminalId>.`; for `other-terminal` the text `The input authorization is for a terminal that is not the present agent terminal.`
+3. The question is text from outside: make it with `stripControlCharacters(outsideText(question, "agent"))`, replace each `"` by `'`, and cut it after 200 characters. Without a question, write `The harness asks a question.` in place of the first sentence.
+4. In `say`, when the answer of `agent.tell` is `refused` with the reason `prompt-open`, `state-unknown` or `other-terminal`, return `refusalError` with that reason, the identifier of the agent terminal, and `message` of `lastAgentStatus(workspaceId)` if the status is found.
+5. Leave the reason `not-idle` as M3-S5-T01 made it: the `Delivery` has `status: "failed"` and the cause.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `DLV-17: an authorization for a different terminal sends no request` | `src/controller/delivery/say.test.ts` | With the agent terminal `t2`, `say(controller, id, "y", "t1")` gives `failure` with the reason `harness-prompt-open`, and the recording link got 0 requests `agent.tell`. |
+| `DLV-17: an authorization for the present terminal goes to the supervisor` | same | With the agent terminal `t2`, `say(controller, id, "y", "t2")` sends one `agent.tell` with `authorization: "t2"`. |
+| `DLV-16: the refusal has the question and the terminal` | same | `refusalError("prompt-open", "t2", "run\u001b[31m \"it\"?")` has the message `The harness asks: "run[31m 'it'?". Terminal: t2.` |
+| `DLV-16: an unknown state has its own text` | same | `refusalError("state-unknown", "t2", undefined)` has the message `The agent state is not known. Terminal: t2.` |
+
+**Acceptance**
+
+```sh
+bun test src/controller/delivery/say.test.ts
+bun run check
+```
+
+Expected: `4 pass`, `0 fail`; exit code 0.
+
+**Done when**
+- [ ] The text of the message that the person sent is in no error and in no log.
+- [ ] `say.ts` has no second place that makes the error `harness-prompt-open`.
+
+**Out of scope.** The option `--force` of the command line (M3-S5-T04c). The same error for `queue.send` (M3-S5-T10).
+
+### M3-S5-T04c Answer a question of the harness with send --force
+
+- Size: small
+- Depends on: M3-S5-T04b
+- Implements: none
+- Secondary: DLV-16, DLV-17
+- Read: docs/specs/interfaces/command-line.md section 4 "Confirmation and force"; docs/build/conventions.md section 7
+- Files: change `src/cli/commands/messages.ts`; change `tests/e2e/delivery.test.ts`
+- Gives:
+  - `mindhead send` in `src/cli/commands/messages.ts`: `mindhead send <workspace> <text> [--force]`
+- Uses:
+  - `MESSAGE_COMMANDS` in `src/cli/commands/messages.ts`: `const MESSAGE_COMMANDS: CommandSpec[]` (M3-S5-T01)
+  - `agent.say` in `src/shared/api/messages.ts`: `agent.say({ id: string; text: string; force?: string }): Delivery` (M3-S5-T01)
+  - `state` in `src/shared/api/state.ts`: `state({}): { revision: number; hosts: Host[]; projects: Project[]; workspaces: Workspace[] }` (M3-S1-T10)
+  - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
+  - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+
+**Goal.** `mindhead send <workspace> <text> --force` shows the question that the person answers, and sends the text with the identifier of the terminal that the command saw.
+
+**Steps**
+1. In the `run` of `send` with `--force`, call the method `state` first and take the workspace. The agent terminal is the entry of `terminals` with `kind: "agent"` and `running: true`.
+2. Without such an entry, call nothing more and fail with the text `The workspace <name> has no running agent.` and the exit code 1.
+3. Write one line to standard error before the call: `The harness asks: "<agent.message>"` if `agent.state` is `waiting` and `agent.message` is there, `The agent state is not known.` if `agent.state` is `unknown`, and no line in each other state.
+4. Call `agent.say` with `{ id, text, force: <the id of the terminal entry> }`. Remove the failure that M3-S5-T01 gave for `--force`.
+5. Without `--force`, call `agent.say` without `force`, as before. The error `harness-prompt-open` goes to standard error in the error form of the command line, with the exit code 1.
+6. In the end-to-end test, start a workspace with `startScriptedWorkspace(target, { prompt: "$ !ask go", name: "demo" })` in `forEachTarget("delivery", ...)`, and wait with `waitForText(workspace, "? go [y/n]")`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `DLV-16: send without --force at a question is refused` | `tests/e2e/delivery.test.ts` | After step 6, `runCli(["send", "demo", "y"])` has `exitCode` 1, its `stderr` contains `The harness asks: "go"`, and `waitForText(workspace, "answer:", 2000)` gives `failure` with `not_seen`. |
+| `DLV-16 DLV-17: send --force answers the question of the harness` | same | After step 6, `runCli(["send", "demo", "y", "--force"])` has `exitCode` 0 and its `stderr` contains `The harness asks: "go"`. Then `waitForText(workspace, "answer: y")` gives `success`. |
+
+**Acceptance**
+
+```sh
 bun test tests/e2e/delivery.test.ts
 bun run check
 ```
 
-Expected: each test command prints `0 fail`, and its list has the 5 tests of this card; `bun run check` exits with 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
-- [ ] `checkInput` runs two times for each delivery without an authorization.
 - [ ] `--force` sends the identifier of a terminal and not a Boolean value.
+- [ ] The command reads `state` only with `--force`.
+
+**Common mistakes.** Do not take the terminal identifier from an earlier call or from a file: read `state` in the same run of the command, so that a new agent run gives a refusal and not an answer to a different question.
 
 ### M3-S5-T05 Find the previous text in the input field
 
@@ -665,12 +800,11 @@ Expected: the script prints five lines `STEP <n> OK` and `M3-S5 DEMO PASSED`; `b
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| CLI-22 | `template` lists the templates, and `new` and `send` put values into their text. There are no templates before M5-S10. | M5-S10 |
-| CLI-23 | An entry that the window deleted makes the position of the CLI old. | M4-S6 |
+| CLI-23 | An entry that the window deleted makes the position of the CLI old. | M4-S13 |
 | DLV-29 | News of a real task go to the orchestrator in one delivery. | M5-S3 |
 | DLV-36 | A report of an agent is a quote in the news. | M5-S3 |
 | DLV-45 | A real end of a usage limit and a limit try start one delivery. | M5-S6 |
-| DLV-48 | An agent, its orchestrator and its parent send an authorization with the agent command. | M5-S1 |
+| DLV-48 | An agent, its orchestrator and its parent send an authorization with the agent command. | M5-S12 |
 
 ## Not by test
 

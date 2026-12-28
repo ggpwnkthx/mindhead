@@ -2,7 +2,7 @@
 
 Milestone: M6 release
 Sprint: M6-S1
-Depends on: M5-S11
+Depends on: M5-S12
 Requirements: CLI 30; PRT 1-18, 20-39
 Specifications: docs/specs/interfaces/command-line.md, docs/specs/workspaces/ports.md
 Tasks: 15

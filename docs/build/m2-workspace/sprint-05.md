@@ -3,7 +3,7 @@
 Milestone: M2 workspace
 Sprint: M2-S5
 Depends on: M2-S4
-Requirements: CMP 5-10, 18-19; TRN 27-42, 56-60, 64-65; LNK 1-8, 10-14, 37-40
+Requirements: CMP 5-8, 10, 18-19; TRN 27-42, 56-60, 64-65; LNK 1-8, 10-14, 37-40
 Specifications: docs/specs/controller/components.md, docs/specs/hosts/transport.md, docs/specs/interfaces/link-messages.md
 Tasks: 15
 New dependencies: @xterm/headless (the present screen of a terminal in the supervisor), @xterm/addon-serialize (the text of this screen for a new client)
@@ -657,15 +657,14 @@ Expected: five lines `STEP <n> OK` and the last line `M2-S5 DEMO PASSED`; exit c
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
 | CMP-7 | The events of the test runs. The agent state comes in M3-S4 and the repository changes come in M4-S7. | M4-S8 |
-| CMP-9 | The agent command sends its requests through the guest socket. The command does not exist before that sprint. | M5-S1 |
 | TRN-57 | The terminal in the window shows that the link closed. | M4-S5 |
-| TRN-65 | The command line tells the person to start the workspace again. | M3-S2 |
-| LNK-2 | The operations of the catalog rows that have `notReady`. The device methods are the last ones. | M6-S2 |
-| LNK-3 | The data or the receipt of the catalog rows that have `notReady`. | M6-S2 |
+| TRN-65 | The command line tells the person to start the workspace again. | M3-S15 |
+| LNK-2 | The operations of the catalog rows that have `notReady`. The device methods are the last ones. | M6-S8b |
+| LNK-3 | The data or the receipt of the catalog rows that have `notReady`. | M6-S8b |
 | LNK-11 | The window tells that a function is not available. | M6-S2 |
-| LNK-13 | The window refuses to save a file without the version check. | M4-S7 |
+| LNK-13 | The window refuses to save a file without the version check. | M4-S13 |
 | LNK-14 | The answer of a real supervisor with a nested engine. | M2-S10 |
-| LNK-39 | The window tells the person one time to start the workspace again. | M4-S4 |
+| LNK-39 | The window tells the person one time to start the workspace again. | M4-S13 |
 
 ## Not by test
 

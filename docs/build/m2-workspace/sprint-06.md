@@ -3,7 +3,7 @@
 Milestone: M2 workspace
 Sprint: M2-S6
 Depends on: M2-S5
-Requirements: CMP 23-27; TRN 43-49; LNK 15-30, 32-36, 41-43
+Requirements: CMP 23-27; TRN 43-49; LNK 15-29, 32-36, 41-43
 Specifications: docs/specs/controller/components.md, docs/specs/hosts/transport.md, docs/specs/interfaces/link-messages.md
 Tasks: 15
 New dependencies: none
@@ -685,15 +685,14 @@ Expected: five lines `STEP <n> OK` and the last line `M2-S6 DEMO PASSED`; the tr
 
 | Requirement | What is left | Target sprint |
 | --- | --- | --- |
-| LNK-21 | A client tells the person to look at the terminal after an input without an answer. | M3-S5 |
+| LNK-21 | A client tells the person to look at the terminal after an input without an answer. | M3-S16 |
 | LNK-22 | The answer of `agent.tell` tells all, a part or none. | M3-S5 |
 | LNK-26 | The text of a completed turn goes into the store with the agent as its source, and has no effect on a workspace. | M3-S4 |
-| LNK-29 | `repo.discard` and `repo.restore` make a real undo point and then change the files. | M4-S7 |
-| LNK-30 | The three login requests come in M3-S7. Each one refuses a request without a known scope. | M3-S7 |
+| LNK-29 | `repo.discard` and `repo.restore` make a real undo point and then change the files. | M4-S13 |
 | LNK-32 | `agent.wait` and `agent.answered` answer after 20 seconds that there is no result. | M5-S1 |
 | LNK-36 | The controller keeps the report of a child agent until `agent.got`. | M5-S1 |
-| LNK-41 | A snapshot of a repository with much Git LFS data sends its progress at least every 30 seconds. | M3-S11 |
-| LNK-42 | A snapshot without progress for 3 minutes is a failed snapshot, and no volume goes away. | M3-S11 |
+| LNK-41 | A snapshot of a repository with much Git LFS data sends its progress at least every 30 seconds. | M3-S16 |
+| LNK-42 | A snapshot without progress for 3 minutes is a failed snapshot, and no volume goes away. | M3-S16 |
 | CMP-25 | The end of a terminal WebSocket of a window does not end the terminal. | M4-S5 |
 
 ## Not by test
