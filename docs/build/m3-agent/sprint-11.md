@@ -694,7 +694,7 @@ Expected: `8 pass`, `0 fail`; `5 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }`
   - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed">>`
 - Uses:
-  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands | AgentStep): StartStep[]` (M3-S3-T03)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands | AgentStep, extras?: StartExtras): StartStep[]` (M3-S7-T14)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects }` (M3-S11-T08b)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
@@ -1203,7 +1203,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
-  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands | AgentStep): StartStep[]` (M3-S3-T03)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands | AgentStep, extras?: StartExtras): StartStep[]` (M3-S7-T14)
   - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord // zod: id, name, projectId, hostId, state, mirror: string; at: number; by: RecordActor; why?, taskId?, saved?, confirmedLoss?: string; omitted: OmittedItem[]; lossConfirmed, hostLost: boolean; report?: SnapshotReport` (M3-S11-T11)
   - `sendLfsObjects` in `src/controller/git-flow/collect-lfs.ts`: `sendLfsObjects(deps: LifecycleDeps, workspaceId: string, pointers: LfsPointer[]): Promise<Outcome<true>>` (M3-S10-T08)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
@@ -1211,7 +1211,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `RepositoryInit` in `src/shared/link/catalog.ts`: `type RepositoryInit = { branch: string; base: string; mainBranch: string; authorName?: string; authorEmail?: string; prepare?: boolean; recovery?: SnapshotReport }` (M3-S11-T14)
-  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { projectId: string; hostId: string; name?: string; taskPrompt: string; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }` (M3-S2-T08)
+  - `CreateInput` in `src/controller/lifecycle/create-workspace.ts`: `type CreateInput = { id?: string; projectId: string; hostId: string; name?: string; taskPrompt: string; role?: WorkspaceRecord["role"]; parentId?: string; branch?: string; base?: string; values?: Partial<WorkspaceValues>; known?: KnownValues; operation?: string }` (M3-S2-T08)
 
 **Goal.** The start of a workspace that comes from saved work puts this work into its code volume, and a failure starts no agent.
 
@@ -1228,7 +1228,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SNP-66: a copy that stops shows its cause and starts no agent` | `src/controller/snapshot/recover-work.test.ts` | On `makeLifecycleBench`, `access` of `deps.hostOf` has a program that prints `no space` on standard error and exits with 1. The workspace gets the state `error`, its `explanation.text` contains `no space`, and the supervisor received no `term.open`. |
+| `SNP-66: a copy that stops shows its cause and starts no agent` | `src/controller/snapshot/recover-work.test.ts` | On `makeLifecycleBench`, `access` of `deps.hostOf` has a program that prints `no space` on standard error and exits with 1. The workspace gets the state `error`, its `explanation` contains `no space`, and the supervisor received no `term.open`. |
 | `SNP-66: a copy with a lost answer starts no agent` | same | The program of `access` gives no answer until the limit of the `TestClock`. The supervisor received no `term.open`. |
 | `SNP-66: a refused recovery starts no agent` | same | The supervisor answers `repo.init` with the error `recovery_failed`. The state is `error`, and no `term.open` was received. |
 | `SNP-64: a removal record without saved work is refused` | same | The result is `failure` with the reason `no_saved_work`, and the store has no new workspace record. |

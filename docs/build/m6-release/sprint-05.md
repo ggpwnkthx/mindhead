@@ -142,7 +142,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SCHEMA_RELEASES` in `src/controller/installation/releases.ts`: `const SCHEMA_RELEASES: readonly SchemaRelease[]`
   - `upgradePath` in `src/controller/installation/releases.ts`: `upgradePath(storeSchema: number, version: string, releases: readonly SchemaRelease[]): Outcome<true, "too_old" | "newer">`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
   - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
@@ -201,7 +201,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string; version?: string }): Promise<number> // the exit code of bun build --compile`
 - Uses:
   - `buildProgram` in `scripts/build.ts`: `buildProgram(entry: string, outfile: string, options?: { platform?: string }): Promise<number> // the exit code of bun build --compile` (M6-S5-T01)
-  - `package.json` in `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
+  - `package.json`: `the package file, with "version": "0.1.0" and the scripts typecheck, lint, format, test, test:e2e, test:browser, build, trace and check` (M0-S1-T01)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `PROTOCOL` in `src/shared/link/protocol.ts`: `const PROTOCOL: ProtocolSupport` (M2-S5-T08)
   - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer; refused?: HelloRefused }` (M2-S9-T04b)
@@ -340,7 +340,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: ControllerStartOptions & { onMigration?(from: number, to: number): void; migrations?: readonly Migration[] }): Promise<Outcome<Controller, string>>`
   - `ControllerStartOptions` in `src/controller/components/start-controller.ts`: `type ControllerStartOptions = { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[]; }`
 - Uses:
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
   - `readStoreRows` in `src/controller/store/read-only-store.ts`: `readStoreRows(stateDirectory: string): Outcome<{ schema: number; good: Map<string, StoredRecord<unknown>[]>; bad: BadRecord[] }, "absent" | "not_readable"> // opens the store read-only, never writes` (M6-S4-T07b)
   - `CONTROLLER_SCHEMA_VERSION` in `src/controller/store/store.ts`: `const CONTROLLER_SCHEMA_VERSION = 1` (M0-S2-T01b)

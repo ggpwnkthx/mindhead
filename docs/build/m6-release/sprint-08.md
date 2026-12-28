@@ -455,7 +455,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `readCrew` in `src/controller/supervision/crew.ts`: `readCrew(ctx: AgentCommandContext, projectId: string): Crew` (M5-S2-T04)
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
   - `PROJECT_SETTINGS` in `src/shared/project-settings.ts`: `const PROJECT_SETTINGS: readonly ProjectSetting[]` (M1-S5-T05)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `runInProcess` in `src/testing/agent-bench.ts`: `runInProcess(workspace: string, argv: string[], env?: Record<string, string>): Promise<{ exitCode: number; stdout: string; stderr: string }> // a member of AgentBench` (M5-S1-T01b)
 
 **Goal.** A new project uses a `supported` harness, and an orchestrator gets an `experimental` one only with the permission of the person.

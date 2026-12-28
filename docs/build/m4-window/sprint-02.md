@@ -259,7 +259,7 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `useConnection` in `src/window/client-state/client-store.ts`: `useConnection(): ConnectionStatus`
   - `StateConnection` in `src/window/client-state/state-connection.ts`: `class StateConnection { constructor(env: WindowEnvironment, store: ClientStore); start(): void; stop(): void }`
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }`
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }`
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }`
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }`
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult`
 - Uses:
@@ -277,8 +277,9 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 3. Export `WindowParts`, `WindowContext`, `useWindow` (a `Bug` without a provider), and the hooks `useObjects`, `useObject` and `useConnection` with `useSyncExternalStore`.
 4. In `state-connection.ts`, export `StateConnection`. `start` sends `POST /api/hello` with `API_VERSIONS`, opens `/ws/events?version=<n>&client=<id>` with the protocols `mindhead` and the token, and sends `StateCopy.follow()` first. The client identifier is 32 hexadecimal digits from `ids.randomBytes(16)`, one for each window.
 5. Each message goes to `apply`. For `gap`, the connection closes this socket and starts a new one. `old` has no effect. A message that `serverMessageSchema` refuses counts as `gap`.
-6. In `stand-in-server.ts`, export `StandInServer`, `StandInControls` and `StandInFaults`. After `refuseToken`, each call and `hello` gives 401. `holdAnswers` keeps each answer until `releaseAnswers`. It checks each message of `sendFull` and `sendChange` with `serverMessageSchema`, and counts the revision up. The window unit tests of all later sprints use it.
-7. In `app.tsx`, make the `ClientStore` and the `StateConnection` after the sign-in, and put a `WindowContext.Provider` around the page. In `page.tsx`, `renderInPage` gets `parts` and puts the same provider around the element.
+6. In `stand-in-server.ts`, export `StandInServer`, `StandInControls` and `StandInFaults`. The window unit tests of all later sprints use it. `holdAnswers` keeps each answer until `releaseAnswers`. It checks each message of `sendFull` and `sendChange` with `serverMessageSchema`, and counts the revision up from `h.1`.
+7. The session storage of its `environment` has `mindhead.token` = `t1` at the start. After `refuseToken`, `hello` and each call give 401 until `acceptToken`. `POST /login` with any code gives the token `t2`, also after `refuseToken`.
+8. In `app.tsx`, make the `ClientStore` and the `StateConnection` after the sign-in, and put a `WindowContext.Provider` around the page. In `page.tsx`, `renderInPage` gets `parts` and puts the same provider around the element.
 
 **Tests**
 
@@ -318,7 +319,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
   - `ClientStore` in `src/window/client-state/client-store.ts`: `class ClientStore { constructor(clock: Clock); state: { objects: StateObjects; revision: string | null; connection: ConnectionStatus }; subscribe(run: () => void): () => void; apply(message: ServerMessage): Accepted; setConnection(status: ConnectionStatus["status"], cause?: string): void }` (M4-S2-T04)
@@ -333,18 +334,18 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 3. `start()` during a connection that is open or in progress does nothing (CLS-8).
 4. A failure is: the socket closes, `hello` gives no answer in 10000 ms, or the socket is not open in 10000 ms. The status becomes `lost` with the cause. The next try starts after `retryInterval`. The count goes back to 0 when the message with `recovery: true` arrived and the store has its revision.
 5. A 401 answer of `hello` is a refusal: remove `mindhead.token` from the session storage, stop the retries and set the status `refused`. A browser gives no status for a refused WebSocket. Thus the `hello` of the next try gives the cause.
-6. In `app.tsx`, show `SignInScreen` for the status `refused`. Keep `location.hash` in memory before. After a successful sign-in, set this address with `history.replaceState` and call `start()` (NAV-6). Never keep an address with `code=`.
+6. In `app.tsx`, show `SignInScreen` for the status `refused`, with `code` `null`. When this status comes, keep `env.location.hash` in a variable of `App` if it does not contain `code=`. `onSignedIn` calls `env.history.replaceState(null, "", <kept hash>)` and then `start()` (NAV-6).
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLS-8 CLS-40: two starts give one connection` | `src/window/client-state/reconnect.test.tsx` | Call `start` two times in sequence. `requests` has one `hello` and `sockets` has one entry. |
-| `CLS-9 CLS-40: a late result of an old connection has no effect` | same | `holdAnswers()`, `start()`, `clock.advance(10000)` and `advance(1000)`: a second `hello` is there. `releaseAnswers()` gives the two answers. `sockets` has one entry. |
-| `CLS-10: the intervals are 1, 2, 4, 8, 10 and 10 seconds` | same | `closeSockets()` after each open. The differences of `clock.now()` between the seven `hello` requests are 1000, 2000, 4000, 8000, 10000 and 10000. Then `sendFull` gives the status `current`. |
-| `CLS-10 CLS-40: a loss during a recovery gives one new try` | same | Cause a gap. Close the new socket before the recovery point. After `advance(1000)`, `sockets` has exactly one open entry. |
-| `CLS-11 CLS-40: a refusal shows the sign-in screen and stops the retries` | same | `refuseToken()` and `closeSockets()`. After `advance(1000)`, the page shows "Run `mindhead` in a terminal." After `advance(60000)`, `requests` has no new entry. A correct sign-in opens one socket. |
-| `NAV-6: after a new sign-in the earlier address is open` | same | With the address `#/agents/a1/changes`, cause a refusal and sign in. `location.hash` is `#/agents/a1/changes`. |
+| `CLS-8 CLS-40: two starts give one connection` | `src/window/client-state/reconnect.test.tsx` | `server = new StandInServer()` and `new StateConnection(server.environment, new ClientStore(server.clock))`. Call `start` two times in sequence. After `waitFor` of the testing library sees one entry in `sockets`, `requests` has one `hello` and `sockets` still has one entry. |
+| `CLS-9 CLS-40: a late result of an old connection has no effect` | same | `holdAnswers()`, `start()`, `clock.advance(10000)` and `clock.advance(1000)`. After `waitFor` sees a second `hello` in `requests`, `releaseAnswers()` gives the two answers. After `waitFor` sees an open entry, `sockets` has exactly one entry. |
+| `CLS-10: the intervals are 1, 2, 4, 8, 10 and 10 seconds` | same | Do this 6 times: wait with `waitFor` for a new open entry of `sockets`, call `closeSockets()`, and advance the clock in steps of 1000 ms until `requests` has a new `hello`. The differences of `clock.now()` between the seven `hello` requests are 1000, 2000, 4000, 8000, 10000 and 10000. Then `sendFull({})` gives the status `current`. |
+| `CLS-10 CLS-40: a loss during a recovery gives one new try` | same | After `sendFull({})`, `sendChange([], "h.9")` is a gap. Wait with `waitFor` for the second entry of `sockets`, and call `closeSockets()` before a new `sendFull`. After `advance(1000)` and `waitFor` for a third entry, `sockets` has exactly one open entry. |
+| `CLS-11 CLS-40: a refusal shows the sign-in screen and stops the retries` | same | Draw `App` with `renderInPage`, `env` of the stand-in server and `code` `null`. After `sendFull({})`, call `refuseToken()` and `closeSockets()`. After `advance(1000)`, `waitFor` sees "Run `mindhead` in a terminal." After `advance(60000)`, `requests` has no new entry. Then call `acceptToken()`, type `abc` into "Sign-in code or link" and press "Sign in": `sockets` has one new open entry. |
+| `NAV-6: after a new sign-in the earlier address is open` | same | The same with `environment.location.hash` = `#/agents/a1/changes` before `App` is drawn, and `#/` set after the refusal. After the sign-in, `location.hash` is `#/agents/a1/changes`. |
 
 **Acceptance**
 
@@ -374,7 +375,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Uses:
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)
   - `retryInterval` in `src/window/client-state/retry.ts`: `retryInterval(failures: number): number` (M4-S2-T05)
@@ -612,7 +613,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `methodEntry` in `src/shared/api/method.ts`: `methodEntry(name: string): Found<MethodDefinition>` (M4-S1-T07)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `useWindow` in `src/window/client-state/client-store.ts`: `useWindow(): WindowParts` (M4-S2-T04)
   - `App` in `src/window/app.tsx`: `App(props: { env: WindowEnvironment; code: string | null }): ReactElement` (M4-S2-T03)

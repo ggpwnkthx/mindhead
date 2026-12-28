@@ -563,7 +563,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Uses:
   - `readNamedAddresses` in `src/controller/git-flow/external-addresses.ts`: `readNamedAddresses(controller: Controller, repository: string, commit: string, source: string): Promise<Outcome<NamedAddress[], "git_failed">>` (M3-S10-T04)
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>` (M3-S10-T04)
-  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
+  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `runOrigin: (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>> // the type OriginRunner` (M3-S9-T05b)
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `AbsentItem` in `src/shared/records/projects.ts`: `type AbsentItem = { path: string; kind: "lfs" | "submodule"; cause: AbsentCause }` (M3-S10-T05)
   - `originAddress` in `src/controller/git-flow/push.ts`: `originAddress(controller: Controller, project: ProjectRecord): Promise<Outcome<string, "git_failed">>` (M3-S9-T02)
@@ -1148,7 +1148,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `checkpoint.take` in `src/shared/api/checkpoints.ts`: `checkpoint.take({ id: string; label?: string }): { checkpoint: Checkpoint; omitted: OmittedItem[] }` (M3-S10-T13)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
+  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `runOrigin: (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>> // the type OriginRunner` (M3-S9-T05b)
   - `lastAgentStatus` in `src/controller/agent-status/receive.ts`: `lastAgentStatus(workspaceId: string): Found<AgentStatus & { receivedAt: number }>` (M3-S4-T07)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)

@@ -555,7 +555,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `readOrigin` in `src/controller/git-flow/mirror.ts`: `readOrigin(run: OriginRunner, source: string): Promise<Outcome<{ branches: string[]; defaultBranch: Found<string> }, string>>`
   - `fetchOrigin` in `src/controller/git-flow/mirror.ts`: `fetchOrigin(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>`
   - `makeMirror` in `src/controller/git-flow/mirror.ts`: `makeMirror(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>`
-  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner`
+  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `runOrigin: (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>> // the type OriginRunner`
 - Uses:
   - `runOriginCommand` in `src/controller/git-flow/origin-command.ts`: `runOriginCommand(controller: Controller, address: string, call: OriginCall): Promise<Outcome<CommandOutput, OriginRefusal>>` (M3-S9-T05)
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
@@ -660,41 +660,43 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/git-flow/verify-operation.ts`; change `src/controller/git-flow/publish.ts`; change `src/controller/git-flow/fetch-workspace.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/git-flow/verify-operation.test.ts`
 - Gives:
   - `verifyPush` in `src/controller/git-flow/verify-operation.ts`: `verifyPush(controller: Controller, project: ProjectRecord, commit: string, branch: string): Promise<Outcome<"done" | "not_done">>`
+  - `openPublicationKind` in `src/controller/git-flow/verify-operation.ts`: `const openPublicationKind: RecordKind<{ workspaceId: string; branch: string; commit: string; at: number }>`
   - `verifyFetch` in `src/controller/git-flow/verify-operation.ts`: `verifyFetch(controller: Controller, workspaceId: string): Promise<Outcome<"done" | "not_done">>`
   - `continuePublications` in `src/controller/git-flow/verify-operation.ts`: `continuePublications(controller: Controller): Promise<void>`
-  - `openPublicationKind` in `src/controller/git-flow/verify-operation.ts`: `const openPublicationKind: RecordKind<{ workspaceId: string; branch: string; commit: string; at: number }>`
 - Uses:
-  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
+  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `runOrigin: (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>> // the type OriginRunner` (M3-S9-T05b)
   - `originAddress` in `src/controller/git-flow/push.ts`: `originAddress(controller: Controller, project: ProjectRecord): Promise<Outcome<string, "git_failed">>` (M3-S9-T02)
   - `publishCommit` in `src/controller/git-flow/publish.ts`: `publishCommit(controller: Controller, input: PublishInput, operation: string): Promise<Outcome<Published, PublishRefusal>>` (M3-S9-T02b)
+  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
+  - `publishedBranchKind` in `src/shared/records/connections.ts`: `const publishedBranchKind: RecordKind<PublishedBranchRecord>` (M0-S3-T05b)
+  - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
+  - `PublishInput` in `src/controller/git-flow/publish.ts`: `type PublishInput = { workspaceId: string; commit: string; branch?: string; title?: string; body?: string; pr?: boolean }` (M3-S9-T02b)
+  - `GitServer` in `src/testing/git-server.ts`: `type GitServer = { url(name: string): string; requests(): string[]; loginRequests(): string[]; hanging(): number; setMode(mode: GitServerMode): void; stop(): Promise<void> }` (M3-S9-T04)
   - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
   - `engineAddress` in `src/controller/git-flow/engine-address.ts`: `engineAddress(engine: EngineAccess, args: readonly string[]): { address: string; env: Record<string, string> }` (M3-S9-T01)
   - `readRef` in `src/controller/git-flow/workspace-refs.ts`: `readRef(clock: Clock, mirror: string, ref: string): Promise<Outcome<Found<string>, GitRefusal>>` (M1-S5-T10)
-  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
-  - `publishedBranchKind` in `src/shared/records/connections.ts`: `const publishedBranchKind: RecordKind<PublishedBranchRecord>` (M0-S3-T05b)
-  - `RecordKind` in `src/shared/records/record-kind.ts`: `interface RecordKind<T> { readonly name: string; readonly schema: z.ZodType<T>; key(value: T): readonly string[]; refs(value: T): readonly RecordKey[] }` (M0-S2-T01)
-  - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
-  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
-  - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
+  - `GitFlowBench` in `src/testing/git-flow-bench.ts`: `type GitFlowBench = { test: TestController; clock: TestClock; projectId: string; origin: string; mirror: string; workspaces: { id: string; directory: string }[]; calls(): string[][]; loseNext(): void; commit(files: Record<string, string>, n?: number): Promise<string>; stop(): Promise<void> }` (M3-S9-T01)
 
 **Goal.** After a lost answer the controller reads the real condition before it repeats an operation.
 
 **Steps**
-1. In `verify-operation.ts`, export `verifyPush`. It reads the branch at the origin with `ls-remote -- <origin> refs/heads/<branch>`. A line with the commit is `done`, a different or absent line is `not_done`, and each other result is `unknown`.
-2. Export `verifyFetch`. It compares the reference `head` of the mirror with the line of `ls-remote` through the address of `engineAddress` for the workspace branch.
-3. Define `openPublicationKind` (key `[workspaceId, branch]`, refers to the workspace, addition to the specification) and add it to the `kinds` of `openStore` in `start-controller.ts`, after `ALL_RECORD_KINDS`. `publishCommit` writes it before the push, and deletes it together with the write of the published branch record or after a `failure`.
-4. In `publishCommit`, call `verifyPush` after an `unknown` push. `done` is a success. `not_done` permits one more push. An `unknown` check, or a second `unknown` push, stays `unknown` with the message `It is not known if <branch> is at the origin. Look at the branch before you publish again.` No other push starts.
-5. Export `continuePublications`: for each open record at the start of the controller, `done` stores the published branch, `not_done` deletes the open record, and `unknown` keeps it and raises a problem with the branch. It starts no push. Call it in `start-controller.ts`.
-6. In `fetchWorkspaceHead`, call `verifyFetch` after an `unknown` copy. `done` is a success with the commit of the mirror. `not_done` permits one more copy.
+1. In `verify-operation.ts`, export `verifyPush`. It calls `controller.runOrigin(address, { args: (a) => ["ls-remote", "--", a, "refs/heads/<branch>"] })` with the address of `originAddress`. A line that starts with the commit is `done`, a different or absent line is `not_done`. Each result that is not a `success` gives `unknown("connection_lost", <its message>)`.
+2. Export `verifyFetch`. It runs `git ls-remote <address> refs/heads/<branch>` as `fetchWorkspaceHead` runs its command, with the address of `engineAddress` and its `ext`, and compares the commit with `readRef` of `refs/mindhead/<workspace identifier>/head` in the mirror. Equal commits are `done`, others `not_done`. A read that is not a `success` gives `unknown` with its cause.
+3. Export `openPublicationKind` with the name `openPublication`, the key `[workspaceId, branch]` and `refs` with the workspace (addition to the specification). In `start-controller.ts`, add it at the end of the kinds that the store gets. `publishCommit` puts this record before the push. It deletes it in the `transact` that writes the record of `publishedBranchKind`, or after a `failure`.
+4. In `publishCommit`, call `verifyPush` after an `unknown` push. `done` is a success. `not_done` permits one more push. An `unknown` check, or a second `unknown` push, gives `unknown("connection_lost", "It is not known if <branch> is at the origin. Look at the branch before you publish again.")` and keeps the open record. No other push starts.
+5. Export `continuePublications`. It reads each record of `openPublicationKind` and calls `verifyPush`. `done` writes the record of `publishedBranchKind` and deletes the open record in one `transact`. `not_done` deletes the open record. It never starts a push. `start-controller.ts` calls it one time after the start and does not wait for it.
+6. An `unknown` keeps the record and calls `controller.problems.raise("open-publication:<workspace identifier>:<branch>", error)`. `error` has the code `git-failed`, the outcome `not known`, `what` = the text of step 4, `cause` = the message of the check, `next` = `Look at the branch at the origin.` and an empty `request`. A later known result ends this problem.
+7. In `fetchWorkspaceHead`, call `verifyFetch` after an `unknown` copy. `done` is a success with the commit of the mirror. `not_done` permits one more copy, and its result is the result of the function, also an `unknown`. An `unknown` check gives the `unknown` of the first copy.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-29: a push with a lost answer is found and not repeated` | `src/controller/git-flow/verify-operation.test.ts` | On `startGitFlowBench` with a repository of `startGitServer` as `origin`, in the mode `hang-after-push`, `publishCommit` gives `success`, and the server got one `POST` of `git-receive-pack`. |
-| `GIT-29: an origin that does not answer the check stays not known` | same | In the same mode, `controller.runOrigin` of the test gives `unknown` for each `ls-remote` and calls the real one for the others: `publishCommit` gives `unknown`. After `test.stop()`, a `startTestController` with the same `home` stores the published branch record with the commit, and the server got no second `POST`. |
-| `GIT-29: a push that did not arrive is repeated one time` | same | `controller.runOrigin` gives `unknown` for the first push without a start of git, and calls the real one after it. The result is `success`, and the server got one `POST`. |
-| `GIT-29: a broken copy is compared before a repeat` | same | After one `fetchWorkspaceHead`, call `loseNext()` and `fetchWorkspaceHead` again. The result is `success` with the same commit, and the bench has two new `calls()` with `upload-pack`: the lost copy and the read of `ls-remote`. |
+| `GIT-29: a push with a lost answer is found and not repeated` | `src/controller/git-flow/verify-operation.test.ts` | `startGitServer(root)` has the bare repository `shop.git` with one commit. `bench` is `startGitFlowBench({ origin: server.url("shop.git") })`. `commit = await bench.commit({ a: "1" })`, then `setMode("hang-after-push")`. `publishCommit(bench.test.controller, { workspaceId: bench.workspaces[0].id, commit }, "0".repeat(32))` after `fetchWorkspaceHead` gives `success`, and `requests()` of the server has one `POST` with `git-receive-pack`. |
+| `GIT-29: an origin that does not answer the check stays not known` | same | The same, and the test replaces `controller.runOrigin` by a function that gives `unknown("timeout", "x")` if `args("o")[0]` is `ls-remote`, and calls the real one for the others. `publishCommit` gives `unknown` with the text of step 4. After `bench.test.stop()`, `startTestController({ home: bench.test.home })` stores the record of `publishedBranchKind` with the commit in at most 5000 ms, and the server got no second `POST`. |
+| `GIT-29: a push that did not arrive is repeated one time` | same | The test replaces `controller.runOrigin` by a function that gives `unknown("timeout", "x")` for its first call with `push` and does not start git. It calls the real one for each other call. The result is `success`, and the server got one `POST` with `git-receive-pack`. |
+| `GIT-29: a broken copy is compared before a repeat` | same | After one `fetchWorkspaceHead`, call `bench.loseNext()` and `fetchWorkspaceHead` again. The result is `success` with the same commit, and `bench.calls()` has two new lines with `upload-pack`: the lost copy and the read of `ls-remote`. |
+| `GIT-29: an open publication without an answer raises a problem` | same | `continuePublications` with an open record and a `runOrigin` that always gives `unknown("timeout", "x")`: `controller.problems.present()` has one entry whose key starts with `open-publication:`. The record stays, and `runOrigin` got no `push`. |
 
 **Acceptance**
 
@@ -703,10 +705,11 @@ bun test src/controller/git-flow/verify-operation.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Table 2 of Git flow has one function for the push and one for the copy.
+- [ ] No test and no code sends a second push after a check that gave no answer.
 
 ### M3-S9-T07b Show the commits and the changes without a commit
 
@@ -894,7 +897,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `verifyPush` in `src/controller/git-flow/verify-operation.ts`: `verifyPush(controller: Controller, project: ProjectRecord, commit: string, branch: string): Promise<Outcome<"done" | "not_done">>` (M3-S9-T07)
   - `PublicationRequestRecord` in `src/shared/records/messages.ts`: `type PublicationRequestRecord = { workspaceId: string; id: string; commit: string; branch: string; title: string; body: string; at: number; state: "open" | "approved" | "refused" | "published"; decision?: "approved" | "refused"; by?: RecordActor; decidedAt?: number; reason?: string }` (M3-S9-T08)
   - `startGitFlowBench` in `src/testing/git-flow-bench.ts`: `startGitFlowBench(options?: { origin?: string; workspaces?: number }): Promise<GitFlowBench>` (M3-S9-T01)
-  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
+  - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `runOrigin: (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>> // the type OriginRunner` (M3-S9-T05b)
 
 **Goal.** The approval of a person publishes exactly the commit and the branch that the person saw, and nobody else can approve.
 

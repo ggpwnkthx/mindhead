@@ -700,7 +700,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `hasPlace` in `src/controller/performance/workspace-maximum.ts`: `hasPlace(store: Store, hostId: string): Outcome<true, "host_full">` (M6-S6-T08)
   - `runTaskQueue` in `src/controller/supervision/task-queue.ts`: `runTaskQueue(ctx: AgentCommandContext, projectId: string): Promise<void>` (M5-S2-T02)
   - `onSupervisionEvent` in `src/controller/supervision/task-queue.ts`: `onSupervisionEvent(ctx: AgentCommandContext, projectId: string): Promise<void> // a place, a task or the crew changed` (M5-S2-T04)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `AgentBench` in `src/testing/agent-bench.ts`: `type AgentBench = { controller: Controller; ctx: AgentCommandContext; clock: TestClock; id(name: string): string; close(): Promise<void> } // and the members that later cards give` (M5-S1-T01)
   - `taskKind` in `src/shared/records/tasks.ts`: `const taskKind: RecordKind<TaskRecord>` (M0-S3-T06)
   - `hostKind` in `src/shared/records/hosts.ts`: `const hostKind: RecordKind<HostRecord>` (M0-S3-T02)

@@ -56,16 +56,16 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: string; clock: TestClock; controller: Controller; engine: FakeEngine; call(method: string, params?: object, headers?: object): Promise<{ status: number; body: unknown }>; openEvents(revision?: string | null): Promise<EventsProbe>; stop(): Promise<void> }` (M4-S1-T01c)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onEnd(exitCode?: number): void; onLinkClosed(): void }` (M3-S2-T13)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }` (M3-S2-T13)
-  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "link_down">; resize(cols: number, rows: number): Promise<Outcome<true>>; detach(): void }` (M3-S2-T13)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onTerminalEnded(exitCode?: number): void; onLinkClosed(): void }` (M3-S2-T13)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)` (M3-S2-T13)
+  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "too_large" | "not_open">; resize(cols: number, rows: number): Promise<Outcome<true, string>>; detach(): Promise<void> }` (M3-S2-T13)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** `/ws/terminal` gives the present screen of one terminal and then its output, from a source that a test can replace. This is the thin slice. T01b connects the real link.
 
 **Steps**
 1. In `terminals.ts`, export `TerminalSource`, `TerminalListener` and `Attachment`. The messages `reset`, `ended` and `size` stay as M3-S2-T13 made them. Output and input are binary messages.
-2. In `terminal-socket.ts`, let `terminalRoute` take a `TerminalSource` in the place of the controller. Put its present code that talks to the link (`linkOf` and `attach` of `TerminalClients`) into a local `TerminalSource` in `serve.ts`; T01b moves it to the controller. `onScreen` calls `screen`, `onOutput` calls `output`, `onEnd` calls `ended`, and `onLinkClosed` calls `lost("link-closed")`.
+2. In `terminal-socket.ts`, let `terminalRoute` take a `TerminalSource` in the place of the controller. Put its present code for the link (`linkToWorkspace` and `TerminalClients.attach`) into a local `TerminalSource` in `serve.ts`. `onScreen` calls `screen`, `onOutput` calls `output`, `onTerminalEnded` calls `ended`, and `onLinkClosed` calls `lost("link-closed")`.
 3. On `open`, call `attach` with the workspace and the terminal of the address. A failure closes the socket with the code 1008 and the cause, before a message.
 4. `screen` sends `reset`, `output` sends a binary message. The source calls `screen` first. The socket sends no output before the first `reset`: it keeps it and sends it after.
 5. In `serve.ts`, add the option `terminalSource`, and in `test-server.ts` the part `terminalSource`. An address below `/ws/` that is not a route gives 404, as M3-S1-T07 built it.
@@ -108,22 +108,22 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `TerminalSource` in `src/shared/api/terminals.ts`: `interface TerminalSource { attach(workspaceId: string, terminal: string, listener: TerminalListener): Promise<Outcome<Attachment, "object-not-known" | "workspace-no-answer">> }` (M4-S5-T01)
   - `TerminalListener` in `src/shared/api/terminals.ts`: `interface TerminalListener { screen(snapshot: string, cols: number, rows: number): void; output(bytes: Uint8Array): void; ended(exitCode?: number): void; lost(why: "contact-lost" | "link-closed"): void }` (M4-S5-T01)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }` (M3-S2-T13)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)` (M3-S2-T13)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `WorkspaceLink.onStatusChange` in `src/controller/transport/workspace-link.ts`: `onStatusChange(listener: (status: LinkStatus) => void): () => void` (M2-S6-T08b)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
   - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; connect(workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>; stop(): Promise<void> }` (M3-S1-T08b)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** The real server gives the terminals of a workspace through its link, and tells a client why a terminal connection ended.
 
 **Steps**
 1. In `terminal-source.ts`, export `linkTerminalSource`. Move the local source of `serve.ts` here. `serveController` uses it if there is no option `terminalSource`.
-2. A workspace without a record of `workspaceKind` gives `object-not-known`. A `failure` of `linkOf` gives `workspace-no-answer`. A terminal that is not in the terminal list of this link gives `object-not-known` without a request on the link. The moved code reads this list already.
+2. A workspace without a record of `workspaceKind` gives `object-not-known`. A `failure` of `linkToWorkspace` gives `workspace-no-answer`. A terminal that is not in the terminal list of this link gives `object-not-known` without a request on the link. The moved code reads this list already.
 3. `attach` calls `attach` of `link.terminals`. `write` calls `input` of the object that it gives one time and returns its result: `link_down` is a `failure`, and there is no second try (LNK-21). `resize` and `detach` call the functions with the same name.
 4. `TerminalClients` attaches again after the event `terminal.lagged` and calls `onScreen` before more output (LNK-25, M2-S6-T09b). Give each such call to `screen`, and send no `term.attach` of your own.
 5. Listen with `onStatusChange` of the link. At the state `down`, call `detach()` of the terminal, so that the link does not attach this client again, and then `lost("contact-lost")`. If the controller closes the link, `TerminalClients` calls `onLinkClosed`: call `lost("link-closed")` (TRN-57). The attachment ends in both cases.
@@ -328,7 +328,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `TERMINAL_CLOSE` in `src/shared/api/terminals.ts`: `const TERMINAL_CLOSE: { ended: 4000; inputFailed: 4001; contactLost: 4002; linkClosed: 4003 }` (M4-S5-T02)
   - `useConnection` in `src/window/client-state/client-store.ts`: `useConnection(): ConnectionStatus` (M4-S2-T04)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** After a loss, no typed key reaches the program later, and the person knows that a command can be incomplete.
@@ -603,7 +603,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** A person opens and ends shells of a workspace. The file drop follows in T09b and T09c.
 
@@ -612,7 +612,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 2. "New shell" sends `terminal.shell`, and then selects the new terminal through the item `terminal` of the address with `go`. The selected tab shows `TerminalView`.
 3. "End" sends `terminal.close`. If the program runs, a `Dialog` asks first: "End the program in this terminal?" with "End" and "Cancel".
 4. A terminal that ended stays with its last screen until the state does not have it.
-5. In `src/controller/lifecycle/calls.ts`, add the handler `terminal.close`. It gets the link with `linkOf` and sends `term.close` with `requestChange` and `context.operation`. A `failure` of `linkOf` gives `workspace-no-answer`.
+5. In `src/controller/lifecycle/calls.ts`, add the handler `terminal.close`. It gets the link with `linkToWorkspace` and sends `term.close` with `requestChange` and `context.operation`. A `failure` of `linkToWorkspace` gives `workspace-no-answer`.
 
 **Tests**
 
@@ -655,19 +655,19 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
   - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>` (M4-S1-T01)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** The thin form of `file.write` stores a file in a workspace, and never replaces a file that the client did not read.
 
 **Steps**
 1. In `calls.ts`, export `controllerFileHandlers` with `file.write`, and add it to `productHandlers`. M4-S7 adds file reads and replaces this thin handler when it adds the editor. The definition is in `ALL_METHODS`.
-2. The handler gets the link with `linkOf` and sends `fs.write` with `requestChange`: `path`, `contents` in Base64 and `saveVersion`, which is the save version of the call. A call without a version sends `absent`, so that the supervisor refuses it if the file exists.
-3. An error that starts with `version_changed` gives `file-conflict`, a `failure` of `linkOf` gives `workspace-no-answer`, and an answer that does not come gives `unknown`.
+2. The handler gets the link with `linkToWorkspace` and sends `fs.write` with `requestChange`: `path`, `contents` in Base64 and `saveVersion`, which is the save version of the call. A call without a version sends `absent`, so that the supervisor refuses it if the file exists.
+3. An error that starts with `version_changed` gives `file-conflict`, a `failure` of `linkToWorkspace` gives `workspace-no-answer`, and an answer that does not come gives `unknown`.
 
 **Tests**
 
@@ -706,7 +706,7 @@ Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `WindowTerminalConnection` in `src/window/client-state/terminal-connection.ts`: `class WindowTerminalConnection { constructor(env: WindowEnvironment, id: string, terminal: string, display: TerminalDisplay); status: TerminalStatus; subscribe(run: () => void): () => void; send(bytes: Uint8Array): boolean; resize(cols: number, rows: number): void; start(): void; stop(): void }` (M4-S5-T03)
   - `StandInServer` in `src/testing/stand-in-server.ts`: `class StandInServer implements StandInControls, StandInFaults { constructor(clock?: TestClock); clock: TestClock; environment: WindowEnvironment; requests: { method: string; params: unknown; headers: Record<string, string> }[]; sockets: { url: string; open: boolean; sent: unknown[] }[] }` (M4-S2-T04)
   - `StandInControls` in `src/testing/stand-in-server.ts`: `interface StandInControls { sendFull(objects: Partial<StateObjects>): void; sendChange(changes: StateObjectChange[], from?: string): void; sendRaw(message: unknown): void; answer(method: string, result: unknown): void; answerError(method: string, error: Partial<ApiError>): void }` (M4-S2-T04)
-  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void }` (M4-S2-T04)
+  - `StandInFaults` in `src/testing/stand-in-server.ts`: `interface StandInFaults { holdAnswers(): void; releaseAnswers(): void; closeSockets(): void; refuseToken(): void; acceptToken(): void }` (M4-S2-T04)
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
 
 **Goal.** A person gives an agent a file by a drop or a paste, and its path is typed into the terminal.

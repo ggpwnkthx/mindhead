@@ -65,7 +65,7 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
 1. In `types.ts`, export the three types, and add their fields as optional fields to the schemas of `Host`, `Project` and `Workspace` (additions to the specification). `Egress` is the type of table 16.
 2. In `state-facts.ts`, export `stateFacts`. `host` has the three values of `load` of `controller.hosts.status(id)`, which is a `HostLoad`, and `at`, which is its `lastGoodCheck`. A host that was never examined has no `load`.
 3. `project` has `refreshedAt` of its record as `refresh.at` and `refreshFailure` as `refresh.cause`. `problems` is `label`, `value` and `cause` of each entry of `controller.projects.problems(id)`. This call is asynchronous: keep its last answer in memory, give `[]` before the first one, and ask again after a change of the record.
-4. `workspace`: `image` is `older` if `olderImage` of `readWorkspaceNotes` is `true`, `not known` if the record has no `images` in `lifecycle`, else `current`. For an adopted workspace, `owner` comes from `owner` of its entry in `viewsOf`: the name, or the cause of a read without an answer. `egress` is that of the record.
+4. `workspace`: `image` is `older` if `olderImage` of `readWorkspaceNotes` is `true`, `not known` if the record has no `images` in `lifecycle`, else `current`. For an adopted workspace, `owner` comes from `owner` of its entry in `viewsOf`: the name, or the cause of a read without an answer. `egress` is `{ mode, allow }` from `networkMode` and `allow` of its `startSettings`.
 5. `explanation` has `at` and the text of the newest `failedStartKind` record of a workspace in `error`. It is absent in each other state. The state makes no read of the engine.
 6. The readers `host`, `project` and `workspace` in `STATE_READERS` add these fields.
 
@@ -161,7 +161,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `environmentHandlers` in `src/controller/lifecycle/environment-calls.ts`: `environmentHandlers(controller: Controller): Map<string, Handler>` (M4-S12-T01b)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `gateRules` in `src/controller/network-access/rule-sources.ts`: `gateRules(mode: "public" | "allowlist", sources: RuleSources): Outcome<GateRules, "bad_rule">` (M2-S3-T09)
-  - `workspaceRuleSources` in `src/controller/network-access/workspace-rules.ts`: `workspaceRuleSources(controller: Controller, workspaceId: string): Outcome<RuleSources, "not_readable">` (M3-S7-T14)
+  - `workspaceRuleSources` in `src/controller/network-access/workspace-rules.ts`: `workspaceRuleSources(controller: Controller, workspaceId: string): Promise<Outcome<RuleSources, "not_readable">>` (M3-S7-T14)
   - `startReplacement` in `src/controller/network-access/resume-replacement.ts`: `startReplacement(store: Store, deps: ReplacementDeps, operationId: string, input: ReplacementInput): Promise<Outcome<true, string>>` (M2-S4-T09b)
   - `isAllowlistName` in `src/shared/project-settings.ts`: `isAllowlistName(text: string): boolean` (M1-S5-T05)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
@@ -172,9 +172,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `change-destinations.ts`, export `changeDestinations`. Each name must pass `isAllowlistName`; else give `parameter-not-valid` with the name in the message. A workspace whose mode is not `allowlist` gives `state-not-permitted`. An absent one gives `object-not-known`.
-2. Make `oldRules` with `gateRules` from `workspaceRuleSources`, and `newRules` from the same sources with `allow` as `workspace`.
+2. Make `oldRules` with `gateRules` from the awaited result of `workspaceRuleSources`, and `newRules` from the same sources with `allow` as `workspace`. A `not_readable` gives `failure("engine-refused", <its message>)`, and the gate stays.
 3. For the stored state `running`, read the network of `workspaceNames` with `inspect`. Its label `mindhead.subnet` gives the subnet, and `images.helper` in `lifecycle` of the record gives the image. Call `startReplacement` with them, with `operationId` and with the dependencies that the start uses for a gate.
-4. Only after a `success`, write the list into `allow` of the egress settings of the record. For a `failure`, the old gate stays: give `network-route-absent` for `no_gate` and `engine-refused` for each other reason. An `unknown` stays `unknown`.
+4. Only after a `success`, write the list into `startSettings.allow` of the record. For a `failure`, the old gate stays: give `network-route-absent` for `no_gate` and `engine-refused` for each other reason. An `unknown` stays `unknown`.
 5. For the stored state `stopped`, only write the list: the next start uses it. Each other state gives `state-not-permitted`.
 6. In `environmentHandlers`, add `workspace.allow`, which calls this function. `examine` gives the list of the record if it is equal to the parameter, else `ABSENT`.
 

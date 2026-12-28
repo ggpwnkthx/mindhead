@@ -542,7 +542,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `testVersion` in `src/controller/harnesses/harness-tests.ts`: `testVersion(deps: HarnessTestDeps, harness: KnownHarness, version: string): Promise<Outcome<HarnessTestResult[], "no_host" | "test_failed" | "absent">>` (M3-S6-T06)
-  - `HarnessVersionRecord` in `src/shared/records/hosts.ts`: `type HarnessVersionRecord = { integrity: string; publishedAt: number | null; firstFoundAt: number; state: VersionState; current: boolean; exception: boolean; tests: HarnessTestResult[]; lock?: string; approvedAt?: number; approvedFor?: { definitionHash: string; productVersion: string } }` (M3-S6-T04)
+  - `HarnessVersionRecord` in `src/shared/records/hosts.ts`: `type HarnessVersionRecord = { harness: string; version: string; integrity: string; publishedAt: number | null; firstFoundAt: number; state: VersionState; current: boolean; exception: boolean; tests: HarnessTestResult[]; lock?: string; approvedAt?: number; approvedFor?: ApprovedFor }` (M3-S6-T04)
 
 **Goal.** A harness does not replace its own program, and a version without a successful status test never shows the state `idle`.
 
@@ -594,7 +594,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
   - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `keepRulesOf` in `src/controller/images/prune.ts`: `keepRulesOf(controller: Controller, hostId: string): KeepRules` (M3-S6-T11b)
+  - `keepRulesOf` in `src/controller/images/prune.ts`: `keepRulesOf(controller: Controller, hostId: string): KeepRules` (M3-S6-T11c)
   - `harnessOnHostKind` in `src/shared/records/hosts.ts`: `const harnessOnHostKind: RecordKind<HarnessOnHostRecord>` (M0-S3-T02)
   - `Controller.currentImages` in `src/controller/components/start-controller.ts`: `controller.currentImages(hostId: string, harnessId?: string): Known<CurrentImages>` (M3-S15-T07b)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)

@@ -1166,7 +1166,7 @@ Expected: `3 pass`, `0 fail`; the last line is `M3-S7 DEMO PASSED`; exit code 0.
 **Goal.** In the mode `allowlist`, the gate permits the hosts that the harness and its logins need, and no others.
 
 **Steps**
-1. In `workspace-rules.ts`, export `workspaceRuleSources`. `workspace` is `allow` of the egress settings of the workspace, `harness` is `domains` of its harness, and `configuration` is `allow` of the global settings.
+1. In `workspace-rules.ts`, export `workspaceRuleSources`. `workspace` is `startSettings.allow` of the workspace record, `harness` is `domains` of its harness, and `configuration` is `allow` of the global settings.
 2. `logins` has the host of `git` of each login that `selectCredentials` gives in `projectLogins`, with the policy of the host. A login that does not go to the workspace adds no host.
 3. In `start-steps.ts`, export `StartExtras`, the third parameter of `makeStartSteps`. The step `containers` gives the result of `ruleSources` to `gateRules` in the place of its present sources; without the function, these stay. A `failure` stops the start with the message of the rule.
 4. In `open-lifecycle.ts`, add the optional part `extras` to `LifecycleParts`. In `start-controller.ts`, its `ruleSources` calls `workspaceRuleSources`.

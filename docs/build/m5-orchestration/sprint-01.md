@@ -542,7 +542,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The controller records one question of an agent for the correct receiver, and gives its answer or the information that there is none.
 
 **Steps**
-1. In `messages.ts`, add the optional fields `answeredAt` and `late` to `QuestionRecord` (addition to the specification), and let `receiverId` also be `person`. `at` is the time of the question. `late` is `true` when the agent stopped its wait.
+1. In `messages.ts`, add the optional fields `answeredAt` and `late` to `QuestionRecord` (addition to the specification), and let `receiverId` of a question and of a report also be `person`. `at` is the time of the question. `late` is `true` when the agent stopped its wait.
 2. In `questions.ts`, export `receiverOf`. An orchestrator gives `person`. A task agent gives the workspace of its project with the role `orchestrator`, or `person` if there is none. An independent agent gives its `parentId` if that workspace record exists, else `person`.
 3. Export `askQuestion`, the handler of `agent.ask`. In one transaction it writes the question record with an identifier of `newLongId(ctx.ids)`, the `text` with the source `agent`, `at` and `delivered: false`. `wait` is `false` for an orchestrator and `true` for each other role.
 4. Export `readAnswer`, the handler of `agent.answered`. A question that is not a question of the caller gives `failure("question_not_known", "You have no question <id>.")`. An answer in the record comes back at once.

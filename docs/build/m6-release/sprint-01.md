@@ -274,14 +274,14 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `applyPortsChange` in `src/shared/ports.ts`: `applyPortsChange(present: Map<string, unknown>, change: { full: boolean; set: Record<string, unknown>; removed: string[] }): Outcome<{ values: Map<string, unknown>; view: PortsView }, "bad_event">` (M6-S1-T04)
   - `onStateEvent` in `src/controller/lifecycle/control.ts`: `onStateEvent(controller: Pick<Controller, "lifecycle">, name: string, listener: (workspaceId: string, changes: StateChanges) => void): () => void` (M2-S8-T10)
   - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `src/testing/nested-rootfs.sh`: `sh src/testing/nested-rootfs.sh <directory>` (M2-S10-T11)
   - `targetController` in `src/testing/e2e-target.ts`: `targetController(target: E2eTarget, options?: { clock?: Clock; providerInterfaces?: ProviderInterface[]; builtInHarnesses?: BuiltInHarness[] }): Promise<Controller>` (M5-S6-T09b)
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: unknown): void; apply(event: string, data: unknown): void; terminals(): TerminalInfo[]; ports(): number[]; agent(): Found<AgentStatus & { receivedAt: number }> }` (M3-S3-T08b)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { agent(): Found<AgentStatus & { receivedAt: number }> } (and the members of M2-S6-T08b)` (M3-S3-T08b)
 
 **Goal.** The state shows the workspace ports of each workspace less than 3 seconds after a program starts to listen.
 
@@ -673,7 +673,7 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail` for each test target; exit code
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
   - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
@@ -793,7 +793,7 @@ Expected: `5 pass`, `0 fail`; `8 pass`, `0 fail` for each test target; exit code
   - `ListenFunction` in `src/controller/ports/forward-listener.ts`: `type ListenFunction = (server: Server, port: number, address: "127.0.0.1" | "::1") => Promise<Outcome<number, ListenFailure | "no_address">>` (M6-S1-T01)
   - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; close(): Promise<void> } // put, transact, onWriteFailure, badRecords, deleteBadRecord and migration have member signatures` (M0-S2-T10)
   - `onLinkStatus` in `src/controller/lifecycle/control.ts`: `onLinkStatus(controller: Pick<Controller, "lifecycle">, listener: (workspaceId: string, status: LinkStatus) => void): () => void` (M2-S8-T10)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `openLink` in `src/controller/lifecycle/control.ts`: `openLink(controller: Pick<Controller, "lifecycle">, workspaceId: string): Found<WorkspaceLink>` (M2-S8-T10)
@@ -856,7 +856,7 @@ Expected: `5 pass`, `0 fail`; `9 pass`, `0 fail` for each test target; exit code
   - `PersonNotices` in `src/controller/supervision/person-notices.ts`: `interface PersonNotices { tell(notice: { key: string; what: string; cause: string; nextStep: string }): void; end(key: string): void }` (M5-S2-T05b)
   - `personNotices` in `src/controller/supervision/person-notices.ts`: `personNotices(controller: Controller): PersonNotices` (M5-S2-T05b)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `runPrompt` in `src/testing/scripted-workspace.ts`: `runPrompt(target: E2eTarget, workspace: ScriptedWorkspace, command: string): Promise<Outcome<string, "not_run">>` (M6-S1-T01)
   - `startWebServer` in `src/testing/scripted-workspace.ts`: `startWebServer(target: E2eTarget, workspace: ScriptedWorkspace, server: { port: number; address: string; text: string }): Promise<Outcome<true, "not_run">>` (M6-S1-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -973,7 +973,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `BrowserTarget` in `src/testing/browser-target.ts`: `interface BrowserTarget { open(options?: BrowserOptions): Promise<{ page: Page; server: TestServer; close(): Promise<void> }>; pixelHash(page: Page): Promise<string> }` (M4-S2-T02)
   - `StateSource` in `src/shared/api/state.ts`: `interface StateSource { read(): StateObjects; onChange(run: () => void): () => void }` (M4-S1-T01)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
-  - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback" }): Promise<PreviewPage>` (M4-S9-T05b)
+  - `openPreviewPage` in `src/testing/preview-page.ts`: `openPreviewPage(browser: BrowserTarget, handler: (request: Request) => Response | Promise<Response>, options?: { form?: "name" | "fallback"; previewOrigins?: () => readonly string[] }): Promise<PreviewPage>` (M4-S9-T05b)
   - `formatAddress` in `src/window/navigation/addresses.ts`: `formatAddress(address: Address): string` (M4-S3-T01)
 
 **Goal.** The page of an agent has the ports panel, and a person opens and closes a forward there in a real browser.

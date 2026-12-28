@@ -273,32 +273,32 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
   - `EngineCall` in `src/controller/engine-results/engine.ts`: `type EngineCall = { args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; timeLimitMs?: number; onOutput?: HostCommand["onOutput"] }` (M1-S1-T07)
   - `EngineRefusal` in `src/controller/engine-results/classify.ts`: `type EngineRefusal = "name_in_use" | "object_in_use" | "refused"` (M1-S1-T06)
-  - `ObjectData` in `src/controller/engine-results/objects.ts`: `type ObjectData = { id: string; name: string; labels: Readonly<Record<string, string>>; running?: boolean; raw: unknown }` (M1-S1-T08)
-  - `ensureObject` in `src/controller/engine-results/make-object.ts`: `ensureObject(engine: EngineAccess, make: MakeObject): Promise<Outcome<MadeObject, EngineRefusal | "not_ours">>` (M1-S1-T10)
   - `inspectObject` in `src/controller/engine-results/objects.ts`: `inspectObject(engine: EngineAccess, object: EngineObject): Promise<Outcome<Found<ObjectData>, EngineRefusal>>` (M1-S1-T08)
   - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `buildImage` in `src/controller/images/build.ts`: `buildImage(engine: EngineAccess, name: string, definition: ImageDefinition, call: { signal?: AbortSignal; onOutput?: EngineCall["onOutput"] }): Promise<Outcome<MadeObject, EngineRefusal | "not_ours">>` (M1-S3-T01)
-  - `ImageDefinition` in `src/controller/images/build.ts`: `type ImageDefinition = { type: ImageType; files: readonly { path: string; mode: number; contents: Uint8Array }[]; args: Readonly<Record<string, string>>; labels: Readonly<Record<string, string>>; network?: string }` (M1-S3-T01)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `FakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `interface FakeEngine { readonly program: string; setRules(rules: FakeRule[]): void; calls(): { argv: string[]; stdin: string }[]; remove(): void }` (M1-S1-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `FakeRule` in `src/testing/fake-engine/fake-engine.ts`: `type FakeRule = { match: readonly string[]; times?: number; answer: FakeAnswer }` (M1-S1-T05)
+  - `FakeAnswer` in `src/testing/fake-engine/fake-engine.ts`: `type FakeAnswer = { stdout?: string; stderr?: string; exitCode?: number; hang?: true; cutStdoutAt?: number }` (M1-S1-T05)
+  - `EngineObject` in `src/controller/engine-results/objects.ts`: `type EngineObject = { kind: ObjectKind; name: string }` (M1-S1-T08)
 
 **Goal.** A build ends after 45 minutes and the download of an image after 30 minutes, with the result not known.
 
 **Steps**
-1. In `build.ts`, export `BUILD_TIME_LIMIT_MS = 2700000 // IMG-25` and give it to `ensureObject` as `timeLimitMs`.
+1. In `build.ts`, export `BUILD_TIME_LIMIT_MS = 2700000 // IMG-25`. In `buildImage`, add the field `timeLimitMs: BUILD_TIME_LIMIT_MS` to the object with `object` and `args` that it already gives to the function of M1-S1-T10.
 2. In `pull.ts`, export `PULL_TIME_LIMIT_MS = 1800000 // IMG-26` and `pullImage`. A `reference` that does not match `^[a-z0-9][A-Za-z0-9._:/-]*@sha256:[0-9a-f]{64}$` throws a `Bug`: the caller made it.
-3. `pullImage` first reads the image with `inspectObject`. If it is there, give its `ObjectData` and send no `pull`. A read that is `failure` or `unknown` goes back to the caller, also without a `pull`.
-4. If it is absent, send `pull <reference>` with `changeEngine`, the limit, and the `signal` and `onOutput` of `call`. Then read the image one time again. If it is there, give `success`.
-5. If it is not there and the `pull` was not `success`, give the result of the `pull`. After a `pull` with `success` or an absent answer, give `unknown("bad_answer", "the engine does not have the image after the download")`.
+3. `pullImage` first calls `inspectObject(engine, { kind: "image", name: reference })`. For `found: true`, give `success` with the `item` and send no `pull`. A `failure` or an `unknown` goes back to the caller unchanged, also without a `pull`.
+4. For `found: false`, call `changeEngine(engine, { args: ["pull", reference], timeLimitMs: PULL_TIME_LIMIT_MS, signal, onOutput })` with the two fields of `call`, each one only if it is there. After each result, call `inspectObject` one time again. For `found: true`, give `success` with the `item`.
+5. If the second read does not find the image and the `pull` was a `failure` or an `unknown`, give the result of the `pull`. If the `pull` was a `success`, also with `found: false` in it, give `unknown("bad_answer", "the engine does not have the image after the download")`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `IMG-25: a build stops after 45 minutes` | `src/controller/images/time-limits.test.ts` | `image inspect` exits with 125 and `Error: x: image not known`, and `build` has the rule `hang`. The test waits until `calls()` has the `build`. After `advance(2699999)` of the `TestClock` the promise is open, after 1 ms more it gives `unknown` with `timeout`. The last call is `image inspect`. |
-| `IMG-26: a download stops after 30 minutes` | same | The same with `pull` and `pullImage`: open after 1799999 ms, `unknown` with `timeout` after 1 ms more. |
-| `IMG-26: a download that is not necessary is not sent` | same | With the image on the host, `calls()` has no `pull`. With an `image inspect` that answers `xyz` and exit code 125, `calls()` has no `pull`, and the result is `unknown` with `error_text_not_known`. |
+| `IMG-25: a build stops after 45 minutes` | `src/controller/images/time-limits.test.ts` | The engine is `{ kind: "podman", program: fake.program, route: { kind: "local" }, clock }` with a `TestClock` at 0. The rules are `{ match: ["image", "inspect"], answer: { stderr: "Error: x: image not known\n", exitCode: 125 } }` and `{ match: ["build"], answer: { hang: true } }`. Call `buildImage(engine, "mindhead-base:t", { type: "base", files: [], args: {}, labels: {} }, {})`. Read `calls()` each 10 ms of real time, at most 5000 ms, until one `argv` has `build`. After `advance(2699999)` and 50 ms of real time the promise is open. After `advance(1)` it gives `unknown` with `timeout`. The last call is `image inspect`. |
+| `IMG-26: a download stops after 30 minutes` | same | The same with the rule `{ match: ["pull"], answer: { hang: true } }` and `pullImage(engine, reference, {})`, whose `reference` is `docker.io/a/b@sha256:` and 64 times `1`: open after `advance(1799999)`, `unknown` with `timeout` after `advance(1)`. |
+| `IMG-26: a download that is not necessary is not sent` | same | `image inspect` answers with `stdout` `[{"Id":"sha256:1","RepoTags":["docker.io/a/b:1"],"Config":{"Labels":{}}}]` and exit code 0: the result is `success`, and `calls()` has no `pull`. With `stderr` `xyz` and exit code 125, `calls()` has no `pull`, and the result is `unknown` with `error_text_not_known`. |
 
 **Acceptance**
 
@@ -311,7 +311,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `BUILD_TIME_LIMIT_MS` and `PULL_TIME_LIMIT_MS` are the only time limits of image commands above 120 seconds.
-- [ ] A request that joins a build of a different request does not start the limit again.
+- [ ] `image-builder.ts` sets no limit: a request that joins a build does not start the limit of `buildImage` again.
 
 ### M1-S3-T06 Make the stand-in for a download server
 

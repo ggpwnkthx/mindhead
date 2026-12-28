@@ -52,7 +52,7 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
   - `renderInPage` in `src/testing/page.tsx`: `renderInPage(element: ReactElement, parts?: Partial<WindowParts>): RenderResult` (M4-S2-T04)
   - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
   - `Controller.problems` in `src/controller/components/start-controller.ts`: `problems: Problems` (M0-S4-T08)
-  - `gateNotice` in `src/controller/network-access/gate-notice.ts`: `gateNotice(problems: Problems, workspaceName: string): (notice: GateNotice) => Promise<Outcome<true>>` (M3-S15-T09b)
+  - `gateNotice` in `src/controller/network-access/gate-notice.ts`: `gateNotice(problems: Problems, ids: IdSource, workspaceName: string): (notice: GateNotice) => Promise<Outcome<true, string>>` (M3-S15-T09b)
   - `LINK_REFUSED_TEXT` in `src/shared/link/protocol.ts`: `const LINK_REFUSED_TEXT: string` (M2-S5-T08)
 
 **Goal.** The window shows each present problem of the controller one time, and removes it when the problem ends.
@@ -71,7 +71,7 @@ Expected: `bun run check` exits with 0; the second command prints the number of 
 | --- | --- | --- |
 | `STO-4: a failed change without a client is in the window` | `src/window/navigation/problem-list.test.tsx` | A problem with the cause "the disk is full" is on each of the pages Overview, Inbox and Settings. |
 | `DGN-22: an ended problem goes away` | same | After an update without the problem, its text is not on the page. After it comes back, it is there again and not folded. |
-| `EGR-43: a failed replacement tells the rules in effect` | `src/controller/server-interface/problem-objects.test.ts` | A call of the function that `gateNotice` gives, with the rules `allowlist` of `a.example`, makes one object with the cause and with `a.example` in `next`. After `problems.end` with its key, there is none. |
+| `EGR-43: a failed replacement tells the rules in effect` | `src/controller/server-interface/problem-objects.test.ts` | A call of the function that `gateNotice(problems, ids, "red")` gives, with the rules `allowlist` of `a.example`, for a failed replacement with the message `no space`, makes one object with `no space` in `cause` and with `a.example` in `next`. After `problems.end` with its key, there is none. |
 | `LNK-39: an older supervisor is told one time` | same | Three refused links of one workspace give one object with the next step "Start the workspace again." |
 
 **Acceptance**
@@ -186,29 +186,34 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Depends on: none
 - Implements: none
 - Secondary: LFC-8, LFC-9, LFC-52, LFC-55
-- Read: docs/specs/controller/lifecycle.md, the lines of LFC-7, LFC-8, LFC-9 and LFC-55
-- Files: create `src/shared/workspace-words.ts`; change `src/controller/server-interface/state.ts`; change `src/shared/api/types.ts`; change `src/controller/server-interface/record-objects.test.ts`; create `src/shared/workspace-words.test.ts`
+- Read: docs/specs/workspaces/lifecycle.md, the lines of LFC-7, LFC-8, LFC-9, LFC-52 and LFC-55
+- Files: create `src/shared/workspace-words.ts`; change `src/controller/server-interface/state.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/record-objects.test.ts`; create `src/shared/workspace-words.test.ts`
 - Gives:
   - `workspaceWords` in `src/shared/workspace-words.ts`: `workspaceWords(workspace: Workspace): { state: string; details: string[] }`
+  - `Workspace.answeredAt` in `src/shared/api/state.ts`: `answeredAt?: number // milliseconds of the last answer; absent if no answer came since the start of the controller`
 - Uses:
   - `Workspace` in `src/shared/api/state.ts`: `type Workspace // the fields of table 16, with AgentStatus and TerminalInfo` (M3-S1-T10)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
+  - `workspaceObject` in `src/controller/server-interface/state.ts`: `workspaceObject(controller: Controller, view: WorkspaceView): Workspace` (M3-S1-T10)
+  - `WorkspaceNotes` in `src/shared/workspace-notes.ts`: `type WorkspaceNotes = { networkFault?: string; owner?: { id: string; name: string } | "none"; ownerCause?: string; linkRefused: boolean; olderImage: boolean; building?: { type: string; line: string } }` (M3-S15-T08)
+  - `ShownState` in `src/shared/shown-state.ts`: `type ShownState = { state: StoredState | "unreachable"; stored: StoredState; cause: string | null; lastAnswerAt: number | null; adopted: boolean; networkFault: { cause: string } | null }` (M2-S7-T14)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
 **Goal.** An agent that Mindhead cannot reach shows what was true at the last answer, and a network fault stays a separate fact.
 
 **Steps**
-1. In `workspace-words.ts`, export the pure function `workspaceWords`. `state` is the shown state. For `controlled: false`, it is "adopted", and `details` has "Containers: running" or "Containers: stopped" for this `state` of the workspace, and else "Containers: not known: <cause>".
-2. For `unreachable`, `details` has "Last known state: <state>", "Cause: <cause>" and "Last answer: <time>" with the time as ISO 8601 in UTC. If one of them is absent, its text is "not known".
-3. For `route: "fail"`, `details` has "Network fault: <cause>", also if the state is `unreachable`. The cause is `notes.networkFault` of the workspace, or "not known". For `route: "not known"`, it has "Network: not known".
-4. The reader `workspace` in `STATE_READERS` gives `shown` from the existing workspace view, `state` from the record, `cause`, and the field `answeredAt` with the time of the last answer (addition to the specification).
+1. In `workspace-words.ts`, export the pure function `workspaceWords`. For `controlled: false`, `state` is `adopted`, and `details` starts with "Containers: running" or "Containers: stopped" for this value of `shown`. For `shown` `unreachable`, it starts with "Containers: not known: <cause>". For all other workspaces, `state` is `shown`.
+2. For `controlled` `true` and `shown` `unreachable`, `details` has the three texts "Last known state: <state>", "Cause: <cause>" and "Last answer: <time>" in this sequence. `<state>` is the field `state`, and `<time>` is `new Date(answeredAt).toISOString()`. In each text of this card, an absent `cause` or `answeredAt` gives the words `not known`.
+3. After them, for `route: "fail"`, `details` has "Network fault: <cause>", also if `shown` is `unreachable`. The cause is `notes.networkFault` of the workspace, or `not known`. For `route: "not known"`, it has "Network: not known". For `route: "ok"`, it has no such text.
+4. In `src/shared/api/state.ts`, add the optional field `answeredAt` to the schema of `Workspace` (addition to the specification). In `workspaceObject` of `state.ts` of the server interface, `shown` is `shown.state` of the view, `state` is the stored state of the record, `cause` is `shown.cause`, and `answeredAt` is `shown.lastAnswerAt`. A value `null` gives an absent field.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `LFC-8: a link that is down is unreachable` | `src/controller/server-interface/record-objects.test.ts` | A container that runs with a closed link gives `shown` `unreachable` and `state` `running`. |
-| `LFC-9: the three facts of the last answer are shown` | `src/shared/workspace-words.test.ts` | `details` is `Last known state: running`, `Cause: the link closed`, `Last answer: 2026-01-02T10:00:00.000Z`. Without `answeredAt`, the last text is `Last answer: not known`. |
-| `LFC-52: an adopted workspace has its container state and the word adopted` | same | `controlled: false` with a container that runs gives `adopted` and `Containers: running`. |
+| `LFC-8: a link that is down is unreachable` | `src/controller/server-interface/record-objects.test.ts` | `startTestController` with `seed()`, whose workspace has the state `running`, and a host check whose list has its running main container. No link is open. The object of `STATE_READERS.workspace(controller)` has `shown` `unreachable`, `state` `running` and `cause` `The link is down.`. |
+| `LFC-9: the three facts of the last answer are shown` | `src/shared/workspace-words.test.ts` | `workspaceWords` of a workspace with `controlled: true`, `shown: "unreachable"`, `state: "running"`, `cause: "the link closed"`, `route: "ok"` and `answeredAt: Date.UTC(2026, 0, 2, 10)`: `details` is `Last known state: running`, `Cause: the link closed`, `Last answer: 2026-01-02T10:00:00.000Z`. Without `answeredAt`, the last text is `Last answer: not known`. |
+| `LFC-52: an adopted workspace has its container state and the word adopted` | same | `controlled: false` with `shown: "running"` gives `adopted` and `Containers: running`. With `shown: "unreachable"` and no `cause`, the text is `Containers: not known: not known`. |
 | `LFC-55: a network fault is a detail of its own` | same | `running` with `route: "fail"` and `notes.networkFault` `the gate stopped` gives `running` and `Network fault: the gate stopped`. |
 
 **Acceptance**

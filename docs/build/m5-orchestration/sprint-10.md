@@ -545,18 +545,18 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `connectRealSupervisor` in `src/testing/test-controller.ts`: `connectRealSupervisor(test: TestController, workspaceId: string): Promise<{ directory: string; requests: { method: string; params: unknown }[]; setLink(on: boolean): void; stop(): Promise<void> }>` (M5-S10-T06b)
   - `openCommand` in `src/controller/prompts/run-command.ts`: `openCommand(controller: Controller, input: { workspaceId: string; commandId: string; op: string; cols?: number; waitForInput?: boolean }): Promise<Outcome<{ terminal: string; generation: number }, "not_found" | "not_in_project" | "not_running">>` (M5-S10-T06b)
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<OpenTerminal>> }` (M3-S2-T13)
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onEnd(exitCode?: number): void; onLinkClosed(): void }` (M3-S2-T13)
-  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "link_down">; resize(cols: number, rows: number): Promise<Outcome<true>>; detach(): void }` (M3-S2-T13)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>> } (and the members of M2-S6-T14)` (M3-S2-T13)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onTerminalEnded(exitCode?: number): void; onLinkClosed(): void }` (M3-S2-T13)
+  - `OpenTerminal` in `src/controller/transport/terminal-clients.ts`: `interface OpenTerminal { input(bytes: Uint8Array): Outcome<true, "too_large" | "not_open">; resize(cols: number, rows: number): Promise<Outcome<true, string>>; detach(): Promise<void> }` (M3-S2-T13)
   - `commandHandlers` in `src/controller/projects/saved-commands.ts`: `commandHandlers(controller: Controller): Map<string, Handler>` (M3-S10-T15)
 
 **Goal.** The controller gives the last lines of the output of a saved command and its exit code.
 
 **Steps**
 1. In `last-lines.ts`, export `LastLines`. It keeps the last lines only and counts all of them. A line longer than 65536 bytes counts as more than one line. A last line without a line feed counts. A character that two chunks divide stays complete.
-2. In `run-command.ts`, export `runAndWait`. It calls `openCommand` with 1000 columns and `waitForInput: true` and subscribes with `TerminalClients.attach`. Each output of the command goes to `LastLines` with `RUN_OUTPUT_LINES`.
+2. In `run-command.ts`, export `runAndWait`. It calls `openCommand` with 1000 columns and `waitForInput: true` and subscribes with `TerminalClients.attach`, with the `id` and the `generation` of the terminal that `openCommand` gives. Each output of the command goes to `LastLines` with `RUN_OUTPUT_LINES`.
 3. To lose no output before the subscription, `waitForInput` changes the `argv` of `openCommand` to `["sh", "-c", 'stty -echo; printf ready; read -r _; stty echo; exec "$@"', "sh", "bash", "-lc", <text>]`. After `attach`, wait for `ready` in the screen or the output, drop everything up to its end, and send one line feed as terminal input.
-4. `onEnd` of the `TerminalClient` gives the end and the exit code. Without a code, read it with `term.state`. Then close the terminal with `term.close`.
+4. `onTerminalEnded` of the `TerminalClient` gives the end and the exit code. Without a code, read it with `term.state`. Then close the terminal with `term.close`.
 5. Remove only the carriage return before a line feed, which a terminal adds. After a second call of `onScreen`, which means lost output, omit `omittedLines` from the answer: the number is not known.
 6. In `saved-commands.ts`, connect `wait: true` to `runAndWait` in the place of the earlier branch. The call has no time limit of its own. It stays open as long as the link operates. Remove the test of the lost link in the test file of these handlers: M5-S10-T08 tests it with a real supervisor.
 

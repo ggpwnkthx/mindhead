@@ -559,7 +559,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] The checks of the values are in the project service. No handler has a limit of its own.
 
-**Out of scope.** The command line (M3-S2-T07b). `project.remove` (M3-S12) and `project.image` (M6-S8).
+**Out of scope.** The command line (M3-S2-T07b). `project.remove` (M3-S12) and `project.image` (M4-S12-T01b).
 
 ### M3-S2-T07b Add the command project
 

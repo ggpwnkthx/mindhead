@@ -425,14 +425,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
   - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
   - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>` (M4-S1-T01)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** A page of the chat has the events of the record and of the controller, or tells why the record is absent.
 
 **Steps**
-1. In `listActivity`, send `activity.list` with `request` on the link that `linkOf` gives first, with `harness`, `cursor`, `before` and `limit`. The time limit is 3 seconds.
+1. In `listActivity`, send `activity.list` with `request` on the link that `linkToWorkspace` gives first, with `harness`, `cursor`, `before` and `limit`. The time limit is 3 seconds.
 2. For a success, join the two lists with `comparePosition`, keep `limit` events of the direction, and set `coverage: "full"`. `more` is `true` if one source has more or an event was left out. The cursor is the later one of the last event that the page has.
 3. For a stopped workspace, a `failure` or an `unknown`, give the events of the controller with `coverage: "messages"` and the cause in `why` (CHT-40). `no_reader` gives "Mindhead cannot read the record of this harness."
 4. Check each event of the supervisor with `activityEventSchema`, and leave out an incorrect one. Write their number to the log.

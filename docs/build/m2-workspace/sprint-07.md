@@ -5,7 +5,7 @@ Sprint: M2-S7
 Depends on: M2-S6
 Requirements: ENG 21, 23; GIT 17-24; LFC 1-24, 37-40, 42, 44-46, 52, 54-57
 Specifications: docs/specs/hosts/engine-results.md, docs/specs/workspaces/git-flow.md, docs/specs/workspaces/lifecycle.md
-Tasks: 21
+Tasks: 22
 New dependencies: none
 
 ## Goal
@@ -29,7 +29,7 @@ Expected: exit code 0; `true`; `0 requirements without a test`.
 ## Deliveries
 
 - D1: `startWorkspace` writes its intention to the store, makes the objects, runs the audit, opens the link and reaches the state `running` (LFC-10 to LFC-16, LFC-42, LFC-44) (M2-S7-T01, M2-S7-T01b, M2-S7-T01c, M2-S7-T02, M2-S7-T02b, M2-S7-T02c, M2-S7-T03, M2-S7-T04, M2-S7-T11)
-- D2: The repository of the project is in `/workspace` on the workspace branch (GIT-17 to GIT-24) (M2-S7-T06, M2-S7-T07, M2-S7-T07b, M2-S7-T08, M2-S7-T09)
+- D2: The repository of the project is in `/workspace` on the workspace branch (GIT-17 to GIT-24) (M2-S7-T06, M2-S7-T06b, M2-S7-T07, M2-S7-T07b, M2-S7-T08, M2-S7-T09)
 - D3: A controller that stops during a start continues from the store after its restart (LFC-17 to LFC-24, LFC-45, LFC-46) (M2-S7-T07, M2-S7-T12, M2-S7-T13)
 - D4: The shown state never says `stopped` because a read failed (LFC-7 to LFC-9, ENG-21, ENG-23) (M2-S7-T14)
 - D5: A failed start gives the explanation of LFC-37 to LFC-40 (M2-S7-T04, M2-S7-T05)
@@ -587,63 +587,116 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 - Size: medium
 - Depends on: M2-S7-T02c, M2-S7-T03
-- Implements: GIT-17, GIT-18
-- Read: docs/specs/workspaces/git-flow.md sections 4.1, 4.3 and 4.4, and section 4.7 table 2
-- Files: change `src/controller/git-flow/run-git.ts`; create `src/controller/git-flow/engine-push.ts`; create `src/controller/git-flow/engine-push.test.ts`; create `src/controller/git-flow/repository-volume.ts`; change `src/controller/lifecycle/start-steps.ts`; create `src/testing/exec-engine.ts`; create `tests/e2e/repository-volume.test.ts`
+- Implements: GIT-17
+- Read: docs/specs/workspaces/git-flow.md sections 4.1 and 4.3, and section 4.7 table 2
+- Files: change `src/controller/git-flow/run-git.ts`; create `src/controller/git-flow/engine-push.ts`; create `src/controller/git-flow/engine-push.test.ts`; create `src/testing/exec-engine.ts`
 - Gives:
   - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>`
-  - `updateRepositoryVolume` in `src/controller/git-flow/repository-volume.ts`: `updateRepositoryVolume(deps: LifecycleDeps, input: { projectId: string; host: LifecycleHost; helperImage: string }): Promise<Outcome<true, string>>`
   - `makeExecEngine` in `src/testing/exec-engine.ts`: `makeExecEngine(containers: Record<string, Record<string, string>>): Promise<{ engine: EngineAccess; calls(): string[][]; loseNext(when: "before" | "after"): void; remove(): Promise<void> }>`
-  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { ext?: { env?: Readonly<Record<string, string>> } } (and the fields of M1-S5-T01)`
+  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> } }`
+  - `REPOSITORY_REFERENCES` in `src/controller/git-flow/engine-push.ts`: `const REPOSITORY_REFERENCES: readonly string[] // ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]`
 - Uses:
   - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
-  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
-  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
-  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
-  - `repositoryVolumeName` in `src/controller/data-model/object-names.ts`: `repositoryVolumeName(projectId: string): string` (M2-S1-T08)
-  - `repositoryLabels` in `src/controller/data-model/object-labels.ts`: `repositoryLabels(projectId: string): Record<string, string>` (M2-S1-T08)
-  - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, VolumeReason>>` (M2-S1-T06)
-  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, CreateReason>>` (M2-S1-T05)
-  - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, HostEngineRefusal>>` (M2-S1-T05)
-  - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
+  - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = ({ kind: "local" } | { kind: "shell"; prefix: readonly string[] }) & { env?: Readonly<Record<string, string>>; withoutEnv?: readonly string[] }` (M1-S5-T01)
+  - `quoteCommand` in `src/controller/transport/quote.ts`: `quoteCommand(argv: readonly string[]): string` (M1-S1-T04)
+  - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
+  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `GitRefusal` in `src/controller/git-flow/run-git.ts`: `type GitRefusal = "git_refused" | "git_absent"` (M1-S5-T01)
+  - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
 
-**Goal.** The repository volume of a project has the branches and tags of the origin, and nothing of an agent.
+**Goal.** A push from the mirror goes into a repository in a container through `exec`, and a lost answer is examined.
 
 **Steps**
-1. In `run-git.ts`, add `ext` to `GitCall`, the parameter of `runGit`. Each call here has `engine.clock` as its `Clock`. With `ext`, `GIT_ALLOW_PROTOCOL` is `ext` for this one command, and `ext.env` is added to the environment. Without it, `ext` stays refused.
-2. In `engine-push.ts`, export `enginePush`. It runs `push`, with `--prune` if asked, from the mirror to `ext::<words> %S <directory>`. The words are the program, `exec`, `-i` and the container; for a route of the kind `shell`, its prefix and then one quoted word. In a word, write a space as `% ` and a percent sign as `%%`.
-3. After `unknown`, compare `ls-remote` of the same `ext::` address with `for-each-ref` of the mirror for the pushed names. Equal lists give `success(true)`. Lists that differ, or a read that fails, give the first `unknown`.
-4. In `repository-volume.ts`, define `REPOSITORY_REFERENCES = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"] // GIT-17` and export `updateRepositoryVolume`. Never use `--mirror` or `--all`: the mirror has the work of agents below `refs/mindhead/`. Two updates of one volume wait for each other.
-5. It makes the volume with `ensureVolume`, and a container of the role `helper` with the volume at `/mindhead/repo`, no network and the command `sleep infinity`.
-6. With `exec`, run `git init --bare --quiet /mindhead/repo`, and set `gc.auto=0` and `receive.autogc=false`: workspaces use these objects. Then call `enginePush` with the mirror `controllerFiles(deps.dirs).mirror(projectId)`. Stop and remove the container in each case.
-7. In `makeStartSteps`, add the step `repository` between `images` and `containers`. `makeExecEngine` is an engine program that runs the command of `exec` on this machine and replaces each path by the directory of the parameter. `loseNext` ends one call without its answer, before or after its work.
+1. In `run-git.ts`, add `ext` to `GitCall`. With `ext`, `runGit` sets `GIT_ALLOW_PROTOCOL` to `ext` for this one command and adds `ext.env` to the environment. Without it, the list stays, thus git refuses an address that starts with `ext::`.
+2. In `engine-push.ts`, export `REPOSITORY_REFERENCES` (GIT-17) and `enginePush`. The words of its address for the route `local` are `engine.program`, `exec`, `-i`, `<container>`, `%S` and `<directory>`. git replaces `%S` by the name of its program on the other side.
+3. For the route `shell`, the words are those of `route.prefix` and one last word: `quoteCommand([engine.program, "exec", "-i", container])`, then ` %S `, then `quoteCommand([directory])`. In each word other than `%S`, write a percent sign as `%%` and then a space as `% `; in the last word, only `%S` keeps its percent sign. The address is `ext::` and the words with one space between them.
+4. Call `runGit(engine.clock, { directory: mirror, args: ["push", "--quiet", ...(prune ? ["--prune"] : []), address, ...references], transfer: true, ext: { env: engine.route.env } })`, without `env` if the route has none. A `success` gives `success(true)`, and a `failure` goes back unchanged.
+5. After an `unknown`, read the two sides with `runGit`: `for-each-ref --format=%(objectname)%09%(refname)` in the mirror, and `ls-remote --refs <address>` with the same `ext`. For each reference `+<left>:<right>` (the `+` can be absent), the names of the mirror that match `<left>` must have the same commit below the name that `<right>` gives. A `*` stands for one equal part of the two.
+6. If each name is equal, and with `prune` the other side has no more names that match a `<right>`, give `success(true)`. In each other condition, also if one of the two reads is not a `success`, give the `unknown` of the push.
+7. In `exec-engine.ts`, export `makeExecEngine`: an executable Bun script in a new temporary directory, with the kind `podman`, the route `local` and `systemClock`. For `exec`, it leaves out the options and the container, replaces a path of the parameter at the start of an argument by its local directory, and runs the command with the same streams and exit code. All other commands exit with 125.
+8. It appends the arguments of each call as one JSON line to a file that `calls()` reads. `loseNext("before")` makes the file `lose`: the next call deletes it and exits with 255 before the command. With `"after"`, it runs the command, sends no output of it and exits with 255. `remove` deletes the directory.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-17: only the branches and tags of the origin go to the volume` | `src/controller/git-flow/engine-push.test.ts` | The mirror has a commit below `refs/mindhead/x/head`. After `enginePush` with `REPOSITORY_REFERENCES`, `git cat-file -e` of this commit fails in the target with the exit code 1 or 128, and `for-each-ref refs/heads` is equal on the two sides. |
-| `GIT-17: a branch that the origin deleted goes away in the volume` | same | The mirror loses the branch `old`. After a push with `prune: true`, the target has no `refs/heads/old`. |
-| `GIT-17: a lost answer is examined` | same | `loseNext("after")` gives `success`. `loseNext("before")` gives `unknown`. |
-| `GIT-18: the main container cannot write to the repository volume` | `tests/e2e/repository-volume.test.ts` | After `createWorkspace`, `touch /mindhead/repo/x` in the main container has an exit code other than 0 and an error text with `Read-only file system`. `git -C /mindhead/repo rev-parse refs/heads/<main branch>` prints the commit of the origin. |
+| `GIT-17: only the branches and tags of the origin go to the volume` | `src/controller/git-flow/engine-push.test.ts` | The mirror is the bare clone of a `makeGitRepository` with the branches `main` and `old` and the tag `v1`, and with a second commit below `refs/mindhead/x/head`. The target is an empty bare repository in the directory `target`; the engine is that of `makeExecEngine({ c1: { "/mindhead/repo": target } })`. After `enginePush(engine, { mirror, container: "c1", directory: "/mindhead/repo", references: REPOSITORY_REFERENCES, prune: true })`, `git cat-file -e` of the second commit fails in the target, and `for-each-ref refs/heads refs/tags` is equal on the two sides. |
+| `GIT-17: a branch that the origin deleted goes away in the volume` | same | After the push of the first test, delete the branch `old` in the mirror. After a second push with `prune: true`, the target has no `refs/heads/old`. |
+| `GIT-17: a lost answer is examined` | same | `loseNext("after")` and `enginePush` into the empty target give `success`, and `calls()` has two lines: the push and the `ls-remote`. With a new commit in the mirror and `loseNext("before")`, the result is `unknown`. |
 
 **Acceptance**
 
 ```sh
 bun test src/controller/git-flow/engine-push.test.ts
-bun test tests/e2e/repository-volume.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `ext` is permitted only in the calls of `engine-push.ts`.
+- [ ] `engine-push.ts` never uses `--mirror` or `--all`: the mirror has the work of agents below `refs/mindhead/`.
+
+**Out of scope.** The repository volume (M2-S7-T06b). Git LFS data and submodules (M3-S10).
+
+### M2-S7-T06b Keep the repository volume of a project
+
+- Size: medium
+- Depends on: M2-S7-T06
+- Implements: GIT-18
+- Read: docs/specs/workspaces/git-flow.md sections 4.1 and 4.4
+- Files: create `src/controller/git-flow/repository-volume.ts`; change `src/controller/lifecycle/start-steps.ts`; create `tests/e2e/repository-volume.test.ts`
+- Gives:
+  - `updateRepositoryVolume` in `src/controller/git-flow/repository-volume.ts`: `updateRepositoryVolume(deps: LifecycleDeps, input: { projectId: string; host: LifecycleHost; helperImage: string }): Promise<Outcome<true, string>>`
+- Uses:
+  - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
+  - `REPOSITORY_REFERENCES` in `src/controller/git-flow/engine-push.ts`: `const REPOSITORY_REFERENCES: readonly string[] // ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]` (M2-S7-T06)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
+  - `LifecycleHost` in `src/controller/lifecycle/start.ts`: `type LifecycleHost = { host: HostRecord; access: EngineAccess; engine: HostEngine; status(): HostStatus }` (M2-S7-T01)
+  - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
+  - `repositoryVolumeName` in `src/controller/data-model/object-names.ts`: `repositoryVolumeName(projectId: string): string` (M2-S1-T08)
+  - `repositoryLabels` in `src/controller/data-model/object-labels.ts`: `repositoryLabels(projectId: string): Record<string, string>` (M2-S1-T08)
+  - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, VolumeReason>>` (M2-S1-T06)
+  - `ContainerSpec` in `src/controller/containers/container-spec.ts`: `type ContainerSpec = { name: string; role: ContainerRole; image: string; command: string[]; network: ContainerNetwork; volumes: VolumeMount[]; tmpfs: TmpfsMount[]; limits: ResourceLimits; labels: Record<string, string>; env: Record<string, string>; interactive?: true }` (M2-S3-T03)
+  - `createContainer` in `src/controller/containers/create-container.ts`: `createContainer(engine: HostEngine, spec: ContainerSpec): Promise<Outcome<{ name: string }, CreateReason>>` (M2-S1-T05)
+  - `startContainer` in `src/controller/containers/create-container.ts`: `startContainer(engine: HostEngine, name: string): Promise<Outcome<true, HostEngineRefusal>>` (M2-S1-T05)
+  - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages): StartStep[]` (M2-S7-T01c)
+
+**Goal.** The repository volume of a project has the branches and tags of the origin, and nothing of an agent.
+
+**Steps**
+1. In `repository-volume.ts`, export `updateRepositoryVolume`. Two updates of one volume wait for each other: keep a `Map` of the last promise with the key `<host identifier> <project identifier>`.
+2. Call `ensureVolume(host.engine, repositoryVolumeName(projectId), repositoryLabels(projectId))`, then `createContainer`: the name `mindhead-helper-<deps.ids.randomId(10)>`, the role `helper`, `helperImage`, the command `["sleep", "infinity"]`, the network `{ kind: "none" }`, this volume at `/mindhead/repo` with `readOnly: false`, a `tmpfs` at `/tmp`, `limits` `{ processes: 256 }`, `env` `{}`.
+3. Its `labels` are those of `repositoryLabels(projectId)` and `mindhead.role` = `helper`. Then call `startContainer`. A result of one of these calls that is not a `success` goes back to the caller unchanged.
+4. With `host.engine.run(["exec", name, ...])`, run in this sequence `git init --bare --quiet /mindhead/repo`, `git -C /mindhead/repo config gc.auto 0` and `git -C /mindhead/repo config receive.autogc false`: the workspaces use these objects. An exit code that is not 0 gives `failure("git_failed", "The repository volume is not ready.", <its standard error>)`. An `unknown` goes back unchanged.
+5. Then call `enginePush(host.access, { mirror, container: name, directory: "/mindhead/repo", references: REPOSITORY_REFERENCES, prune: true })`, with the mirror `controllerFiles(deps.dirs).mirror(projectId)`, and give its result.
+6. After each result, in a `finally`, call `host.engine.change(["rm", "--force", name])`. If this gives no `success`, write its message to `deps.logger` with the level `warn`: the result of the update stays the same.
+7. In `makeStartSteps`, add the step `repository` between `images` and `containers`. It calls `updateRepositoryVolume(context.deps, { projectId, host: context.host, helperImage })`, with the project of the workspace record and `lifecycle.images.helper`.
+
+**Tests**
+
+| Test name | File | Asserts |
+| --- | --- | --- |
+| `GIT-18: the main container cannot write to the repository volume` | `tests/e2e/repository-volume.test.ts` | With the setup of `tests/e2e/start.test.ts` (M2-S7-T02c) and its `createWorkspace`: `engine.run(["exec", <main container>, "touch", "/mindhead/repo/x"])` has an exit code other than 0 and a `stderr` with `Read-only file system`. `git -C /mindhead/repo rev-parse refs/heads/main` in the container prints the head of the local repository, and `git -C /mindhead/repo for-each-ref refs/mindhead` prints nothing. |
+
+**Acceptance**
+
+```sh
+bun test tests/e2e/repository-volume.test.ts
+bun test tests/e2e/start.test.ts
+bun run check
+```
+
+Expected: `1 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+
+**Done when**
 - [ ] No program of the repository runs on the controller machine.
+- [ ] After each update, also after a failed one, no container with the name `mindhead-helper-` stays.
 
 **Out of scope.** Git LFS data and submodules (M3-S10).
+
+**Common mistakes.** `runHelper` ends with its command. This helper container must stay for the push, thus it is the one other place that mounts the volume with write access.
 
 ### M2-S7-T07 Make the checkout on the workspace branch
 
@@ -702,7 +755,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 ### M2-S7-T07b Do the checkout in the start sequence
 
 - Size: small
-- Depends on: M2-S7-T06, M2-S7-T07
+- Depends on: M2-S7-T06b, M2-S7-T07
 - Implements: none
 - Secondary: GIT-21, GIT-22
 - Read: nothing more
@@ -750,7 +803,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 ### M2-S7-T08 Hand commits over to a second workspace
 
 - Size: small
-- Depends on: M2-S7-T06
+- Depends on: M2-S7-T06b
 - Implements: GIT-19, GIT-20
 - Read: docs/specs/workspaces/git-flow.md section 4.3 and table 1
 - Files: create `src/controller/git-flow/handover.ts`; create `src/controller/git-flow/handover.test.ts`
@@ -806,7 +859,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 ### M2-S7-T09 Refresh the main branch in a workspace
 
 - Size: small
-- Depends on: M2-S7-T06
+- Depends on: M2-S7-T06b
 - Implements: GIT-23, GIT-24
 - Read: docs/specs/workspaces/git-flow.md sections 4.2 and 4.3
 - Files: create `src/controller/git-flow/sync.ts`; create `src/controller/git-flow/sync.test.ts`
@@ -817,7 +870,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `Refresher` in `src/controller/git-flow/refresh.ts`: `interface Refresher { refresh(projectId: string): Promise<Outcome<true, GitRefusal | "not_found">>; baseForStart(projectId: string, branch: string): Promise<Outcome<StartBase, "no_base_commit" | "not_found">>; start(): void; stop(): Promise<void> }` (M1-S5-T09)
   - `ProjectRecords` in `src/controller/projects/project-records.ts`: `interface ProjectRecords { list(): StoredProject[]; get(id: string): Found<StoredProject>; add(id: string, make: (names: string[]) => Outcome<ProjectInput, string>): Promise<Outcome<StoredProject, string>>; update(id: string, change: ProjectChange): Promise<Outcome<StoredProject, string>> }` (M1-S5-T03b)
-  - `updateRepositoryVolume` in `src/controller/git-flow/repository-volume.ts`: `updateRepositoryVolume(deps: LifecycleDeps, input: { projectId: string; host: LifecycleHost; helperImage: string }): Promise<Outcome<true, string>>` (M2-S7-T06)
+  - `updateRepositoryVolume` in `src/controller/git-flow/repository-volume.ts`: `updateRepositoryVolume(deps: LifecycleDeps, input: { projectId: string; host: LifecycleHost; helperImage: string }): Promise<Outcome<true, string>>` (M2-S7-T06b)
   - `enginePush` in `src/controller/git-flow/engine-push.ts`: `enginePush(engine: EngineAccess, input: { mirror: string; container: string; directory: string; references: readonly string[]; prune: boolean }): Promise<Outcome<true, GitRefusal>>` (M2-S7-T06)
   - `controllerFiles` in `src/controller/data-model/controller-files.ts`: `controllerFiles(dirs: MindheadDirectories): ControllerFiles` (M0-S3-T12)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)

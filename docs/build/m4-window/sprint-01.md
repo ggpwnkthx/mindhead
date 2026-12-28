@@ -66,7 +66,7 @@ Expected: exit code 0 for each; the two traces print `0 requirements without a t
   - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, ids: IdSource, record: Omit<ProjectRecord, "id">): Promise<Outcome<ProjectRecord, StoreRefusal | "no_free_identifier">>` (M0-S3-T03)
   - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, ids: IdSource, record: unknown): Promise<Outcome<WorkspaceRecord, StoreRefusal | "host_absent" | "project_absent" | "no_free_identifier">>` (M0-S3-T03)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
-  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** The kinds of the state have one list, and a test starts the real server in one line. The state connection follows in T01b and T01c.
 
@@ -87,7 +87,7 @@ Expected: exit code 0 for each; the two traces print `0 requirements without a t
 | `the test server answers a call with the real handlers` | `src/testing/test-server.test.ts` | `call("state")` gives 200 and a `result` with `revision`. `call("state", {}, { Authorization: "" })` gives 401. |
 | `a part replaces a handler` | same | With a handler for `state` in `parts.handlers` that returns `failure("engine-refused", "no")`, `call("state")` gives 500 and the code `engine-refused`. |
 | `the test server leaves nothing` | same | After `stop`, the directory of `controller.directories` does not exist, and a connection to `address` is refused. |
-| `a test makes workspaces and links them to a test supervisor` | same | `seedWorkspaces(server, ["w1", "w2"])` gives two identifiers, and `call("state")` has the project `demo` and the two workspaces. After `connectSupervisor` for the first one with a supervisor of `startTestSupervisor(defaultScript())`, `linkOf` gives `success` for it and `failure` for the second. |
+| `a test makes workspaces and links them to a test supervisor` | same | `seedWorkspaces(server, ["w1", "w2"])` gives two identifiers, and `call("state")` has the project `demo` and the two workspaces. After `connectSupervisor` for the first one with a supervisor of `startTestSupervisor(defaultScript())`, `linkToWorkspace` gives `success` for it and `failure` for the second. |
 
 **Acceptance**
 

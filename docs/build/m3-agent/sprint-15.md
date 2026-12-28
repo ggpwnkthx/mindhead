@@ -424,13 +424,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `BuildReport` in `src/shared/build-failure.ts`: `type BuildReport = { type: ImageType; cause: BuildCause; lines: readonly string[] }` (M1-S3-T14)
   - `productImages` in `src/controller/lifecycle/start-images.ts`: `productImages(builder: ImageBuilder, values: (host: LifecycleHost) => Outcome<ProductBuild, string>): StartImages` (M2-S11-T01)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
 
 **Goal.** The explanation of a start that failed in an image build has the type of the image, the cause, the next step and the last 40 lines, and `mindhead logs <workspace>` prints it.
 
 **Steps**
 1. In `build-error.ts`, export `buildErrorText`. It calls `buildFailureText` and joins its parts with line feeds: `<what>`, `Cause: <cause>`, `Next step: <nextStep>`, `Last output:`, then each line of `output`. Without an output line, leave the line `Last output:` out.
-2. In the function of `productImages`, use `buildErrorText(result.build)` as the message of the failure or of the unknown result, if the result of `ensureWorkspaceImages` has the field `build` of the image builder.
+2. In the function of `productImages`, use `buildErrorText(result.build)` as the message of the failure or of the unknown result, if the `ImageResult` of `ensureWorkspaceImages` has the field `build`. Without this field, the message stays the one of the result.
 3. Change nothing in the end of a failed start: it already stores the same text with `recordFailedStart`, or the error text of the failed step if `writeExplanation` throws (M2-S7-T05). The message of step 2 thus gets into the explanation.
 4. In `explanation.test.ts`, start a controller with `startController` on a temporary home, put one workspace record in the state `error`, call `recordFailedStart` with the text of the test, call `serveController` with the port 0, and run `runCli` with this home.
 5. In the end-to-end test, set the global setting `build.registry` to `http://127.0.0.1:9`, where no server listens. Run `mindhead new "x" --name red`, and wait until the stored state is `error`.
@@ -476,7 +476,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `StartContext` in `src/controller/lifecycle/start.ts`: `type StartContext = { workspaceId: string; kind: StartKind; signal: AbortSignal; deps: LifecycleDeps; host: LifecycleHost; before: BeforeStart; keep: boolean; hello?: HelloAnswer; targets: AuditTarget[] }` (M2-S7-T12)
   - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
 
 **Goal.** The controller knows for each workspace that starts which image it builds and what the build printed last.
 
@@ -525,7 +525,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `workspaceImageDefinition` in `src/controller/images/workspace-image.ts`: `workspaceImageDefinition(from: string, programs: MindheadFiles, settings: BuildSettings): ImageDefinition` (M1-S3-T12b)
   - `harnessImageDefinition` in `src/controller/images/harness-image.ts`: `harnessImageDefinition(from: string, harness: HarnessPackage, settings: BuildSettings): ImageDefinition` (M3-S6-T05b)
   - `HarnessPackage` in `src/controller/images/harness-image.ts`: `type HarnessPackage = { id: string; version: string; packageName: string; bin: string; lock: string }` (M3-S6-T05b)
-  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<Outcome<{ base: string; helper: string; workspace: string; harness?: string; built: ImageType[] }, BuildRefusal>>` (M3-S6-T05b)
+  - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
   - `productBuild` in `src/controller/images/product-build.ts`: `productBuild(settings: GlobalSettings, programs: MindheadFiles, processor: BuildSettings["processor"]): Outcome<ProductBuild, "file_not_readable" | "no_certificate">` (M2-S11-T01)
   - `readCurrentVersion` in `src/controller/harnesses/version-store.ts`: `readCurrentVersion(store: Store, harnessId: string): Found<{ version: string; record: HarnessVersionRecord }>` (M3-S6-T04)
   - `ImageBuilder` in `src/controller/images/image-builder.ts`: `type ImageBuilder = { ensure(request: ImageRequest): Promise<ImageResult<BuiltImage>> }` (M1-S3-T14)

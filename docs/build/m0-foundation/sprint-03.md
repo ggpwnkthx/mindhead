@@ -181,7 +181,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 1. In `projects.ts`, export `projectSchema`, `ProjectRecord` and `projectKind` with the name `project` and the key `[id]`. `settings` is `z.record(z.string(), z.unknown())`; M1-S5 narrows it.
 2. Export `StoredWorkspaceState`, `workspaceSchema`, `WorkspaceRecord` and `workspaceKind` with the name `workspace` and the key `[id]`.
 3. The workspace schema has `id`, `name`, `projectId`, `hostId`, `state: StoredWorkspaceState`, `role: "independent" | "orchestrator" | "task"`, `agentStartMark: "none" | "asked" | "started"`, `supervisorInstance?: string` and `explanation?: string`. All identifiers and names are strings.
-4. The other fields are `branch: string`, `baseCommit: string`, `parentId?: string`, `startSettings: Record<string, unknown>`, `archived: boolean`, `pinned: boolean`, `snapshotRun?: { operationId: string; startedAt: number }` and `networkFault?: { cause: string; at: number }`.
+4. The other fields are `branch: string`, `baseCommit: string`, `parentId?: string`, `startSettings: Record<string, unknown>`, `archived: boolean`, `pinned: boolean`, `snapshotRun?: boolean` and `networkFault?: { cause: string; at: number }`.
 5. `refs` of a workspace gives its project and its host, in this sequence. `parentId` is not a reference, because the parent workspace can be removed.
 6. Use `DiscoveryId` for the identifiers of a project and a workspace (a short identifier has this form too), and `ProjectName`, `WorkspaceName` and `BranchName` for the names.
 7. Add the two kinds to `ALL_RECORD_KINDS`.

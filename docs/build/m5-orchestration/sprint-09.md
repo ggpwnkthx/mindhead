@@ -314,7 +314,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The controller has one object for the assessments, and a test replaces only its container.
 
 **Steps**
-1. In `assessment-credential.ts`, export `assessmentCredential`. It takes the key `controller.credentials.keys.get(<name>)` with the name of `keyNameOf` for the provider. If the key is absent, it takes the first login of `controller.credentials.logins()` with this provider: the value `access` of `controller.credentials.values(<login>)`.
+1. In `assessment-credential.ts`, export `assessmentCredential`. It takes the key `controller.credentials.keys.get(<name>)` with the name of `keyNameOf` for the provider. If the key is absent, it takes the first login of `controller.credentials.logins()` with this provider: the `accessToken` of the awaited `controller.credentials.values(<login id>)`.
 2. The name for a login is the field `variable` of `accounts[<provider>]` of the harness definition. Without a key, a login or a name, give `failure("no_credential", "There is no login and no key for the provider.")`.
 3. In `start-controller.ts`, make `controller.assessments`. `context` gives `agentCommandContext(controller)`. `container` calls `runAssessmentContainer` on the host `local`, or on the first online host if it has no engine, with the images that `open` in `src/controller/logins/room.ts` uses. The provider is the part of the model before the first `/`.
 4. In `agent-bench.ts`, add the member `assessContainer`. The bench replaces `controller.assessments` by a new `Assessments` whose `container` adds its input to `calls` and gives `answer`. Without an answer, it waits until the abort of its signal, and a later value of `answer` ends the wait.

@@ -403,7 +403,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `STATE_READERS` in `src/controller/server-interface/state.ts`: `const STATE_READERS: Record<StateKind, (controller: Controller) => { id: string }[]>` (M4-S1-T01b)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; faults?: StoreFaults; builtInHarnesses?: BuiltInHarness[]; providerInterfaces?: ProviderInterface[] }): Promise<Outcome<Controller, string>>` (M5-S6-T04b)
   - `makeSerialPair` in `src/testing/serial-pair.ts`: `makeSerialPair(): Promise<SerialPair>` (M6-S2-T01)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
 
@@ -1209,7 +1209,7 @@ Expected: `1 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
   - `listDevices` in `src/controller/agent-command/resources.ts`: `listDevices(ctx: AgentCommandContext, caller: AgentCaller): Promise<Outcome<{ devices: { name: string; address: string; state: string; user?: string; cause?: string }[] }>>`
 - Uses:
   - `listDevices` in `src/controller/agent-command/resources.ts`: `listDevices(ctx: AgentCommandContext, caller: AgentCaller): Promise<Outcome<{ devices: { name: string; port: number; user?: string }[] }>> // no user: the device is free` (M5-S1-T12)
-  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(options?: { realSkills?: boolean }): Promise<AgentBench>` (M5-S8-T13)
   - `deviceState` in `src/shared/devices.ts`: `deviceState(device: Device, list: { known: boolean }, viewer?: string): DeviceState` (M6-S2-T13b)
   - `deviceStateText` in `src/shared/devices.ts`: `deviceStateText(state: DeviceState, userName?: string): string` (M6-S2-T13b)
   - `Controller.deviceNotes` in `src/controller/components/start-controller.ts`: `deviceNotes: DeviceNotes // a member of Controller` (M6-S2-T06b)

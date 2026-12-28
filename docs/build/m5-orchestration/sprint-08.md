@@ -99,6 +99,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `getSkill` in `src/controller/skills/library.ts`: `getSkill(store: Store, name: string): Promise<Outcome<LibrarySkill, "no_skill" | "not_readable">>`
   - `listSkills` in `src/controller/skills/library.ts`: `listSkills(store: Store): Promise<{ name: string; skill?: LibrarySkill; problem?: string }[]>`
   - `skillHandlers` in `src/controller/skills/calls.ts`: `skillHandlers(controller: Controller): Map<string, Handler>`
+  - `librarySkillKind` in `src/shared/records/skills.ts`: `const librarySkillKind: RecordKind<{ name: string; description: string; files: SkillFile[]; revision: string; projects: "all" | string[]; source?: { repository: string; commit: string; path: string }; at: number }>`
 - Uses:
   - `librarySkillKind` in `src/shared/records/skills.ts`: `const librarySkillKind: RecordKind<LibrarySkillRecord>` (M0-S3-T07b)
   - `checkSkill` in `src/shared/skill-files.ts`: `checkSkill(files: SkillFileBytes[], name?: string): Promise<Outcome<CheckedSkill, "bad_name" | "reserved_name" | "no_description" | "no_skill_file" | "bad_path" | "too_many_files" | "file_too_large" | "skill_too_large">>` (M5-S8-T01)
@@ -113,7 +114,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** The controller keeps the skills of the library, a damaged one does not hide the others, and an agent cannot change one.
 
 **Steps**
-1. In `src/shared/records/skills.ts`, let the value of `librarySkillKind` be the fields of `LibrarySkill`, with `bytes` of each file as Base64 text in the field `content`.
+1. In `src/shared/records/skills.ts`, let the value of `librarySkillKind` have the form of `Gives`: `content` is the Base64 text of `bytes`, and `description` is a plain text. `description`, `at` and the fields of `source` are an addition to the specification.
 2. In `library.ts`, export `putSkill`. It calls `checkSkill` and stores the record with the revision and the time. An existing name gets the new contents and keeps its `projects` if the input has none.
 3. Export `getSkill` and `listSkills`. They calculate the revision again at each read. A difference, or a record that its schema refuses, gives `not_readable` for this skill only, and `problem` has the text `The stored files of <name> are not readable.` (SKL-6)
 4. Export `shareSkill(store, name, projects, actor)` and `deleteSkill(store, name, actor)`, each a `Promise<Outcome<true, "not_a_person" | "no_skill">>`.

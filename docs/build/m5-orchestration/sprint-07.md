@@ -1047,7 +1047,7 @@ bun test src/window/harnesses/model-select.test.tsx src/window/navigation/new-ag
 bun run check
 ```
 
-Expected: `9 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `model-select.tsx` contains no text about a source, an age or a model choice. These come from `src/shared/`.
