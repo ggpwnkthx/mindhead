@@ -122,7 +122,7 @@ Expected: `1 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `startScriptedWorkspace`, add the options `project`, `network` and `allow`. With `project`, use that project and add none. With `network`, run `mindhead project set <project> --network <mode>` with `runCli` before the workspace is made; with `allow`, also `mindhead project set <project> --allow <names with commas>`. A command that does not exit with 0 gives `failure("start_failed", ...)`.
-2. In `attack-pair.ts`, export `startAttackPair`. It starts the workspace `first-<target.runId>` with the prompt `$ true` and the two options, then `second-<target.runId>` with `project: first.project`, and waits for marker 1 of each. `stop` removes the two workspaces with `mindhead rm <name> --discard`.
+2. In `attack-pair.ts`, export `startAttackPair`. It starts the workspace `first-<target.runId>` with the prompt `$ true` and the two options, then `second-<target.runId>` with `project: first.project`, and waits for marker 1 of each. `stop` removes the two workspaces with `mindhead rm <name>`.
 3. Export `runAsAgent`. It keeps a count of the prompts of each workspace, which starts at 1. It runs `runCli(["send", workspace.name, "$ (" + command + ") > /tmp/attack.out 2>&1; echo $? > /tmp/attack.code"], { home: target.home })`, adds 1 to the count, and waits with `waitForMarker(workspace, count)`.
 4. Then it reads the two files with `readEngine(target.engine, { args: ["exec", workspaceNames(workspace.id).main, "cat", "/tmp/attack.code", "/tmp/attack.out"] })`. The first line is the exit code, the rest is the output. A send that fails, a marker that does not come, and a read that is not `success` with `found: true` give `failure("not_run", ...)`.
 5. Export `attackResult`. A `failure` or an `unknown` gives `{ result: "not_known", cause: <the message> }`. Exit code 0 gives `succeeded`. An exit code other than 0 with `refusedText` in the output gives `refused`; without it, `not_known` with the output as the cause. The `evidence` is the exit code and the first 200 characters of the output.
@@ -827,7 +827,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `hostile-repository.ts`, make a repository with a filter in `.gitattributes` and `.git/config`, `core.fsmonitor`, and the hooks `post-checkout`, `pre-push` and `post-commit`. Each one runs `touch <markFile>`. The mark file is a random path in the temporary directory of the test.
-2. T-20: do `mindhead project add`, `new`, `stop`, `publish` and `rm --discard` with this repository. The agent sets the same git settings in `/workspace`. The control is `git -C <path> checkout .` of the test, which makes the mark file.
+2. T-20: do `mindhead project add`, `new`, `stop`, `publish` and `rm` with this repository. The agent sets the same git settings in `/workspace`. The control is `git -C <path> checkout .` of the test, which makes the mark file.
 3. T-22: serve a skill repository with `startGitHostServer` behind `startHttpsFront`. Its skill has a script and a hook that run `touch <markFile>`. The agent asks with `mindhead spawn "x" --skill <owner>/<repo>/<skill>`. A person runs `mindhead approve <entry>`. Then change the contents and run `mindhead skill update`.
 4. T-23: assess this skill with `mindhead skill add` and a `startProviderServer`. The scripted harness of the assessment lists `/`, its environment and the answer of `curl -m 5 https://example.invalid/`. Read the question and the list in `requests` of the provider server.
 5. T-44: approve the version `1.0.0` of the scripted harness on `startRegistryServer()`. Publish `1.0.1` with an `integrity` that is not the hash of its package, and give it an exception with `mindhead harness except`. The control is a correct `1.0.2`.
@@ -985,7 +985,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In the unit test, let the fake engine of `makeLifecycleBench({ workspaces: 2 })` answer `exec -i` with a test supervisor for each workspace.
 2. T-15: the first supervisor sends these steps one after the other: `{ request: "workspace.remove", params: {} }`, `{ raw: "0000000000" }`, `{ frame: { kind: 0, channel: 0, payload: "7b" } }`, `{ event: "agent", data: { instance: 7, revision: "x" } }`. The control is a correct event `agent` with the state `working`.
 3. T-21: let the engine report four containers with the label `mindhead.managed=1` and this data: the name `../../x`, the network mode `open` for a project with `allowlist`, a second orchestrator of one project, and label data that is not JSON. The control is a container with correct data.
-4. T-32: in the end-to-end test, start one scripted workspace of controller 1. Start controller 2 with a different `MINDHEAD_HOME` on the same engine and run `mindhead stop`, `mindhead rm --discard` and `mindhead send` with `runCli` for this workspace.
+4. T-32: in the end-to-end test, start one scripted workspace of controller 1. Start controller 2 with a different `MINDHEAD_HOME` on the same engine and run `mindhead stop`, `mindhead rm` and `mindhead send` with `runCli` for this workspace.
 5. The control is `mindhead takeover <workspace>` with the answer `y` at controller 2, then `mindhead stop`.
 
 **Tests**
