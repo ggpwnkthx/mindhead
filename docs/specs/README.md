@@ -30,9 +30,55 @@ A directory contains the specifications of one domain.
 | Window | [Chat](window/chat.md) | CHT | The chat view |
 | Window | [Preview](window/preview.md) | PRV | The preview and its bridge |
 | Quality | [Tests](quality/testing.md) | TST | The tests and the status page of the project |
+| Product | [Product definition](product/definition.md) | PRD | The purpose, the users, the use cases and the limits of the product |
+| Product | [Threat model](product/threat-model.md) | THR | The assets, the adversaries and the trust boundaries |
+| Product | [Installation](product/installation.md) | INS | Installation, upgrade, backup and removal of Mindhead |
+| Hosts | [Hosts](hosts/hosts.md) | HST | How a person adds, examines and removes a host |
+| Hosts | [Images](hosts/images.md) | IMG | The images of workspaces and how the controller builds them |
+| Workspaces | [Git flow](workspaces/git-flow.md) | GIT | The mirror, branches, publication and git hosts |
+| Workspaces | [Ports](workspaces/ports.md) | PRT | Ports of a workspace on the machine of the person |
+| Workspaces | [Devices](workspaces/devices.md) | DEV | Serial devices that a workspace can use |
+| Controller | [Projects](controller/projects.md) | PRJ | Projects, settings and secrets |
+| Agents | [Harnesses](agents/harnesses.md) | HRN | Harness definitions, versions and models |
+| Agents | [Agent status](agents/agent-status.md) | AST | How Mindhead knows what an agent does |
+| Agents | [Usage](agents/usage.md) | USG | The use of model services and their limits |
+| Agents | [Skills](agents/skills.md) | SKL | The skill library, public skills and their assessment |
+| Agents | [Prompts](agents/prompts.md) | TPL | Templates, saved commands and schedules |
+| Interfaces | [Command line](interfaces/command-line.md) | CLI | The commands of a person |
+| Interfaces | [Server interface](interfaces/server-interface.md) | API | The interface between the server and its clients |
+| Interfaces | [Agent command](interfaces/agent-command.md) | AGC | The commands of an agent in a workspace |
+| Interfaces | [Link messages](interfaces/link-messages.md) | LNK | The messages between the controller and a supervisor |
+| Interfaces | [Data model](interfaces/data-model.md) | DAT | The records, the labels and the stored files |
+| Window | [Navigation](window/navigation.md) | NAV | The pages of the window and what needs the person |
+| Window | [Review](window/review.md) | REV | Files, changes, test runs and the comparison of agents |
+| Window | [Search](window/search.md) | SRC | The search and the timeline |
+| Window | [Demo mode](window/demo-mode.md) | DMO | The window with example data |
+| Quality | [Accessibility](quality/accessibility.md) | ACC | Use with a keyboard and with a screen reader |
+| Quality | [Performance](quality/performance.md) | PRF | Capacity and time limits |
+| Quality | [Diagnostics](quality/diagnostics.md) | DGN | Logs, error messages and the examination of faults |
 
 The [glossary](glossary.md) gives one definition for each technical name.
 The [open items](open-items.md) list the decisions that the specifications need.
+
+## Design rules
+
+Each specification must obey these rules. They come from faults that such a product can have.
+
+1. **A failure is not a fact.** If an operation fails or its result is not known, no requirement can treat it as "absent", "empty", "stopped" or "done".
+2. **Three results.** Each operation on a remote object gives success, failure or not known. A requirement must say what occurs for each result.
+3. **Fail closed.** If a security check cannot get its data, the check fails. An empty or absent secret never gives access.
+4. **No loss of work without a person.** Before an operation deletes work of an agent or a person, it saves the work or a person confirms the loss.
+5. **Operations can be done again.** Each operation that changes state has an identifier or a check, so that a repeat after a lost answer has no second effect.
+6. **Store first.** A component writes its intention to the store before the action, and the result after it. A restart continues from the store.
+7. **One owner.** Each object has exactly one component that can change it. Other components ask the owner.
+8. **Structured signals first.** A component gets facts from a defined interface. Text on a screen is a last alternative, and a requirement must then say what occurs when the text changes.
+9. **Text from outside is data.** Text from an agent, a repository, a skill or a web page is never an instruction or a command for Mindhead. Each specification says how it marks such text.
+10. **A person learns of each problem.** If a component cannot continue, it tells the person or the orchestrator one time, with the cause and the next step. It does not tell them about a problem that does not exist.
+11. **Limits have values.** Each limit has a number, a unit and the behavior at the limit. If the owner did not decide the value, it is an open item with a recommendation.
+12. **One fault stays small.** A bad record, a bad request or one failed workspace must not stop the other work.
+13. **Changes, not copies.** A component sends what changed, with a revision, and the receiver can find out that it missed a change.
+14. **Pinned versions.** A new version of an external program comes into use only after the tests for it pass.
+15. **Depth before breadth.** A feature is complete for one case, with tests, before the specification adds a second case.
 
 ## Structure of a specification
 
