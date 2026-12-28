@@ -100,15 +100,15 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/workspaces/snapshot.md section 4.6; docs/specs/workspaces/lifecycle.md section 5, table 3, rows T14 to T16
 - Files: create `src/controller/lifecycle/removal/remove-workspace.ts`; create `src/controller/lifecycle/removal/remove-workspace.test.ts`; create `tests/e2e/removal.test.ts`
 - Gives:
-  - `RemovalCommand` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalCommand = { by: Caller; reason?: string; effect?: string; loss?: boolean }`
-  - `RemovalRefusal` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalRefusal = "not_found" | "not_owner" | "loss_not_confirmed" | "effect_changed" | "person_only" | "snapshot_failed" | "objects_stay"`
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>`
+  - `RemovalCommand` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalCommand = { by: ActionCaller; reason?: string; effect?: string; loss?: boolean }`
+  - `WorkspaceRemovalRefusal` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type WorkspaceRemovalRefusal = "not_found" | "not_owner" | "loss_not_confirmed" | "effect_changed" | "person_only" | "snapshot_failed" | "objects_stay"`
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>`
 - Uses:
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }` (M3-S11-T09)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
   - `deleteWorkspaceObjects` in `src/controller/lifecycle/removal/delete-objects.ts`: `deleteWorkspaceObjects(deps: LifecycleDeps, workspaceId: string, saved: SavedWork | null): Promise<Outcome<true, "objects_stay">>` (M3-S12-T01)
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `removalAnswer` in `src/controller/snapshot/removal-record.ts`: `removalAnswer(workspaceId: string, record: RemovalRecord): Removal` (M3-S11-T11)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
   - `runControlled` in `src/controller/lifecycle/control.ts`: `runControlled<T>(deps: LifecycleDeps, workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<Outcome<T>>): Promise<Outcome<T>>` (M2-S9-T05)
@@ -156,16 +156,16 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/workspaces/snapshot.md section 4.7 and section 5 "Conditions for a removal"
 - Files: create `src/controller/lifecycle/removal/decide.ts`; create `src/controller/lifecycle/removal/decide.test.ts`; change `src/controller/lifecycle/removal/remove-workspace.ts`; change `src/controller/lifecycle/removal/remove-workspace.test.ts`; change `tests/e2e/removal.test.ts`
 - Gives:
-  - `RemovalFacts` in `src/controller/lifecycle/removal/decide.ts`: `type RemovalFacts = { agentStart: "none" | "asked" | "started"; snapshot: "complete" | "incomplete" | "failed" | "no_repository"; confirmation: { effect: string; by: Caller } | null; presentEffect: string }`
-  - `decideRemoval` in `src/controller/lifecycle/removal/decide.ts`: `decideRemoval(facts: RemovalFacts): Outcome<"no_work" | "saved" | "confirmed", RemovalRefusal>`
+  - `RemovalFacts` in `src/controller/lifecycle/removal/decide.ts`: `type RemovalFacts = { agentStart: "none" | "asked" | "started"; snapshot: "complete" | "incomplete" | "failed" | "no_repository"; confirmation: { effect: string; by: ActionCaller } | null; presentEffect: string }`
+  - `decideRemoval` in `src/controller/lifecycle/removal/decide.ts`: `decideRemoval(facts: RemovalFacts): Outcome<"no_work" | "saved" | "confirmed", WorkspaceRemovalRefusal>`
 - Uses:
-  - `RemovalRefusal` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalRefusal = "not_found" | "not_owner" | "loss_not_confirmed" | "effect_changed" | "person_only" | "snapshot_failed" | "objects_stay"` (M3-S12-T01b)
-  - `RemovalCommand` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalCommand = { by: Caller; reason?: string; effect?: string; loss?: boolean }` (M3-S12-T01b)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `WorkspaceRemovalRefusal` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type WorkspaceRemovalRefusal = "not_found" | "not_owner" | "loss_not_confirmed" | "effect_changed" | "person_only" | "snapshot_failed" | "objects_stay"` (M3-S12-T01b)
+  - `RemovalCommand` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalCommand = { by: ActionCaller; reason?: string; effect?: string; loss?: boolean }` (M3-S12-T01b)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
   - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
   - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(effect: { items: EffectItem[]; losses: OmittedItem[]; failure?: string }): string` (M3-S2-T09)
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -221,11 +221,11 @@ Expected: `7 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(workspaceId: string): { main: string; gate: string; engine: string; network: string; volumes: { code: string; home: string; owner: string; engine: string } }` (M2-S1-T08)
-  - `decideRemoval` in `src/controller/lifecycle/removal/decide.ts`: `decideRemoval(facts: RemovalFacts): Outcome<"no_work" | "saved" | "confirmed", RemovalRefusal>` (M3-S12-T02)
+  - `decideRemoval` in `src/controller/lifecycle/removal/decide.ts`: `decideRemoval(facts: RemovalFacts): Outcome<"no_work" | "saved" | "confirmed", WorkspaceRemovalRefusal>` (M3-S12-T02)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }` (M3-S11-T09)
-  - `RemovalFacts` in `src/controller/lifecycle/removal/decide.ts`: `type RemovalFacts = { agentStart: "none" | "asked" | "started"; snapshot: "complete" | "incomplete" | "failed" | "no_repository"; confirmation: { effect: string; by: Caller } | null; presentEffect: string }` (M3-S12-T02)
+  - `RemovalFacts` in `src/controller/lifecycle/removal/decide.ts`: `type RemovalFacts = { agentStart: "none" | "asked" | "started"; snapshot: "complete" | "incomplete" | "failed" | "no_repository"; confirmation: { effect: string; by: ActionCaller } | null; presentEffect: string }` (M3-S12-T02)
   - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(effect: { items: EffectItem[]; losses: OmittedItem[]; failure?: string }): string` (M3-S2-T09)
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
   - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<{ items: EffectItem[]; losses: OmittedItem[]; failure?: string }, ErrorCode>>): void; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
@@ -239,7 +239,7 @@ Expected: `7 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 2. `items` has one entry with the action `delete` for each container, volume and network name of `workspaceNames`, with the kinds `container`, `volume` and `network`. `id` is `effectIdentifier(effect)`.
 3. For a workspace that is not `running` and whose stored `savedWork.valid` is `true`, use this saved work and make no new snapshot run.
 4. In `removeWorkspace`, call `readRemovalEffect` and give its `id` as `presentEffect` to `decideRemoval`. An older confirmation thus gives `effect_changed` (SNP-22).
-5. In `src/controller/lifecycle/calls.ts`, register `workspace.remove` with `controller.effects.register`. Its function calls `readRemovalEffect` with a new operation identifier of `controller.lifecycle.ids`.
+5. In `src/controller/lifecycle/calls.ts`, register `workspace.remove` with `controller.effects.register`. Its function calls `readRemovalEffect` with a new operation identifier of `controller.services.lifecycle.ids`.
 6. In `lifecycleHandlers`, add `workspace.remove`. It calls `removeWorkspace` with `by: { kind: "person" }`, `effect` and `loss`. It does not call `Effects.check`, because `removeWorkspace` compares the effect itself.
 7. Map the reasons: `not_found` to `object-not-known`, `not_owner` to `not-owner`, `loss_not_confirmed` to `loss-not-confirmed`, `effect_changed` to `effect-changed`, `snapshot_failed` to `snapshot-failed`, `objects_stay` to `engine-refused`, `person_only` to `internal-error`. An `unknown` gives `engine-no-answer`.
 
@@ -340,10 +340,10 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `deleteWorkspaceObjects` in `src/controller/lifecycle/removal/delete-objects.ts`: `deleteWorkspaceObjects(deps: LifecycleDeps, workspaceId: string, saved: SavedWork | null): Promise<Outcome<true, "objects_stay">>` (M3-S12-T01)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }` (M3-S11-T09)
   - `SavedWork` in `src/shared/snapshot-report.ts`: `type SavedWork = { mirror: string; prefix: string; report: SnapshotReport; at: number }` (M3-S11-T02c)
-  - `OmittedItem` in `src/supervisor/snapshot/omitted-items.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }` (M3-S10-T10)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
   - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
   - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string, whileRunning?: () => Promise<void>): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed">>` (M3-S12-T04)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(store: Store, workspaceId: string, transition: TransitionId, more: Partial<WorkspaceStateData>): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
@@ -396,8 +396,8 @@ Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/lifecycle/removal/remove-workspace.ts`; create `src/controller/lifecycle/removal/remove-during-start.test.ts`; change `tests/e2e/removal.test.ts`
 - Gives: none
 - Uses:
-  - `decideRemoval` in `src/controller/lifecycle/removal/decide.ts`: `decideRemoval(facts: RemovalFacts): Outcome<"no_work" | "saved" | "confirmed", RemovalRefusal>` (M3-S12-T02)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
+  - `decideRemoval` in `src/controller/lifecycle/removal/decide.ts`: `decideRemoval(facts: RemovalFacts): Outcome<"no_work" | "saved" | "confirmed", WorkspaceRemovalRefusal>` (M3-S12-T02)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `endStart` in `src/controller/lifecycle/start.ts`: `endStart(workspaceId: string, cause: "stop_command" | "removal_command"): Promise<void>` (M2-S8-T03)
   - `changeState` in `src/controller/lifecycle/transitions.ts`: `changeState(store: Store, workspaceId: string, transition: TransitionId, more: Partial<WorkspaceStateData>): Promise<Outcome<true, "not_permitted" | "not_saved">>` (M2-S7-T02)
   - `stopContainers` in `src/controller/lifecycle/stop-containers.ts`: `stopContainers(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ allStopped: true }, "still_running">>` (M2-S7-T04)
@@ -453,14 +453,13 @@ Expected: `4 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/workspaces/snapshot.md section 4.6, the paragraph about a failure after the snapshot; docs/specs/workspaces/lifecycle.md table 3, rows T14 to T16
 - Files: change `src/shared/records/projects.ts`; change `src/controller/lifecycle/removal/remove-workspace.ts`; create `src/controller/lifecycle/removal/continue-removal.ts`; create `src/controller/lifecycle/removal/continue-removal.test.ts`; change `src/controller/components/start-controller.ts`; change `tests/e2e/removal.test.ts`
 - Gives:
-  - `workspace.removal` in `src/shared/records/projects.ts`: `workspace record, new field removal?: { by: Caller; reason?: string; kind: "no_work" | "saved" | "confirmed"; losses: OmittedItem[]; snapshotFailed: boolean; confirmedLoss?: string; operationId: string }`
-  - `continueRemoval` in `src/controller/lifecycle/removal/continue-removal.ts`: `continueRemoval(deps: SnapshotDeps, workspaceId: string): Promise<Outcome<true, RemovalRefusal>>`
+  - `workspace.removal` in `src/shared/records/projects.ts`: `workspace record, new field removal?: { by: ActionCaller; reason?: string; kind: "no_work" | "saved" | "confirmed"; losses: OmittedItem[]; snapshotFailed: boolean; confirmedLoss?: string; operationId: string }`
+  - `continueRemoval` in `src/controller/lifecycle/removal/continue-removal.ts`: `continueRemoval(deps: SnapshotDeps, workspaceId: string): Promise<Outcome<true, WorkspaceRemovalRefusal>>`
 - Uses:
   - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }` (M3-S11-T09)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
-  - `RemovalRefusal` in `src/controller/lifecycle/removal/remove-workspace.ts`: `type RemovalRefusal = "not_found" | "not_owner" | "loss_not_confirmed" | "effect_changed" | "person_only" | "snapshot_failed" | "objects_stay"` (M3-S12-T01b)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `finalSnapshot` in `src/controller/lifecycle/removal/final-snapshot.ts`: `finalSnapshot(deps: SnapshotDeps, workspaceId: string, decision: { kind: "no_work" | "saved" | "confirmed"; losses: OmittedItem[]; snapshotFailed: boolean }, operationId: string): Promise<Outcome<SavedWork | null, "snapshot_failed" | "effect_changed">>` (M3-S12-T05)
   - `deleteWorkspaceObjects` in `src/controller/lifecycle/removal/delete-objects.ts`: `deleteWorkspaceObjects(deps: LifecycleDeps, workspaceId: string, saved: SavedWork | null): Promise<Outcome<true, "objects_stay">>` (M3-S12-T01)
   - `workspace.savedWork` in `src/shared/records/projects.ts`: `workspace record, new field savedWork?: SavedWork & { valid: boolean }` (M3-S11-T09b)
@@ -468,6 +467,7 @@ Expected: `4 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `planReconciliation` in `src/controller/lifecycle/reconcile.ts`: `planReconciliation(record: WorkspaceRecord, seen: SeenWorkspace): ReconcileAction` (M2-S8-T04)
 
 **Goal.** A removal that stops at any point continues, does not delete unsaved work, and leaves no object on the host.
 
@@ -513,10 +513,10 @@ Expected: `4 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 - Files: create `tests/e2e/removal-record.test.ts`
 - Gives: none
 - Uses:
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
-  - `removalRecord` in `src/shared/records/runs.ts`: `removalRecord [workspaceId]: { name; projectId; hostId; lastState; actor: string; reason; removedAt; taskId?; mirror: string; savedWorkRef?; omitted: OmittedItem[]; confirmedLoss?: string; hostLost: boolean; report?: SnapshotReport }` (M3-S11-T11)
+  - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord // zod: id, name, projectId, hostId, state, mirror: string; at: number; by: RecordActor; why?, taskId?, saved?, confirmedLoss?: string; omitted: OmittedItem[]; lossConfirmed, hostLost: boolean; report?: SnapshotReport` (M3-S11-T11)
   - `listRemovals` in `src/controller/snapshot/saved-work-list.ts`: `listRemovals(deps: LifecycleDeps): Promise<(Removal & { bytes?: number })[]>` (M3-S11-T12)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
@@ -534,8 +534,8 @@ Expected: `4 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SNP-27: a removal writes the reference and the omitted items` | `tests/e2e/removal-record.test.ts` | The workspace has a new file `n` and an unreadable file `u`. `savedWorkRef` is `refs/mindhead/<id>/`, `git show <savedWorkRef>snapshot:n` prints the text, and `omitted` has one item with the path `u`. |
-| `SNP-28: a removal without saved work writes this fact` | same | The record has no field `savedWorkRef`, `omitted` is `[]`, and `confirmedLoss` contains the failure text of the snapshot. `listRemovals` gives this entry with `bytes: 0`. |
+| `SNP-27: a removal writes the reference and the omitted items` | `tests/e2e/removal-record.test.ts` | The workspace has a new file `n` and an unreadable file `u`. `saved` is `refs/mindhead/<id>/`, `git show <saved>snapshot:n` prints the text, and `omitted` has one item with the path `u`. |
+| `SNP-28: a removal without saved work writes this fact` | same | The record has no field `saved`, `omitted` is `[]`, and `confirmedLoss` contains the failure text of the snapshot. `listRemovals` gives this entry with `bytes: 0`. |
 
 **Acceptance**
 
@@ -555,18 +555,18 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S12-T07b
 - Implements: LFC-58, LFC-59
 - Read: docs/specs/workspaces/lifecycle.md section 4.13 and table 3, row T18; docs/specs/interfaces/data-model.md table 8, row "Lost host"
-- Files: change `src/controller/data-model/remove.ts`; create `src/controller/hosts/lost-host.ts`; create `src/controller/hosts/lost-host.test.ts`; change `src/controller/lifecycle/adoption.ts`; change `src/controller/lifecycle/adoption.test.ts`
+- Files: change `src/controller/data-model/remove-others.ts`; create `src/controller/hosts/lost-host.ts`; create `src/controller/hosts/lost-host.test.ts`; change `src/controller/lifecycle/adoption.ts`; change `src/controller/lifecycle/adoption.test.ts`
 - Gives:
-  - `removeLostHostRecords` in `src/controller/data-model/remove.ts`: `removeLostHostRecords(store: Store, hostId: string, removalFor: (workspaceId: string) => RemovalRecord, options?: { keepHost: boolean }): Promise<Outcome<true, "not_saved">>`
-  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, by: Caller, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved">>`
+  - `removeLostHostRecords` in `src/controller/data-model/remove-others.ts`: `removeLostHostRecords(store: Store, hostId: string, removalFor: (workspace: WorkspaceRecord) => RemovalRecord, options?: { keepHost: boolean }): Promise<Outcome<Committed, StoreRefusal | "absent">>`
+  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, by: ActionCaller, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved">>`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
-  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: Caller, action: string): Outcome<true, "person_only">` (M1-S5-T07)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: ActionCaller, action: string): Outcome<true, "person_only">` (M1-S5-T03b)
   - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // zod, the fields of the row Removal of table 16 of docs/specs/interfaces/server-interface.md` (M3-S2-T11)
   - `removalAnswer` in `src/controller/snapshot/removal-record.ts`: `removalAnswer(workspaceId: string, record: RemovalRecord): Removal` (M3-S11-T11)
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
-  - `removeLostHostRecords` in `src/controller/data-model/remove.ts`: `removeLostHostRecords(store: Store, hostId: string, removalFor: (workspaceId: string) => RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
+  - `removeLostHostRecords` in `src/controller/data-model/remove-others.ts`: `removeLostHostRecords(store: Store, hostId: string, removalFor: (workspace: WorkspaceRecord) => RemovalRecord): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T09b)
   - `workspace.savedWork` in `src/shared/records/projects.ts`: `workspace record, new field savedWork?: SavedWork & { valid: boolean }` (M3-S11-T09b)
   - `endStart` in `src/controller/lifecycle/start.ts`: `endStart(workspaceId: string, cause: "stop_command" | "removal_command"): Promise<void>` (M2-S8-T03)
   - `adoptWorkspaces` in `src/controller/lifecycle/adoption.ts`: `adoptWorkspaces(deps: LifecycleDeps, hostId: string, list: ContainerReport[]): Promise<AdoptionResult[]>` (M2-S8-T08)
@@ -579,7 +579,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 1. In `lost-host.ts`, export `forgetWorkspacesOfLostHost`. It calls `onlyPerson` first. An absent host gives `not_found`. A `deps.hostState(hostId)` that is not `offline` gives `not_offline`.
 2. Call `endStart` for each workspace of the host in `creating`, so that no sequence writes to its record later.
 3. For each workspace record of the host, also for an adopted one and in each stored state, make the record with `makeRemovalRecord`: `hostLost: true`, the stored `savedWork` or `null`, and `confirmedLoss: "The host is lost. Work after the last copy is lost."`
-4. Add the option `keepHost` to `removeLostHostRecords`. With `true`, the host record, its harness versions and its cleanup records stay until the person removes the host (HST-66). Call it with `keepHost: true` and the records of step 3. Its one transaction replaces all workspace records. Send no engine command.
+4. Add the option `keepHost` to `removeLostHostRecords`. With `true`, the host record, its harness versions and its cleanup records stay until the person removes the host (HST-66). Call it with `keepHost: true` and the records of step 3. Its one transaction replaces all workspace records. A refusal of the store gives `not_saved`. Send no engine command.
 5. In `adoptWorkspaces`, a removal record with the workspace identifier does not prevent the adoption. Keep the removal record (DAT-37). The adopted record has the agent-start mark `asked`.
 6. Add no code that deletes an object of the host because its workspace has a removal record (HST-66).
 
@@ -619,13 +619,13 @@ Expected: `3 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
   - `project.removing` in `src/shared/records/projects.ts`: `project record, new field removing?: "workspaces" | "records"`
   - `ProjectRemoval` in `src/controller/projects/remove-project.ts`: `type ProjectRemoval = { mirror: string | null; saved: string[]; stay: { name: string; cause: string }[] }`
   - `ProjectRefusal` in `src/controller/projects/remove-project.ts`: `type ProjectRefusal = "not_found" | "person_only" | "has_workspaces" | "workspace_stays" | "effect_changed" | "not_saved"`
-  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: Caller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>`
+  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: ActionCaller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>`
   - `readProjectEffect` in `src/controller/projects/remove-project.ts`: `readProjectEffect(deps: SnapshotDeps, projectId: string, agents: boolean, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "has_workspaces">>`
 - Uses:
   - `stableEffect` in `src/controller/server-interface/effects.ts`: `stableEffect(effect: RemovalEffect): RemovalEffect // each item has an empty name` (M3-S12-T04)
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects; auditMain: (workspaceId: string) => Promise<Outcome<true, "audit_failed">> }` (M3-S11-T09)
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
-  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: Caller, action: string): Outcome<true, "person_only">` (M1-S5-T07)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: ActionCaller, action: string): Outcome<true, "person_only">` (M1-S5-T03b)
   - `RemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `type RemovalEffect = { items: EffectItem[]; losses: OmittedItem[]; failure?: string }` (M3-S12-T03)
   - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(effect: { items: EffectItem[]; losses: OmittedItem[]; failure?: string }): string` (M3-S2-T09)
   - `removeProjectRecords` in `src/controller/data-model/remove.ts`: `removeProjectRecords(store: Store, projectId: string): Promise<Outcome<true, "in_use" | "not_saved">>` (M0-S3-T09)
@@ -678,7 +678,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: PRJ-41, PRJ-45
 - Read: docs/specs/interfaces/server-interface.md section 4 table 19, the row `project.remove`
-- Files: change `src/shared/api/projects.ts`; change `src/controller/projects/calls.ts`; create `src/controller/projects/calls.test.ts`
+- Files: change `src/shared/api/projects.ts`; change `src/controller/projects/calls.ts`; change `src/controller/projects/calls.test.ts`
 - Gives:
   - `project.remove` in `src/shared/api/projects.ts`: `project.remove({ id: string; agents?: boolean; effect: string; loss?: boolean }): { mirror: string; saved: string[] }`
 - Uses:
@@ -687,7 +687,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; lifecycle: LifecycleDeps; hosts: HostService; effects: Effects; stop(): Promise<void> }` (M0-S4-T01)
   - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<{ items: EffectItem[]; losses: OmittedItem[]; failure?: string }, ErrorCode>>): void; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
-  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: Caller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
+  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: ActionCaller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
   - `readProjectEffect` in `src/controller/projects/remove-project.ts`: `readProjectEffect(deps: SnapshotDeps, projectId: string, agents: boolean, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "has_workspaces">>` (M3-S12-T09)
   - `ProjectRefusal` in `src/controller/projects/remove-project.ts`: `type ProjectRefusal = "not_found" | "person_only" | "has_workspaces" | "workspace_stays" | "effect_changed" | "not_saved"` (M3-S12-T09)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
@@ -717,7 +717,7 @@ bun test src/controller/projects/calls.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The handler has no rule of its own: each refusal comes from `removeProject`.
@@ -782,10 +782,10 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `stableEffect` in `src/controller/server-interface/effects.ts`: `stableEffect(effect: RemovalEffect): RemovalEffect // each item has an empty name` (M3-S12-T04)
-  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: Caller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
+  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: ActionCaller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
   - `readProjectEffect` in `src/controller/projects/remove-project.ts`: `readProjectEffect(deps: SnapshotDeps, projectId: string, agents: boolean, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "has_workspaces">>` (M3-S12-T09)
   - `project.removing` in `src/shared/records/projects.ts`: `project record, new field removing?: "workspaces" | "records"` (M3-S12-T09)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01b)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
   - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateWorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
@@ -889,9 +889,9 @@ Expected: `1 pass`, `0 fail`; exit code 0.
   - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
   - `pathInside` in `src/controller/installation/directories.ts`: `pathInside(base: string, ...parts: string[]): Outcome<string, "outside">` (M0-S1-T12)
-  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: Caller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
-  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: Caller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>` (M3-S11-T12)
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
+  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: ActionCaller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
+  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: ActionCaller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>` (M3-S11-T12)
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -901,7 +901,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `removed-mirrors.ts`, export `cleanMirror`. A project record that exists gives `project_exists`. `saved` has each reference `refs/mindhead/<id>/snapshot` of the mirror.
 2. Delete the mirror only if `git for-each-ref refs/mindhead/` prints no `snapshot`, and `git rev-list --all --not --branches --tags` ends with exit code 0 and prints nothing. For each other result, also for `failure` and `unknown`, return `kept: true` (PRJ-58).
-3. Take the path from `pathInside(deps.directories.data, "mirrors", <file name>)`. Rename the directory to `<path>.old` and then delete it. A deletion that fails gives `not_deleted`.
+3. Take the path from `pathInside(deps.directories.data, "mirrors", <file name>)`. Rename the directory to `<path>.old` and then delete it. Then delete the Git LFS data of the project, `pathInside(deps.directories.data, "lfs", <project identifier>)`: no other project uses it. A deletion that fails gives `not_deleted`. If the mirror stays, this data stays.
 4. Before `removeProject` calls `removeProjectRecords`, write the project name into the mirror with `git config mindhead.projectName <name>`. After it, call `cleanMirror`, and return `mirror` as the path or `null`, and `saved`.
 5. Export `listRemovedMirrors`. It reads the directory `mirrors` and gives each entry `<project identifier>.git` that no project record has: the name of this value, the path, the size of its files, and the number of references `refs/mindhead/*/snapshot`. Without the value, the name is the project identifier.
 6. In `deleteRemoval`, after the deletion of the last saved work of a mirror whose project is absent, call `cleanMirror`.
@@ -911,8 +911,8 @@ Expected: `1 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRJ-57: a mirror with only commits of the origin goes away` | `src/controller/projects/removed-mirrors.test.ts` | After `removeProject`, `mirror` is `null` and the path does not exist. |
-| `PRJ-58: a mirror with other contents or not known stays` | same | One mirror has a commit that only `refs/mindhead/w1/head` leads to. One has an object file of 0 bytes. After `removeProject`, the two directories exist. |
+| `PRJ-57: a mirror with only commits of the origin goes away` | `src/controller/projects/removed-mirrors.test.ts` | The project has one Git LFS object in its store. After `removeProject`, `mirror` is `null`, and the mirror and `<data directory>/lfs/<project identifier>` do not exist. |
+| `PRJ-58: a mirror with other contents or not known stays` | same | One mirror has a commit that only `refs/mindhead/w1/head` leads to. One has an object file of 0 bytes. After `removeProject`, the two directories and their Git LFS data exist. |
 | `SNP-30: the saved work of a removed project stays` | same | The mirror has `refs/mindhead/w1/snapshot`. After `removeProject`, `saved` is `["refs/mindhead/w1/snapshot"]`, and `git show refs/mindhead/w1/snapshot:f` prints the file. |
 | `PRJ-58: the list has the name, the size and the number` | same | Two removed projects `a` and `b` with one and two references `snapshot` give two entries: `name: "a", saved: 1` and `name: "b", saved: 2`, each with `bytes` above 0. |
 | `PRJ-57: the last saved work takes the mirror with it` | same | `deleteRemoval` with `{ work: true, loss: true }` for the only saved work of a removed project. The directory of the mirror does not exist. |
@@ -931,7 +931,7 @@ Expected: `5 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 - [ ] A git command that fails never leads to the deletion of a mirror.
 - [ ] Only `removeProject` writes `mindhead.projectName`: the name is text of the person and not of an agent.
 
-**Out of scope.** The Git LFS data beside the mirrors stays, because mirrors of other projects can use it.
+**Out of scope.** The deletion of one saved work does not delete its Git LFS data while the mirror stays, because other references of the mirror can use it.
 
 ### M3-S12-T11b Print the list of the kept mirrors
 
@@ -1017,7 +1017,7 @@ bun test tests/e2e/project-removal.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
+Expected: `7 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The test reads the file with the program `git` and with no function of the product.
@@ -1036,7 +1036,7 @@ Expected: `4 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `hostCleanup` in `src/shared/records/hosts.ts`: `hostCleanup [hostId, object]: { kind: ObjectKind; projectId?: string; createdAt: number }` (M0-S3-T02)
   - `repositoryVolumeName` in `src/controller/data-model/object-names.ts`: `repositoryVolumeName(projectId: string): string` (M2-S1-T08)
   - `removeRepositoryVolume` in `src/controller/containers/remove-object.ts`: `removeRepositoryVolume(engine: HostEngine, projectId: string): Promise<Outcome<"removed" | "absent", "labels_differ" | "in_use">>` (M2-S1-T11)
-  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: Caller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
+  - `removeProject` in `src/controller/projects/remove-project.ts`: `removeProject(deps: SnapshotDeps, projectId: string, command: { by: ActionCaller; agents: boolean; effect: string; loss?: boolean }, operationId: string): Promise<Outcome<ProjectRemoval, ProjectRefusal>>` (M3-S12-T09)
   - `ProjectRemoval` in `src/controller/projects/remove-project.ts`: `type ProjectRemoval = { mirror: string | null; saved: string[]; stay: { name: string; cause: string }[] }` (M3-S12-T09)
   - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T09)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)

@@ -42,21 +42,23 @@ Expected: exit code 0; `50`.
 - Uses:
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
   - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(script: string): Promise<ControllerChild>` (M2-S7-T01)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(id: string, answer: { effect?: string; loss?: boolean }, actor: Actor, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01)
-  - `removalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `removalEffect(id: string, operationId: string): Promise<Outcome<Effect, "not_found" | "not_owner">>` (M3-S12-T03)
-  - `continueRemovals` in `src/controller/lifecycle/removal/continue-removal.ts`: `continueRemovals(hostId: string): Promise<void>` (M3-S12-T07)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
+  - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
+  - `continueRemoval` in `src/controller/lifecycle/removal/continue-removal.ts`: `continueRemoval(deps: SnapshotDeps, workspaceId: string): Promise<Outcome<true, WorkspaceRemovalRefusal>>` (M3-S12-T07)
   - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
-  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(hostId: string, actor: Actor, operationId: string): Promise<Outcome<Removal[], "not_offline" | "not_a_person" | "not_found">>` (M3-S12-T08)
-  - `Actor` in `src/shared/actor.ts`: `type Actor = { kind: "person"; via: "cli" | "window" } | { kind: "agent" | "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
+  - `lostHostEffect` in `src/controller/hosts/lost-host.ts`: `lostHostEffect(deps: LifecycleDeps, hostId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "not_offline">>` (M3-S13-T10)
 
 **Goal.** Tests on the lifecycle bench show that a removal stores its state first, uses the two time limits, keeps the record after an error, and continues in a new controller.
 
 **Steps**
-1. Write the tests of the table. Each test makes a workspace in `running` with `makeLifecycleBench`, and a removal has the actor `{ kind: "person", via: "cli" }` and the effect of `removalEffect`.
+1. Write the tests of the table. Each test makes a workspace in `running` with `makeLifecycleBench`, with the dependencies of `makeSnapshotDeps`. A removal has the command `{ by: { kind: "person" }, effect }` with the `id` of `readRemovalEffect`.
 2. For LFC-3, run the removal in a process of `runControllerChild`. The test engine holds the first command of the removal that changes an object. The test ends the process with `SIGKILL` at this moment and opens the store.
 3. For ENG-2, use the list of the engine commands with their time limits that the bench keeps. A command that reads is `version`, a list or an `inspect`. A command that changes is a creation, a start, a stop or a removal of an object.
-4. For ENG-20, let the test engine answer `volume rm` with an error. Then let the host give no answer until its state is `offline`, and call `forgetWorkspacesOfLostHost`.
+4. For ENG-20, let the test engine answer `volume rm` with an error. Then let the host give no answer until its state is `offline`, and call `forgetWorkspacesOfLostHost` with the `id` of `lostHostEffect`.
 5. If a test fails, correct `remove-workspace.ts` only. Do not change a limit and do not change the bench. If a different file must change, stop and write a question.
 
 **Tests**
@@ -64,7 +66,7 @@ Expected: exit code 0; `50`.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `LFC-3: the store has removing before the first engine command` | `src/controller/lifecycle/removal/removal-order.test.ts` | After the end of the process in step 2, the stored state of the workspace is `removing`. |
-| `LFC-27: a new controller continues an incomplete removal` | same | After the same end, a new controller starts on the store and calls `continueRemovals` by itself. The workspace record is absent, the removal record is there, and the test sent no command of a person. |
+| `LFC-27: a new controller continues an incomplete removal` | same | After the same end, a new controller starts on the store and calls `continueRemoval` by itself after its host check. The workspace record is absent, the removal record is there, and the test sent no command of a person. |
 | `ENG-2: a start and a removal use the two limits` | same | For `startWorkspace` and `removeWorkspace` of one workspace, each recorded command that reads has the limit 60000, and each one that changes has the limit 120000. The list has at least one `volume rm`. |
 | `ENG-20: an error of the engine keeps the record` | same | `volume rm` answers with an error. After a removal, and after a second one with `loss: true`, the workspace record is in the store. |
 | `ENG-20: a confirmed host loss ends the record` | same | After the state `offline`, `forgetWorkspacesOfLostHost` gives `success`, the workspace record is absent, and its removal record has `hostLost: true`. |
@@ -94,21 +96,21 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(id: string, answer: { effect?: string; loss?: boolean }, actor: Actor, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01)
-  - `removalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `removalEffect(id: string, operationId: string): Promise<Outcome<Effect, "not_found" | "not_owner">>` (M3-S12-T03)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
+  - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
   - `takeOver` in `src/controller/store/takeover.ts`: `takeOver(deps: LifecycleDeps, command: { workspaceId: string; by: "person"; expected: { controllerId: string; revision: number } | "absent" }): Promise<Outcome<{ earlierOwner: string | null }, TakeoverRefusal>>` (M2-S9-T06)
-  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(id: string, options: { work: boolean; loss: boolean; effect: string }, actor: Actor): Promise<Outcome<true, string>>` (M3-S11-T12)
-  - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(effect: EffectContents): string` (M3-S2-T09)
+  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: ActionCaller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>` (M3-S11-T12)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `Actor` in `src/shared/actor.ts`: `type Actor = { kind: "person"; via: "cli" | "window" } | { kind: "agent" | "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
 
 **Goal.** A removal by a controller that is not the owner, of an object with a different label, or of saved work without a loss confirmation deletes nothing.
 
 **Steps**
-1. Write the tests of the table with `makeLifecycleBench`. For STO-33 and LFC-51, use two controllers with their own stores on one test engine; the first one owns the workspace, and the second one adopts it.
+1. Write the tests of the table with `makeLifecycleBench`. A removal has the dependencies of `makeSnapshotDeps`, the command `{ by: { kind: "person" }, effect }` and the `id` of `readRemovalEffect`. For STO-33 and LFC-51, use two controllers with their own stores on one test engine; the first one owns the workspace, and the second one adopts it.
 2. For DAT-23, change the label `mindhead.project` of the workspace volume in the test engine before the removal.
 3. In `delete-objects.ts`, the failure for a different label has the message `<object> has a different label: <label>. Mindhead did not remove it.` and the next step `Examine the object with the engine. Then remove the workspace again.` Return it one time, also if two objects have a different label: name each of them.
-4. For DAT-38, make a mirror with a reference below "refs/mindhead/<id>/" and its removal record. Get the effect identifier of the deletion with `effectIdentifier`.
+4. For DAT-38, make a mirror with a reference below "refs/mindhead/<id>/" and its removal record. Call `deleteRemoval` with the caller `{ kind: "person" }`. The server method compares the effect before it calls this function.
 
 **Tests**
 
@@ -117,7 +119,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `STO-33: a controller that is not the owner removes nothing` | `src/controller/lifecycle/removal/removal-refusals.test.ts` | `removeWorkspace` of the second controller gives `failure`. The test engine got no command that changes an object after it, the containers run, and the record of the first controller is the same. |
 | `LFC-51: a removal after a takeover makes a snapshot` | same | After `takeOver` gives `success`, `removeWorkspace` of the second controller sends one request `repo.snapshot` to the test supervisor before the first `volume rm`. |
 | `DAT-23: a volume with a different label gives one message` | same | The result of the removal is a `failure` whose message contains the name of the volume and `mindhead.project`, with a next step that is not empty. The volume is there, and `present()` of the problems has at most 1 entry for this workspace. |
-| `DAT-38: saved work goes away only with a loss confirmation` | same | `deleteRemoval` with `work: true, loss: false` gives `failure`, and the reference is in the mirror. With `loss: true` and the present effect, the reference is absent. |
+| `DAT-38: saved work goes away only with a loss confirmation` | same | `deleteRemoval` with `work: true, loss: false` gives `failure`, and the reference is in the mirror. With `loss: true`, the reference is absent. |
 | `DAT-38: a deletion without work keeps the reference` | same | `deleteRemoval` with `work: false` deletes the record, and `git for-each-ref` still prints the reference. |
 
 **Acceptance**
@@ -139,7 +141,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CLI-19, CLI-54, CLI-55, SNP-26
 - Read: docs/specs/interfaces/command-line.md section 4 "Confirmation and force"; docs/specs/workspaces/snapshot.md section 4.7
-- Files: create `tests/e2e/rm-output.test.ts`; change `src/cli/commands/remove.ts`
+- Files: create `tests/e2e/rm-output.test.ts`; change `src/cli/commands/remove.ts`; change `src/cli/commands/remove.test.ts`
 - Gives: none
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -147,15 +149,15 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
-  - `OmittedItem` in `src/shared/snapshot-report.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S11-T01)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
 
 **Goal.** With a real engine, `mindhead rm` prints where the saved work is or what the person loses, and a loss is only possible with `--force` and a `y`.
 
 **Steps**
 1. Write the tests in `forEachTarget("rm output", ...)`. Start each workspace with `startScriptedWorkspace` and the prompt `$ echo kept > kept.txt`.
 2. Make an omitted item with the prompt line `$ echo x > closed.txt && chmod 000 closed.txt`. Make a failed snapshot with the prompt line `$ mv .git/objects .git/away`.
-3. Take the mirror path and the git reference only from the output of the command, with the patterns `^Mirror: (.+)$` and `^Saved work: (.+)$`. If `remove.ts` prints them in a different form, change it to the lines `Mirror: <path>` and `Saved work: <reference>`.
-4. If the removal record has omitted items, `remove.ts` prints `Not saved: <path>: <cause>` for each one after these two lines. For a removal without saved work it prints `Nothing was saved: <failure>` in their place.
+3. Take the mirror path and the git reference only from the output of the command, with the patterns `^Mirror: (.+)$` and `^Saved work: (.+)$`. M3-S2-T11 prints the two in one line: change `remove.ts` to the lines `Mirror: <path>` and `Saved work: <reference>`, and correct the expected texts of `remove.test.ts`.
+4. If the removal record has omitted items, `remove.ts` prints `Not saved: <path>: <cause>` for each one after these two lines, in the place of `lost: <path>`. For a removal without saved work it prints `Nothing was saved: <failure>` in their place.
 
 **Tests**
 
@@ -192,15 +194,15 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `SnapshotProgress` in `src/supervisor/snapshot-progress.ts`: `class SnapshotProgress { constructor(clock: Clock, send: (data: SnapshotProgressData) => void); examined(bytes: number): void; saved(bytes: number): void; finish(result: SnapshotResult): void }` (M2-S6-T13)
-  - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string): Promise<Outcome<SnapshotReport, "git_failed">>` (M3-S11-T01)
-  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "snapshot_failed" | "copy_failed">>` (M3-S11-T02)
-  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(id: string, answer: { effect?: string; loss?: boolean }, actor: Actor, operationId: string): Promise<Outcome<Removal, RemovalRefusal>>` (M3-S12-T01)
+  - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
+  - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
+  - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `Actor` in `src/shared/actor.ts`: `type Actor = { kind: "person"; via: "cli" | "window" } | { kind: "agent" | "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
 
 **Goal.** A snapshot with much Git LFS data sends its progress every 30 seconds, and a snapshot that stops for 3 minutes deletes no volume.
 
@@ -208,7 +210,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `snapshot-request.ts`, make one `SnapshotProgress` with the clock of the supervisor for each request `repo.snapshot`. Call `examined` and `saved` with the number of bytes after each file, and `finish` with the report. Remove a second timer for this event, if there is one.
 2. Give the function that reads the data of a Git LFS file as a parameter with the product function as its default, so that a test can make it slow. It gives its bytes in pieces of at most 8388608 bytes, and each piece counts as progress.
 3. In the supervisor test, make a repository with 40 Git LFS files of 1024 bytes. The slow reader advances the `TestClock` by 30000 ms for each file: the snapshot takes 20 minutes of this clock.
-4. In the controller test, the test supervisor sends `snapshot` events with the same number of bytes every 30 seconds of the clock of the bench.
+4. In the controller test, the test supervisor sends `snapshot` events with the same number of bytes every 30 seconds of the clock of the bench. The functions get the dependencies of `makeSnapshotDeps`, and the removal has the command `{ by: { kind: "person" } }`.
 
 **Tests**
 
@@ -246,11 +248,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `SavedTrees` in `src/testing/snapshot-procedures.ts`: `type SavedTrees = { result: "complete" | "incomplete" | "failed"; work: string | null; index: string | null; omitted: OmittedItem[]; ignored: { paths: string[]; bytes: number } }`
   - `SNAPSHOT_PROCEDURES` in `src/testing/snapshot-procedures.ts`: `const SNAPSHOT_PROCEDURES: SnapshotProcedure[]`
 - Uses:
-  - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string): Promise<Outcome<SnapshotReport, "git_failed">>` (M3-S11-T01)
-  - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(why: "before" | "after" | "hand" | "undo", options: CheckpointOptions): Promise<Outcome<CheckpointResult>>` (M3-S10-T09)
-  - `OmittedItem` in `src/shared/snapshot-report.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S11-T01)
+  - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
+  - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string, clock: Clock, why: CheckpointCause, options?: { label?: string; prompt?: string }): Promise<Outcome<CheckpointResult, "git_failed">>` (M3-S10-T09b)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** One table has the procedures of the requirements, and each one runs for a snapshot and for a checkpoint with the same check.
 
@@ -258,7 +261,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `snapshot-procedures.ts`, export the two types and `SNAPSHOT_PROCEDURES`. `prepare` changes a new repository with two commits. `check` returns a text for each fault, and an empty list if there is none. It reads the saved trees with `git ls-tree` and `git show`, never the working tree alone.
 2. Add the entries for SNP-2 (change, rename, delete), SNP-3 (new files in new directories), SNP-4 (staged and unstaged version), SNP-5 (same size and same time as the index) and SNP-6 (checksums of the branches, the index and all files before and after).
 3. Add the entries for SNP-7 (one unreadable file gives `incomplete`), SNP-8 (each omitted item has a path and a cause), SNP-9 (a new file adjacent to an unreadable one is saved), SNP-12 (a nested repository with one commit) and SNP-13 (an unreadable file and an unreadable directory).
-4. In the test, run each entry two times in a new repository: through `takeSnapshot`, and through `takeCheckpoint("hand", ...)`. Two small functions of the test make `SavedTrees` from the two results.
+4. In the test, run each entry two times in a new repository: through `takeSnapshot`, and through `takeCheckpoint(repo, clock, "hand")`. Two small functions of the test make `SavedTrees` from the two results.
 5. Name the failed entry in the failure of the test: the expected value is an empty list of texts in the form `<requirement>: <fault>`.
 
 **Tests**
@@ -296,8 +299,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `SnapshotProcedure` in `src/testing/snapshot-procedures.ts`: `type SnapshotProcedure = { requirement: string; prepare(repo: string): Promise<void>; check(repo: string, saved: SavedTrees): Promise<string[]> }` (M3-S16-T05)
   - `SavedTrees` in `src/testing/snapshot-procedures.ts`: `type SavedTrees = { result: "complete" | "incomplete" | "failed"; work: string | null; index: string | null; omitted: OmittedItem[]; ignored: { paths: string[]; bytes: number } }` (M3-S16-T05)
   - `SNAPSHOT_PROCEDURES` in `src/testing/snapshot-procedures.ts`: `const SNAPSHOT_PROCEDURES: SnapshotProcedure[]` (M3-S16-T05)
-  - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string): Promise<Outcome<SnapshotReport, "git_failed">>` (M3-S11-T01)
-  - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(why: "before" | "after" | "hand" | "undo", options: CheckpointOptions): Promise<Outcome<CheckpointResult>>` (M3-S10-T09)
+  - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
+  - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string, clock: Clock, why: CheckpointCause, options?: { label?: string; prompt?: string }): Promise<Outcome<CheckpointResult, "git_failed">>` (M3-S10-T09b)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
 **Goal.** The table has each requirement that SNP-31 names for a checkpoint, also those about failed git commands, large files and programs of the repository.
@@ -306,7 +309,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 1. Add the entry for SNP-14: a file of exactly the large-file limit is saved, and one that is one byte larger is an omitted item with its size. Make the two files with `truncate`, so that they use no space on the disk.
 2. Add the entry for SNP-15: ignored files with 3000 bytes in total are in `ignored` with this size, and are not in `omitted`. Add the entry for SNP-38: a hook, a file monitor and a filter that write a marker file; the marker is absent, and the tree has the bytes of the disk.
 3. Add a test for SNP-10 outside the table, because it needs many runs: a program `git` first in `PATH` fails at command number n, for each n up to the number of commands of a good run.
-4. If the result of `takeCheckpoint` has no `result`, `omitted` or `ignored`, add the absent fields in `checkpoint.ts` from the same functions that the snapshot uses. Write no second comparison with the disk.
+4. `completeness`, `omitted` and `ignored` of the result of `takeCheckpoint` are the fields of `SavedTrees`. If a procedure fails only for the checkpoint, correct `checkpoint.ts` with the functions that the snapshot uses. Write no second comparison with the disk.
 
 **Tests**
 
@@ -337,13 +340,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: ENG-32, ENG-35
 - Read: docs/specs/hosts/engine-results.md section 4 "The three results"; docs/specs/hosts/transport.md requirement TRN-51
-- Files: create `src/controller/engine-results/no-answer.test.ts`; change `src/controller/transport/wait-queue.ts`; change `src/controller/transport/wait-queue.test.ts`
+- Files: create `src/controller/engine-results/no-answer.test.ts`
 - Gives: none
 - Uses:
   - `WaitQueue` in `src/controller/transport/wait-queue.ts`: `class WaitQueue { constructor(limit: number, waitLimitMs: number, clock: Clock); run<T>(work: () => Promise<Outcome<T>>, signal?: AbortSignal): Promise<Outcome<T>> }` (M3-S13-T06)
   - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, HostRefusal>>` (M1-S1-T01)
-  - `findOpenPullRequest` in `src/controller/git-flow/pull-request.ts`: `findOpenPullRequest(repo: GitHubRepository, branch: string): Promise<Outcome<Found<PullRequest>, HostReason>>` (M3-S10-T01)
-  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(): Promise<GitHostServer>` (M3-S10-T01)
+  - `findOpenPullRequest` in `src/controller/git-flow/pull-request.ts`: `findOpenPullRequest(controller: Controller, host: GitHost, branch: string): Promise<Outcome<Found<PullRequest>, "refused" | "auth">>` (M3-S10-T01)
+  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `readNewestVersion` in `src/controller/harnesses/registry.ts`: `readNewestVersion(registry: string, name: string, clock: Clock): Promise<Outcome<NewestVersion, string>>` (M3-S6-T03)
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
@@ -352,10 +355,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 **Goal.** A collected command at its wait limit, a git host without an answer and a package registry without an answer each give the result not known.
 
 **Steps**
-1. Write the tests of the table. The git host is `startGitHostServer`, and the registry is `startRegistryServer`; each one gets the mode `hang`. The limits run on a `TestClock`.
+1. Write the tests of the table. The git host is `startGitHostServer`, and the registry is `startRegistryServer`; each one gives no answer. Call `findOpenPullRequest` with a value `GitHost` whose `api` is the address of the server and `/api/v3`, and use `answer(<path>, "hang")` of the server. The limits run on a `TestClock`.
 2. For an answer that has no end, make a server with `Bun.serve` on `127.0.0.1` in the test. It sends the status 200 and the text `{"a":`, and then closes the connection.
 3. For ENG-32, start 8 collected commands to one remote host with the program `ssh` of `makeFakeSsh` that never answers, and advance the clock by 30000 ms.
-4. In `wait-queue.ts`, the end of the wait after `waitLimitMs` gives `unknown` with the cause `time_limit` and the message that 7 commands run on the host (ENG-32). M3-S13-T06 made it a `failure` with `host-no-answer`: replace this, and replace the result in its test for TRN-51. The work still never starts (TRN-53).
+4. This card changes no product code: `WaitQueue` already gives `unknown` after its wait limit (M3-S13-T06). If a test fails, write a question into `docs/build/questions.md` with the output.
 
 **Tests**
 
@@ -378,8 +381,6 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] No code reads a result that is not known as an absent object.
 
-**Common mistakes.** The change of `wait-queue.ts` also changes what a caller of a full queue gets. Search for `host-no-answer` below "src/controller/" and make sure that no caller needs the old reason.
-
 ### M3-S16-T07 Search files for known secret texts
 
 - Size: small
@@ -396,7 +397,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `writeLoginValues` in `src/controller/logins/credential-files.ts`: `writeLoginValues(id: string, values: LoginValues): Promise<Outcome<true, "unreadable">>` (M3-S7-T02)
   - `setSecret` in `src/controller/projects/secrets.ts`: `setSecret(scope: SecretScope, name: string, value: Secret, actor: Actor): Promise<Outcome<true, string>>` (M3-S8-T06)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `Actor` in `src/shared/actor.ts`: `type Actor = { kind: "person"; via: "cli" | "window" } | { kind: "agent" | "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
 
 **Goal.** One test helper finds a known login, key or secret in a directory or in a stream, and shows that the store and its copies have none.
 
@@ -404,7 +405,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `known-texts.ts`, export the three names. `makeKnownTexts` gives three different random texts of 40 characters `a-z0-9`.
 2. `findKnownTexts` reads each regular file below a directory, or one stream, in pieces. It searches for each text, for its `base64` form and for its form in a URL. It keeps the last 128 bytes of a piece, so that it finds a text at a border. The result has one entry `<place>: login`, `key` or `secret` for each hit.
 3. A file that cannot be read gives `failure`, never an empty list.
-4. In the store test, start a controller, save the login with `writeLoginValues`, the key with the function for keys of the same file, and the secret with `setSecret`. Make a copy of the store as a migration does it. Search the state directory.
+4. In the store test, with the caller `{ kind: "person" }`, start a controller, save the login with `writeLoginValues`, the key with the function for keys of the same file, and the secret with `setSecret`. Make a copy of the store as a migration does it. Search the state directory.
 
 **Tests**
 
@@ -527,9 +528,9 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: AST-28, HRN-6
 - Read: docs/specs/agents/harnesses.md section 4.3 with table 2; docs/specs/agents/agent-status.md requirement AST-28
-- Files: change `src/controller/harnesses/start-agent.ts`; create `src/controller/harnesses/status-tested.test.ts`; create `tests/e2e/harness-update.test.ts`
+- Files: change `src/controller/lifecycle/agent-start.ts`; create `src/controller/harnesses/status-tested.test.ts`; create `tests/e2e/harness-update.test.ts`
 - Gives:
-  - `isStatusTested` in `src/controller/harnesses/start-agent.ts`: `isStatusTested(version: Found<HarnessVersion>, harness: KnownHarness): boolean`
+  - `isStatusTested` in `src/controller/lifecycle/agent-start.ts`: `isStatusTested(version: Found<HarnessVersion>, harness: KnownHarness): boolean`
 - Uses:
   - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
   - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T03)
@@ -543,7 +544,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** A harness does not replace its own program, and a version without a successful status test never shows the state `idle`.
 
 **Steps**
-1. In `start-agent.ts`, export `isStatusTested`. For a harness with a package, it is `true` only if the record of the version of this run has the test `status` with the result `ok`. An absent record, `fail`, `not_known` and an absent test give `false`.
+1. In `agent-start.ts`, export `isStatusTested`. For a harness with a package, it is `true` only if the record of the version of this run has the test `status` with the result `ok`. An absent record, `fail`, `not_known` and an absent test give `false`.
 2. For a harness without a package, keep the rule of M3-S4-T05: `true` for `fixtures: "complete"`. Send the value as `statusTested` with the start of the agent.
 3. In the end-to-end test for HRN-6, take the first entry of `BUILT_IN_HARNESSES` that has a package and complete fixtures. Serve its recorded package from `startRegistryServer`, and publish a copy with a higher version there.
 4. Start this harness in a test container with the arguments and the environment of `buildStartCommand`, and with the test server as its package registry. Send one prompt, and let it run for 60 seconds of its own time. Then read the version and the SHA-256 of its program.
@@ -631,26 +632,25 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: GIT-8, GIT-9, GIT-53
 - Read: docs/specs/workspaces/git-flow.md sections 4.4, 4.5 and 4.8
-- Files: change `src/controller/git/workspace-refs.ts`; create `src/controller/git/workspace-source.test.ts`; create `tests/e2e/publication-hooks.test.ts`
-- Gives:
-  - `CommitSource` in `src/controller/git/workspace-refs.ts`: `type CommitSource = { kind: "directory"; path: string } | { kind: "workspace"; workspaceId: string }`
+- Files: create `src/controller/git-flow/workspace-source.test.ts`; create `tests/e2e/publication-hooks.test.ts`
+- Gives: none
 - Uses:
   - `takeCommits` in `src/controller/git/workspace-refs.ts`: `takeCommits(clock: Clock, mirror: string, workspaceId: string, source: CommitSource, branch: string): Promise<Outcome<{ commit: string }, GitRefusal>>` (M1-S5-T10)
-  - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
-  - `hostileCommands` in `src/testing/marker-programs.ts`: `hostileCommands(marker: string): string[]` (M3-S9-T03)
-  - `findOpenPullRequest` in `src/controller/git-flow/pull-request.ts`: `findOpenPullRequest(repo: GitHubRepository, branch: string): Promise<Outcome<Found<PullRequest>, HostReason>>` (M3-S10-T01)
-  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(): Promise<GitHostServer>` (M3-S10-T01)
+  - `hostileCommands` in `src/testing/marker-programs.ts`: `hostileCommands(marker: string): { name: string; command: string }[]` (M3-S9-T03)
+  - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `CommitSource` in `src/controller/git-flow/workspace-refs.ts`: `type CommitSource = { kind: "directory"; path: string } | { kind: "engine"; engine: EngineAccess; container: string }` (M3-S9-T01)
+  - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
 
 **Goal.** A copy of commits, a publication and the calls for a pull request start no hook and no filter, and take only objects and references from the workspace.
 
 **Steps**
-1. In `workspace-refs.ts`, add the member `workspace` to `CommitSource`. For it, `takeCommits` calls `fetchWorkspaceHead` and returns its commit. Map `no_branch` and `bad_object` to `git_refused`, and leave an unknown result as it is. Write no second transport.
-2. In the end-to-end test, start a workspace whose prompt has the lines of `hostileCommands` with a marker path in the home directory of the test, and a commit. The origin is a repository of `startGitHostServer`.
+1. In `workspace-source.test.ts`, call `takeCommits` with a source `{ kind: "engine" }` whose engine is the one of `makeFakeEngine`. This source is the one transport for a real workspace. Write no second transport.
+2. In the end-to-end test, start a workspace whose prompt has the `command` of each entry of `hostileCommands` with a marker path in the home directory of the test, and a commit. The origin is a repository of `startGitHostServer(root)`.
 3. Put a `pre-push` hook that writes a second marker into a directory, and set `core.hooksPath` to it in the file of `GIT_CONFIG_GLOBAL` for the server process.
 4. Run `mindhead publish <workspace>` two times: the first one opens the pull request, the second one after a new commit finds it. Read the bytes of the settings file of the mirror before and after.
 
@@ -661,12 +661,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `GIT-8: a publication and its pull request start no program of the repository` | `tests/e2e/publication-hooks.test.ts` | After the two publications, the origin has the new commit, the server has 1 pull request, and the first marker file is absent on this machine. |
 | `GIT-53: a push hook of the person does not start` | same | The second marker file is absent after the two publications. A usual `git push` with the same configuration in a temporary repository makes it. |
 | `GIT-9: a real workspace gives only objects and references` | same | The agent sets `core.hooksPath`, a second remote and a tag. After the copy, the settings file of the mirror has the same bytes, `git tag` of the mirror prints nothing new, and `refs/mindhead/<id>/head` has the commit of the agent. |
-| `GIT-9: a source of a workspace uses the one transport` | `src/controller/git/workspace-source.test.ts` | `takeCommits` with `{ kind: "workspace", workspaceId }` on a test engine that answers `no_branch` gives `failure` with `git_refused`. With an engine without an answer, it gives `unknown`. |
+| `GIT-9: a source of a workspace uses the one transport` | `src/controller/git-flow/workspace-source.test.ts` | `takeCommits` on an engine that prints `couldn't find remote ref` gives `failure` with `git_refused`. With an engine without an answer, it gives `unknown`. |
 
 **Acceptance**
 
 ```sh
-bun test tests/e2e/publication-hooks.test.ts src/controller/git/workspace-source.test.ts
+bun test tests/e2e/publication-hooks.test.ts src/controller/git-flow/workspace-source.test.ts
 bun run check
 ```
 
@@ -685,23 +685,22 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `tests/e2e/volume-commits.test.ts`
 - Gives: none
 - Uses:
-  - `requestPublication` in `src/controller/git-flow/publication-request.ts`: `requestPublication(workspaceId: string, input: { branch?: string; title?: string; body?: string }, actor: Actor): Promise<Outcome<PublicationAnswer, "denied" | "bad_name">>` (M3-S9-T08)
-  - `createFromRemoval` in `src/controller/snapshot/recover-work.ts`: `createFromRemoval(removedId: string, input: CreateWorkspaceInput, actor: Actor): Promise<Outcome<WorkspaceRecord, "not_found" | "no_saved_work" | "project_absent">>` (M3-S11-T14)
+  - `requestPublication` in `src/controller/git-flow/publication-request.ts`: `requestPublication(controller: Controller, workspaceId: string, input: { branch?: string; title?: string; body?: string }, operation: string): Promise<Outcome<PublicationAnswer, PublishRefusal | "denied">>` (M3-S9-T08)
+  - `createFromRemoval` in `src/controller/snapshot/recover-work.ts`: `createFromRemoval(deps: LifecycleDeps, removedId: string, input: { taskPrompt: string; name?: string; hostId?: string; harness?: string; model?: string }): Promise<Outcome<{ workspaceId: string }, "not_found" | "no_saved_work" | "project_absent" | "start_failed">>` (M3-S11-T14b)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForText` in `src/testing/scripted-workspace.ts`: `waitForText(workspace: ScriptedWorkspace, text: string, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
-  - `Actor` in `src/shared/actor.ts`: `type Actor = { kind: "person"; via: "cli" | "window" } | { kind: "agent" | "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
 
 **Goal.** A publication request brings no commit of an agent into the volume that other workspaces read, and a recovered workspace starts at its saved commit.
 
 **Steps**
 1. In `forEachTarget("repository volume", ...)`, start a workspace `one` whose prompt writes a random text into a file and makes a commit. Set the publication setting of the project to `ask`.
-2. Call `requestPublication` for `one` with the actor `{ kind: "agent", workspaceId }`. The answer has the state `open`.
+2. Call `requestPublication` for `one` with a new operation identifier. It is always the request of the agent of this workspace. The answer has the state `open`.
 3. Start a second workspace `two` of the same project. In its main container, run `git --git-dir=/mindhead/repo cat-file -t <commit>` and `git --git-dir=/mindhead/repo rev-list --all --objects` with the engine program of the target.
-4. For the recovery, remove `one` with `rm` and the answer `y`, and call `createFromRemoval` with its removal record and a new task prompt. Read `git log` and the branch in the new workspace.
+4. For the recovery, remove `one` with `rm` and the answer `y`, and call `createFromRemoval` with `controller.services.lifecycle`, the identifier of `one` and a new `taskPrompt`. Read `git log` and the branch in the new workspace.
 
 **Tests**
 
@@ -741,7 +740,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** After an input without an answer, the command tells the person to look at the terminal, and `mindhead read` shows the text of an agent with visible signs.
@@ -780,7 +779,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: AST-30, LFC-23
 - Read: docs/specs/workspaces/lifecycle.md section 4.6; docs/specs/interfaces/link-messages.md table row `told`; docs/specs/agents/agent-status.md section 4.6
-- Files: change `src/controller/harnesses/start-agent.ts`; create `src/controller/harnesses/told.test.ts`; create `src/supervisor/delivery/unknown-state.test.ts`; create `tests/e2e/typed-prompt.test.ts`
+- Files: change `src/controller/lifecycle/agent-start.ts`; create `src/controller/harnesses/told.test.ts`; create `src/supervisor/delivery/unknown-state.test.ts`; create `tests/e2e/typed-prompt.test.ts`
 - Gives: none
 - Uses:
   - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
@@ -798,7 +797,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** The supervisor types the task prompt for a harness without a prompt argument, the record keeps that it did, and an automatic text never goes into a terminal in the state `unknown`.
 
 **Steps**
-1. In `start-agent.ts`, handle the event `told` of the link: store the mark `told: true` with the terminal in the record of the agent run. Accept it only from the agent terminal of the present run, and store it one time.
+1. In `agent-start.ts`, handle the event `told` of the link: store the mark `told: true` with the terminal in the record of the agent run. Accept it only from the agent terminal of the present run, and store it one time.
 2. At a later start, `startAgent` gives no `typed` if a run of the workspace has the mark `told`. If the harness then has no conversation to continue, it gives the text `Your conversation was lost. Look at the files and the commits, then ask the person what to do.` as the typed text.
 3. In the end-to-end test, use a copy of the scripted definition with the prompt route `type` and the identifier `scripted-typed`. The conversation record of the harness shows each prompt that it got.
 4. In the test for AST-30, the test terminal shows the usual input field `scripted> `, and `state()` of `DeliveryDeps` gives `unknown`.
@@ -884,7 +883,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CLI-10, CLI-11, HST-54
 - Read: docs/specs/hosts/hosts.md sections 4.7 and 4.8; docs/specs/interfaces/command-line.md table 1
-- Files: create `tests/e2e/remote-logins.test.ts`; change `src/cli/commands/host-login.ts`
+- Files: create `tests/e2e/remote-logins.test.ts`; change `src/cli/commands/host.ts`
 - Gives: none
 - Uses:
   - `addSecondHost` in `src/testing/second-host.ts`: `addSecondHost(target: E2eTarget, options?: { logins?: boolean }): Promise<Outcome<SecondHost, "no_second_engine" | "add_failed">>` (M3-S16-T12)
@@ -902,7 +901,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `forEachTarget("remote logins", ...)`, save an account login for the harness `scripted`, whose variable is `SCRIPTED_TOKEN`. Add the second host with `addSecondHost(target)` without the option.
 2. Start the first workspace there with `mindhead new --host second`. Read the environment of the harness process in the container: only if the variable is there or not, never its value in an output.
 3. Run `mindhead host set second --logins on`, and start a second workspace there.
-4. Run `mindhead host login second --workspaces 20`. Count the control sockets for this host with `ssh -O check`, one call for each slot of `loginSlots(20)`. `host-login.ts` prints `Open connections: <n>` as its last line; add this line if it is absent.
+4. Run `mindhead host login second --workspaces 20`. Count the control sockets for this host with `ssh -O check`, one call for each slot of `loginSlots(20)`. The command prints `<n> connections to <host> are open.` (M3-S13-T08b). Correct `host.ts` only if this line is absent.
 
 **Tests**
 
@@ -911,7 +910,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | `HST-54 CLI-10: a workspace on a new host has no account login` | `tests/e2e/remote-logins.test.ts` | The harness of the first workspace has no variable `SCRIPTED_TOKEN`, and the state of the workspace is `running`. |
 | `HST-54: after the permission a new workspace has the login` | same | The harness of the second workspace has the variable, and the record of the host has `logins: true`. |
 | `CLI-10: host set keeps the other values` | same | `host set second --max-workspaces 3 --logins off` gives a record with these two values and the same name, target and engine. |
-| `CLI-11: host login opens the connections of its slots` | same | The command has `exitCode` 0 and the last line `Open connections: 4`. `ssh -O check` ends with the exit code 0 for 4 control sockets. |
+| `CLI-11: host login opens the connections of its slots` | same | The command has `exitCode` 0 and the last line `4 connections to second are open.`. `ssh -O check` ends with the exit code 0 for 4 control sockets. |
 
 **Acceptance**
 

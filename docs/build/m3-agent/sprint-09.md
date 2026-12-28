@@ -43,12 +43,12 @@ Expected: exit code 0; the last line is `M3-S8 DEMO PASSED`; `present`.
 - Implements: GIT-25
 - Secondary: GIT-6
 - Read: docs/specs/workspaces/git-flow.md sections 4.1, 4.2 and 4.4
-- Files: create `src/controller/git-flow/engine-address.ts`; create `src/controller/git-flow/fetch-workspace.ts`; change `src/controller/git/run-git.ts`; change `src/controller/git/workspace-refs.ts`; create `src/controller/git-flow/fetch-workspace.test.ts`; create `tests/e2e/git-flow.test.ts`
+- Files: create `src/controller/git-flow/engine-address.ts`; create `src/controller/git-flow/fetch-workspace.ts`; change `src/controller/git-flow/run-git.ts`; change `src/controller/git-flow/workspace-refs.ts`; create `src/controller/git-flow/fetch-workspace.test.ts`; create `tests/e2e/git-flow.test.ts`
 - Gives:
   - `engineAddress` in `src/controller/git-flow/engine-address.ts`: `engineAddress(engine: EngineAccess, args: readonly string[]): { address: string; env: Record<string, string> }`
-  - `CommitSource` in `src/controller/git/workspace-refs.ts`: `type CommitSource = { kind: "directory"; path: string } | { kind: "engine"; engine: EngineAccess; container: string }`
+  - `CommitSource` in `src/controller/git-flow/workspace-refs.ts`: `type CommitSource = { kind: "directory"; path: string } | { kind: "engine"; engine: EngineAccess; container: string }`
   - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>`
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>`
+  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> }; env?: Readonly<Record<string, string>>; settings?: readonly [string, string][] }`
 - Uses:
   - `EngineAccess` in `src/controller/engine-results/engine.ts`: `type EngineAccess = { kind: EngineKind; program: string; route: HostRoute; clock: Clock; observe?: (argv: readonly string[], timeLimitMs: number | null) => void }` (M1-S1-T07)
   - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = { kind: "local"; env?: Record<string, string> } | { kind: "shell"; prefix: readonly string[]; env?: Record<string, string> }` (M1-S1-T03)
@@ -61,14 +61,14 @@ Expected: exit code 0; the last line is `M3-S8 DEMO PASSED`; `present`.
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `GitRefusal` in `src/controller/git/run-git.ts`: `type GitRefusal = "git_refused" | "git_absent"` (M1-S5-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
 
 **Goal.** The controller gets the commits of a workspace branch into the mirror and reads the commit identifier there.
 
 **Steps**
-1. In `run-git.ts`, add `env` and `settings` to the call. `env` goes over the environment of `runGit`. `settings` go to the end of the list of `GIT_CONFIG_COUNT`. Add `couldn't find remote ref` to the texts that give `git_refused`.
+1. In `run-git.ts`, add `env` and `settings` to `GitCall`. `env` goes over the environment of `runGit`. `settings` go to the end of the list of `GIT_CONFIG_COUNT`. Add `couldn't find remote ref` to the texts that give `git_refused`.
 2. In `engine-address.ts`, export `engineAddress`. The words are `engine.program` and `args` for the route `local`, and the prefix of the route and `quoteCommand` of these words for the route `shell`. The address is `ext::` and the words with one space between them. In a word, write `%` as `%%` and a space as `% `. `env` is the one of the route.
-3. In `workspace-refs.ts`, add the source `engine`. `takeCommits` then fetches from the address of `exec -i --user 59000 <container> git upload-pack /workspace`, with `env` and with `GIT_ALLOW_PROTOCOL=ext` for this one call. The other arguments stay the same.
+3. In `workspace-refs.ts`, add the source `engine`. `takeCommits` then fetches from the address of `exec -i --user 59000 <container> git upload-pack /workspace`, as a call with `ext: { env }`: this field permits the protocol `ext` for this one call. The other arguments stay the same.
 4. In `fetch-workspace.ts`, export `fetchWorkspaceHead`. It calls `takeCommits` for the main container and the branch of the workspace record, then reads the commit of the reference `head` from the mirror (GIT-25). Two calls for one workspace wait for each other.
 5. Map a `git_refused` with `couldn't find remote ref` to `no_branch`, one with `fsck` to `bad_object`, and each other `failure` to `git_failed`. The reference `head` then stays. An `unknown` stays `unknown`.
 6. Never take a commit identifier from an answer of the supervisor. The function sends no request through the link.
@@ -112,7 +112,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `PushRefusal` in `src/controller/git-flow/push.ts`: `type PushRefusal = "rejected" | "refused_by_origin" | "auth" | "git_failed"`
   - `checkTargetBranch` in `src/controller/git-flow/check-branch.ts`: `checkTargetBranch(controller: Controller, project: ProjectRecord, branch: string): Promise<Outcome<true, "main_branch" | "bad_name">>`
 - Uses:
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `readOrigin` in `src/controller/git/mirror.ts`: `readOrigin(clock: Clock, source: string): Promise<Outcome<{ branches: string[]; defaultBranch: Found<string> }, GitRefusal>>` (M1-S5-T02)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
   - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16 of docs/specs/interfaces/server-interface.md, and refreshedAt?: number, refreshFailure?: string` (M1-S5-T04)
@@ -237,7 +237,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
 
 **Goal.** A lifecycle test shows that hooks, settings, filters and attributes of the agent start nothing on the machine of the person.
 
@@ -279,8 +279,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/workspaces/git-flow.md section 4.4
 - Files: change `src/controller/git-flow/handover.ts`; change `src/controller/git-flow/handover.test.ts`; create `tests/e2e/handover.test.ts`
 - Gives:
-  - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(controller: Controller, actor: HandoverActor, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | "refused">>`
-  - `HandoverActor` in `src/controller/git-flow/handover.ts`: `type HandoverActor = { kind: "person" } | { kind: "agent"; workspaceId: string }`
+  - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(controller: Controller, actor: ActionCaller, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | GitRefusal>>`
 - Uses:
   - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
@@ -289,12 +288,13 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T03b)
 
 **Goal.** A handover sends the newest commits of the sender, and only the code volume of the receiver gets them.
 
 **Steps**
-1. In `handover.ts`, change the first parameter of `handOver` to the controller, which has all members of `LifecycleDeps`. The check of the relation stays the first step.
-2. After the check, call `fetchWorkspaceHead` for the sender. Its commit is the commit of the handover. `no_branch` gives `no_commits`, and `bad_object` and `git_failed` give `refused`.
+1. In `handover.ts`, change the first parameter of `handOver` to the controller. The function takes what it had from `deps` from `controller.services.lifecycle`, and each caller gives the controller. The check of the relation stays the first step.
+2. After the check, call `fetchWorkspaceHead` for the sender. Its commit is the commit of the handover. `no_branch` gives `no_commits`, and `bad_object` and `git_failed` give `git_refused`.
 3. If the sender does not answer (`unknown`), use the commit of the reference `head` that the mirror has. If it is absent, give the `unknown`. The result then has the commit of the mirror, so that the caller can show it.
 4. The push to `refs/remotes/mindhead/<sender name>` of the receiver stays as it is.
 
@@ -314,7 +314,7 @@ bun test tests/e2e/handover.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The repository volume gets no commit of an agent.
@@ -328,7 +328,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Files: change `src/testing/git-server.ts`; change `src/testing/git-server.test.ts`
 - Gives:
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>`
-  - `GitServer` in `src/testing/git-server.ts`: `interface GitServer { url(name: string): string; requests(): { method: string; path: string; withLogin: boolean }[]; setMode(mode: GitServerMode): void; stop(): Promise<void> }`
+  - `GitServer` in `src/testing/git-server.ts`: `type GitServer = { url(name: string): string; requests(): string[]; loginRequests(): string[]; hanging(): number; setMode(mode: GitServerMode): void; stop(): Promise<void> }`
   - `GitServerMode` in `src/testing/git-server.ts`: `type GitServerMode = "normal" | "cut" | "hang" | "refuse" | "hang-after-push" | "stop-in-answer" | { redirect: string }`
 - Uses:
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
@@ -338,7 +338,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. Add the push: `GET /<name>/info/refs?service=git-receive-pack` and `POST /<name>/git-receive-pack`, in the same form as the two paths of `git-upload-pack`, with `git receive-pack --stateless-rpc`.
-2. With `login`, each request without the correct basic authentication gets status 401 and the header `WWW-Authenticate: Basic realm="git"`. `withLogin` tells if a request had an `Authorization` header. The list never has the header itself.
+2. With `login`, each request without the correct basic authentication gets status 401 and the header `WWW-Authenticate: Basic realm="git"`. `loginRequests()` has `<method> <path>` of each request that had an `Authorization` header. No list has the header itself. `requests()` and `hanging()` stay as they are.
 3. `hang-after-push` gives the push to `git receive-pack`, waits for its end and then closes the connection without an answer. `stop-in-answer` sends the first 1000 bytes of a `POST` answer and then nothing.
 4. `{ redirect }` answers each `GET` with status 302 and `Location: <redirect><path and query>`.
 5. The server never sends a push to a branch that is checked out: `root` has bare repositories only.
@@ -348,7 +348,7 @@ Expected: `2 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `a push through the git server arrives` | `src/testing/git-server.test.ts` | `git push <url> HEAD:refs/heads/x` with the login in the environment of a helper exits with 0, and the bare repository has `x` with this commit. |
-| `a request without the login is refused` | same | `git ls-remote <url>` with `GIT_TERMINAL_PROMPT=0` exits with 128, and `requests()[0].withLogin` is `false`. |
+| `a request without the login is refused` | same | `git ls-remote <url>` with `GIT_TERMINAL_PROMPT=0` exits with 128, `requests()` has 1 entry, and `loginRequests()` is `[]`. |
 | `hang-after-push keeps the commit and gives no answer` | same | `git push` exits with a number other than 0, and the bare repository has the branch. |
 | `a redirect names the second server` | same | `fetch` with `redirect: "manual"` gives status 302 and the header `Location` with the address of the second server. |
 
@@ -359,7 +359,7 @@ bun test src/testing/git-server.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Each test makes a random token.
@@ -423,11 +423,12 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `withoutToken` in `src/controller/git-flow/git-credentials.ts`: `withoutToken(text: string, env: Record<string, string>): string`
 - Uses:
   - `gitLoginFor` in `src/controller/logins/git-login.ts`: `gitLoginFor(controller: Controller, address: string): Outcome<Found<{ origin: string; user: string; token: Secret }>, "insecure" | CredentialRefusal>` (M3-S9-T04b)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `CredentialRefusal` in `src/controller/logins/credential-store.ts`: `type CredentialRefusal = "not_readable" | "not_writable" | "store_refused"` (M3-S7-T02)
+  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> }; env?: Readonly<Record<string, string>>; settings?: readonly [string, string][] }` (M3-S9-T01)
 
 **Goal.** Git gets a stored token only from the environment of one process, and no argument or file has it.
 
@@ -443,7 +444,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `GIT-12: the login is in no argument and no file` | `src/controller/git-flow/git-credentials.test.ts` | A program `git` at the start of `PATH` writes its arguments and those of its children (`/proc/<pid>/cmdline`) to a file and starts the real git. After a push to `startGitServer` with a login, the server has the commit, and the token is absent in this file and in all files of `MINDHEAD_HOME` except the login file. |
-| `GIT-14: a connection without encryption gets no login` | same | With a login for `git.example` in the store, the address `http://git.example/x.git` gives `failure` `insecure`. The loopback server gets a request with `withLogin` `true`. |
+| `GIT-14: a connection without encryption gets no login` | same | With a login for `git.example` in the store, the address `http://git.example/x.git` gives `failure` `insecure`. `loginRequests()` of the loopback server has 1 entry or more. |
 | `GIT-12: the token is removed from a text` | same | For the token `t0k`, the text `a t0k b` and the Base64 text of `u:t0k` give texts without the two. |
 
 **Acceptance**
@@ -464,7 +465,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S9-T04c
 - Implements: GIT-13, GIT-15, GIT-16
 - Read: docs/specs/workspaces/git-flow.md section 4.6
-- Files: create `src/controller/git-flow/origin-command.ts`; change `src/controller/git/run-git.ts`; change `src/cli/commands/login.ts`; create `src/controller/git-flow/origin-command.test.ts`; change `src/cli/commands/login.test.ts`
+- Files: create `src/controller/git-flow/origin-command.ts`; change `src/controller/git-flow/run-git.ts`; change `src/cli/commands/login.ts`; create `src/controller/git-flow/origin-command.test.ts`; change `src/cli/commands/login.test.ts`
 - Gives:
   - `runOriginCommand` in `src/controller/git-flow/origin-command.ts`: `runOriginCommand(controller: Controller, address: string, call: OriginCall): Promise<Outcome<CommandOutput, OriginRefusal>>`
   - `OriginCall` in `src/controller/git-flow/origin-command.ts`: `type OriginCall = { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }`
@@ -472,7 +473,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `gitCredentialCall` in `src/controller/git-flow/git-credentials.ts`: `gitCredentialCall(controller: Controller, address: string): Outcome<Found<{ env: Record<string, string>; settings: [string, string][] }>, "insecure" | CredentialRefusal>` (M3-S9-T04c)
   - `withoutToken` in `src/controller/git-flow/git-credentials.ts`: `withoutToken(text: string, env: Record<string, string>): string` (M3-S9-T04c)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
   - `CommandOutput` in `src/controller/transport/host-command.ts`: `type CommandOutput = { exitCode: number; stdout: Uint8Array; stderr: string }` (M1-S1-T01)
@@ -481,6 +482,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `LOGIN_COMMANDS` in `src/cli/commands/login.ts`: `const LOGIN_COMMANDS: CommandSpec[]` (M3-S7-T13)
   - `readSecretValue` in `src/cli/secret-input.ts`: `readSecretValue(prompt: string, context: CliContext): Promise<Outcome<Secret, "empty" | "interrupted">>` (M3-S2-T12)
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
+  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> }; env?: Readonly<Record<string, string>>; settings?: readonly [string, string][] }` (M3-S9-T01)
 
 **Goal.** A login goes only to its own git host, and a refused login leads to the git configuration of the person and then to a clear message.
 
@@ -497,7 +499,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-13: a redirect to a second server does not get the login` | `src/controller/git-flow/origin-command.test.ts` | The first server has the mode `{ redirect }` to a second one. The second server has no request with `withLogin` `true`, and the result is `failure` `redirect` with the two hosts with their ports. |
+| `GIT-13: a redirect to a second server does not get the login` | `src/controller/git-flow/origin-command.test.ts` | The first server has the mode `{ redirect }` to a second one. `loginRequests()` of the second server is `[]`, and the result is `failure` `redirect` with the two hosts with their ports. |
 | `GIT-15: the git configuration of the person is the second try` | same | Mindhead has a wrong token, and the file of `GIT_CONFIG_GLOBAL` has a helper with the correct one. `ls-remote` gives `success`. |
 | `GIT-16: the message names the host and the command` | same | Without the second login, the result is `failure` `auth`, and the message ends with `Run: mindhead login http://127.0.0.1:<port>`. |
 | `GIT-15: an unknown first try starts no second one` | same | In the mode `hang-after-push`, the result of a push is `unknown`, and the server got one `POST`. |
@@ -521,17 +523,17 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S9-T05
 - Implements: GIT-10, GIT-11
 - Read: docs/specs/workspaces/git-flow.md section 4.6
-- Files: change `src/controller/git/mirror.ts`; change `src/controller/git/refresh.ts`; change `src/controller/projects/project-service.ts`; change `src/controller/git-flow/push.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/git/origin-runner.test.ts`; create `tests/e2e/git-credentials.test.ts`
+- Files: change `src/controller/git-flow/mirror.ts`; change `src/controller/git-flow/refresh.ts`; change `src/controller/projects/project-service.ts`; change `src/controller/git-flow/push.ts`; change `src/controller/components/start-controller.ts`; create `src/controller/git-flow/origin-runner.test.ts`; create `tests/e2e/git-credentials.test.ts`
 - Gives:
-  - `OriginRunner` in `src/controller/git/mirror.ts`: `type OriginRunner = (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>>`
-  - `readOrigin` in `src/controller/git/mirror.ts`: `readOrigin(run: OriginRunner, source: string): Promise<Outcome<{ branches: string[]; defaultBranch: Found<string> }, string>>`
-  - `fetchOrigin` in `src/controller/git/mirror.ts`: `fetchOrigin(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>`
-  - `makeMirror` in `src/controller/git/mirror.ts`: `makeMirror(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>`
+  - `OriginRunner` in `src/controller/git-flow/mirror.ts`: `type OriginRunner = (address: string, call: { directory?: string; args: (address: string) => string[]; transfer?: boolean; signal?: AbortSignal }) => Promise<Outcome<CommandOutput, string>>`
+  - `readOrigin` in `src/controller/git-flow/mirror.ts`: `readOrigin(run: OriginRunner, source: string): Promise<Outcome<{ branches: string[]; defaultBranch: Found<string> }, string>>`
+  - `fetchOrigin` in `src/controller/git-flow/mirror.ts`: `fetchOrigin(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>`
+  - `makeMirror` in `src/controller/git-flow/mirror.ts`: `makeMirror(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>`
   - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner`
 - Uses:
   - `runOriginCommand` in `src/controller/git-flow/origin-command.ts`: `runOriginCommand(controller: Controller, address: string, call: OriginCall): Promise<Outcome<CommandOutput, OriginRefusal>>` (M3-S9-T05)
   - `gitCredentialCall` in `src/controller/git-flow/git-credentials.ts`: `gitCredentialCall(controller: Controller, address: string): Outcome<Found<{ env: Record<string, string>; settings: [string, string][] }>, "insecure" | CredentialRefusal>` (M3-S9-T04c)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `Refresher` in `src/controller/git/refresh.ts`: `interface Refresher { refresh(projectId: string): Promise<Outcome<true, GitRefusal>>; start(): void; stop(): void } // and baseForStart` (M1-S5-T09)
   - `ProjectService` in `src/controller/projects/project-service.ts`: `interface ProjectService { records: ProjectRecords; set(caller: Caller, projectId: string, values: Record<string, unknown>): Promise<Outcome<ProjectRecord, string>> } // and add, problems` (M1-S5-T07)
   - `pushCommit` in `src/controller/git-flow/push.ts`: `pushCommit(controller: Controller, project: ProjectRecord, commit: string, branch: string): Promise<Outcome<{ note?: string }, PushRefusal>>` (M3-S9-T02)
@@ -557,12 +559,12 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `GIT-10 GIT-11: no host and no workspace gets the login` | `tests/e2e/git-credentials.test.ts` | The origin is a `startGitServer` with a login. Add the project, start a workspace, refresh and publish: all succeed. The token is absent in `inspect` of all containers of the controller, in `/proc/*/environ` of each container, and in the output of `grep -r` of each volume, each read with `readEngine`. |
 | `GIT-10: the commands with the origin run on the machine of the person` | same | The recorded `argv` of the engine commands have no address of the git server, and the server got each request from `127.0.0.1`. |
-| `GIT-10: the first copy, the refresh and the push use the same runner` | `src/controller/git/origin-runner.test.ts` | A runner of the test writes the first word of `args`. `makeMirror`, `readOrigin`, `fetchOrigin` and `pushCommit` add `fetch`, `ls-remote`, `fetch` and `push`. |
+| `GIT-10: the first copy, the refresh and the push use the same runner` | `src/controller/git-flow/origin-runner.test.ts` | A runner of the test writes the first word of `args`. `makeMirror`, `readOrigin`, `fetchOrigin` and `pushCommit` add `fetch`, `ls-remote`, `fetch` and `push`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/git/origin-runner.test.ts
+bun test src/controller/git-flow/origin-runner.test.ts
 bun test tests/e2e/git-credentials.test.ts
 bun run check
 ```
@@ -580,25 +582,25 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S9-T05b, M3-S9-T03b
 - Implements: GIT-28
 - Read: docs/specs/hosts/transport.md, the requirement TRN-22
-- Files: change `src/controller/git/run-git.ts`; create `src/controller/git/progress.test.ts`
-- Gives:
-  - `GIT_TRANSFER_IDLE_LIMIT_MS` in `src/controller/git/run-git.ts`: `const GIT_TRANSFER_IDLE_LIMIT_MS = 180_000`
+- Files: change `src/controller/git-flow/run-git.ts`; create `src/controller/git-flow/progress.test.ts`
+- Gives: none
 - Uses:
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `takeCommits` in `src/controller/git/workspace-refs.ts`: `takeCommits(clock: Clock, mirror: string, workspaceId: string, source: CommitSource, branch: string): Promise<Outcome<{ commit: string }, GitRefusal>>` (M1-S5-T10)
-  - `fetchOrigin` in `src/controller/git/mirror.ts`: `fetchOrigin(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>` (M3-S9-T05b)
+  - `fetchOrigin` in `src/controller/git-flow/mirror.ts`: `fetchOrigin(run: OriginRunner, path: string, source: string, signal?: AbortSignal): Promise<Outcome<true, string>>` (M3-S9-T05b)
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `CommitSource` in `src/controller/git/workspace-refs.ts`: `type CommitSource = { kind: "directory"; path: string } | { kind: "engine"; engine: EngineAccess; container: string }` (M3-S9-T01)
+  - `CommitSource` in `src/controller/git-flow/workspace-refs.ts`: `type CommitSource = { kind: "directory"; path: string } | { kind: "engine"; engine: EngineAccess; container: string }` (M3-S9-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `readRef` in `src/controller/git/workspace-refs.ts`: `readRef(clock: Clock, mirror: string, ref: string): Promise<Outcome<Found<string>, GitRefusal>>` (M1-S5-T10)
   - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = { kind: "local"; env?: Record<string, string> } | { kind: "shell"; prefix: readonly string[]; env?: Record<string, string> }` (M1-S1-T03)
+  - `GIT_TRANSFER_IDLE_LIMIT_MS` in `src/controller/transport/host-command.ts`: `const GIT_TRANSFER_IDLE_LIMIT_MS = 180000` (M1-S1-T03)
 
 **Goal.** A copy, a refresh or a push that stops to move ends after 3 minutes with a result that is not known.
 
 **Steps**
 1. In `run-git.ts`, a call with `transfer` adds `--progress` directly after the word `fetch` or `push`, so that git writes on standard error during a long transfer. Each new byte on standard output or standard error starts the limit again.
-2. The limit is one exported constant with the comment `// GIT-28`. A call with `transfer` has no other time limit.
+2. The limit is `GIT_TRANSFER_IDLE_LIMIT_MS`, which `runGit` already gives to the command as `idleLimitMs`. Add the comment `// GIT-28` there and make no second constant. A call with `transfer` has no other time limit.
 3. At the limit, end the full process group of git, with `SIGTERM` and after 5 seconds with `SIGKILL`: the engine command of an `ext::` address is a child of git. Its end closes the input of `git upload-pack` in the container, which then ends.
 4. The result is `unknown("timeout", "git <word> had no progress for 180 seconds.")`. The words of the message have no address.
 5. The references of the mirror stay the same, because git writes them as the last step of a fetch.
@@ -607,14 +609,14 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-28: a copy from a workspace without progress ends after 3 minutes` | `src/controller/git/progress.test.ts` | The program of the `EngineAccess` is a script that starts `git upload-pack` of a repository, gives the first 100 bytes and then sleeps. After `advance(179_999)` the call is open. After 1 ms more, it is `unknown` `timeout`, the script has no process, and `head` of the mirror is the same. |
+| `GIT-28: a copy from a workspace without progress ends after 3 minutes` | `src/controller/git-flow/progress.test.ts` | The program of the `EngineAccess` is a script that starts `git upload-pack` of a repository, gives the first 100 bytes and then sleeps. After `advance(179_999)` the call is open. After 1 ms more, it is `unknown` `timeout`, the script has no process, and `head` of the mirror is the same. |
 | `GIT-28: a refresh without progress ends after 3 minutes` | same | With the mode `stop-in-answer` of the git server, `fetchOrigin` gives the same result after `advance(180_000)`. |
 | `GIT-28: a slow transfer with progress continues` | same | The script writes one line on standard error for each new file in a directory. The test makes one file and calls `advance(60_000)`, ten times. The call is still open. Then the script gives the data, and the result is `success`. |
 
 **Acceptance**
 
 ```sh
-bun test src/controller/git/progress.test.ts
+bun test src/controller/git-flow/progress.test.ts
 bun run check
 ```
 
@@ -696,7 +698,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `RepositoryStatus` in `src/shared/api/repository.ts`: `type RepositoryStatus = { branch: string; head: string; base: string; ahead: number | "not_known"; commits: Commit[]; files: ChangedFile[]; cut: boolean; dirty: boolean | "not_known"; dirtyFiles: number | "not_known"; causes: string[] }` (M3-S9-T02b)
   - `repo.status` in `src/shared/api/repository.ts`: `repo.status({ id: string }): RepositoryStatus` (M3-S9-T02b)
   - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `readRef` in `src/controller/git/workspace-refs.ts`: `readRef(clock: Clock, mirror: string, ref: string): Promise<Outcome<Found<string>, GitRefusal>>` (M1-S5-T10)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
@@ -1205,13 +1207,14 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
   - `readRepositoryStatus` in `src/controller/git-flow/repository-status.ts`: `readRepositoryStatus(controller: Controller, workspaceId: string, commit?: string): Promise<Outcome<RepositoryStatus, "no_branch" | "git_failed">>` (M3-S9-T07b)
   - `countCommits` in `src/controller/git-flow/repository-status.ts`: `countCommits(controller: Controller, projectId: string, from: string, to: string): Promise<Outcome<number, "git_failed">>` (M3-S9-T07b)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
   - `engineAddress` in `src/controller/git-flow/engine-address.ts`: `engineAddress(engine: EngineAccess, args: readonly string[]): { address: string; env: Record<string, string> }` (M3-S9-T01)
   - `gitFlowHandlers` in `src/controller/git-flow/calls.ts`: `gitFlowHandlers(controller: Controller): Map<string, Handler>` (M3-S9-T02b)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; ext?: { env?: Readonly<Record<string, string>> }; env?: Readonly<Record<string, string>>; settings?: readonly [string, string][] }` (M3-S9-T01)
 
 **Goal.** The commits of an agent become a branch in a local repository of the person, and nothing else changes there.
 
