@@ -7,6 +7,7 @@ import { networkName } from "../agent-settings.tsx";
 import { Hardware } from "../devices.tsx";
 import { AgentModel } from "../models.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
+import { WorkspaceSshKeys } from "../ssh-keys.tsx";
 import { auditLook, checkLook, failedStarts } from "../status.ts";
 import { ago, attempt, bytes, plural, rpc, useApp, useClock, useNarrow } from "../store.ts";
 import { Act, copy, Hint, IconButton, List, ListRow, Pick, Section, StatusBadge, StatusDot } from "../ui.tsx";
@@ -90,6 +91,8 @@ export function AgentEnvironment({ w, blocked: { list: blocked, look } }: TabPro
         <Hint small>Boards that are plugged into your machine. The agent can use the ones you switch on.</Hint>
         <Hardware w={w} />
       </Section>}
+
+      <WorkspaceSshKeys w={w} />
 
       <Section title="Details" folded>
         <dl className="facts">

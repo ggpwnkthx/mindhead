@@ -55,6 +55,13 @@ With `defaultSkillRepos` set to `false`, Mindhead neither adds nor fetches the
 Those it has added already stay until you remove them. Which ones an installation was given is kept
 in its database, not here.
 
+## `~/.config/mindhead/ssh-keys.json`
+
+The [SSH keys for agents](LOGINS.md#ssh-keys-for-agents): each one's two halves, what it is
+for, its hosts and the projects that have it. Only you can read it (mode 600). The private
+halves are in it unencrypted, so treat it like a private key file, backups included.
+Mindhead writes it; change keys in the window or with `mindhead ssh-key`, not here.
+
 ## `~/.config/mindhead/harnesses.json`
 
 Adds a harness, or changes one by its `id`:

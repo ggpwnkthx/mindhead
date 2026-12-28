@@ -290,6 +290,76 @@ switch for all four. Copilot CLI can have a token of its own instead
 (`mindhead login github --key`). The other three only work with the login, so it is
 that or nothing for them.
 
+## SSH keys for agents
+
+For an agent that has to log in somewhere over SSH: push to one repository with a deploy
+key, run a deploy script on a server, fetch a backup. Mindhead makes the key, you put its
+public half where the agent has to get in, and you share the key with a project. **The
+private half stays on the machine Mindhead runs on.** A workspace only gets the public half
+and a socket that signs, so an agent can use a key but can't read it. It can still do all
+that the key opens; [SECURITY.md](SECURITY.md#git-and-credentials) says what that means.
+Your own SSH keys have no part in this and can't be imported.
+
+In the window it is all on Settings > SSH keys. From a terminal:
+
+```sh
+mindhead ssh-key new deploy-shop --note "Deploy the shop to staging"   # prints the public half
+mindhead ssh-key host deploy-shop staging.example.com --port 2222 --user deploy
+mindhead ssh-key share deploy-shop --project shop                      # --off takes it back
+mindhead ssh-key                      # each key: what for, hosts, projects, last use
+mindhead ssh-key show deploy-shop     # the public half again
+mindhead ssh-key log deploy-shop      # who used it, and when
+mindhead ssh-key host rm deploy-shop staging.example.com
+mindhead ssh-key rm deploy-shop       # gone for good
+```
+
+### Where the public half goes
+
+Keep small what it opens: whatever it opens is open to the agent, and to whatever the agent
+reads.
+
+- **At a git host,** add the line as a deploy key of one repository (on GitHub: the
+  repository's Settings > Deploy keys), and leave write access off if reading is enough. A
+  host takes a deploy key for one repository only, so make a key for each.
+- **On a server,** make a user for it with few rights, and put the line in that user's
+  `~/.ssh/authorized_keys` with `restrict` in front, which takes away forwarding and
+  terminals:
+
+  ```
+  restrict ssh-ed25519 AAAA... mindhead:deploy-shop
+  ```
+
+  `restrict,command="/path/to/deploy"` leaves that one command.
+
+### Naming the host
+
+Say which host a key is for, with its port and the user to log in as. Mindhead asks the host
+for its own key and shows the fingerprint; it keeps it only after you say so. Compare it with
+what the service says on its web page or console first. For a host that your machine can't
+reach, give its key yourself (`--host-key`, or a line from a `known_hosts` file on standard
+input, with `--yes`).
+
+In the workspace `ssh <host>` then uses the key, the port and the user by itself, and a host
+that shows another key is refused. An agent with an allowlist can reach that host on that
+port without further setup. With two keys for one host, each also has a name of its own,
+`<host>-<key>`, as in `git clone git@github.com-deploy-shop:you/shop.git`.
+
+**Where the project's agents also have your login for that git host**
+(`mindhead login share`), git sends `git@host:...` addresses over HTTPS with the login, and
+the key isn't used for them. Use one or the other for a host.
+
+### Sharing and taking back
+
+A key is shared with a project: every agent of it has it, the orchestrator too. Taking it
+back ends its use at once, though a connection that is open already can last. Deleting it
+does the same for every project; remove the public half where you put it, too. Hosts that
+logins are kept off (`mindhead host set <name> --logins off`) get no keys.
+
+### What the agent sees
+
+`mindhead ssh-keys` in a workspace lists the keys it has, what each is for and their hosts.
+`ssh`, `scp`, `sftp`, `rsync` and git over SSH use them without being told to.
+
 ## Anything else
 
 Package registries, container registries, clouds: "Add", then "Another service", opens a terminal

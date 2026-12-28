@@ -340,6 +340,13 @@ its words for a container that exited, kept restarting, still ran or was missing
 real containers of Podman 5.7. No real workspace was started for it: the Podman this was
 written with takes no build context from stdin, and there was no `/dev/net/tun`.
 
+SSH keys for agents have unit tests with the real supervisor parts and OpenSSH's own
+programs; the one that logs in to a real `sshd` is skipped where there is none. The page in
+the window was tested with the demo's answers, and looked at in a headless Chromium in the
+demo, wide and dark, and 390 pixels wide and light. It wasn't used against a real
+controller, nor listened to with a screen reader, and no deploy key was tried at a real git
+host.
+
 Not tried: hosts with AppArmor (Ubuntu) or SELinux (Fedora) enforcing, Docker on
 cgroup v2, arm64, and a Mac or WSL as the machine Mindhead runs on. There is code for
 all of them. `mindhead doctor --deep` tells you in a minute or two whether a host is

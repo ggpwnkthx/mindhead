@@ -24,6 +24,9 @@ Crush.
   container next to the agent's.
 - **You sign in once.** Mindhead keeps the logins, renews them, and gives every
   agent on every host what it needs. No agent can change or renew the original.
+- **An agent can use an SSH key without reading it.** Mindhead makes one for a
+  server or a repository, you share it with a project, and the private half stays
+  on your machine.
 - **You try what they built on your own machine.** Any port in any container
   opens on your `localhost`, also from a remote host.
 - **A remote host needs sshd and Podman or Docker, and nothing else.** Mindhead
@@ -81,7 +84,7 @@ After that a new one takes a second or two. `mindhead --help` has every command.
 | --- | --- |
 | [Getting started](docs/GETTING-STARTED.md) | other machines, another computer, a phone |
 | [The window](docs/INTERFACE.md) | overview, Inbox, chat, reviewing changes, previews, tests, comparing agents, shortcuts |
-| [Logins and models](docs/LOGINS.md) | signing in once, which model, git hosts |
+| [Logins and models](docs/LOGINS.md) | signing in once, which model, git hosts, SSH keys for agents |
 | [Usage](docs/USAGE.md) | how much of each plan or key is used up, rate limits |
 | [Skills](docs/SKILLS.md) | instructions and files shared with agents |
 | [Templates and commands](docs/TEMPLATES.md) | prompts with blanks, and shell commands, that you keep |

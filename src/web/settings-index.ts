@@ -14,6 +14,7 @@ export const PAGES: readonly { title: string; pages: readonly { to: string; labe
   { title: "Mindhead", pages: [
     { to: "general", label: "General" },
     { to: "logins", label: "Logins and keys" },
+    { to: "ssh-keys", label: "SSH keys" },
     { to: "harnesses", label: "Harnesses" },
     { to: "hosts", label: "Hosts" },
     { to: "skills", label: "Skills" },
@@ -39,6 +40,7 @@ export const SETTINGS: readonly Setting[] = [
   { label: "Sign in to a service", to: "logins", words: "login account subscription api key token anthropic claude openai chatgpt codex google gemini copilot provider" },
   { label: "Git hosts", to: "logins/git", words: "github gitlab bitbucket gitea forgejo codeberg login token repositories" },
   { label: "Keys and variables", to: "logins/variables", words: "api key secret environment env token" },
+  { label: "SSH keys", to: "ssh-keys", words: "deploy key authorized_keys public private server git host fingerprint agent" },
   { label: "Skills", to: "skills", words: "instructions files skill.md" },
   { label: "Prompt templates", to: "snippets", words: "snippets blanks" },
   { label: "Terminal commands", to: "snippets/commands", words: "saved shell snippets run by itself" },
@@ -66,6 +68,7 @@ export const PROJECT_SETTINGS: readonly Setting[] = [
   { label: "CPU limit", to: "p/cpu", words: "cores limits" },
   { label: "Skills", to: "p/skills", words: "instructions" },
   { label: "Hardware", to: "p/hardware", words: "devices boards usb serial esp32 arduino" },
+  { label: "SSH keys", to: "p/ssh-keys", words: "deploy key server git host" },
   { label: "When an agent wants to publish", to: "p/publish", words: "push pull request ask allow refuse" },
   { label: "Orchestrator", to: "p/orchestrator", words: "team crew tasks" },
   { label: "Agents at the same time", to: "p/at-once", words: "orchestrator parallel at once how many" },

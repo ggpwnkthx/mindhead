@@ -8,6 +8,7 @@ import { RemoveProjectDialog } from "../dialogs.tsx";
 import { startOf, toDefaults } from "../levels.ts";
 import { useSpot } from "../settings.tsx";
 import { skillsOf } from "../skills.tsx";
+import { ProjectSshKeys, SSH_KEYS_PATH } from "../ssh-keys.tsx";
 import { attempt, go, plural, rpc, useApp, useRoute } from "../store.ts";
 import { Button, Choice, Group, Page, PageHead } from "../ui.tsx";
 import "./project-settings.css";
@@ -49,6 +50,7 @@ function Rows({ project: p }: { project: ProjectConfig }) {
       <Group title="What its agents get">
         <Setting spot="skills" label="Skills" note={skillsOf(app.skills, p.id).join(", ") || "None"}><a className="btn" href="#/settings/skills">Choose under Skills</a></Setting>
         <Setting spot="hardware" label="Hardware" note={app.devices.length ? "Boards on this machine that every agent of the project can use, one at a time" : "Connect a board to this machine to give the project access."}>{app.devices.length > 0 && <ProjectDevices projectId={p.id} name={p.name} />}</Setting>
+        <Setting spot="ssh-keys" label="SSH keys" note={<ProjectSshKeys projectId={p.id} />}><a className="btn" href={SSH_KEYS_PATH}>Choose under SSH keys</a></Setting>
         <Setting spot="publish" label="When an agent wants to publish"><Choice label="When an agent wants to publish" value={p.publish} onChange={(publish) => save({ publish })} options={[{ value: "ask", label: "Ask me" }, { value: "allow", label: "Let it", note: "It can push its branch and open a pull request" }, { value: "deny", label: "Refuse" }]} /></Setting>
       </Group>
       <Group title="Orchestrator">

@@ -26,6 +26,7 @@ import { atPrompt, AtPrompt, type Force, promptLine } from "../shared/prompt.ts"
 import { demoIssues } from "./issues.ts";
 import { demoFetched, demoPublicSkill, demoSkillText } from "./public-skills.ts";
 import { search } from "./search.ts";
+import { demoSshApi } from "./ssh-keys.ts";
 import { sessionFor } from "./terminals.ts";
 import { auditOf, sha, summaryOf, terminal } from "./state.ts";
 
@@ -154,7 +155,6 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   };
   const room = (p: { provider?: string; way?: number; hostId?: string }): RoomInfo => ({ id: newId("room"), provider: p.provider, name: p.provider ?? "A service", way: p.way ?? 0, hostId: p.hostId ?? "local", state: "making", detail: "The demo has no rooms to sign in in" });
   const none = () => {};
-  const noSshKeys = (): never => { throw new Error("the demo has no SSH keys"); };
   /** What listens there. The atlas project is an API, so its ports aren't pages. */
   const behind = (p: { id: string }) => (demo.workspace(p.id).projectId === "p_atlas" ? dataPort : previewPort);
 
@@ -229,6 +229,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       if (stuck.length) throw new Error(`${name} stays, because not everything in it could be removed. ${stuck.map((w) => `${w.name}: couldn't save its work, so it stays: ${w.detail?.split("\n")[0]}. Remove it with "force" to lose the work.`).join("; ")}`);
       return change((s) => {
         drop(s.projects, p.id);
+        for (const k of s.sshKeys) k.projects = k.projects.filter((id) => id !== p.id);
         s.tasks = s.tasks.filter((t) => t.projectId !== p.id);
         s.schedules = s.schedules.filter((x) => x.projectId !== p.id);
         return { saved };
@@ -502,14 +503,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "secret.set": (p) => change((s) => void (s.secrets.some((x) => x.scope === p.scope && x.name === p.name) || s.secrets.push({ scope: p.scope, name: p.name }))),
     "secret.delete": (p) => change((s) => void (s.secrets = s.secrets.filter((x) => x.scope !== p.scope || x.name !== p.name))),
 
-    // The window has no page for these yet.
-    "sshKey.add": noSshKeys,
-    "sshKey.share": noSshKeys,
-    "sshKey.delete": noSshKeys,
-    "sshKey.host.look": noSshKeys,
-    "sshKey.host.put": noSshKeys,
-    "sshKey.host.delete": noSshKeys,
-    "sshKey.log": () => [],
+    ...demoSshApi(demo),
 
     "service.put": (p) => ({ id: p.id ?? p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: p.name }),
     "service.delete": none,
