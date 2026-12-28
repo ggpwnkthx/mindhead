@@ -76,7 +76,7 @@ Expected: exit code 0; the last line is `M3-S9 DEMO PASSED`.
 5. Export `askGitHost` with `fetch`, `redirect: "manual"`, a limit of 30 seconds on the `Clock`, and the headers `Authorization: Bearer <token of gitLoginFor>`, `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
 6. Its results: status 401 gives `auth`, each other status from 300 gives `refused` with the text of the answer in `externalText`, and no answer gives `unknown`. `more` is `true` if the `Link` header has `rel="next"`. Export `findOpenPullRequest`: `/pulls?state=open&head=<owner>:<branch>`. Only an empty list gives `found: false`.
 7. Export `openPullRequest`. It searches first (GIT-41), and a found one is the result. `found: false` permits one `POST /pulls` with `title`, `head`, `base` (`settings.mainBranch` of the project, or the default branch) and `body`, through `runOperation`. Its `id` is the first 32 hexadecimal digits of the SHA-256 of `pr:<operation>`. An `unknown` or a `failure` of the search sends no `POST`.
-8. After a `POST` without an answer, search one more time. An entry is the result, and each other answer stays `unknown`. Store the number, the address, the state and the time in the record of `pullRequestKind`.
+8. After a `POST` without an answer, search one more time. An entry is the result, and each other answer stays `unknown`. Store `{ workspaceId, branch, number, address, state, stateAt }` with `pullRequestKind` and the key `[workspaceId, branch]`: `address` is `url`, and `stateAt` is `at` of the `PullRequest`.
 
 **Tests**
 
@@ -184,7 +184,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 2. A part whose request is not `success` goes into `unknown` with its name, and its last known value and time stay (GIT-43). Keep the last values in the memory of the controller. Without a last value, `state` is `not known`, and the lists are empty.
 3. `failing` has the check runs with the conclusion `failure`, `timed_out`, `cancelled` or `action_required`. A check that still runs is not in it.
 4. Read one page of 100 items for the checks and for each list of comments. If `more` is `true`, put the part into `unknown` also: the list is incomplete.
-5. Add the handler of `workspace.pr`. A workspace without a pull request gives `object-not-known`. `partAt` is an addition to the specification.
+5. Add the handler of `workspace.pr`. It takes the record of `pullRequestKind` with the key `[workspaceId, branch]`; without it, the answer is `object-not-known`. After a good read, it stores `state` and `stateAt` there. `partAt` is an addition to the specification.
 6. In `status.ts`, export `pullRequestLines`: `Pull request #<n>: <state>`, then `checks: not known` if `checks` is in `unknown`, `checks: <n> failed` with their names, or `checks: no check failed`, and `comments: <n>` or `comments: not known`. `mindhead status <workspace>` prints them for a workspace with a pull request.
 
 **Tests**

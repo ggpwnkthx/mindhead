@@ -154,7 +154,7 @@ Expected: `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. Run the first acceptance command one time. The steps below name the causes that a failed test can have.
-2. Give `--pull=never` in `renderCreateArgs`, so that no engine contacts a registry by itself.
+2. `HostEngineFacts` of the target decide the form of each option. Give `--pull=never` in `renderCreateArgs`, so that no engine contacts a registry by itself.
 3. The seccomp profile goes through standard input with `--security-opt seccomp=/dev/stdin`: the `docker` program reads the file on its own side and sends the contents. Do not write a file.
 4. A new named volume of Docker gets the owner and the mode of its mount directory in the image. Let `images/workspace/Containerfile` make `/workspace` and `/home/agent` with the owner `59000:59000` and the mode `0755`. Do not start a container as root to change an owner.
 5. Docker sets `noexec` by default on a `tmpfs` mount. Thus `exec` stays explicit in the option (ISO-16).
@@ -164,7 +164,7 @@ Expected: `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ISO-16 ISO-17: the tmpfs mounts of Docker permit execution` | `src/controller/containers/docker-options.test.ts` | The result of `renderCreateArgs(mainContainerSpec(...))` has `rw,exec,nosuid,nodev,mode=1777` for `/tmp`, `/var/tmp` and `/run`, and the word `--pull=never`. |
+| `ISO-16 ISO-17: the tmpfs mounts of Docker permit execution` | `src/controller/containers/docker-options.test.ts` | `renderCreateArgs(mainContainerSpec(...), facts)` with `engine: "docker"` in `facts` has `rw,exec,nosuid,nodev,mode=1777` for `/tmp`, `/var/tmp` and `/run`, and the word `--pull=never`. |
 | `ISO-1 ISO-12 ISO-13: the agent can write to its volumes on each engine` | `tests/e2e/docker-containers.test.ts` | On each target, `id -u` prints `59000`. `touch` exits with 0 for a file in `/workspace` and in `/home/agent`, and with 1 for `/usr/x`. |
 | `DAT-20: a label with a comma and a quote comes back unchanged` | same | On each target, a container with the label `mindhead.test` of the value `a,b="c"` gives the same text in `container inspect`. |
 
@@ -216,10 +216,10 @@ Expected: `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `ISO-25 ISO-28: a correct Docker report passes` | `src/controller/containers/docker-report.test.ts` | `auditReport("workspace", parseReport(goodReport("workspace", "docker")))` has `ok: true` in each check. |
+| `ISO-25 ISO-28: a correct Docker report passes` | `src/controller/containers/docker-report.test.ts` | `auditReport("workspace", report)`, where `report` is the value of `parseReport(goodReport("workspace", "docker"))`, has `ok: true` in each check. |
 | `ISO-25 ISO-27 ISO-28 ISO-29 ISO-30 ISO-33 ISO-34: each changed setting fails the audit` | same | Seven changes, one at a time: `Privileged: true`, `CapAdd: ["NET_RAW"]`, `CapDrop: null`, no `no-new-privileges`, a mount with the type `bind`, `ReadonlyRootfs: false`, one entry in `Devices`. Each gives exactly one check with `ok: false`. |
 | `ISO-29: an absent field fails closed` | same | The report without `HostConfig.SecurityOpt` gives `ok: false` with `found: "absent"` for the check of `no-new-privileges`. |
-| `ISO-25: the audit refuses a privileged container on a real engine` | `tests/e2e/docker-containers.test.ts` | On each target, `makeTestWorkspace` with the additional option `--privileged` gives a report whose check `privileged` has `ok: false`. |
+| `ISO-25: the audit refuses a privileged container on a real engine` | `tests/e2e/docker-containers.test.ts` | On each target, `makeTestWorkspace(target, { add: ["--privileged"] })` gives a report whose check `privileged` has `ok: false`. |
 
 **Acceptance**
 
@@ -295,17 +295,17 @@ Expected: `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `checkNetwork` in `src/controller/network-access/network-reuse.ts`: `checkNetwork(facts: HostEngineFacts, report: unknown, expected: { name: string; labels: Record<string, string>; internal: boolean }): Outcome<{ subnet: string }, "property_differs">` (M2-S4-T04)
-  - `createWorkspaceNetwork` in `src/controller/network-access/workspace-network.ts`: `createWorkspaceNetwork(engine: HostEngine, ids: IdSource, input: { name: string; internal: boolean; labels: Record<string, string> }): Promise<Outcome<{ name: string; subnet: string }, "no_free_subnet" | "refused">>` (M2-S3-T01)
   - `networkCreateArgs` in `src/controller/network-access/workspace-network.ts`: `networkCreateArgs(facts: HostEngineFacts, input: { name: string; subnet: string; internal: boolean; labels: Record<string, string> }): Outcome<string[], "bad_version">` (M2-S3-T01b)
   - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `createNetwork` in `src/controller/network-access/workspace-network.ts`: `createNetwork(engine: HostEngine, ids: IdSource, input: { name: string; internal: boolean; labels: (subnet: string) => Record<string, string> }): Promise<Outcome<{ name: string; subnet: string }, NetworkReason>>` (M2-S3-T01b)
 
 **Goal.** A Docker network with the correct name and labels but without the option `isolated` is not used again.
 
 **Steps**
 1. In the end-to-end test, make a network with `networkCreateArgs` and take the option away: `--opt com.docker.network.bridge.gateway_mode_ipv4=isolated` on Docker, and `--disable-dns` on Podman.
 2. Read the network with `inspect("network", name)` of the `HostEngine` of the target, and give the report to `checkNetwork` with the expected labels and `internal: true`.
-3. Do the same with a network of `createWorkspaceNetwork`, which has all options.
+3. Do the same with a network of `createNetwork`, which has all options. Its `labels` is a function that gets the subnet; give its result to `checkNetwork` as the expected labels.
 4. If the report of a real Docker has the option in a different place than `Options`, correct the schema for Docker in `network-reuse.ts`, and add this report to the good reports of `network-reuse.test.ts`.
 5. Remove the networks of the test also after a failure.
 
@@ -362,7 +362,7 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `ENG-9 ENG-10: the absent texts of Docker` | `src/controller/engine-results/docker-answers.test.ts` | `Error response from daemon: No such container: x`, `Error: No such object: x`, `Error response from daemon: get x: no such volume` and `Error response from daemon: network x not found` give `absent`. `Error response from daemon: conflict` gives `no_answer`. |
 | `ENG-5 ENG-12: a Docker service that stopped gives an unknown list` | same | `Cannot connect to the Docker daemon` and `error during connect` in the answer to `ps`, and then in the answer to `container inspect`, give `unknown` for `listContainers`. |
-| `ENG-12: a Docker service that stops during a start gives no stopped state` | `src/controller/lifecycle/docker-lifecycle.test.ts` | Each engine command after the first `create` gives `Cannot connect to the Docker daemon`. The stored state is `stopping`, not `stopped` and not `error`. |
+| `ENG-12: a Docker service that stops during a start gives no stopped state` | `src/controller/lifecycle/docker-lifecycle.test.ts` | During `startWorkspace` with `first_start`, `engine.answer` of the bench gives `unknown` with the text `Cannot connect to the Docker daemon` for each command after the first `create`. The stored state is `stopping`, not `stopped` and not `error`. |
 | `LFC-31: the exit code and the memory fault come from Docker` | same | `reconcileHost` with a container that has `Running: false`, `ExitCode: 137` and `OOMKilled: true`. The state is `stopped`, and the record has the exit code 137 and `outOfMemory: true`. |
 
 **Acceptance**
@@ -388,19 +388,20 @@ Expected: `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/nested-engine/engine-container.ts`; change `src/controller/nested-engine/subordinate-ids.ts`; create `src/controller/nested-engine/docker-engine.test.ts`; create `tests/e2e/docker-nested.test.ts`
 - Gives: none
 - Uses:
-  - `engineContainerOptions` in `src/controller/nested-engine/engine-container.ts`: `engineContainerOptions(input: { workspaceId: string; projectId: string; image: string; processLimit: number; engine: "podman" | "docker"; appArmor: Outcome<boolean> }): Outcome<string[], "not_known">` (M2-S10-T04)
   - `subordinateRanges` in `src/controller/nested-engine/subordinate-ids.ts`: `subordinateRanges(facts: HostFacts): Outcome<SubordinateRange[], "not_known">` (M2-S10-T03)
-  - `subordinateFile` in `src/controller/nested-engine/subordinate-ids.ts`: `subordinateFile(ranges: { first: number; count: number }[]): string` (M2-S10-T03)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `engineContainerSpec` in `src/controller/nested-engine/engine-container.ts`: `engineContainerSpec(input: { workspaceId: string; projectId: string; image: string; processLimit: number; gateAddress: string | undefined }): ContainerSpec` (M2-S10-T04)
+  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec, facts: HostEngineFacts): Outcome<string[], SpecReason | "fact_not_known">` (M2-S10-T05)
+  - `engineImageDefinition` in `src/controller/images/engine-image.ts`: `engineImageDefinition(settings: BuildSettings, ranges: readonly SubordinateRange[]): ImageDefinition` (M2-S10-T03)
 
 **Goal.** The nested engine operates on rootful Docker, and root of a nested container is an unprivileged user on the host.
 
 **Steps**
 1. Run the first acceptance command one time. The steps below name the causes that a failed test can have.
-2. Rootful Docker has no user namespace. The engine image thus gets 65536 subordinate identifiers from `2000000000` (NST-16). This is a build input: the image has a different name than the one for rootless Podman.
+2. Rootful Docker has no user namespace. The engine image thus gets 65536 subordinate identifiers from `2000000000` (NST-16). The argument `SUBORDINATE_IDS` of the image has them. It is a build input: the image has a different name than the one for rootless Podman.
 3. The engine container on Docker has `--security-opt systempaths=unconfined` (NST-25), and `--security-opt apparmor=unconfined` if the host uses AppArmor (NST-27). It has no `unmask` option, which is for Podman (NST-26).
 4. The end-to-end test runs `sleep 300` in a nested container of a workspace. It finds the process on the host by its command in `/proc/*/cmdline` and reads the first number of the line `Uid:` in `/proc/<pid>/status`.
 5. Correct only the files of `Files`. If the nested engine does not start, do not use `--privileged` and do not add a capability. Write a question into `docs/build/questions.md` with the output and the host conditions of table 2 of Hosts.
@@ -409,8 +410,8 @@ Expected: `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `NST-25 NST-26 NST-27: the options of each engine` | `src/controller/nested-engine/docker-engine.test.ts` | `engineContainerOptions` for `docker` with AppArmor has `systempaths=unconfined` and `apparmor=unconfined` and no `unmask`. For `podman`, it has `unmask=ALL` and no `systempaths`. |
-| `NST-16: a host without a user namespace gets the high identifiers` | same | `subordinateFile(subordinateRanges(success(false)))` is `engine:2000000000:65536` with a newline. |
+| `NST-25 NST-26 NST-27: the options of each engine` | `src/controller/nested-engine/docker-engine.test.ts` | `renderCreateArgs(engineContainerSpec(...), facts)` for `docker` with `appArmor: "yes"` has `systempaths=unconfined` and `apparmor=unconfined` and no `unmask`. For `podman`, it has `unmask=ALL` and no `systempaths`. |
+| `NST-16: a host without a user namespace gets the high identifiers` | same | For the `HostFacts` of a rootful Docker without `userns-remap`, `subordinateRanges` gives `[{ first: 2000000000, count: 65536 }]`. `engineImageDefinition` with it has the argument `SUBORDINATE_IDS` with `engine:2000000000:65536`. |
 | `NST-13 NST-16: nested root is not root on the host` | `tests/e2e/docker-nested.test.ts` | On each target, the number of step 4 is not 0 for `sleep` as the nested user 0. On `docker@local`, it is `59000` for the nested user 0 and `2000000000` or above for the nested user 1. |
 
 **Acceptance**
@@ -479,12 +480,11 @@ Expected: `0 fail`; `0 fail` and the same number of `pass` as the first command;
 - Gives: none
 - Uses:
   - `deleteWorkspaceObjects` in `src/controller/lifecycle/removal/delete-objects.ts`: `deleteWorkspaceObjects(deps: LifecycleDeps, workspaceId: string, saved: SavedWork | null): Promise<Outcome<true, "objects_stay">>` (M3-S12-T01)
-  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string, whileRunning?: () => Promise<void>): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed">>` (M3-S12-T04)
+  - `runForSnapshot` in `src/controller/snapshot/snapshot-run.ts`: `runForSnapshot(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed">>` (M3-S11-T09)
   - `runHostCleanups` in `src/controller/projects/repository-volumes.ts`: `runHostCleanups(deps: LifecycleDeps, hostId: string): Promise<{ removed: string[]; stay: { name: string; cause: string }[] }>` (M3-S12-T12)
   - `mindhead rm` in `src/cli/commands/remove.ts`: `mindhead rm <workspace> [--force]` (M3-S2-T11)
   - `mindhead project rm` in `src/cli/commands/project.ts`: `mindhead project rm <project> [--agents]` (M3-S12-T09c)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
