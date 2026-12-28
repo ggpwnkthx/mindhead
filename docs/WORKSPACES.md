@@ -95,15 +95,22 @@ interface to the QEMU container. Leave KVM off for untrusted workloads. When the
 host can't grant KVM, Mindhead uses emulation and reports why in the start log,
 the agent's Environment tab and `mindhead status`. See [Security](SECURITY.md#virtual-machines).
 
+Changing the project default applies to newly created agents. A running
+orchestrator keeps the setting it started with and passes it to the agents it
+starts. Start a new orchestrator to pick up the changed default.
+
+Mindhead creates `/workspace/.vms` and adds it to the repository's local Git
+exclude file. Keep VM disks, seeds and guest keys there. Anything outside it
+that isn't ignored is saved with the work.
+
 ### Boot a cloud image and connect from the agent
 
 This example uses a Debian x86-64 generic cloud image with cloud-init and SSH.
-Put the image at `/workspace/vm-test/debian-genericcloud-amd64.qcow2`. Keep the
-image, seed and keys out of git. Run the following in the agent's shell:
+Put the image at `/workspace/.vms/debian-genericcloud-amd64.qcow2`. Run the
+following in the agent's shell:
 
 ```sh
-mkdir -p /workspace/vm-test
-cd /workspace/vm-test
+cd /workspace/.vms
 ssh-keygen -q -t ed25519 -N '' -f guest-key
 cat >user-data <<EOF
 #cloud-config
@@ -130,7 +137,7 @@ first boot time to finish and keep emulated tests short.
 From a second shell in the same workspace, connect through the forwarded port:
 
 ```sh
-cd /workspace/vm-test
+cd /workspace/.vms
 ssh -i guest-key -p 2222 debian@127.0.0.1
 ```
 
