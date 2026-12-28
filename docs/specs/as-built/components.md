@@ -26,7 +26,7 @@ These subjects are in other specifications:
 - network access: `as-built/egress.md`
 - the delivery of text to an agent: `as-built/delivery.md`
 - logins: `as-built/logins.md`
-- the internal structure of the store: `target/store.md`
+- the internal structure of the store, and the owner of a workspace: `target/store.md`
 - the states of a workspace: `target/lifecycle.md`
 - the state in the window: `target/client-state.md`.
 

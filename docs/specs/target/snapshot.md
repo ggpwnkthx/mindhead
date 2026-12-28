@@ -45,6 +45,7 @@ This specification does not include:
 | task | A unit of work for an agent. |
 | engine command | One call of the engine program on a host. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
+| stored state | The state of a workspace in the store. Table 1 of `target/lifecycle.md` gives the values. |
 | removal record | The record that tells who removed a workspace, when, and where its saved work is. |
 | repository | The git repository of the workspace, in `/workspace`. |
 | working tree | The files of the repository on the disk, without the data of git. |
@@ -93,6 +94,11 @@ This specification does not include:
 
 ### 4.4 Conditions for a removal
 
+SNP-18 to SNP-24 are the conditions for transition T14 of `target/lifecycle.md`.
+Thus the controller has the snapshot or a loss confirmation before the workspace gets the state `removing`.
+SNP-17 and SNP-23 also apply in the state `removing`, until the controller deletes the volumes.
+If SNP-23 needs a new snapshot in that state and the snapshot fails, transition T15 occurs.
+
 - **SNP-17** Before the controller deletes a volume, it must make sure that the mirror contains the full snapshot.
 - **SNP-18** If the snapshot failed, the controller must not delete a container or a volume without a loss confirmation.
 - **SNP-19** If the snapshot is incomplete, the controller must not delete a container or a volume without a loss confirmation.
@@ -119,7 +125,7 @@ This specification does not include:
 - **SNP-34** If the supervisor cannot make the undo point, it must stop the restore before it changes a file.
 - **SNP-35** During a restore, the supervisor must not delete or change an item that the undo point does not contain.
 - **SNP-36** When a person restores the undo point, the supervisor must make the files and the index the same as before.
-- **SNP-37** After a restore, the supervisor must give the path of each item that the restore did not change because of SNP-35.
+- **SNP-37** After a restore, the supervisor must give the path of each item that stayed the same because of SNP-35.
 
 ## 5. Verification
 

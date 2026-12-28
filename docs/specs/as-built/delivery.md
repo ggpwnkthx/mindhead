@@ -52,13 +52,13 @@ For the selection of Mindhead news for the orchestrator, refer to `target/superv
 - **DLV-8** The supervisor must keep the newest 500 delivery identifiers and all those that the controller asks about.
 - **DLV-9** If the supervisor cannot save the delivery record on the first request, it must not write Enter.
 - **DLV-10** When the controller sends a request with no answer again, it must use the same delivery identifier.
-- **DLV-11** If a retry without a check of the record write gets no answer, the controller must mark the queue entry `maybe`.
+- **DLV-11** If a retry without a check of the record write gets no answer, the controller must mark the entry `maybe`.
 - **DLV-12** The controller must retry a queue entry with the `maybe` mark only through Send now.
 
 ### Terminal input
 
 - **DLV-13** For automatic delivery, the supervisor must wait for the agent to be idle.
-- **DLV-14** If a draft exists and terminal activity occurred less than 3 minutes ago, the supervisor must delay automatic delivery.
+- **DLV-14** If there is a draft and terminal activity occurred less than 3 minutes ago, the supervisor must delay automatic delivery.
 - **DLV-15** If the task prompt still waits for terminal input, the supervisor must delay other message deliveries.
 - **DLV-16** If the supervisor detects a harness prompt, it must not write the text without an input authorization.
 - **DLV-17** The controller must apply an input authorization only to the terminal that the input authorization identifies.
@@ -79,9 +79,9 @@ For the selection of Mindhead news for the orchestrator, refer to `target/superv
 - **DLV-29** For the first try, the controller must send all Mindhead news that waits for the workspace in one delivery.
 - **DLV-30** On a retry of Mindhead news, the controller must keep the original group of messages.
 - **DLV-31** After a confirmed delivery, the controller must not do automatic delivery if the agent is at work on that turn.
-- **DLV-32** After a turn starts, the controller must wait for at least 3 seconds of idle status before the next automatic delivery.
+- **DLV-32** After a turn starts, the controller must wait for at least 3 seconds of idle status before automatic delivery.
 - **DLV-33** After the supervisor confirms an automatic delivery, the controller must remove the queue entry.
-- **DLV-34** If the agent stays idle, the controller must not do automatic delivery for at least 120 seconds after the previous submission.
+- **DLV-34** If the agent stays idle, the controller must not do automatic delivery for 120 seconds after the previous submission.
 - **DLV-35** If two eligible entries have the same time, the controller must give Mindhead news priority over the queue entry.
 
 ### Quotes and results

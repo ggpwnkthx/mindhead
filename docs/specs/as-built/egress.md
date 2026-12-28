@@ -52,7 +52,7 @@ For the connection to the nested engine, refer to `as-built/nested-engine.md`.
 - **EGR-3** In `public` and `allowlist` modes, the controller must request an internal network for a new workspace.
 - **EGR-4** For an internal Podman network, the controller must disable name resolution with `--disable-dns`.
 - **EGR-5** For an internal network on Docker version `27.1` or later, the controller must set the IPv4 gateway mode to `isolated`.
-- **EGR-6** The controller must use subnet offset 3 for the main container and offset 2 for the gate, if there is one.
+- **EGR-6** The controller must use subnet offset 3 for the main container and offset 2 for a gate.
 - **EGR-7** Before gate startup, the controller must connect the gate to the workspace network and `mindhead-out`.
 - **EGR-8** The proxy must listen on port `3128` at the gate address on the workspace network.
 - **EGR-9** If there is a gate, the controller must set the proxy variables for the main container and the nested engine.

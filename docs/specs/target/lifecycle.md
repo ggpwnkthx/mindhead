@@ -57,7 +57,7 @@ This specification does not include:
 | audit | The set of checks that the controller does on the containers of a workspace. |
 | engine command | One call of the engine program on a host. |
 | not known | The result when the controller cannot tell if the engine did the command. |
-| absent | The answer of the engine that an object does not exist. This answer is a success of a read. |
+| absent | The answer of the engine that there is no such object. This answer is a success of a read. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
 | supervisor instance | One run of the supervisor. A main container that starts again has a new supervisor instance. |
@@ -72,7 +72,10 @@ This specification does not include:
 | archived mark | A stored value that puts a workspace out of use. An archived workspace cannot start. |
 | lost answer | The condition when the agent-start mark is `asked` and the supervisor shows no agent terminal. |
 | explanation | The text that tells a person why a start failed. |
+| owner | The one controller that has permission to control a workspace. |
+| takeover | The operation that makes a controller the owner of a workspace that it did not own. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
+| loss confirmation | The answer of a person that permits a removal although the removal deletes work. |
 
 ## 4. Requirements
 
@@ -86,7 +89,7 @@ Table 1: The states of a workspace
 | `running` | Yes | The main container runs, the supervisor answers, and the start is complete. |
 | `stopping` | Yes | A stop is in progress. |
 | `stopped` | Yes | An engine answer showed that no container of the workspace runs. |
-| `error` | Yes | A start or a removal failed, and no container of the workspace runs. |
+| `error` | Yes | A start or a removal failed. After a failed removal, a container can still run. |
 | `removing` | Yes | A removal is in progress. |
 | `unreachable` | No | The controller cannot tell if the workspace operates. The stored state does not change. |
 
@@ -103,8 +106,8 @@ Table 3: The permitted transitions of the stored state
 | Number | From | To | Cause |
 | --- | --- | --- | --- |
 | T1 | No record | `creating` | A person or an agent makes a workspace. |
-| T2 | No record | `running` | Adoption, and the main container runs. |
-| T3 | No record | `stopped` | Adoption, and the main container does not run. |
+| T2 | No record | `running` | Adoption, and the main container runs. The owner does not change. |
+| T3 | No record | `stopped` | Adoption, and the main container does not run. The owner does not change. |
 | T4 | `creating` | `running` | The last step of the start is complete. |
 | T5 | `creating` | `stopping` | A step of the start failed, or a stop command came. |
 | T6 | `running` | `creating` | A restart command came, or the supervisor showed a new supervisor instance. |
@@ -115,14 +118,18 @@ Table 3: The permitted transitions of the stored state
 | T11 | `stopped` | `creating` | A start command came. |
 | T12 | `error` | `creating` | A start command came. |
 | T13 | `error` | `stopping` | Reconciliation found a container of the workspace that runs. |
-| T14 | All states but `removing` | `removing` | A removal command came, and `target/snapshot.md` permits the removal. |
-| T15 | `removing` | `error` | An engine command of the removal gave a failure. |
+| T14 | All states but `removing` | `removing` | A removal command came, and SNP-18 to SNP-24 permit the removal. |
+| T15 | `removing` | `error` | An engine command of the removal gave a failure, or the controller cannot get the snapshot that SNP-23 needs. |
 | T16 | `removing` | No record | Each object of the workspace is absent. |
+
+T2 and T3 make only a record. They do not give control of the workspace.
+STO-33 applies to all other transitions and to reconciliation: only the owner starts, changes, stops or removes a workspace.
+If a removal command comes and T14 does not occur, the stored state does not change.
 
 - **LFC-1** The controller must keep exactly one stored state for each workspace, with a value from table 1.
 - **LFC-2** The controller must change the stored state only through a transition of table 3.
 - **LFC-3** The controller must store the new state before it sends the first engine command of a transition.
-- **LFC-4** The controller must store the states `running`, `stopped` and `error` only after the answer that table 3 gives for the cause.
+- **LFC-4** The controller must store `running`, `stopped` and `error` only after the answer that table 3 gives for the cause.
 - **LFC-5** The controller must not do two sequences that change the containers of one workspace at the same time.
 - **LFC-6** If a start command comes for an archived workspace or a workspace in `removing`, the controller must give an error.
 
@@ -138,7 +145,7 @@ Table 3: The permitted transitions of the stored state
 - **LFC-11** If that read gives not known, the controller must end the start and must not change an object.
 - **LFC-12** For a start command, the controller must not remove or replace a container whose agent process runs.
 - **LFC-13** The controller must remove a container whose agent process runs only for a stop, a restart or a removal.
-- **LFC-14** The controller must store the agent-start mark `asked` and the supervisor instance before it sends the command that starts the agent.
+- **LFC-14** Before the controller sends the command that starts the agent, it must store the mark `asked` and the supervisor instance.
 - **LFC-15** When the supervisor answers that the agent started, the controller must store the agent-start mark `started`.
 - **LFC-16** If the agent-start mark is `started`, the controller must tell the harness to continue the conversation.
 
@@ -146,7 +153,7 @@ Table 3: The permitted transitions of the stored state
 
 - **LFC-17** If a new controller finds the stored state `creating`, the controller must continue that start without a command.
 - **LFC-18** If the controller process ends during a start, the controller must not record a failed start.
-- **LFC-19** If the mark is `asked` and the supervisor shows an agent terminal, the controller must store `started` and start no second agent.
+- **LFC-19** With the mark `asked` and an agent terminal, the controller must store `started` and must not start a second agent.
 - **LFC-20** With a lost answer on the stored supervisor instance, the controller must start the agent with the task prompt.
 - **LFC-21** With a lost answer on a new supervisor instance, the controller must first tell the harness to continue the conversation.
 - **LFC-22** If the harness then ends because it has no conversation, the controller must start the agent with the task prompt.
@@ -161,13 +168,13 @@ Table 3: The permitted transitions of the stored state
 
 ### Removal
 
-- **LFC-28** When a removal command comes during a start, the controller must end that start and show `removing` in less than 1 second.
+- **LFC-28** If T14 occurs during a start, the controller must end that start and show `removing` in less than 1 second.
 
 ### Hosts and reconciliation
 
 - **LFC-29** When the link of a workspace ends, the controller must read the state of the main container from the engine.
 - **LFC-30** For a `running` workspace with the same supervisor instance, the controller must not start, stop or remove a container.
-- **LFC-31** If the main container of a `running` workspace does not run, the controller must store `stopped` and how the container ended.
+- **LFC-31** If the main container does not run, the controller must change `running` to `stopped` and store how the container ended.
 - **LFC-32** If reconciliation finds a container that runs for a workspace in `error`, the controller must stop that container.
 - **LFC-33** If reconciliation finds a container that runs for an archived workspace, the controller must stop that workspace.
 
@@ -229,7 +236,7 @@ Each procedure uses a test engine and a test supervisor. The column "Present tes
 | LFC-25 | Send a stop during each step of a start. Make sure that the start ends, the state becomes `stopped` and the number of failed starts is 0. | `tests/unit/cancel-start.test.ts:294` |
 | LFC-26 | Set the test engine to answer `stop` with an error and to show the container as one that runs. Make sure that the stored state stays `stopping`. | No test |
 | LFC-27 | Do the procedure for LFC-26. Then set the test engine to accept `stop` and do a host check. Make sure that the state becomes `stopped`. | No test |
-| LFC-28 | Send a removal during each step of a start. Make sure that the shown state is `removing` in less than 1 second. | `tests/unit/cancel-start.test.ts:109`, `307` |
+| LFC-28 | Send a removal with a loss confirmation during each step of a start. Make sure that the shown state is `removing` in less than 1 second. | `tests/unit/cancel-start.test.ts:109`, `307` |
 | LFC-29 | Close the link of the test supervisor. Make sure that the controller sends an `inspect` of the main container. | No test |
 | LFC-30 | Do reconciliation two times for a workspace in `running`. Make sure that the controller sends only reads. | No test |
 | LFC-31 | Set the test engine to show that the main container ended with code 137 on a host that answers. Do a host check. Make sure that the state is `stopped` and that the store has the exit code. | No test |
@@ -329,12 +336,13 @@ The explanation is only in the memory of the controller (`src/core/workspaces.ts
 3. **An adopted workspace whose supervisor shows no agent terminal.**
    Option A: the controller starts no agent. A person or the orchestrator gives the command.
    Option B: the controller starts the agent. LFC-21 gives the procedure.
+   Option B is possible only if the controller is the owner.
    Recommendation: option A. The controller does not know the workspace, and a different controller can be in the middle of its start.
 4. **A removal that the end of the controller interrupts.**
    LFC-27 continues it when the host answers.
    Option A: the next controller continues the removal without a command.
    Option B: the next controller shows `error` and waits for a person.
-   Recommendation: option A, if `target/snapshot.md` stores the snapshot before the state `removing`.
+   Recommendation: option A. T14 occurs only after the snapshot or a loss confirmation.
 5. **A step of a start that gives not known.**
    Table 3 takes it for a failed step: T5, then T10 when the host answers again.
    Option B: the controller waits for the host and continues the start.

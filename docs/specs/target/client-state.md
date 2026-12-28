@@ -22,8 +22,15 @@ This specification includes these subjects.
 
 For the chat view, refer to `as-built/chat.md`.
 For the preview, refer to `as-built/preview.md`.
-For the states of a workspace, refer to `target/lifecycle.md`.
-For the text for a value that is not known, refer to `target/engine-results.md`.
+For the text for a value that is not known, and for the states of a host, refer to `target/engine-results.md`.
+
+The names of the workspace states, for example `stopping` and `unreachable`, are in tables 1 and 3 of `target/lifecycle.md`.
+LFC-7 to LFC-9 tell which state the window shows.
+The state `unreachable` is about one workspace. The stale mark is about the data in the window.
+
+This specification replaces this as-built requirement:
+
+- CLS-2 replaces CMP-15: the server does not send the full state after each state change.
 
 ## 3. Terms
 
@@ -35,6 +42,7 @@ For the text for a value that is not known, refer to `target/engine-results.md`.
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. |
 | task | A unit of work for an agent. |
 | not known | The result when the controller cannot tell if the engine did the command. |
+| shown state | The state that a client shows. It is the stored state or `unreachable`. |
 | Agents page | The page with a table of agents. |
 | state connection | The connection that carries state from the server to a window. |
 | full state | A complete copy of the state that the server sends to a window. |

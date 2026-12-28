@@ -55,7 +55,7 @@ It does not include:
 - **PRV-3** The preview proxy must add the script before all other elements in the `head` of the document.
 - **PRV-4** The preview proxy must send all other answers without changes, except the redirects in PRV-7.
 - **PRV-5** The preview proxy must pass WebSocket traffic in both directions.
-- **PRV-6** The preview proxy must send the parts of a page when they arrive, and must hold back at most 128 KiB.
+- **PRV-6** The preview proxy must send the parts of a page when they arrive, and hold back at most 128 KiB.
 - **PRV-7** If the workspace server redirects to its own port, the preview proxy must keep the browser in the preview.
 - **PRV-8** The preview proxy must add only the necessary exceptions for Mindhead to the `Content-Security-Policy` of a page.
 - **PRV-9** If the workspace server ends an answer too early, the preview proxy must break the connection to the browser.
@@ -91,7 +91,7 @@ It does not include:
 
 - **PRV-26** The script must not read a source map from a different origin than that of the page.
 - **PRV-27** If a source map names a place, the script must report the original file and line.
-- **PRV-28** The window must link to a file only if that file exists in the workspace.
+- **PRV-28** The window must link to a file only if that file is in the workspace.
 
 ### Pick an element
 

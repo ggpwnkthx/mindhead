@@ -27,7 +27,12 @@ This specification does not include:
 - the results of engine commands: refer to `target/engine-results.md`
 - the snapshot before removal: refer to `target/snapshot.md`
 - the files for accounts and keys: refer to `as-built/logins.md`
-- the label from which adoption makes a record: refer to `as-built/components.md`.
+- the label from which adoption makes a record: refer to `as-built/components.md`
+- the state of a workspace after adoption: refer to T2 and T3 in `target/lifecycle.md`.
+
+This specification replaces this as-built requirement:
+
+- STO-37 replaces CMP-31: adoption makes only a record, and only a takeover gives control of the workspace.
 
 ## 3. Terms
 
@@ -130,12 +135,12 @@ This specification does not include:
 - **STO-37** The controller must do a takeover only after a command from a person, unless STO-40 applies.
 - **STO-38** If two controllers start a takeover of one workspace at the same time, only one controller must become the owner.
 - **STO-39** After a takeover, the controller must make the workspace record and the project record from the data on the host.
-- **STO-40** If a workspace has no ownership record and the store contains the workspace, the controller must become the owner.
+- **STO-40** If a stored workspace without an ownership record does not come from adoption, the controller must become the owner.
 
 ## 5. Verification
 
 Each test uses a temporary store, unless the table gives a different condition.
-No test for these requirements exists now.
+There is no test for these requirements now.
 
 | Requirement | Test or procedure |
 | --- | --- |
@@ -148,7 +153,7 @@ No test for these requirements exists now.
 | STO-7 | Stop the process with `SIGKILL` at each write of a change. Make sure that the store has all the old or all the new values. |
 | STO-8 | Move a message in a message queue of ten, and make the fifth write fail. Make sure that the old sequence stays. |
 | STO-9 | Make a different delete fail in each of many removals. Make sure that all the workspace records stay. |
-| STO-10 | Stop the process at each write during a removal. Make sure that the removal record exists only if the workspace record does not. |
+| STO-10 | Stop the process at each write during a removal. Make sure that the store has the removal record only if it does not have the workspace record. |
 | STO-11 | Send two requests that change different values of one record. Make sure that the store has both changes. |
 | STO-12 | Make a new store. Read its schema version with a database tool. |
 | STO-13 | Open a store from each older version. Make sure that the first answer to a client has the converted records. |
@@ -178,7 +183,7 @@ No test for these requirements exists now.
 | STO-37 | Start a controller with an empty store, and wait for five minutes. Make sure that the ownership record stays the same. |
 | STO-38 | Start 100 pairs of takeovers at the same time. Make sure that each pair has one owner and one refusal. |
 | STO-39 | Delete the store, start the controller, and do a takeover. Compare the workspace and the project with the old values. |
-| STO-40 | Delete the ownership record. Start one controller with the workspace record and one without it. Compare the two results. |
+| STO-40 | Delete the ownership record. Start one controller with the workspace record and one without it. Make sure that only the first controller becomes the owner. |
 
 ## 6. Present behavior
 

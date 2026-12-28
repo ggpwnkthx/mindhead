@@ -27,6 +27,13 @@ This specification does not include:
 - the snapshot before a removal. Refer to `target/snapshot.md`.
 - the arguments of the commands that make a container. Refer to `as-built/isolation.md` and `as-built/nested-engine.md`.
 
+The names of the workspace states, for example `stopping` and `unreachable`, are in table 1 of `target/lifecycle.md`.
+
+This specification replaces these as-built requirements:
+
+- ENG-1 replaces TRN-21: a command that reaches its time limit gives the result not known, not exit code 124.
+- ENG-1 replaces TRN-26: a command gives one of three results, not an error or a permitted failure.
+
 ## 3. Terms
 
 | Term | Definition |
@@ -51,7 +58,7 @@ This specification does not include:
 | success | The result when the engine did the command and the controller read the full answer. |
 | failure | The result when the answer of the engine shows that the engine did not do the command. |
 | not known | The result when the controller cannot tell if the engine did the command. |
-| absent | The answer of the engine that an object does not exist. This answer is a success of a read. |
+| absent | The answer of the engine that there is no such object. This answer is a success of a read. |
 | cause | The reason for a not-known result. Table 1 of `target/engine-results.md` gives the causes. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | check interval | The time between two host checks of one host. |
@@ -86,7 +93,7 @@ Table 1: The causes of a not-known result
 
 ### Absent objects
 
-- **ENG-9** If the engine answers that an object does not exist, the controller must give the answer absent for that object.
+- **ENG-9** If the engine answers that there is no such object, the controller must give the answer absent for that object.
 - **ENG-10** The controller must not take a failure or a not-known result for the answer absent.
 - **ENG-11** The controller must not make an object again because a read of that object gave failure or not known.
 
@@ -100,7 +107,7 @@ Table 1: The causes of a not-known result
 ### Commands that change an object
 
 - **ENG-16** The controller must record that a container does not run only if an engine answer shows that condition.
-- **ENG-17** If a `stop` command gives failure or not known, the controller must read the state of that container from the engine.
+- **ENG-17** If a `stop` command gives failure or not known, the controller must read the state of that container.
 - **ENG-18** If no engine answer shows that the container stopped, the controller must give an error to the caller.
 - **ENG-19** If a command that makes an object gives not known, the controller must read that object before a second command.
 - **ENG-20** Without force, the controller must delete the record of a workspace only if each object of that workspace is absent.
@@ -117,7 +124,7 @@ Table 1: The causes of a not-known result
 - **ENG-25** The controller must do a host check of each host at intervals of not more than the check interval.
 - **ENG-26** At each host check of an `online` host, the controller must read the list of containers of that host.
 - **ENG-27** If a read gave not known, the controller must send that read again at the next host check.
-- **ENG-28** If the list of containers of an `online` host is not known, each client must show that condition for the host.
+- **ENG-28** If the container list of an `online` host is not known, each client must show that condition for the host.
 
 ### What a person sees
 
@@ -146,7 +153,7 @@ Each procedure uses a test engine. No procedure needs a real host.
 | ENG-13 | Set the test engine to answer `ps` and to give no answer to `inspect`. Make sure that the list result is not known. |
 | ENG-14 | Set the test engine to give three containers for `ps` and to answer absent for one of them. Make sure that the list has two containers. |
 | ENG-15 | Set the test engine to give no container for `ps`. Make sure that the list is empty and the result is success. Then do the procedure for ENG-13 and make sure that the list is not empty and not given. |
-| ENG-16 | Set the test engine to answer `stop` with an error, and to show the container as one that runs. Stop the workspace. Make sure that the stored state is not `stopped`. |
+| ENG-16 | Set the test engine to answer `stop` with an error, and to show the container as one that runs. Stop the workspace. Make sure that the stored state stays `stopping`. |
 | ENG-17 | Set the test engine to give no answer to `stop`. Make sure that the controller sends an `inspect` for the same container. |
 | ENG-18 | Do the procedure for ENG-16. Make sure that the caller of the stop gets an error with the text of the engine. |
 | ENG-19 | Set the test engine to give no answer to the first `create`. Make sure that the controller sends `inspect` before a second `create`. |

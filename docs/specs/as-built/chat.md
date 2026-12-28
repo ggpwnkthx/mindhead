@@ -67,7 +67,7 @@ No specification includes the record of a harness, the text format, the search o
 - **CHT-13** If the window cannot get the `full` record for a time, it must keep its activity events.
 - **CHT-14** If the coverage changes from `messages` to `full`, the window must get the newest event page again.
 - **CHT-15** The window must ask for older activity events only from before the oldest activity event that it has.
-- **CHT-16** If more than 6000 activity events are in memory and nobody reads old history, the window must keep only the newest 3000.
+- **CHT-16** If memory contains more than 6000 activity events and nobody reads old history, the window must keep the newest 3000.
 - **CHT-17** If two sources record one message less than 2 minutes apart, the window must show it one time.
 
 ### The rows

@@ -11,7 +11,7 @@ The person needs to know when the orchestrator cannot continue.
 ## 2. Scope
 
 This specification includes the task queue and the notices about tasks.
-For the states of a workspace, refer to `target/lifecycle.md`.
+For the states of a workspace, for example `unreachable` and `stopping`, refer to `target/lifecycle.md`.
 For the delivery of text to a terminal, refer to `as-built/delivery.md`.
 For the instructions to the orchestrator, refer to `target/orchestrator-guide.md`.
 For the snapshot before a removal, refer to `target/snapshot.md`.
@@ -21,6 +21,8 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 | Term | Definition |
 | --- | --- |
 | controller | The Mindhead program on the machine of the person that manages hosts, projects and workspaces. |
+| window | The Mindhead user interface in a browser tab. |
+| agent command | The `mindhead` command in a workspace. |
 | workspace | The containers, the volumes and the network of one agent. |
 | host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
 | store | The database in which the controller keeps its records. |
@@ -34,6 +36,7 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 | acceptance | The decision to mark a task as `done`. |
 | candidate | The exact revision that the orchestrator selects for acceptance after a merge. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
+| shown state | The state that a client shows. It is the stored state or `unreachable`. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
 | dependency | A task that must be `done` before a different task can start. |
 | task queue | The tasks that wait for a start. |
@@ -77,10 +80,10 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 - **SUP-19** Without a request, the controller must send each task question and report to the orchestrator.
 - **SUP-20** The controller must include the current board with each batch of task news.
 - **SUP-21** For each item that still needs orchestrator action after a turn, the controller must send exactly one reminder.
-- **SUP-22** If a task loses contact with its host or container, the controller must show the loss on the board.
-- **SUP-23** For each loss of contact, the controller must tell the orchestrator which task lost contact.
-- **SUP-24** During a loss of contact, the controller must show the task on the needs list.
-- **SUP-25** After confirmation of container loss, the controller must release the place of the agent.
+- **SUP-22** If the workspace of a task is `unreachable`, the controller must show this state on the board.
+- **SUP-23** Each time the workspace of a task becomes `unreachable`, the controller must tell the orchestrator the name of the task.
+- **SUP-24** If the workspace of a task is `unreachable`, the window must show the task on the needs list.
+- **SUP-25** When transition T8 of `target/lifecycle.md` occurs, the controller must release the place of the agent.
 - **SUP-26** If an answer or message waits for delivery, the controller must not send a notice about an absent report.
 - **SUP-27** If an agent waits for its background command, the controller must not send a notice about an unexplained stop.
 - **SUP-28** For each unexplained stop without a report, the controller must send one notice to the orchestrator.
@@ -97,7 +100,7 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 - **SUP-36** If a task has an open question or publication request, the controller must refuse acceptance.
 - **SUP-37** If the project test command gives a result for the candidate, the controller must show that result before acceptance.
 - **SUP-38** If the project test command gives no result for the candidate, the controller must report this fact before acceptance.
-- **SUP-39** The controller must report acceptance only after it records the task as `done`.
+- **SUP-39** The agent command must report acceptance only after the controller records the task as `done`.
 
 ## 5. Verification
 
@@ -117,7 +120,7 @@ For the snapshot before a removal, refer to `target/snapshot.md`.
 | SUP-12 | Interrupt a start before and after workspace creation. Look for duplicate agents. |
 | SUP-13 | Interrupt the retry at the removal. Examine the record after a restart. |
 | SUP-14 | Interrupt the removal. Compare the times of removal and replacement after a restart. |
-| SUP-15 | Retry one task after failures. Restart Mindhead. Compare the count with the attempt history. |
+| SUP-15 | Retry one task after failures. Start the controller again. Compare the count with the attempt history. |
 | SUP-16 | Request more retries than the start limit permits. Renew the limit. Examine the next start. |
 | SUP-17 | Reach the start limit when the board is not visible. Examine the notice. |
 | SUP-18 | Send a question at the start limit. Make sure that the orchestrator gets it before the renewal. |

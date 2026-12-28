@@ -70,7 +70,7 @@ For the audit of the containers, refer to `as-built/isolation.md`.
 - **LGN-23** The controller must omit harness keys from the workspace container configuration.
 - **LGN-24** The supervisor must install each complete login file with a rename from a temporary file with mode `0600`.
 - **LGN-25** The supervisor must keep unrelated entries in a file that contains a login entry.
-- **LGN-26** If all credential data for the same revision still exists, the supervisor must leave that data in place.
+- **LGN-26** If all credential data for the same revision is still there, the supervisor must leave that data in place.
 - **LGN-27** If a controller omits an earlier login from its next `login.put` request, the supervisor must remove that login copy.
 - **LGN-28** On normal workspace shutdown, the supervisor must remove the login copies that it installed.
 

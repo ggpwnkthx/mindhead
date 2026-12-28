@@ -13,13 +13,13 @@ The third column gives each specification that has the term in its section 3.
 
 | Term | Definition | Specifications |
 | --- | --- | --- |
-| absent | The answer of the engine that an object does not exist. This answer is a success of a read. | `engine-results`, `lifecycle` |
+| absent | The answer of the engine that there is no such object. This answer is a success of a read. | `engine-results`, `lifecycle` |
 | acceptance | The decision to mark a task as `done`. | `supervision`, `orchestrator-guide` |
 | access token | A value that gives access to an account. | `logins` |
 | activity event | One item of the record of an agent, with an identifier and a time. | `chat` |
 | adoption | The operation that makes a record in the store for a workspace that the controller finds on a host. | `components`, `engine-results`, `lifecycle`, `store` |
 | agent | A harness that runs in a terminal of a workspace and does the work that it gets. | `isolation`, `nested-engine`, `egress`, `transport`, `components`, `delivery`, `logins`, `testing`, `chat`, `preview`, `engine-results`, `lifecycle`, `store`, `snapshot`, `supervision`, `orchestrator-guide`, `client-state` |
-| agent command | The `mindhead` command in a workspace. | `components` |
+| agent command | The `mindhead` command in a workspace. | `components`, `supervision` |
 | agent request | A request that an agent sends to the controller through the supervisor. | `components`, `store` |
 | agent-start mark | A stored value that tells if the controller sent the command that starts the agent. | `lifecycle` |
 | Agents page | The page with a table of agents. | `client-state` |
@@ -107,7 +107,7 @@ The third column gives each specification that has the term in its section 3.
 | login | A credential for an account, or a set of credential files for a project. | `logins` |
 | look | One request for the activity events that are new or changed. | `chat` |
 | loopback address | The address of the local network interface in a network namespace. | `nested-engine` |
-| loss confirmation | The answer of a person that permits a removal although the removal deletes work. | `snapshot` |
+| loss confirmation | The answer of a person that permits a removal although the removal deletes work. | `lifecycle`, `snapshot` |
 | lost answer | The condition when the agent-start mark is `asked` and the supervisor shows no agent terminal. | `lifecycle` |
 | main container | The container of a workspace that runs the supervisor and the agent. | `isolation`, `nested-engine`, `egress`, `components`, `engine-results`, `lifecycle` |
 | mapped address | An IPv6 address that represents an IPv4 address. | `egress` |
@@ -127,7 +127,7 @@ The third column gives each specification that has the term in its section 3.
 | object | A container, a volume, a network or an image on a host. | `engine-results` |
 | omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. | `snapshot` |
 | orchestrator | The agent that divides a goal into tasks, plans them and examines the results. | `components`, `delivery`, `lifecycle`, `snapshot`, `supervision`, `orchestrator-guide` |
-| owner | The one controller that has permission to control a workspace. | `store` |
+| owner | The one controller that has permission to control a workspace. | `lifecycle`, `store` |
 | ownership record | The data on the host that contains the controller identifier of the owner. | `store` |
 | page frame | An HTML frame in the page that the preview shows. | `testing`, `preview` |
 | place | Capacity for one agent below the limit of parallel tasks. | `supervision` |
@@ -168,7 +168,7 @@ The third column gives each specification that has the term in its section 3.
 | Send now | The command that sends a message before the other messages in the message queue. | `delivery` |
 | server | The HTTP server in the controller process. It serves the window and the CLI. | `components`, `chat`, `client-state` |
 | session number | The number that the controller gives to each link. | `transport` |
-| shown state | The state that a client shows. It is the stored state or `unreachable`. | `engine-results`, `lifecycle` |
+| shown state | The state that a client shows. It is the stored state or `unreachable`. | `engine-results`, `lifecycle`, `supervision`, `client-state` |
 | skill | A separate set of instructions and files for a specific operation. | `orchestrator-guide` |
 | slot | The number of one shared `ssh` connection to a host. | `transport` |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. | `engine-results`, `lifecycle`, `store`, `snapshot`, `supervision` |
@@ -183,13 +183,13 @@ The third column gives each specification that has the term in its section 3.
 | status page | The file `docs/STATUS.md`. | `testing` |
 | stop | The sequence that stops the containers. The volumes stay. | `lifecycle` |
 | store | The database in which the controller keeps its records. | `components`, `delivery`, `engine-results`, `lifecycle`, `store`, `snapshot`, `supervision` |
-| stored state | The state of a workspace in the store. Table 1 of `target/lifecycle.md` gives the values. | `engine-results`, `lifecycle` |
+| stored state | The state of a workspace in the store. Table 1 of `target/lifecycle.md` gives the values. | `engine-results`, `lifecycle`, `snapshot` |
 | subnet | An address range on a network. | `egress` |
 | subordinate identifier | A user or group number for use in a user namespace. | `nested-engine` |
 | success | The result when the engine did the command and the controller read the full answer. | `engine-results` |
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. | `isolation`, `nested-engine`, `transport`, `components`, `delivery`, `logins`, `testing`, `lifecycle`, `store`, `snapshot` |
 | supervisor instance | One run of the supervisor. A main container that starts again has a new supervisor instance. | `lifecycle` |
-| takeover | The operation that makes a controller the owner of a workspace that it did not own. | `store` |
+| takeover | The operation that makes a controller the owner of a workspace that it did not own. | `lifecycle`, `store` |
 | task | A unit of work for an agent. | `components`, `delivery`, `lifecycle`, `snapshot`, `supervision`, `orchestrator-guide`, `client-state` |
 | task head | The last commit on the branch of a task. | `supervision` |
 | task prompt | The first text that an agent gets. It gives the task. | `components`, `delivery`, `lifecycle` |
@@ -215,7 +215,7 @@ The third column gives each specification that has the term in its section 3.
 | usage limit | A limit of a service that makes the service refuse more requests. | `supervision`, `orchestrator-guide` |
 | volume | A file system that the engine manages and keeps when a container stops. | `isolation`, `nested-engine`, `testing`, `engine-results`, `lifecycle`, `snapshot` |
 | wildcard | The characters `*.` at the start of a rule, which select subdomains. | `egress` |
-| window | The Mindhead user interface in a browser tab. | `components`, `chat`, `preview`, `engine-results`, `lifecycle`, `store`, `snapshot`, `client-state` |
+| window | The Mindhead user interface in a browser tab. | `components`, `chat`, `preview`, `engine-results`, `lifecycle`, `store`, `snapshot`, `supervision`, `client-state` |
 | word | A group of characters without white space. The count includes code. | `orchestrator-guide` |
 | working tree | The files of the repository on the disk, without the data of git. | `snapshot` |
 | workspace | The containers, the volumes and the network of one agent. | `isolation`, `nested-engine`, `egress`, `transport`, `components`, `delivery`, `logins`, `testing`, `preview`, `engine-results`, `lifecycle`, `store`, `snapshot`, `supervision`, `orchestrator-guide`, `client-state` |
@@ -258,3 +258,18 @@ Use the name in the first column.
 - "Server" is the HTTP server of the controller. For a program that an agent starts, write "workspace server".
 - "Snapshot" is a copy of work in a repository. For the state in the window, write "full state".
 - "Refuse" is the verb for a component that does not accept something. Do not write "reject".
+
+## Decisions about words
+
+The writers did not know if STE permits these words. No licensed STE dictionary was available for these decisions.
+Use each word only as this table tells.
+
+| Word | Decision | Use |
+| --- | --- | --- |
+| adopt | Technical verb | To make a record in the store for a workspace that the controller finds on a host. The noun is "adoption". |
+| archive | Technical verb | To set the archived mark of a workspace. |
+| interrupt | Technical verb | To end an operation before it is complete. The noun is "interruption". |
+| prevent | Approved word | To make sure that something does not occur. |
+| exist | Replaced | Write "there is", "is in" or "is absent". |
+| suppress | Replaced | Write "must not send" or "must not show". |
+| await | Replaced | Write "wait for". |
