@@ -55,29 +55,35 @@ No specification fixes the physical tables of the database.
 | forward | The local port that leads to a port of a workspace. |
 | preview | The part of the window that shows a port of a workspace. |
 | volume | A file system that the engine manages and keeps when a container stops. |
-| code volume | The volume of a workspace that contains its repository. The main container has it at `/workspace`. |
 | home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
 | repository volume | The volume on a host that contains the commits of one project. All workspaces of the project on that host read it. |
 | main container | The container of a workspace that runs the supervisor and the agent. |
 | nested engine | The rootless Podman service of one workspace. |
 | room | A temporary container for sign-in or renewal. |
 | checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
-| git reference | A name in a git repository that leads to one commit. A branch is a git reference. |
 | harness | The program that connects a model to its tools, for example Claude Code or Codex. |
 | model | The software that selects actions from instructions and observations. |
 | SSH | Secure Shell, a protocol for access to a remote machine. |
 | gate | The container of a workspace that runs the proxy and controls network access. |
 | label | A name and a value that the engine keeps on a container. |
-| label data | The description of a workspace and of its project in the label `mindhead.config` of the main container. |
 | goal | The result that the person wants for a project. |
 | turn | The work of an agent in response to one input. |
 | repository | The git repository of the workspace, in `/workspace`. |
 | stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. |
-| task queue | The tasks that wait for a start. |
 | conversation | The history that a harness keeps and can continue after a new start. |
 | credential | Data that gives a program access to a service. |
 | engine container | The container of a workspace that runs the nested engine. |
 | control character | A character that can change how a terminal or display shows text. |
+| assessment container | A temporary container for the assessment of a skill. |
+| SSH target | The text that tells `ssh` which remote machine to use. |
+| Mindhead container | A container that has the label `mindhead.managed`. |
+| text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
+| pull request | A request on a git host to merge a branch. GitLab uses the name merge request. |
+| base commit | The commit from which the branch of a workspace starts. |
+| run identifier | The value that identifies one agent run. |
+| content revision | The SHA-256 hash of the paths, the contents and the executable marks of all files of a skill. |
+| executable mark | The data that tells that a program can start a file directly. |
+| test run | One execution of a test command in a workspace, with its result. |
 
 ## 4. Concepts
 
@@ -100,7 +106,8 @@ A revision identifies a particular version of a record. An operation identifier 
 | Project or workspace identifier at discovery | 6 to 32 characters from `a-z` and `0-9` | Per kind in the store |
 | Workspace name | 1 to 40 characters from `a-z`, `0-9` and `-`. No adjacent or outer hyphens. | All workspaces in the store |
 | Task name | Same form as a workspace name | Active names in one project under SUP-8 and SUP-9 of Supervision |
-| Project or host name | Nonempty text without control characters. Open item 1 gives limits. | Per kind in the store |
+| Project name | 1 to 100 characters without control characters, as table 1 of Projects tells | All projects in the store |
+| Host name | Nonempty text without control characters. Open item 1 gives the limit. | All hosts in the store |
 | Library skill name | 1 to 64 characters from `a-z`, `0-9` and `-`. No initial hyphen. | In the library |
 | Public skill | `owner/repo/name`, at most 512 characters | Per repository revision |
 | Custom provider identifier | 1 to 31 characters from `a-z`, `0-9` and `-`. No initial hyphen. | Among providers |
@@ -141,7 +148,7 @@ The controller keeps credential metadata apart from private values under LGN-1 t
 | Secret | Global or project scope and name | Reference to a private value |
 | Usage | Provider | Service observations and times with preference |
 | Skill repository | Repository identity | Pinned revision and project grants |
-| Library skill | Library name | Files and execution permissions with distribution scope |
+| Library skill | Library name | Files and executable marks with distribution scope |
 | Skill decision and retained copy | Project and exact content | Approval status and the approved files |
 | Assessment and assessment request | Exact content | Examiner and progress or result |
 | Template | Name and scope | Prompt text with parameters |
@@ -196,44 +203,44 @@ An edit to a distributed copy gives no authority to change its source.
 
 ### Identity
 
-- **DAT-1** The controller must apply the identity table at creation and refuse explicit identifiers outside its limits.
-- **DAT-2** The controller must reserve each new record key before use without replacement of an earlier object.
-- **DAT-3** The controller must keep object identifiers stable across renames and restarts.
-- **DAT-4** The controller must keep generated names in range after it adds a suffix.
-- **DAT-5** The controller must refuse an empty name after conversion of an explicit task name.
-- **DAT-6** The controller must preserve separate components of a composite key without ambiguous joins.
-- **DAT-7** The controller must reserve former workspace identifiers for the lifetime of their historical references.
+- **DAT-1** The controller must refuse an identifier or a name that does not obey the identity table.
+- **DAT-2** The controller must reserve each new record key before use and never replace a different record with it.
+- **DAT-3** The controller must not change an identifier after a rename or a restart.
+- **DAT-4** The controller must keep a name with a suffix in the limits of the identity table.
+- **DAT-5** If a task name is empty after the conversion of its characters, the controller must refuse it.
+- **DAT-6** The controller must keep the parts of a composite key separate.
+- **DAT-7** The controller must not use the identifier of a removed workspace again when a record refers to it.
 
 ### Relations and authority
 
-- **DAT-8** The controller must restrict record writes to its own process for all kinds in section 4.
-- **DAT-9** The controller must preserve the relations and data of each applicable row in the controller table.
-- **DAT-10** The controller must refuse a new workspace record unless it identifies exactly one valid host and one valid project.
-- **DAT-11** The controller must link tasks to attempts by identifier independently of workspace names.
-- **DAT-12** The controller must save reasons for a task separately from dependency identifiers.
-- **DAT-13** The controller must keep each position in the message queue unique per workspace and revision.
-- **DAT-14** The controller must retain the source of external text separately from executable actions.
-- **DAT-15** The controller must change a record revision on each effective change and identify deletions by key and revision.
-- **DAT-16** The controller must separate approval by project and content from assessment by content.
-- **DAT-17** The controller must exclude credential values from ordinary records and references.
-- **DAT-18** The controller must keep prior observations separate from unknown current values.
-- **DAT-19** After removal, the controller must link retained task history to the removal record instead of a live workspace.
+- **DAT-8** The controller must be the only component that writes the records of section 4.
+- **DAT-9** The controller must keep the relations and the contents of each row in the table of the controller records.
+- **DAT-10** The controller must refuse a new workspace record unless it names exactly one host and one project.
+- **DAT-11** The controller must connect a task to its attempts by identifier and not by the name of a workspace.
+- **DAT-12** The controller must keep the reasons for a task separate from its dependencies.
+- **DAT-13** The controller must give each entry of a message queue a different position.
+- **DAT-14** The controller must keep the source of each text from outside together with the text.
+- **DAT-15** The controller must give a record a new revision for each change and for its deletion.
+- **DAT-16** The controller must keep an approval for each project and an assessment for each content revision.
+- **DAT-17** The controller must put a reference to a credential into a record, and never the credential.
+- **DAT-18** If the controller cannot read a value again, it must keep the earlier value with its time and mark it.
+- **DAT-19** After a removal, the controller must connect the task history to the removal record.
 
 ### Labels
 
-- **DAT-20** The controller must apply the engine table to each new object under CMP-28 and CMP-29 of Components.
-- **DAT-21** The controller must use the object names in section 4 independently of display names.
-- **DAT-22** The controller must exclude secrets and credentials from all engine labels.
-- **DAT-23** The controller must refuse destructive action on objects with inconsistent identity labels.
-- **DAT-24** The controller must not infer authority from a label alone.
-- **DAT-25** The controller must keep a shared repository volume during removal if another workspace still uses it.
+- **DAT-20** The controller must put the labels of section 4 on each object that it makes on an engine.
+- **DAT-21** The controller must make the names of engine objects from the identifier and not from the display name.
+- **DAT-22** The controller must not put a secret or a credential into a label.
+- **DAT-23** If the labels of an object do not agree with its identity, the controller must not remove the object.
+- **DAT-24** The controller must not control a workspace only because of a label.
+- **DAT-25** The controller must not remove a repository volume that a different workspace uses.
 
 ### Volume contents
 
-- **DAT-26** The controller must select the repository volume by project and host for the mount at `/mindhead/repo`.
-- **DAT-27** The supervisor must keep managed files in the listed volumes across container replacement.
-- **DAT-28** The controller must restrict changes to shared project commits to its helper.
-- **DAT-29** The supervisor must separate managed revisions from edits to distributed files.
+- **DAT-26** The controller must mount the repository volume of the project at `/mindhead/repo`.
+- **DAT-27** The supervisor must keep the files that it controls in the volumes of section 4, also after a restart.
+- **DAT-28** The controller must change a repository volume only through its helper container.
+- **DAT-29** The supervisor must keep the revision of each file that it gave separate from later changes to that file.
 
 ## 6. Verification
 
@@ -254,7 +261,7 @@ Use a temporary engine and store for collision and fault procedures.
 | DAT-10 | Omit each parent separately. Expect refusal. Specify two hosts. Expect refusal. |
 | DAT-11 | Retry with a different workspace name. Expect two distinct attempts under the same task. |
 | DAT-12 | Name a prior task as a reason alone. Expect its identifier in the history without a dependency. |
-| DAT-13 | Move two entries concurrently. Expect unique positions after each change. Repeat in another workspace. Expect independent positions. |
+| DAT-13 | Move two entries at the same time. Expect unique positions after each change. Repeat in another workspace. Expect independent positions. |
 | DAT-14 | Insert a shell command in a report and skill description. Expect source data without execution. |
 | DAT-15 | Edit one note. Delete it. Expect two successive changes for its key only. |
 | DAT-16 | Approve one revision in one project. Expect no grant for another project or revision with the same assessment. |
@@ -266,7 +273,7 @@ Use a temporary engine and store for collision and fault procedures.
 | DAT-22 | Create a project with a login and secret. Examine all labels. Expect neither value. |
 | DAT-23 | Change a volume project label. Request removal. Expect no deletion and one notice with cause and remedy. |
 | DAT-24 | Copy valid labels to an unrelated object. Request deletion. Expect no deletion without independent ownership evidence. |
-| DAT-25 | Remove one of two workspaces on one host. Expect the other to retain project access. |
+| DAT-25 | Remove one of two workspaces on one host. Expect the other to keeps project access. |
 | DAT-26 | Start two projects on two hosts. Expect a distinct repository volume at `/mindhead/repo` per project and host. |
 | DAT-27 | Make a checkpoint and a test run. Replace the containers. Expect both histories and delivery data. |
 | DAT-28 | Try to write from two workspaces. Expect refusal. Refresh through the helper. Expect both to see the new commit. |
@@ -274,6 +281,15 @@ Use a temporary engine and store for collision and fault procedures.
 
 ## 7. Open items
 
-1. **Host and project names.** Options are 64 or 128 characters. Recommend 128 characters with uniqueness independent of case.
-2. **Removal history.** Options are permanent records or expiry with the last historical reference. Recommend permanent records until explicit deletion by a person.
-3. **Other generated identifiers.** Options are short identifiers or 32 hexadecimal digits for new message and operation identifiers. Recommend 32 digits to reduce collisions.
+1. **The largest length of a host name.**
+   - Option A: 64 characters.
+   - Option B: 100 characters, the same as for a project name.
+   - Recommendation: option B, without a difference between capital letters and small letters.
+2. **The time for which the controller keeps a removal record.**
+   - Option A: until a person deletes it.
+   - Option B: until the last reference to it goes away.
+   - Recommendation: option A.
+3. **The form of identifiers for messages and operations.**
+   - Option A: a short identifier.
+   - Option B: 32 hexadecimal digits.
+   - Recommendation: option B. Two identifiers are then not equal by accident.

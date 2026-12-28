@@ -45,8 +45,8 @@ These subjects are in other specifications:
 | host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
 | engine | Podman or Docker on a host. |
 | store | The database in which the controller keeps its records. |
-| host examination | A new read of all host facts. It uses no earlier answer. |
-| deep examination | A trial on a host with temporary containers. The command `mindhead doctor <host> --deep` starts it. |
+| host examination | The set of checks that the controller does on a host. It uses no earlier answer. |
+| deep examination | A host examination that also starts temporary containers and a nested container. |
 | login | A credential for an account, or a set of credential files for a project. |
 | login policy | The value of a host that tells if account logins go to the workspaces on that host. |
 | removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
@@ -66,7 +66,7 @@ These subjects are in other specifications:
 | host fact | One value that a host examination reads, for example the engine version. |
 | subordinate identifier | A user or group number for use in a user namespace. |
 | AppArmor and SELinux | Two access control systems of Linux. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | helper image | The image for the gate and for temporary Mindhead containers. It contains no harness. |
 | engine image | The image from which the controller makes an engine container. |
 | engine container | The container of a workspace that runs the nested engine. |
@@ -90,6 +90,7 @@ These subjects are in other specifications:
 | owner | The one controller that has permission to control a workspace. |
 | workspace image | The image from which the controller makes a main container. |
 | seccomp profile | The file that specifies which system calls the kernel permits. |
+| removal record | The record that tells who removed a workspace, when, and where its saved work is. |
 
 ## 4. Concepts
 
@@ -447,3 +448,9 @@ Do the procedures for the deep examination on a host with a real engine.
    - Option A: the controller refuses a start on such a host, and the client tells the cause.
    - Option B: the controller permits the start with a warning.
    - Recommendation: option A. The system call filter is one of the main limits of a workspace.
+6. **A host that does not come back, for HST-49.**
+   T16 of Lifecycle removes a record only if each object is absent. A host without an answer never shows this.
+   HST-49 then keeps such a host in the store without an end.
+   - Option A: a person can confirm that the host is lost. The controller then deletes the records of its workspaces and keeps a removal record for each.
+   - Option B: the host and its workspaces stay in the store, and the person can hide them.
+   - Recommendation: option A. Decide this together with open item 10 of Snapshot.

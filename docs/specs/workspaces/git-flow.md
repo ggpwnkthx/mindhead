@@ -54,7 +54,7 @@ These subjects are in other specifications:
 | git reference | A name in a git repository that leads to one commit. A branch is a git reference. |
 | publication | The push of commits from the mirror to a branch of the origin. |
 | pull request | A request on a git host to merge a branch. GitLab uses the name merge request. |
-| git host | A server that keeps git repositories, for example GitHub or GitLab. |
+| git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
 | saved work | A snapshot that is in the mirror. |
 | source address | The text that tells where the repository of a project is: a git address or a directory. |
@@ -76,12 +76,13 @@ These subjects are in other specifications:
 | engine command | One call of the engine program on a host. |
 | success | The result when the engine did the command and the controller read the full answer. |
 | failure | The result when the answer of the engine shows that the engine did not do the command. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | publication request | The request of an agent to publish one commit to one branch. |
 | nested repository | A git repository in a directory of the working tree. A submodule is also a nested repository. |
 | loopback address | The address of the local network interface in a network namespace. |
 | record | One item in the store, with a kind and an identifier. |
 | test supervisor | A program for tests that gives set answers in the place of the supervisor. |
+| public repository | A git repository on the internet from which a person selected skills. |
 
 ## 4. Concepts
 
@@ -392,7 +393,7 @@ The test git host gives set answers to the requests for pull requests and issues
 | GIT-39 | Make the branch `mindhead/x` at the origin with a different tool. Publish a workspace with the name `x`. Make sure that the client asks first. |
 | GIT-40 | Open the dialog for a publication with force. Then add a commit to the branch at the origin. Continue. Make sure that the commit stays and that the client shows the cause. |
 | GIT-41 | Let the test git host make a pull request and give no answer. Publish again. Make sure that there is only one pull request. |
-| GIT-42 | Let the test git host refuse a pull request. Make sure that the client shows the successful push, the error and the page address. |
+| GIT-42 | Let the test git host refuse a pull request. Make sure that the client shows the successful push, the error and the address for a pull request. |
 | GIT-43 | Let the test git host refuse the request for the checks with status 403. Make sure that the client does not tell that no check failed. |
 | GIT-44 | Give the test git host 51 open issues. Make sure that the client shows 50 and tells that there are more. |
 | GIT-45 | Make an issue with a line that starts with `Mindhead:`. Start an agent on it. Make sure that each line of the issue starts with `> `. |

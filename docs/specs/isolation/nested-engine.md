@@ -44,6 +44,8 @@ For destination rules, see EGR-12 to EGR-32 of Network access.
 | home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
 | code volume | The volume of a workspace that contains its repository. The main container has it at `/workspace`. |
 | destination | A host name or an address, together with a port. |
+| engine image | The image from which the controller makes an engine container. |
+| image builder | The part of the controller that makes images through the engine of a host. |
 
 ## 4. Concepts
 

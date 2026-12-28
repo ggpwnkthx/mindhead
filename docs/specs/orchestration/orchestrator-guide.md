@@ -49,6 +49,9 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | turn | The work of an agent in response to one input. |
 | terminal | The text interface that gives input to a program and shows its output. |
 | assessment | An examination of a public skill by a harness with a model, in temporary containers. |
+| model service | A provider that runs models for a harness. |
+| public skill | A skill in a public repository. |
+| publication request | The request of an agent to publish one commit to one branch. |
 
 ## 4. Concepts
 

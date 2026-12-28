@@ -32,10 +32,10 @@ This specification does not include:
 - the frames on the link. Refer to Transport.
 - the tasks of an orchestrator and the start limit. Refer to Supervision.
 - how the window gets and keeps the state. Refer to Client state.
-- the state of the agent in its harness, for example `working` or `idle`. No specification includes it.
+- the state of the agent in its harness, for example `working` or `idle`. Refer to Agent status.
 - the words that the window shows for a state. Refer to Client state.
-- the signs, for example a color, that the window shows for a state. No specification includes them.
-- the decision to put a workspace into a newer image. No specification includes it.
+- the signs, for example a color, that the window shows for a state. ACC-23 of Accessibility gives the rule, but no specification gives the signs.
+- the decision to put a workspace into a newer image. Refer to Images and to HRN-32 to HRN-34 of Harnesses.
 
 ## 3. Terms
 
@@ -74,7 +74,7 @@ This specification does not include:
 | conversation | The history that a harness keeps and can continue after a new start. |
 | audit | The set of checks that the controller does on the containers of a workspace. |
 | engine command | One call of the engine program on a host. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | absent | The answer of the engine that there is no such object. This answer is a success of a read. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | test engine | An engine for tests that gives a set answer to each engine command. |
@@ -100,6 +100,8 @@ This specification does not include:
 | record | One item in the store, with a kind and an identifier. |
 | repository | The git repository of the workspace, in `/workspace`. |
 | start limit | The maximum number of attempts in a project until the person renews the limit. |
+| agent run | One process of a harness that works as the agent, from its start to its end. |
+| setup command | The command of a project that prepares a new workspace before the agent starts. |
 
 ## 4. Concepts
 

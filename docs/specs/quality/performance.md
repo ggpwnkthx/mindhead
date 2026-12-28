@@ -91,16 +91,21 @@ This specification does not include:
 | reference machine | The machine with the approved properties on which the controller runs for the performance tests. |
 | reference host | A host with the approved properties for the performance tests. |
 | measurement record | The result of one performance test, with the conditions of the test. |
-| limit | A value with a unit that a measured value must not exceed. Table 2 gives the limits of this specification. |
+| limit | A value with a unit that a measured value must not exceed. Table 2 of Performance gives the limits. |
 | start time | The time from a start command to an agent terminal that accepts input. |
 | response time | The time from the arrival of a request at the server to the last byte of its answer. |
 | block time | A time during which the controller does one step and can do no other work. |
 | read request | A request to the server that changes no record. |
-| aged store | A store with the records of long use. Table 1 gives its contents. |
+| aged store | A store with the records of long use. Table 1 of Performance gives its contents. |
 | workspace capacity | The number of `running` workspaces on one host for which the limits apply. |
 | host capacity | The number of hosts of one controller for which the limits apply. |
 | workspace maximum | The setting of a host that gives the largest permitted number of `running` workspaces. |
 | idle load | The processor time that Mindhead uses when no agent works and no person gives a command. |
+| engine command | One call of the engine program on a host. |
+| model service | A provider that runs models for a harness. |
+| product version | The version number of a release, in the form `MAJOR.MINOR.PATCH`. |
+| local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
 
 ## 4. Concepts
 

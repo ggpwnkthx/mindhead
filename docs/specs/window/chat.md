@@ -22,9 +22,10 @@ It does not include these subjects:
 
 - How the controller sends a message to an agent. Delivery includes it.
 - How the window gets the state of workspaces. Client state includes it.
-- How the controller reads the record of a harness. No specification includes it.
+- The record of a harness as a source of the agent state. Agent status includes it.
+- How the supervisor reads the record of a harness for the chat. No specification includes it.
 - The text format of messages and steps. No specification includes it.
-- The search and the Timeline view. No specification includes them.
+- The search and the Timeline view. Search includes them.
 
 ## 3. Terms
 
@@ -58,6 +59,8 @@ It does not include these subjects:
 | checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
 | restore | The operation that makes the working tree and the index the same as in a checkpoint. |
 | volume | A file system that the engine manages and keeps when a container stops. |
+| agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
+| accessible name | The text that a screen reader speaks for a control. |
 
 ## 4. Concepts
 

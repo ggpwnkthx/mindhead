@@ -59,11 +59,12 @@ These subjects are not a part of the product, and no specification includes them
 | device port | The port on the loopback address of a workspace that leads to a serial device. |
 | additional identity | A second identity that a serial device shows when a different program runs on it. |
 | device session | One connection of a program in a workspace to a serial device. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | control character | A character that can change how a terminal or display shows text. |
 | orchestrator | The agent that divides a goal into tasks, plans them and examines the results. |
 | failure | The result when the answer of the engine shows that the engine did not do the command. |
 | record | One item in the store, with a kind and an identifier. |
+| text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
 
 ## 4. Concepts
 

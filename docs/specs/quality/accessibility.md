@@ -77,6 +77,7 @@ This specification does not include:
 | shortcut | A key or a set of keys that starts a function from each position. |
 | text copy | The lines of the terminal screen as usual text, which a screen reader can read. |
 | CSS pixel | The unit of length of the browser. Its size on the screen changes with the zoom. |
+| error message | The text that tells a person about an operation that failed. |
 
 ## 4. Concepts
 

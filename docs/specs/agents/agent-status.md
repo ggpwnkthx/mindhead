@@ -26,7 +26,7 @@ This specification does not include:
 - the selection and the time of news for the orchestrator. Refer to Supervision.
 - the status interface in a harness definition, and the harness tests. Refer to Harnesses.
 - the usage limits of a provider. Refer to Usage.
-- the signs and colors for a state in the window. No specification includes them.
+- the signs and colors for a state in the window. ACC-23 of Accessibility gives the rule for a status, but no specification gives the signs.
 
 ## 3. Terms
 
@@ -48,10 +48,8 @@ This specification does not include:
 | orchestrator | The agent that divides a goal into tasks, plans them and examines the results. |
 | provider | A service with an account or a key that a harness can use. |
 | record of a harness | The files in which a harness writes its conversation. |
-| Send now | The command that sends a message before the other messages in the message queue. |
 | socket | A communication endpoint for a service. |
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
-| supervisor instance | One run of the supervisor. A main container that starts again has a new supervisor instance. |
 | task | A unit of work for an agent. |
 | terminal | The text interface that gives input to a program and shows its output. |
 | turn | The work of an agent in response to one input. |
@@ -81,6 +79,9 @@ This specification does not include:
 | refusal | The answer of a provider that it does not process a request because of a usage limit. |
 | end time | The time at which a usage limit ends. |
 | weak source | Terminal activity or screen text, when Mindhead uses it to learn the state of an agent. |
+| home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| project setting | One value of a project that a person can change. |
 
 ## 4. Concepts
 
@@ -136,20 +137,20 @@ Table 2: The status sources, with the most trusted one first
 The sources 1 and 2 are structured sources, and the sources 3 and 4 are weak sources. The maker of the harness made the structured sources for other programs.
 The operating system is the only source for the end of the process. This fact is always clear.
 
-**Event interface.** Many harnesses have hooks. A hook is a command from the settings of the harness.
+**Event interface.** Many harnesses have harness hooks. A harness hook is a command from the settings of the harness.
 The harness starts it at an event and gives it the data of the event, usually in JSON on standard input.
 Usual events are the start of a turn, a question for permission, the end of a turn and an error.
 
-Some harnesses send a control sequence to the terminal in place of a hook.
+Some harnesses send a control sequence to the terminal in place of a harness hook.
 One such sequence is OSC 7501, with states such as `working`, `idle` and `blocked`.
 A program cannot show this sequence as text, thus it is an event and not screen text.
 
-In a Mindhead workspace, the hook is the agent command `mindhead`.
+In a Mindhead workspace, the harness hook is the agent command `mindhead`.
 It gives the event to the supervisor through a Unix socket.
-The hook is a child process of the harness, and it gets the environment of the harness.
+The harness hook is a child process of the harness, and it gets the environment of the harness.
 Thus the supervisor can put a run identifier into this environment and find it again in each event.
 
-**Late events.** A hook is a separate process and can arrive late.
+**Late events.** A harness hook is a separate process and can arrive late.
 An event of an ended agent run can arrive when the next one already operates.
 Without the run identifier, the supervisor takes it for an event of the new agent run.
 
@@ -182,7 +183,7 @@ A false status can only have an effect on the workspace that sends it.
 
 ### 4.5 When a source stops
 
-A source can stop without an error. Examples are a hook that the project settings replaced, a full home volume, and a new version without an event.
+A source can stop without an error. Examples are a harness hook that the project settings replaced, a full home volume, and a new version without an event.
 The supervisor can find this in three ways:
 
 - The first signal does not come in the signal limit after the start of the agent run.
@@ -276,8 +277,8 @@ Table 4: Information for each state
 - **AST-17** The supervisor must ignore a status signal that does not have the run identifier of the present agent run.
 - **AST-18** If an event has an unknown type or is not readable, the supervisor must set the state `unknown`.
 - **AST-19** After an event with an unknown type, the supervisor must accept the next known event.
-- **AST-20** The agent command in a hook must end in less than 10 seconds, also if the supervisor does not answer.
-- **AST-21** The agent command in a hook must not give the harness an output that changes a decision of the harness.
+- **AST-20** The agent command in a harness hook must end in less than 10 seconds, also if the supervisor does not answer.
+- **AST-21** In a harness hook, the agent command must not print an output that changes a decision of the harness.
 - **AST-22** The supervisor must not set the state `idle` because a helper of the harness ended.
 - **AST-23** If more than one harness prompt is open, the supervisor must keep the state `waiting` until each one has an answer.
 
@@ -287,13 +288,14 @@ Table 4: Information for each state
 - **AST-25** If the record shows a turn without an event, the supervisor must mark the event interface as stopped.
 - **AST-26** After a source stops, the supervisor must use only the other sources.
 - **AST-27** If a source stops, the controller must tell the person the cause one time for each agent run.
-- **AST-28** If no status fixtures passed for the harness version of an agent run, the supervisor must not set the state `idle`.
+- **AST-28** If the harness version of an agent run has no passed status fixtures, the supervisor must not set `idle`.
 
 ### Input to a terminal
 
-DLV-13 of Delivery lets automatic delivery go in only for the state `idle`. DLV-16 through DLV-19 give the checks for a harness prompt.
+DLV-13 of Delivery lets automatic delivery go in only for the state `idle`.
+DLV-16 through DLV-19 of Delivery give the checks for a harness prompt and for the state `unknown`.
+The number AST-29 is out of use, because DLV-16 has this rule.
 
-- **AST-29** The supervisor must treat the state `unknown` as a harness prompt for DLV-16 through DLV-19 of Delivery.
 - **AST-30** The supervisor must not use screen text as evidence that the terminal is ready for input.
 
 ### Data of a status
@@ -307,12 +309,12 @@ DLV-13 of Delivery lets automatic delivery go in only for the state `idle`. DLV-
 ### Transfer to the controller
 
 - **AST-36** The controller must show a change of an agent state in less than the status time limit.
-- **AST-37** The supervisor must give each status a sequence number that increases in one supervisor instance.
-- **AST-38** The controller must ignore a status with a sequence number that is not larger than the last one.
 - **AST-39** When a link opens, the supervisor must send the present agent status with its age.
 - **AST-40** For an `unreachable` workspace, the controller must give the orchestrator the state `unknown` with the last known state.
 
 CLS-44 of Client state gives the same condition for the window.
+LNK-23 and LNK-24 of Link messages give the revision of each status and the rule for an old one.
+The numbers AST-37 and AST-38 are out of use.
 
 ### What each reader gets
 
@@ -354,19 +356,18 @@ They use a test clock where a procedure needs a long time.
 | AST-14 | Send the event for the end of a turn. Then write output for longer than the contradiction limit. Make sure that the state is `unknown`. |
 | AST-15 | Do the procedure for AST-14. Stop the output. Make sure that the state is `idle` again, with the age of its event. |
 | AST-16 | Start one agent two times in the same workspace. Make sure that the two run identifiers are different. |
-| AST-17 | Hold a hook of the first agent run until the second one works. Let it continue. Make sure that the state does not change. |
+| AST-17 | Hold a harness hook of the first agent run until the second one works. Let it continue. Make sure that the state does not change. |
 | AST-18 | Send an event with a new type, and one with incomplete JSON. Make sure that the state is `unknown` after each one. |
 | AST-19 | Do the procedure for AST-18. Send the event for the start of a turn. Make sure that the state is `working`. |
-| AST-20 | Make the supervisor give no answer. Start the hook. Make sure that it ends in less than 10 seconds. |
-| AST-21 | Start the hook for a permission question. Make sure that its output is empty and that the harness shows its question. |
+| AST-20 | Make the supervisor give no answer. Start the harness hook. Make sure that it ends in less than 10 seconds. |
+| AST-21 | Start the harness hook for a permission question. Make sure that its output is empty and that the harness shows its question. |
 | AST-22 | Let a harness start a helper in a turn. End the helper. Make sure that the state stays `working`. |
 | AST-23 | Open two harness prompts from two helpers. Answer one. Make sure that the state stays `waiting`. |
-| AST-24 | Remove the hook from the settings of a test harness. Start it. Make sure that the status shows the stopped source after the signal limit. |
-| AST-25 | Remove the hook during an agent run. Do one turn. Make sure that the status shows the stopped source. |
+| AST-24 | Remove the harness hook from the settings of a test harness. Start it. Make sure that the status shows the stopped source after the signal limit. |
+| AST-25 | Remove the harness hook during an agent run. Do one turn. Make sure that the status shows the stopped source. |
 | AST-26 | Do the procedure for AST-25. Make sure that the state comes from the record and that the status names this source. |
 | AST-27 | Do the procedure for AST-25 with five turns. Make sure that the window has one notice for this agent run. |
 | AST-28 | Start a harness with a version that has no status fixtures. End a turn. Make sure that the state is `unknown` with this cause. |
-| AST-29 | Set the state `unknown`. Send a message with Send now and without an input authorization. Make sure that no text goes into the terminal. |
 | AST-30 | Set the state `unknown` and show the usual input field. Request automatic delivery. Make sure that no text goes into the terminal. |
 | AST-31 | Open a harness prompt for the command `make test`. Make sure that the window shows this command. |
 | AST-32 | Open a harness prompt with a text of 2000 characters. Make sure that the detail text has 400 characters and a sign for the omitted part. |
@@ -374,8 +375,6 @@ They use a test clock where a procedure needs a long time.
 | AST-34 | Send a status with the identifier of a different workspace. Make sure that the other workspace does not change. |
 | AST-35 | Send a status that is not readable from one of two workspaces. Do a turn in the other one. Make sure that its state changes, and that the first one is `unknown`. |
 | AST-36 | Send an event and measure the time to the change in the window. Make sure that it is less than the status time limit. |
-| AST-37 | Read ten statuses in sequence. Make sure that each number is larger than the number before it. |
-| AST-38 | Send two statuses in the incorrect sequence. Make sure that the controller keeps the newest one. |
 | AST-39 | Break the link for 60 seconds. Make sure that the first status after the break has an age of 60 seconds or more. |
 | AST-40 | Disconnect a host with an agent in the state `working`. Make sure that the board shows `unknown`, the last known state and its age. |
 | AST-41 | Open an agent in the window and use `mindhead ls`. Make sure that the person can read the three values. |
@@ -401,24 +400,13 @@ They use a test clock where a procedure needs a long time.
    | Unknown limit | 1, 5 or 15 minutes | 5 minutes |
 
 2. **A harness without a structured source.**
-   AST-5 and AST-29 keep automatic delivery away from such a harness.
+   AST-5 of this specification and DLV-13 of Delivery keep automatic delivery away from such a harness.
    - Option A: a person can use it, and gives an input authorization for each message.
      Orchestrators cannot select it for a task.
    - Option B: Mindhead does not offer it.
    - Option C: silence and the usual input field together are sufficient for automatic delivery, with a setting of the person.
    - Recommendation: option A. The harness stays useful for direct work, and no message goes into a question.
-3. **Item 24 of the open items list, about the harness prompts of Claude Code.**
-   Its recommendation keeps the check of the screen until the events include all prompts.
-   This specification agrees with that check only if it holds messages back. Refer to AST-13.
-   - Option A: close the item. The event interface comes first, and the screen can only hold a message back.
-   - Option B: keep the item until the status fixtures show each prompt of the present version.
-   - Recommendation: option A.
-4. **The state `unknown` in Delivery.**
-   DLV-16 through DLV-19 speak only about a harness prompt that the supervisor detects. AST-29 adds the state `unknown`.
-   - Option A: Delivery names the state `unknown`, and AST-29 refers to it.
-   - Option B: the condition stays only in this specification.
-   - Recommendation: option A, because a reader of Delivery must see the condition there.
-5. **The answer to a harness prompt by an orchestrator.**
+3. **The answer to a harness prompt by an orchestrator.**
    An input authorization is the permission of a person.
    - Option A: only a person can answer a harness prompt.
    - Option B: an orchestrator can answer the prompts of its own agents.

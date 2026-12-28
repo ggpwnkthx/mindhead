@@ -71,7 +71,7 @@ This specification does not include:
 | archived mark | A stored value that puts a workspace out of use. An archived workspace cannot start. |
 | `maybe` | The mark for a delivery that needs a person to check the terminal before a retry. |
 | delivery identifier | The value that identifies one delivery to the supervisor. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | control character | A character that can change how a terminal or display shows text. |
 | MiB | A mebibyte, or 1048576 bytes. |
 | base | The commit from which the window counts the changes of a workspace. |
@@ -84,6 +84,7 @@ This specification does not include:
 | test report | The data from which the supervisor reads the result of each test of a test run. |
 | newly failed test | A test that failed in this test run and passed in the previous comparable test run. |
 | comparison | The page that shows two to four agents of one project adjacent to each other. |
+| page address | The text after `#` in the browser address. It names the page, the view and the selected item. |
 
 ## 4. Concepts
 

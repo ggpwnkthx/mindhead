@@ -31,7 +31,7 @@ These subjects are in other specifications:
 The requirements apply to each engine command that ends with an answer.
 They do not apply to the `exec -i` command that carries a link, because that command has no end of its own.
 TRN-27 to TRN-35 of Transport apply to that command.
-No specification includes the results of the git commands that move commits through `exec -i`.
+For the git commands that move commits through `exec -i`, refer to GIT-27 to GIT-29 of Git flow.
 
 ## 3. Terms
 
@@ -60,9 +60,9 @@ No specification includes the results of the git commands that move commits thro
 | result | What the controller knows after one engine command. It is a success, a failure or not known. |
 | success | The result when the engine did the command and the controller read the full answer. |
 | failure | The result when the answer of the engine shows that the engine did not do the command. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | absent | The answer of the engine that there is no such object. This answer is a success of a read. |
-| cause | The reason for a not-known result. Table 1 of Engine results gives the causes. |
+| cause | The reason for a failure or for a not-known result. Table 1 of Engine results gives the causes for engine commands. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | check interval | The time between two host checks of one host. |
 | test engine | An engine for tests that gives a set answer to each engine command. |

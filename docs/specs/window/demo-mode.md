@@ -67,13 +67,14 @@ This specification does not include:
 | conversation | The history that a harness keeps and can continue after a new start. |
 | preview proxy | The HTTP server in front of a forward that adds the script. |
 | CLI | The `mindhead` command on the machine of the person. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | server interface | The set of requests, answers and messages between the server and its clients. |
 | sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
 | sample controller | The part of demo mode that has the sample data and answers in the place of the controller. |
 | real installation | The controller, the store, the workspaces and the logins with which a person works. |
 | unsupported operation | An operation of the server interface that demo mode cannot do. |
 | session | The time from the start of demo mode to its end. |
+| test engine | An engine for tests that gives a set answer to each engine command. |
 
 ## 4. Concepts
 

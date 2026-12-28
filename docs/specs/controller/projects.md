@@ -76,7 +76,7 @@ These subjects are in other specifications:
 | terminal | The text interface that gives input to a program and shows its output. |
 | failure | The result when the answer of the engine shows that the engine did not do the command. |
 | global settings file | The file `~/.config/mindhead/config.json` on the machine of the person. |
-| package registry | The server from which a build gets packages of the npm type. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
 | certificate file | A file in the PEM format with more certificate authorities that the product trusts. |
 | secret range | The workspaces that can get a secret: those of one project, or those of all projects. |
 | proxy variables | The variables `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` and `https_proxy`. They give the gate address and port to programs. |
@@ -85,10 +85,17 @@ These subjects are in other specifications:
 | repository volume | The volume on a host that contains the commits of one project. All workspaces of the project on that host read it. |
 | volume | A file system that the engine manages and keeps when a container stops. |
 | serial device | A device that sends and receives a sequence of bytes on a serial line, for example a board with a microcontroller. |
-| git host | A server that keeps git repositories, for example GitHub or GitLab. |
+| git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
 | label data | The description of a workspace and of its project in the label `mindhead.config` of the main container. |
 | git reference | A name in a git repository that leads to one commit. A branch is a git reference. |
 | base commit | The commit from which the branch of a workspace starts. |
+| model service | A provider that runs models for a harness. |
+| public skill | A skill in a public repository. |
+| secret value | A credential, a secret, the server token or a sign-in code. |
+| data directory | The directory in which the controller keeps the mirrors. |
+| harness definition | The data that tells Mindhead how to install, start and use one harness. |
+| setup command | The command of a project that prepares a new workspace before the agent starts. |
+| test command | The command of a project that starts its tests. |
 
 ## 4. Concepts
 
@@ -178,7 +185,7 @@ Table 2: The global settings
 | `allow` | The names that each workspace in the mode `allowlist` can connect to | The names of table 3 |
 | `modelCatalog` | The address of the list of models. Refer to Harnesses. | `https://models.dev/api.json` |
 | `usageBias` | The preferences for services. Refer to Usage. | No preference |
-| `defaultSkillRepos` | The use of the public skill repositories of Mindhead. Refer to Skills. | `true` |
+| `defaultSkillRepos` | The use of the public skill repositories of Mindhead. Refer to Skills. | Open item 2 of Skills |
 
 Table 3: The default names of `allow`
 
@@ -301,12 +308,9 @@ LFC-36 of Lifecycle limits the project settings that come from label data.
 
 ### Secrets
 
-- **PRJ-29** The command `mindhead secret set` must read the value only from the terminal or from standard input.
-- **PRJ-30** During the input of a secret in a terminal, the CLI must not show the characters.
 - **PRJ-31** The controller must refuse a secret name that does not match `^[A-Za-z_][A-Za-z0-9_]*$` or that table 4 contains.
 - **PRJ-32** The controller must refuse an empty secret value.
 - **PRJ-33** For a secret, the server must send only the name, the secret range and the change time to a client.
-- **PRJ-34** The controller must not write a secret value in a log, an error message, a label or a command argument.
 - **PRJ-35** The controller must send a secret of one project only to workspaces of that project.
 - **PRJ-36** The controller must send a secret of all projects only to workspaces whose harness uses its name.
 - **PRJ-37** If two secrets have the same name, the controller must use the value of the project.
@@ -315,10 +319,13 @@ LFC-36 of Lifecycle limits the project settings that come from label data.
 - **PRJ-40** If the controller cannot read the stored secrets, it must not write the file that contains them.
 
 LGN-2, LGN-22 and LGN-23 of Logins also apply to secrets: the private file, the route and the container configuration.
+CLI-49 of Command line gives the rule for the input of a secret.
+THR-5 of Threat model, DAT-22 of Data model and DGN-5 of Diagnostics keep a secret out of arguments, labels and logs.
+The numbers PRJ-29, PRJ-30 and PRJ-34 are out of use.
 
 ### Removal of a project
 
-- **PRJ-41** If a project has a workspace, the controller must refuse its removal and name the workspaces, unless the person gives `--agents`.
+- **PRJ-41** Without `--agents`, the controller must refuse the removal of a project that has a workspace and name the workspaces.
 - **PRJ-42** With `--agents`, the controller must remove the orchestrator before the other workspaces.
 - **PRJ-43** With `--agents`, the controller must apply SNP-17 to SNP-24 of Snapshot to each workspace.
 - **PRJ-44** If one workspace stays, the controller must keep the project and show the workspace and the cause.
@@ -357,11 +364,8 @@ The procedures use a controller, an engine and a local git server with one repos
 | PRJ-25 | Start the controller with incomplete JSON in the file. Make sure that the clients operate and that a new workspace gets an error with the path. |
 | PRJ-26 | Write the name `alow` in the file. Make sure that the client shows this name. |
 | PRJ-27, PRJ-28 | Add an unknown name to the file, then change a preference with the CLI. Stop the controller during many such writes. Make sure that the file is always complete and has the unknown name. |
-| PRJ-29 | Run `mindhead secret set NAME value`. Make sure that the command fails and does not store the value. Send the value through standard input. Make sure that the store has it. |
-| PRJ-30 | Type a value in a terminal. Make sure that the recorded output does not contain it. |
 | PRJ-31, PRJ-32 | Set secrets with the names `1A`, `A-B`, `PATH` and `LD_PRELOAD`, and one with an empty value. Make sure that the controller refuses each one. |
 | PRJ-33 | Set a secret with a known text. Record all data from the server to a window. Make sure that the text is absent. |
-| PRJ-34 | Use the secret in a start that fails. Look for the text in the logs, the errors, the labels and the process lists. Make sure that it is absent. |
 | PRJ-35 to PRJ-37 | Set secrets with the same names for two projects and for all projects. Read the environment of a harness in each project. Make sure that each value obeys the three requirements. |
 | PRJ-38 | Start a workspace with a secret, then change the secret. Make sure that the client names the workspace. Restart it. Make sure that the name goes away. |
 | PRJ-39, PRJ-40 | Damage the file with the secrets. Start a workspace. Make sure that no harness starts and that the file stays the same. |
@@ -402,10 +406,10 @@ The procedures use a controller, an engine and a local git server with one repos
    - Option B: they do not go there, and the client tells the person before the start.
    - Recommendation: option B. The person set this policy because the administrator of the host is not trusted.
 6. **The value `allow` of the publication setting.**
-   With `allow`, an agent publishes without a decision for each commit. TST-16 of Tests knows only a publication after an approval.
+   With `allow`, an agent publishes without a decision for each commit. Git flow has the same open item.
    - Option A: the value stays. The person who sets it approves all later publications of the project.
    - Option B: the value goes away, and each publication needs an approval.
-   - Recommendation: option A, with the default `ask`. TST-16 then needs the words "with the publication setting `ask`".
+   - Recommendation: option A, with the default `ask`.
 7. **The minimum of the memory limit and of the process limit, for table 1.**
    A harness cannot start with too little memory or too few processes.
    - Option A: each positive value is permitted.

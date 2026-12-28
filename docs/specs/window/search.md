@@ -80,6 +80,10 @@ This specification does not include:
 | own words | The text that an agent wrote in a conversation, without its tool calls and their results. |
 | search gap | A part of the sources that a search did not examine, with its cause. |
 | step | One line of the Timeline view. It shows one activity event. |
+| test supervisor | A program for tests that gives set answers in the place of the supervisor. |
+| secret value | A credential, a secret, the server token or a sign-in code. |
+| test command | The command of a project that starts its tests. |
+| screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
 
 ## 4. Concepts
 

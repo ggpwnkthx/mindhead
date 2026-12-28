@@ -42,6 +42,10 @@ For the audit of the containers of a workspace, refer to ISO-21 and ISO-22 of Co
 | terminal | The text interface that gives input to a program and shows its output. |
 | model | The software that selects actions from instructions and observations. |
 | audit | The set of checks that the controller does on the containers of a workspace. |
+| host login | The command `mindhead host login <name>`, with which a person opens the shared connections to a host. |
+| configuration directory | The directory in which the controller keeps the settings, the logins and the keys of the person. |
+| login policy | The value of a host that tells if account logins go to the workspaces on that host. |
+| local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
 
 ## 4. Concepts
 

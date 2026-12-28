@@ -64,6 +64,9 @@ This specification does not include:
 | scheduled time | One time at which a schedule must have an effect. |
 | schedule run | The effect of a schedule for one scheduled time, with its result. |
 | missed time | A scheduled time at which the controller did not operate. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| setup command | The command of a project that prepares a new workspace before the agent starts. |
+| test command | The command of a project that starts its tests. |
 
 ## 4. Concepts
 

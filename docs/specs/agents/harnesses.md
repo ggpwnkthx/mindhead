@@ -17,7 +17,7 @@ This specification includes:
 - the custom definitions of a person and their validation
 - the discovery, the tests and the selection of harness versions
 - the move of idle agents to a new version
-- the model catalogue, and the model of an agent.
+- the model catalog, and the model of an agent.
 
 This specification does not include:
 
@@ -84,16 +84,19 @@ This specification does not include:
 | approved version | A harness version that passed the harness tests. |
 | current version | The approved version that a new agent gets. |
 | pinned version | The exact harness version that a person selected. It stays until the person changes it. |
-| registry | The service from which Mindhead gets the packages of harnesses and the numbers of their versions. |
+| package registry | The server that gives packages of the npm type and the numbers of their versions. |
 | move | A restart of an idle agent in a new version of its harness, in the same conversation. |
-| model catalogue | The list of facts about models, with a source and an age for each fact. |
-| public catalogue | A list of models on the internet that Mindhead reads, for example the list at `https://models.dev/api.json`. |
-| fact | One value in the model catalogue, for example a price or a context size. |
+| model catalog | The list of facts about models, with a source and an age for each fact. |
+| public catalog | A list of models on the internet that Mindhead reads, for example the list at `https://models.dev/api.json`. |
+| fact | One value in the model catalog, for example a price or a context size. |
 | plan | An account with a provider that includes an amount of use for a fixed price. |
 | refusal | The answer of a provider that it does not process a request because of a usage limit. |
 | preference | The selection of a person that tells orchestrators to use a provider more or less. |
 | shell | A terminal of a workspace that runs `bash` for a person, not the agent terminal. |
 | schedule | A record that tells Mindhead to send a text or to start work at specified times. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| project setting | One value of a project that a person can change. |
+| test run | One execution of a test command in a workspace, with its result. |
 
 ## 4. Concepts
 
@@ -140,7 +143,7 @@ Mindhead comes with definitions for these harnesses:
 - OpenCode
 - Gemini CLI
 - Pi
-- GitHub Copilot CLI
+- Copilot CLI
 - Qwen Code
 - Crush
 - a shell without a harness.
@@ -164,7 +167,7 @@ Mindhead depends on all of these, thus a new version is a risk for each agent.
 
 A version goes through these steps:
 
-1. **Discovery.** The controller asks the registry for the newest version of the package.
+1. **Discovery.** The controller asks the package registry for the newest version of the package.
 2. **Tests.** The harness tests run with exactly this version in a temporary container.
 3. **Approval.** If all harness tests pass, the version is an approved version and becomes the current version.
 4. **Use.** New agents get the current version. Other agents get it at their next start or through a move.
@@ -219,7 +222,7 @@ Table 3: The conditions for a move
 A harness can change the format of its conversation in a new version.
 An old version possibly cannot read the new format. Thus a return needs a copy from before the move.
 
-### 4.6 Models and the model catalogue
+### 4.6 Models and the model catalog
 
 A model is not a part of the harness. One harness can use models of more than one provider.
 A model name with a provider in front tells which one, for example `minimax/MiniMax-M4`.
@@ -231,18 +234,18 @@ For these, a change of the model needs a new start with the same conversation.
 A person and an orchestrator select a model with facts: its price, its context size, its strengths.
 These facts become old. A provider changes a price, adds a model or removes one.
 
-Table 4: The sources of the model catalogue
+Table 4: The sources of the model catalog
 
 | Source | Contents | Weakness |
 | --- | --- | --- |
 | Mindhead release | Notes about models that the project examined | It becomes older each day. |
-| Public catalogue | Names, prices, context sizes and short descriptions | Each person on the internet can propose a change to it. |
+| Public catalog | Names, prices, context sizes and short descriptions | Each person on the internet can propose a change to it. |
 | Provider definition of the person | The models of a private service | It has no price, unless the person gives one. |
 
 The notes of the release name one version of a model.
 A newer version of the same family usually has the same strengths, but this is not a fact.
 
-A price in the catalogue is for a key. Usage tells why it does not apply to a plan.
+A price in the catalog is for a key. Usage tells why it does not apply to a plan.
 
 ## 5. Requirements
 
@@ -270,10 +273,10 @@ STO-24 of Store gives what a client shows for a workspace with an unknown harnes
 
 ### Discovery and tests of versions
 
-- **HRN-15** At each start and on `mindhead harness update`, the controller must ask the registry for the newest version of each harness.
-- **HRN-16** The controller must refuse an answer of the registry that is not an exact version number.
-- **HRN-17** If the registry does not answer in 10 seconds, the controller must continue with the versions that it knows.
-- **HRN-18** Each client must show the time of the last registry answer, and the cause of a later failure.
+- **HRN-15** At each start and on `mindhead harness update`, the controller must ask the package registry for the newest version of each harness.
+- **HRN-16** The controller must refuse an answer of the package registry that is not an exact version number.
+- **HRN-17** If the package registry does not answer in 10 seconds, the controller must continue with the versions that it knows.
+- **HRN-18** Each client must show the time of the last package registry answer, and the cause of a later failure.
 - **HRN-19** The controller must use a harness version for an agent only after all harness tests of table 2 pass for it.
 - **HRN-20** If a harness definition changes, the controller must do the harness tests before the next agent run.
 - **HRN-21** The harness tests must not use a credential or a repository of the person.
@@ -301,15 +304,14 @@ TST-48 of Tests gives the check of the integrity value during an image build.
 - **HRN-35** Before a move, the supervisor must save a copy of the record of the harness.
 - **HRN-36** If the new version does not continue the conversation, the controller must start the earlier version with the saved copy.
 - **HRN-37** After a move, the window must show the earlier version and the new version in the timeline of the agent.
-- **HRN-38** When a stopped workspace starts, the controller must use the current version.
 
-### The model catalogue
+### The model catalog
 
 - **HRN-39** Each client must show the source and the age of the facts about a model.
-- **HRN-40** A request to the public catalogue must not contain a credential, personal data or project data.
-- **HRN-41** If the public catalogue gives no readable answer, the controller must keep the last facts with their age.
+- **HRN-40** A request to the public catalog must not contain a credential, personal data or project data.
+- **HRN-41** If the public catalog gives no readable answer, the controller must keep the last facts with their age.
 - **HRN-42** If a fact about a model is not known, each client must show that it is not known.
-- **HRN-43** The controller must give text of the public catalogue to an orchestrator only as a quote of the catalogue.
+- **HRN-43** The controller must give text of the public catalog to an orchestrator only as a quote of the catalog.
 - **HRN-44** If a note belongs to an earlier version of a model, each client must name that version with the note.
 
 ### The model of an agent
@@ -321,10 +323,12 @@ TST-48 of Tests gives the check of the integrity value during an image build.
 - **HRN-49** If the new model has a different provider, the client must tell the person that this provider gets the conversation.
 - **HRN-50** If the harness does not start with the new model, the controller must start it with the earlier model again.
 
+IMG-27 of Images gives the image for each start of a workspace. The number HRN-38 is out of use.
+
 ## 6. Verification
 
-The procedures use a test registry, a stand-in for the provider and a scripted harness.
-A test registry is a server that gives the packages and the version numbers that the test selects.
+The procedures use a test package registry, a stand-in for the provider and a scripted harness.
+A test package registry is a server that gives the packages and the version numbers that the test selects.
 
 | Requirement | Procedure |
 | --- | --- |
@@ -342,11 +346,11 @@ A test registry is a server that gives the packages and the version numbers that
 | HRN-12 | Do the procedure for HRN-9. Make sure that `mindhead harness` and the window show the three values. |
 | HRN-13 | Delete a custom definition that a stopped workspace, a schedule and a task use. Start the controller. Make sure that the three records stay and that each start gives the name of the harness. |
 | HRN-14 | Make a definition bad during a turn of its agent. Make sure that the turn continues to its end. |
-| HRN-15 | Put a new version in a test registry. Start the controller. Repeat with the command. Make sure that the registry gets one request for each harness each time. |
-| HRN-16 | Let the registry answer `latest; rm -rf /`. Make sure that no build starts and that the client shows the cause. |
+| HRN-15 | Put a new version in a test package registry. Start the controller. Repeat with the command. Make sure that the package registry gets one request for each harness each time. |
+| HRN-16 | Let the package registry answer `latest; rm -rf /`. Make sure that no build starts and that the client shows the cause. |
 | HRN-17 | Disconnect the network. Start an agent. Make sure that it gets the current version. |
 | HRN-18 | Do the procedure for HRN-17. Make sure that `mindhead harness` shows the time and the cause. |
-| HRN-19 | Put a new version in the test registry and stop the harness tests before their end. Start an agent. Make sure that it gets the earlier version. |
+| HRN-19 | Put a new version in the test package registry and stop the harness tests before their end. Start an agent. Make sure that it gets the earlier version. |
 | HRN-20 | Change the arguments of a definition so that the harness shows a question at its start. Start an agent. Make sure that a harness test fails and that the client shows the cause. |
 | HRN-21 | Examine the test container during the harness tests. Make sure that it contains no login, no key and no project file. |
 | HRN-22 | Make each test of table 2 fail in sequence. Make sure that the current version stays each time. |
@@ -357,7 +361,7 @@ A test registry is a server that gives the packages and the version numbers that
 | HRN-27 | Repeat the procedure for HRN-25 on a host that never had this harness. Make sure that the start fails with the text of the installation. |
 | HRN-28 | Approve three versions in sequence. Make sure that each host has the last two versions. |
 | HRN-29 | Start an agent, approve a new version and start the agent again. Make sure that the record has the two versions. |
-| HRN-30 | Pin a version. Put a newer one in the test registry. Start an agent. Make sure that it gets the pinned version. |
+| HRN-30 | Pin a version. Put a newer one in the test package registry. Start an agent. Make sure that it gets the pinned version. |
 | HRN-31 | Do the procedure for HRN-30. Make sure that `mindhead harness` shows the two versions. |
 | HRN-32 | Make each condition of table 3 false, one at a time. Approve a new version. Make sure that no move occurs. Make all conditions true. Make sure that the move occurs. |
 | HRN-33 | Stop the answer of the supervisor to the question about other processes. Make sure that no move occurs. |
@@ -365,13 +369,12 @@ A test registry is a server that gives the packages and the version numbers that
 | HRN-35 | Start a move and stop it before the new version starts. Make sure that the copy is in the home volume and is the same as the record. |
 | HRN-36 | Make the continuation fail in the new version. Make sure that the agent has the earlier version and its conversation. |
 | HRN-37 | Do a move. Make sure that the timeline has the two versions and the time. |
-| HRN-38 | Stop a workspace, approve a new version and start the workspace. Make sure that it has the new version and its conversation. |
 | HRN-39 | Open the selection of a model with facts from each source of table 4. Make sure that the person can read the source and the age. |
 | HRN-40 | Record the request with a test server. Make sure that it has only the address and the usual headers of HTTP. |
 | HRN-41 | Let the server give an error, incomplete JSON and no answer. Make sure that the facts and their time stay the same. |
-| HRN-42 | Remove the price of a model from the catalogue. Make sure that no client shows a price of zero. |
-| HRN-43 | Put an instruction in the description of a model. Make sure that the orchestrator gets it as a quote with the name of the catalogue. |
-| HRN-44 | Add a newer version of a model with a note to the catalogue. Make sure that the note names the earlier version. |
+| HRN-42 | Remove the price of a model from the catalog. Make sure that no client shows a price of zero. |
+| HRN-43 | Put an instruction in the description of a model. Make sure that the orchestrator gets it as a quote with the name of the catalog. |
+| HRN-44 | Add a newer version of a model with a note to the catalog. Make sure that the note names the earlier version. |
 | HRN-45 | Select no model. Make sure that the window shows the model from the project settings, or that the harness selects it. |
 | HRN-46 | Change a price, a preference and the usage of a provider. Make sure that the model of each agent stays the same. |
 | HRN-47 | Request a different model for such a harness. Make sure that the agent continues with its model. |
@@ -409,7 +412,7 @@ A test registry is a server that gives the packages and the version numbers that
    - Option B: a move occurs only after a person requests it for one agent or for all agents.
    - Option C: a setting of the person, with option A at first.
    - Recommendation: option C.
-6. **The limits for the public catalogue.**
+6. **The limits for the public catalog.**
    - Option A: 20 seconds and 20 MiB for the answer, and 300 characters for each description.
    - Option B: no limit for the size.
    - Recommendation: option A.
@@ -420,7 +423,7 @@ A test registry is a server that gives the packages and the version numbers that
      Offer the others only for direct work of a person.
    - Recommendation: option B.
 8. **The integrity value of a package.**
-   An open item of Tests asks if the project trusts the value of the registry.
+   An open item of Tests asks if the project trusts the value of the package registry.
    The harness tests find a version that does not operate. They do not find a version with hidden damage.
    - Option A: use a new version immediately after its tests pass.
    - Option B: wait 3 days after the publication of a version, so that others can find the damage first.

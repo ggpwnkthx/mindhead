@@ -60,8 +60,8 @@ This specification does not include:
 | stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. |
 | shown state | The state that a client shows. It is the stored state or `unreachable`. |
 | result | What the controller knows after one engine command. It is a success, a failure or not known. |
-| not known | The result when the controller cannot tell if the engine did the command. |
-| cause | The reason for a not-known result. Table 1 of Engine results gives the causes. In this specification, the term also applies to the reason for an error. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
+| cause | The reason for a failure or for a not-known result. Table 1 of Engine results gives the causes for engine commands. |
 | object | A container, a volume, a network or an image on a host. |
 | image | The initial files for a container. |
 | volume | A file system that the engine manages and keeps when a container stops. |
@@ -74,11 +74,9 @@ This specification does not include:
 | MiB | A mebibyte, or 1048576 bytes. |
 | agent request | A request that an agent sends to the controller through the supervisor. |
 | check interval | The time between two host checks of one host. |
-| code volume | The volume of a workspace that contains its repository. The main container has it at `/workspace`. |
 | destination | A host name or an address, together with a port. |
 | end-to-end suite | The set of tests that use the whole product on a real engine. |
 | engine command | One call of the engine program on a host. |
-| engine container | The container of a workspace that runs the nested engine. |
 | home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
 | host check | One examination of a host by the controller. The controller does it again and again. |
 | login | A credential for an account, or a set of credential files for a project. |
@@ -97,19 +95,20 @@ This specification does not include:
 | test engine | An engine for tests that gives a set answer to each engine command. |
 | test supervisor | A program for tests that gives set answers in the place of the supervisor. |
 | person | A human who uses Mindhead. |
-| project | A git repository that the controller knows, together with its settings. |
+| project | A repository source and the settings for the workspaces that use it. |
 | state directory | The directory in which the controller keeps the store, the server contact file and the logs. |
-| secret | A credential, the server token or a sign-in code. |
+| secret value | A credential, a secret, the server token or a sign-in code. |
+| secret | A value with a name that Mindhead gives to a process as an environment variable and does not show. |
 | text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
 | log | The sequence of log entries that one component writes. |
-| log entry | One record of one event, with the fields of table 1. |
+| log entry | One record of one event, with the fields of table 1 of Diagnostics. |
 | level | The importance of a log entry: `error`, `warn`, `info` or `debug`. |
 | request identifier | A value that the server gives to each request, and that connects an error message to its log entries. |
 | error message | The text that tells a person about an operation that failed. |
 | error code | A short fixed name for one type of error, for example `host-no-answer`. |
 | problem | A condition that stops an operation until a person or a later event corrects it. |
 | background task | Work that the controller starts without a request, for example a host check or a renewal. |
-| host examination | The set of checks that the controller does on a host when a person asks for it. |
+| host examination | The set of checks that the controller does on a host. It uses no earlier answer. |
 | deep examination | A host examination that also starts temporary containers and a nested container. |
 | workspace examination | The set of reads that give the condition of one workspace when a person asks for it. |
 | check result | The result of one check of an examination: `ok`, `fail` or `not known`. |
@@ -118,7 +117,9 @@ This specification does not include:
 | log size limit | The maximum size of all log files of the controller together. |
 | log age limit | The maximum age of a log entry that the controller keeps. |
 | supervisor log limit | The maximum size of the log that one supervisor keeps. |
-| examination time limit | The maximum time of an examination that is not a deep examination. |
+| examination time limit | The maximum time of a workspace examination. |
+| reserved permission | A permission that only a person can give. Table 6 of Threat model gives the reserved permissions. |
+| product version | The version number of a release, in the form `MAJOR.MINOR.PATCH`. |
 
 ## 4. Concepts
 
@@ -185,7 +186,7 @@ Table 2: The events that need a log entry
 A log stays on the disk for days, and a person sends parts of it to other persons.
 Two types of data must thus stay out of it.
 
-**Secrets.** The controller knows the value of each secret that it keeps.
+**Secret values.** The controller knows each secret value that it keeps.
 An external program can print such a value in its output, for example a git address with a token in it.
 The controller thus searches each text of an external program for the known values and puts `[secret]` in their place.
 
@@ -250,20 +251,9 @@ Table 3: The checks of a host examination
 | Images | The images of Mindhead are on the host and are current. |
 | Clock | The clock of the host differs from the clock of the controller by less than 60 seconds. |
 
-Table 4: The steps of a deep examination
+Table 3 of Hosts gives the steps of a deep examination.
 
-| Step | `ok` if |
-| --- | --- |
-| Build | The engine builds the images of Mindhead, or has them. |
-| Containers | A temporary main container and a temporary engine container start. |
-| Audit | The audit of the two containers passes. |
-| Nested engine | The nested engine answers. |
-| Nested build | The nested engine builds an image without a download. |
-| Nested container | A nested container runs and writes a file to the shared code volume. |
-| Root | The user `root` of the nested container is not `root` in the engine container. |
-| Cleanup | Each temporary object is absent after the examination. |
-
-Table 5: The values of a workspace examination
+Table 4: The values of a workspace examination
 
 | Value | Source |
 | --- | --- |
@@ -281,13 +271,13 @@ Table 5: The values of a workspace examination
 
 A person who finds a fault in Mindhead wants to tell the project.
 The project needs facts: versions, the platform, the log entries, the explanation.
-The person does not want to send source code, secrets or the names of private projects.
+The person does not want to send source code, secret values or the names of private projects.
 
 A fault report is one archive of text files that the CLI writes to the disk.
 The person can read each file before the person sends the archive.
 Mindhead sends the fault report to no one.
 
-Table 6: The parts of a fault report
+Table 5: The parts of a fault report
 
 | Part | Contents |
 | --- | --- |
@@ -324,8 +314,8 @@ The last log entries then tell the cause, and the next start must show the perso
 - **DGN-2** The controller must keep its log files in the state directory with the mode `0600`.
 - **DGN-3** At the level `info`, the controller must write a log entry for each event of table 2.
 - **DGN-4** The server must put the same request identifier in an error answer and in the log entries of that request.
-- **DGN-5** The controller must not write the value of a secret to a log.
-- **DGN-6** Before the controller logs or shows a text of an external program, it must replace each known secret value with `[secret]`.
+- **DGN-5** The controller must not write a secret value to a log.
+- **DGN-6** Before the controller logs or shows an external text, it must replace each known secret value with `[secret]`.
 - **DGN-7** The controller must not write a task prompt, a message, terminal contents or file contents to a log.
 - **DGN-8** If the log files together exceed the log size limit, the controller must delete the oldest log file.
 - **DGN-9** The controller must delete each log file whose newest log entry is older than the log age limit.
@@ -351,18 +341,15 @@ The last log entries then tell the cause, and the next start must show the perso
 ### Examination on request
 
 - **DGN-25** For `mindhead doctor`, the controller must give a check result with its cause for each check of table 3.
-- **DGN-26** If a check result is `fail` or `not known`, `mindhead doctor` must end with an exit code other than 0.
-- **DGN-27** A host examination must not start, stop or change a workspace.
-- **DGN-28** For `mindhead doctor --deep`, the controller must also do each step of table 4 and give its check result.
-- **DGN-29** If a deep examination cannot remove a temporary object, it must give the check result `fail` and name the object.
-- **DGN-30** An examination must end before the examination time limit and give `not known` for each check without an answer.
-- **DGN-31** For a workspace examination, the controller must give each value of table 5, or say that the value is not known.
+- **DGN-27** An examination must not start, stop or change a workspace.
+- **DGN-30** A workspace examination must end before the examination time limit and give `not known` for each check without an answer.
+- **DGN-31** For a workspace examination, the controller must give each value of table 4, or say that the value is not known.
 - **DGN-32** For `mindhead audit <workspace>`, the controller must do the audit again and give the result of each check.
 
 ### Fault report
 
-- **DGN-33** A fault report must not contain a secret, source code, a task prompt, a message or terminal contents.
-- **DGN-34** The CLI must give a command that writes one fault report with the parts of table 6.
+- **DGN-33** A fault report must not contain a secret value, source code, a task prompt, a message or terminal contents.
+- **DGN-34** The CLI must give a command that writes one fault report with the parts of table 5.
 - **DGN-35** The fault report command must replace each name with a placeholder unless the person requests the real names.
 - **DGN-36** The fault report command must write the file to the local disk and send it to no destination.
 - **DGN-37** A fault report must contain only text files.
@@ -380,10 +367,12 @@ The last log entries then tell the cause, and the next start must show the perso
 - **DGN-43** Before the controller process ends because of an error, it must write the cause to the log.
 - **DGN-44** After such an end, the next controller must tell the person the time of the error and the log command.
 
+HST-16 to HST-22 of Hosts also apply to a host examination. HST-27 to HST-33 of Hosts give the steps of a deep examination and the exit codes.
+The numbers DGN-26, DGN-28 and DGN-29 are out of use.
+
 ## 6. Verification
 
 The procedures use a test engine and a test supervisor, unless the procedure names a real engine.
-The procedures for DGN-28 and DGN-29 use a real engine.
 "The secret set" has one login, one key, one git credential, the server token and one sign-in code. Each one has a known value.
 
 | Requirement | Procedure |
@@ -413,15 +402,12 @@ The procedures for DGN-28 and DGN-29 use a real engine.
 | DGN-23 | Cause each error of the published list and an internal error. Search each message for a file path of the program and for a stack. Make sure that they are absent. |
 | DGN-24 | Read the error answers of the procedure for DGN-16. Make sure that each one has the five fields. |
 | DGN-25 | Set the test engine to make each check of table 3 pass, fail and give no answer, one at a time. Make sure that the results are `ok`, `fail` and `not known`, each with a cause. |
-| DGN-26 | Do the procedure for DGN-25. Make sure that the exit code is 0 only when each check result is `ok`. |
 | DGN-27 | Start two workspaces. Run `mindhead doctor` and `mindhead doctor --deep`. Make sure that the containers of the workspaces have the same identifiers and states as before. |
-| DGN-28 | Run `mindhead doctor --deep` on a real engine. Make sure that the output has one check result for each step of table 4. |
-| DGN-29 | Make the engine refuse the removal of one temporary volume. Run the deep examination. Make sure that the result of the step "Cleanup" is `fail` and that the output names the volume. |
-| DGN-30 | Set the test engine to give no answer. Start a host examination. Make sure that it ends before the limit and that each check without an answer is `not known`. |
+| DGN-30 | Set the test engine to give no answer. Start a workspace examination. Make sure that it ends before the limit and that each check without an answer is `not known`. |
 | DGN-31 | Request a workspace examination. Then stop the link and make the engine give no answer. Request it again. Make sure that each value is there or has the words "not known" with the cause. |
 | DGN-32 | Run `mindhead audit` for a workspace. Change one container setting through the engine. Run it again. Make sure that the second output names the check that failed. |
 | DGN-33 | Store the secret set. Do the procedure for DGN-7. Make a fault report with real names. Search it for the secret values and the four words. Make sure that they are absent. |
-| DGN-34 | Run the command. List the files of the fault report. Make sure that each part of table 6 is there. |
+| DGN-34 | Run the command. List the files of the fault report. Make sure that each part of table 5 is there. |
 | DGN-35 | Use a project, a host and a workspace with unique names. Make a fault report. Make sure that the names are absent and that each placeholder is the same in all parts. |
 | DGN-36 | Record the network connections of the CLI and the controller during the command. Make sure that there are none to a different machine. Make sure that the file is at the path that the command prints. |
 | DGN-37 | Read each file of a fault report as text. Make sure that no file has bytes that are not text. |
@@ -444,8 +430,8 @@ The procedures for DGN-28 and DGN-29 use a real engine.
    - Option B: 4 MiB, in the home volume.
    - Recommendation: option A. The log then goes away with the container, and the controller reads it before a stop.
 3. **The examination time limit, for DGN-30.**
-   - Option A: 30 seconds for a host examination and for a workspace examination, and 10 minutes for a deep examination.
-   - Option B: 60 seconds and 20 minutes.
+   - Option A: 30 seconds.
+   - Option B: 60 seconds.
    - Recommendation: option A.
 4. **The names of the commands, for DGN-13, DGN-31 and DGN-34.**
    - Option A: `mindhead logs`, `mindhead doctor <workspace>` and `mindhead report-fault`.

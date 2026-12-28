@@ -61,7 +61,7 @@ UDP ports are not a part of the product. No specification includes them.
 | busy connection | A forwarded connection with more than 16 KiB of unconfirmed data. |
 | unconfirmed data | The data of a forwarded connection that one end sent and the other end did not confirm. |
 | connection limit | The maximum number of open forwarded connections of one workspace. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | control character | A character that can change how a terminal or display shows text. |
 | local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
 | device permission | The decision of a person that a workspace or a project can use a serial device. |
@@ -112,7 +112,7 @@ A test connection shows if a program answers there.
 Each account and each program on the machine of the person can use a forward.
 The program behind it is the work of an agent, and it is not trusted.
 
-The person can use the window from a different machine, for example a telephone.
+The person can use the window from a different machine, for example a phone.
 A forward is not available there, because it listens only on the machine of the controller.
 
 ### 4.4 The permission to open a forward

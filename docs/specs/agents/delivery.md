@@ -46,6 +46,9 @@ For requests that get no answer, refer to TRN-40 of Transport.
 | model | The software that selects actions from instructions and observations. |
 | report | The message in which an agent gives its result. |
 | volume | A file system that the engine manages and keeps when a container stops. |
+| agent status | The agent state together with its status source, its age, its run identifier and its detail text. |
+| agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
+| queue entry | One message in a message queue, with its position and delivery data. |
 
 ## 4. Concepts
 
@@ -139,10 +142,10 @@ Line feed is `U+000A` and tab is `U+0009`.
 - **DLV-13** For automatic delivery, the supervisor must wait for the agent to be idle.
 - **DLV-14** If there is a draft and terminal activity occurred less than 3 minutes ago, the supervisor must delay automatic delivery.
 - **DLV-15** If the task prompt still waits for terminal input, the supervisor must delay other message deliveries.
-- **DLV-16** If the supervisor detects a harness prompt, the supervisor must not write the text without an input authorization.
+- **DLV-16** At a harness prompt or in the agent state `unknown`, the supervisor must not write text or `Enter` without an input authorization.
 - **DLV-17** The controller must apply an input authorization only to the terminal that the authorization identifies.
-- **DLV-18** Without an input authorization, the supervisor must examine the harness prompt status again before it writes the text.
-- **DLV-19** Without an input authorization, the supervisor must examine the harness prompt status again before it writes `Enter`.
+- **DLV-18** Without an input authorization, the supervisor must examine the prompt status and agent state again before it writes the text.
+- **DLV-19** Without an input authorization, the supervisor must examine the prompt status and agent state again before it writes `Enter`.
 - **DLV-20** If the supervisor detects the previous text on a retry, it must not write the text again.
 - **DLV-21** On a retry, if the prompt check passes and previous text is absent, the supervisor must write the text again.
 - **DLV-22** If the presence of previous text is unknown, the supervisor must not write text or `Enter` without an input authorization.
@@ -199,8 +202,8 @@ Line feed is `U+000A` and tab is `U+0009`.
 - **DLV-16, DLV-17** Show a harness prompt. Send a message without input authorization. Expect no text.
 
   Authorize input to that terminal. Replace the terminal with one that also shows a harness prompt. Repeat the delivery with the original authorization. Expect no text in the replacement terminal.
-- **DLV-18** Request delivery without input authorization. Open a harness prompt after the first prompt check and before the supervisor writes the text. Expect no text.
-- **DLV-19** Request delivery without input authorization. Open a harness prompt after the supervisor writes the text and before it writes `Enter`. Expect no `Enter`.
+- **DLV-18** Request delivery without input authorization. Open a harness prompt after the first prompt check and before the supervisor writes the text. Expect no text. Repeat with the agent state `unknown`.
+- **DLV-19** Request delivery without input authorization. Open a harness prompt after the supervisor writes the text and before it writes `Enter`. Expect no `Enter`. Repeat with the agent state `unknown`.
 - **DLV-20, DLV-21, DLV-22, DLV-42** Open a harness prompt after the text to stop delivery before `Enter`. Remove the harness prompt. Retry without input authorization with the previous text still in the input field. Expect only `Enter`.
 
   Repeat with an empty input field and a copy of the previous text in old output. Expect a new paste before `Enter`.
@@ -225,15 +228,3 @@ Line feed is `U+000A` and tab is `U+0009`.
 
   Examine the news quote and the status message. Expect only the line feed and the tab to remain from the control character groups. Expect `> ` before each line of the quote.
 - **DLV-40** Make a harness prompt show a command with a sequence of three backticks. Examine the command quote. Expect a delimiter of at least four backticks on each side.
-
-## 7. Open items
-
-### Claude Code prompt detection
-
-Claude Code shows some prompts only on its terminal screen.
-The shape of the input box and labels such as “Esc to cancel” help Mindhead identify the prompt.
-A change to the screen text or layout can hide the prompt from this check.
-
-- Option A. Keep the screen check and hold delivery when the screen does not give a clear answer.
-- Option B. Use explicit prompt events from the harness if those events cover all its prompts.
-- Recommendation. Select option A until explicit events cover all prompts.

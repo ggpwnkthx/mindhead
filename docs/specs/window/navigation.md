@@ -85,7 +85,7 @@ This specification does not include:
 | saved work | A snapshot that is in the mirror. |
 | archived mark | A stored value that puts a workspace out of use. An archived workspace cannot start. |
 | local storage | The browser storage that keeps values for a site after the window closes. |
-| not known | The result when the controller cannot tell if the engine did the command. |
+| not known | The result when the controller cannot tell if an operation occurred, or what the answer of an engine or an external system is. |
 | preview | The part of the window that shows a port of a workspace. |
 | page | The full contents of the window at one page address. |
 | view | A part of the page of an agent or a project that a person selects, for example the chat. |
@@ -97,6 +97,12 @@ This specification does not include:
 | task graph | The picture of the tasks of a project with their dependencies. |
 | notification | A message of the browser that the operating system shows outside the browser tab. |
 | setup command | The command of a project that prepares a new workspace before the agent starts. |
+| agent request | A request that an agent sends to the controller through the supervisor. |
+| public skill | A skill in a public repository. |
+| agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
+| test run | One execution of a test command in a workspace, with its result. |
+| screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
+| CSS pixel | The unit of length of the browser. Its size on the screen changes with the zoom. |
 
 ## 4. Concepts
 

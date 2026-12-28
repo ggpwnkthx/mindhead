@@ -30,8 +30,8 @@ These subjects are in other specifications:
 - workspace states and label permissions, in LFC-1 through LFC-4 and LFC-36 of Lifecycle
 - the full state and later updates, in CLS-1 and CLS-2 of Client state.
 
-The procedure to assess a skill is outside this specification.
-No specification gives that procedure.
+For the assessment of a skill, refer to SKL-27 through SKL-39 of Skills.
+For the values of the agent state, refer to AST-1 of Agent status.
 
 ## 3. Terms
 
@@ -90,6 +90,11 @@ No specification gives that procedure.
 | loopback address | The address of the local network interface in a network namespace. |
 | assessment | An examination of a public skill by a harness with a model, in temporary containers. |
 | label data | The description of a workspace and of its project in the label `mindhead.config` of the main container. |
+| engine command | One call of the engine program on a host. |
+| terminal screen | The copy of the terminal display that the server sends to the terminal view. |
+| base commit | The commit from which the branch of a workspace starts. |
+| agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
+| sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
 
 ## 4. Concepts
 
@@ -155,7 +160,7 @@ If the link is down, the supervisor waits for the owner to connect before it sen
 The agent can change the workspace status that the controller receives.
 The controller checks data types and ranges.
 It drops invalid entries. It also removes the control characters of DLV-38 of Delivery from status messages.
-The controller uses `none` for an unknown agent state.
+The controller uses `unknown` for an agent state that it does not know.
 It omits a port of `0` from the port list.
 
 ### Discovery and ownership

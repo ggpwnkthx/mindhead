@@ -26,7 +26,7 @@ This specification does not include:
 - the store, and the write of the removal record in one change. Refer to Store.
 - the automatic start of tasks in new workspaces. Refer to Supervision.
 - the transport of the data between a host and the controller. Refer to Transport.
-- the permission of a person to publish a branch. No specification includes it. CMP-3 of Components gives the route of the push.
+- the permission of a person to publish a branch. Refer to Git flow. CMP-3 of Components gives the route of the push.
 
 ## 3. Terms
 
@@ -80,6 +80,7 @@ This specification does not include:
 | origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
 | record | One item in the store, with a kind and an identifier. |
 | audit | The set of checks that the controller does on the containers of a workspace. |
+| data directory | The directory in which the controller keeps the mirrors. |
 
 ## 4. Concepts
 

@@ -59,6 +59,9 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | engine | Podman or Docker on a host. |
 | link | The data connection between the controller and one supervisor. |
 | removal record | The record that tells who removed a workspace, when, and where its saved work is. |
+| model service | A provider that runs models for a harness. |
+| publication request | The request of an agent to publish one commit to one branch. |
+| test command | The command of a project that starts its tests. |
 
 ## 4. Concepts
 

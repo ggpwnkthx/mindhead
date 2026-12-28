@@ -47,7 +47,6 @@ This specification does not include:
 | harness | The program that connects a model to its tools, for example Claude Code or Codex. |
 | home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
 | host | A machine on which workspaces run. It is the machine of the controller or a remote machine. |
-| HTTP | The Hypertext Transfer Protocol. |
 | image | The initial files for a container. |
 | login | A credential for an account, or a set of credential files for a project. |
 | MiB | A mebibyte, or 1048576 bytes. |
@@ -172,7 +171,7 @@ The controller can find some dangerous items without a model:
 - files with an executable mark, and programs that a name or the first bytes show
 - commands in `SKILL.md` that a harness runs before the model reads the text
 - the element `allowed-tools`, which lets the skill use tools without a question
-- hooks and plugins
+- harness hooks and plugins
 - characters that a person cannot see, for example `U+200B` and `U+202E`
 - the addresses in the files.
 
@@ -296,7 +295,7 @@ TST-18 and TST-19 of Tests give the end-to-end tests of the assessment container
 ### Text of a skill is data
 
 - **SKL-47** The controller must give text of a public skill to an orchestrator only as a quote with its repository.
-- **SKL-48** Mindhead must not start an operation because of the text of a skill or of a finding.
+- **SKL-48** The controller must not start an operation because of the text of a skill or of a finding.
 - **SKL-49** Each client must show a visible code for each character that a person cannot see.
 - **SKL-50** If the assessment is on, the controller must give an orchestrator the text only after a model read it.
 
