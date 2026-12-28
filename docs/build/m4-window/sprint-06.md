@@ -52,13 +52,16 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
   - `keepEvent` in `src/controller/search/kept-events.ts`: `keepEvent(store: Store, workspaceId: string, event: { kind: string; at: number; approximate?: boolean; data: object }): Promise<Outcome<null, "no_workspace">>`
   - `listActivity` in `src/controller/chat/activity-list.ts`: `listActivity(controller: Controller, params: { id: string; cursor?: string; before?: string; limit?: number }): Promise<Outcome<EventPage, ErrorCode>>`
 - Uses:
-  - `Store` in `src/controller/store/store.ts`: `interface Store { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly { parts: readonly string[]; value: T; revision: number }[]; transact(change: (tx: Transaction) => Outcome<true, string>): Promise<Outcome<Committed, string>> }` (M0-S2-T03)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M0-S4-T01)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>` (M4-S1-T07)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>` (M0-S3-T02)
   - `ErrorCode` in `src/shared/errors/error-codes.ts`: `type ErrorCode = keyof typeof ERROR_CODES` (M0-S4-T06)
+  - `activityEventKind` in `src/shared/records/kept.ts`: `const activityEventKind: RecordKind<ActivityEventRecord>` (M0-S3-T06c)
+  - `ActivityEventRecord` in `src/shared/records/kept.ts`: `type ActivityEventRecord = { workspaceId: string; number: number; type: string; at: number; by: RecordActor; data: Record<string, unknown> }` (M0-S3-T06c)
+  - `RecordActor` in `src/shared/records/common.ts`: `const RecordActor: z.ZodType<RecordActor>; type RecordActor = { kind: "person" | "agent" | "orchestrator" | "automatic"; workspaceId?: string; name?: string; via?: string }` (M0-S3-T02)
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
 
 **Goal.** The controller gives pages of the activity events that it keeps itself. The events come in T01b, and the window in T01c.
 
@@ -66,7 +69,7 @@ Expected: exit code 0 for each; the trace prints `0 requirements without a test`
 1. In `src/shared/activity.ts`, export `activityEventSchema`, a union on `kind` with the fields of table 1, and `ActivityEvent` and `EventPage`. Each event has `id`, `at`, `updatedAt?` and `approximate?`. Only the fields that table 1 calls possible are optional. `src/shared/api/types.ts` uses this schema for the row `ActivityEvent`.
 2. An `id` starts with the 13 digits of `at` and then `-c-<record number>` for an event of the controller, or `-r-<...>` for one of a harness record. Text order is thus time order. A cursor is `<13 digits of the change time>-<id or empty>`. The change time is `updatedAt` or `at`.
 3. Export `rewindCursor`, which gives a cursor `ms` earlier with an empty identifier, and `comparePosition`, which compares two of these texts.
-4. In `kept-events.ts`, export `keepEvent`. It adds one record of the kind `activityEvent` with the next number, `event.at` as its time and `event.data` with `approximate` as its data.
+4. In `kept-events.ts`, export `keepEvent`. It adds one record of `activityEventKind` with the next `number` of the workspace, `event.kind` as its `type`, `event.at` as `at`, and `event.data` with `approximate` as its `data`. The field `by` is the person for the kind `person`, else it comes from `event.data.by`: an agent, or `automatic` for Mindhead. An unknown workspace gives `no_workspace`.
 5. In `activity-list.ts`, export `listActivity`. It makes one event from each `activityEvent` record of the workspace. `coverage` is `messages`, and `why` is "Mindhead does not read the record of this harness yet."
 6. Without a cursor, give the newest `limit` events (default 100). With `cursor`, give the events whose change is after it, oldest first. With `before`, give the newest events before this identifier. `more` tells that others exist in this direction. Each page is in the order of time.
 7. Add the handler `activity.list` to `productHandlers`.
@@ -106,7 +109,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "no_marker">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `say` in `src/controller/delivery/say.ts`: `say(controller: Controller, workspaceId: string, text: string, authorization?: string): Promise<Outcome<Delivery, ErrorCode>>` (M3-S5-T01b)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>` (M4-S1-T01)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
+  - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
 
 **Goal.** The task prompt and each delivered message are activity events with their source.
 
@@ -120,8 +128,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CHT-49: each source has its kind` | `src/controller/chat/kept-messages.test.ts` | Deliver one text of a person with `agent.say`, one queue entry of a person and one news message to a stand-in supervisor. `activity.list` gives `person`, `person` and `message` with `by` `mindhead`, with their texts. |
-| `CHT-49: an uncertain delivery is not an event` | same | A supervisor that never answers gives the status `maybe` after the retries. `activity.list` has no event. |
+| `CHT-49: each source has its kind` | `src/controller/chat/kept-messages.test.ts` | Deliver one text of a person with `agent.say`, one queue entry of a person and one news message to a test supervisor that `connectSupervisor` linked to a workspace of `seedWorkspaces`. `activity.list` gives `person`, `person` and `message` with `by` `mindhead`, with their texts. |
+| `CHT-49: an uncertain delivery is not an event` | same | A test supervisor that never answers the delivery gives the status `maybe` after the retries. `activity.list` has no event. |
 | `CHT-49: the task prompt is the first event` | `tests/e2e/chat.test.ts` | A scripted workspace with the prompt `$ echo a`. The first event of `activity.list` has the kind `person` and this text. |
 
 **Acceptance**
@@ -212,7 +220,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `composer.tsx`, export `Composer` with a `DraftField`, the key `message:<workspace>` and the label "Message to <agent>". Enter sends, and Shift+Enter makes a new line. While `isComposing` of the key event is `true`, Enter does not send.
-2. If the agent is `idle`, the button "Send" sends `agent.say`. In each other state, and if the workspace does not run, the button is "Add to the queue" and sends `queue.add`. A second button "Send now" sends `queue.send` with `text`, if the workspace runs.
+2. If the agent is `idle`, the button "Send" sends `agent.say` with `id` and `text`. In each other state, and if the workspace does not run, the button is "Add to the queue" and sends `queue.add`. A second button "Send now" sends `queue.send` with `workspaceId` and `text`, if the workspace runs.
 3. In the states `waiting` and `unknown`, show "The text can answer a question of the harness." and the button "Send to this terminal". It sends `agent.say` with `force`, the identifier of the entry of `terminals` with the kind `agent`. No other button is there except "Add to the queue".
 4. Export `deliveryWords`: `sent` "Sent", `waits` "Waits at position <n>: <cause>", `started` "Started", `failed` "Not sent: <cause>", and `maybe` "Look at the terminal. It is not known if the text arrived." The composer shows them after each send.
 5. `ChatView` shows `Composer` below the rows. The text goes away only after a success, as `DraftField` does it.
@@ -266,7 +274,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `message-queue.tsx`, export `MessageQueueView`. It shows the objects `queueEntry` of the workspace by `position` with text, status in `deliveryWords`, and cause. `ChatView` shows it above the `Composer`, if there is an entry.
-2. Each entry has "Send now" (`queue.send` with `id`), "Up" and "Down" (`queue.move` with `to` and `revision`) and "Delete" (`queue.delete` with `revision`).
+2. Each entry has "Send now" (`queue.send` with `workspaceId` and `id`), "Up" and "Down" (`queue.move` with `to` and `revision`) and "Delete" (`queue.delete` with `revision`).
 3. "Edit" sends `queue.hold` with `on: true` and opens a text field with the text. "Save" sends `queue.update` with `revision` and `text`. "Save" and "Cancel" then send `queue.hold` with `on: false`. Two holds of the same entry never overlap in one window.
 4. "Pause" and "Continue" send `queue.pause`. "Delete all" sends `queue.clear` with the largest `revision` of the entries, and then offers "Put back", which sends `queue.putBack` with the `items` and the `order` of the answer.
 
@@ -416,12 +424,15 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<Outcome<true, "no_marker">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>` (M4-S1-T01)
 
 **Goal.** A page of the chat has the events of the record and of the controller, or tells why the record is absent.
 
 **Steps**
-1. In `listActivity`, send `activity.list` on the link of the workspace first, with `harness`, `cursor`, `before` and `limit`. The time limit is 3 seconds.
+1. In `listActivity`, send `activity.list` with `request` on the link that `linkOf` gives first, with `harness`, `cursor`, `before` and `limit`. The time limit is 3 seconds.
 2. For a success, join the two lists with `comparePosition`, keep `limit` events of the direction, and set `coverage: "full"`. `more` is `true` if one source has more or an event was left out. The cursor is the later one of the last event that the page has.
 3. For a stopped workspace, a `failure` or an `unknown`, give the events of the controller with `coverage: "messages"` and the cause in `why` (CHT-40). `no_reader` gives "Mindhead cannot read the record of this harness."
 4. Check each event of the supervisor with `activityEventSchema`, and leave out an incorrect one. Write their number to the log.
@@ -430,7 +441,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CHT-40: an unreadable record gives the messages of the controller` | `src/controller/chat/activity-list.test.ts` | The test supervisor gives `failure` with the cause `C`. The page has the coverage `messages`, `why` with `C`, and the event of the task prompt. |
+| `CHT-40: an unreadable record gives the messages of the controller` | `src/controller/chat/activity-list.test.ts` | A test supervisor that `connectSupervisor` linked to a workspace of `seedWorkspaces` answers `activity.list` with an error with the cause `C`. The page has the coverage `messages`, `why` with `C`, and the event of the task prompt. |
 | `CHT-35: two sources come in one sequence` | same | Three events of the record and two of the controller with mixed times give five events in the order of time and `full`. With `limit` 2, the page has the newest two and `more: true`. |
 | `CHT-40: a record without a read permission gives the cause` | `src/supervisor/chat/unreadable.test.ts` | Mode `000` for the record directory. `readActivity` gives `failure` with `not_readable` and not an empty page. The test is skipped with a message if the user is 0. |
 | `CHT-35: the terminal screen is not a source of the chat` | `tests/e2e/chat.test.ts` | The scripted harness runs `printf '$ echo false-step\n'`. The page has one `tool` with this command, and no event with the title `echo false-step`. The commands of the page are those of the record file. |
@@ -455,43 +466,49 @@ Expected: `6 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: CHT-35
 - Read: docs/specs/window/chat.md section 4 "The fields of an activity event"; docs/build/conventions.md section 10.1; docs/specs/product/definition.md table 5, row "Harness"
-- Files: change `scripts/dev/record-status-fixtures.ts`; create `src/supervisor/chat/fixtures/claude/conversation.jsonl`; create `src/supervisor/chat/fixtures/claude/tools.json`; change `src/controller/harnesses/claude-facts.json`; create `src/supervisor/chat/first-record-facts.test.ts`
-- Gives: none
+- Files: change `scripts/dev/record-status-fixtures.ts`; create `src/shared/record-facts.json`; create `src/shared/record-facts.ts`; create `src/shared/fixtures/first-record/conversation.jsonl`; create `src/shared/fixtures/first-record/tools.json`; create `src/shared/record-facts.test.ts`
+- Gives:
+  - `RecordFactName` in `src/shared/record-facts.ts`: `type RecordFactName // the union of the names below "values" of record-facts.json, for example "recordTime"`
+  - `recordFacts` in `src/shared/record-facts.ts`: `const recordFacts: { version: string; values: Record<RecordFactName, unknown> }`
+  - `recordFact` in `src/shared/record-facts.ts`: `recordFact<T>(name: RecordFactName, schema: z.ZodType<T>): T`
 - Uses:
-  - `claudeFacts` in `src/controller/harnesses/claude-facts.ts`: `const claudeFacts: { version: string; readAt: string; values: Record<string, { value: unknown; source: "help" | "run" | "documentation" }> }` (M3-S6-T01)
+  - `claudeFacts` in `src/controller/harnesses/claude-facts.ts`: `const claudeFacts: { version: string; readAt: string; values: Record<ClaudeFactName, { value: unknown; source: "help" | "run" | "documentation" }> }` (M3-S6-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `claudeFact` in `src/controller/harnesses/claude-facts.ts`: `claudeFact<T>(name: ClaudeFactName, schema: z.ZodType<T>): T` (M3-S6-T01)
 
-**Goal.** A real record of the harness of the first complete case is a fixture, and the facts file has the names of its fields and tools. T05b makes the reader from them.
+**Goal.** A real record of the harness of the first complete case is a fixture, and one file has the names of its fields and tools. The supervisor cannot import a file of `src/controller/`, thus this file is in `src/shared/`. T05b makes the reader from it.
 
 **Steps**
 1. In `scripts/dev/record-status-fixtures.ts`, add the option `--chat` after the harness. It uses the same test container, provider stand-in and version as the script without the option, and makes no status fixture.
 2. Run one conversation with two turns. The stand-in answers with a text, then with one tool call for each tool that it finds in the `tools` list of the first request, then with a text. One tool call fails, because its file is absent.
 3. Write the names, the descriptions and the input schemas of that `tools` list to `tools.json`. Copy the conversation record from the directory of the fact `transcripts` to `conversation.jsonl`. Replace each identifier of an account and each path outside `/workspace` by a fixed text.
-4. Read the record line by line. Add to `values` of `claude-facts.json`, with the source `run`: `recordLineType`, `recordTime`, `recordMessage`, `recordRole`, `recordContent`, `recordPartType`, `recordText`, `recordToolCall`, `recordToolId`, `recordToolName`, `recordToolInput`, `recordToolResult`, `recordResultOf`, `recordResultError`, `recordHelperMark` and `recordThoughts`.
+4. Read the record line by line. Write into `values` of `record-facts.json`, with the `version` of `claudeFacts`: `recordLineType`, `recordTime`, `recordMessage`, `recordRole`, `recordContent`, `recordPartType`, `recordText`, `recordToolCall`, `recordToolId`, `recordToolName`, `recordToolInput`, `recordToolResult`, `recordResultOf`, `recordResultError`, `recordHelperMark` and `recordThoughts`.
 5. Add `toolTypes`, from each name of `tools.json` to one of `command`, `read`, `edit`, `search`, `web`, `helper` and `plan`. Decide from the description. Leave a tool out that fits none. Add `editFields` with the names of the old and the new text in the tool that changes a part of a file.
 6. Add `titleFields`, from each name to the field of its input schema that names its object, for example the command, the path or the address.
 7. If the record has no field for one of these names, set its value to `null`, and write in `docs/build/questions.md` which one and what the record has in its place. Do not write a value from memory.
+8. Add `directory` with the value of the fact `transcripts`. In `record-facts.ts`, parse the JSON file with a strict `zod` schema at the load, and export `RecordFactName`, `recordFacts` and `recordFact`, which parses one value with the given schema and throws a `Bug` with the name if it fails.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CHT-35: each fact about the record is in the real record` | `src/supervisor/chat/first-record-facts.test.ts` | For each fact of step 3 that is not `null`, at least one line of `conversation.jsonl` has this name as a key or as the value of a type. |
+| `CHT-35: each fact about the record is in the real record` | `src/shared/record-facts.test.ts` | For each fact of step 4 that is not `null`, at least one line of `conversation.jsonl` has this name as a key or as the value of a type. |
 | `CHT-35: each tool type names a real tool` | same | Each key of `toolTypes` is a name in `tools.json`, and each value is one of the seven types. Each value of `titleFields` is a field in the input schema of its tool in `tools.json`. |
 | `CHT-35: the fixture has no private text` | same | `conversation.jsonl` and `tools.json` contain no text that matches `sk-[A-Za-z0-9-]{8,}`, no `@` with a host name, and no path that starts with `/home/` other than `/home/agent/`. |
 
 **Acceptance**
 
 ```sh
-bun test src/supervisor/chat/first-record-facts.test.ts
-bun scripts/dev/record-status-fixtures.ts claude --chat
+bun test src/shared/record-facts.test.ts
+MINDHEAD_ALLOW_PUBLIC=1 bun scripts/dev/record-status-fixtures.ts claude --chat
 bun run check
 ```
 
 Expected: `3 pass`, `0 fail`; exit code 0, and `conversation.jsonl` and `tools.json` are there; exit code 0.
 
 **Done when**
-- [ ] Each value has the source `run`, and `claudeFacts` parses the file.
+- [ ] Each value of `record-facts.json` except `directory` comes from the fixture, and `directory` is equal to the fact `transcripts` of `claude-facts.json`.
+- [ ] `claude-facts.json` is unchanged.
 
 **Common mistakes.** The format is private to the harness and changes with its version. This card needs `podman` and the npm registry, but no account and no model service.
 
@@ -504,28 +521,30 @@ Expected: `3 pass`, `0 fail`; exit code 0, and `conversation.jsonl` and `tools.j
 - Read: docs/specs/window/chat.md section 4 "The fields of an activity event" with table 1; docs/build/conventions.md section 10.1
 - Files: create `src/supervisor/chat/first-record.ts`; change `src/supervisor/chat/record-reader.ts`; create `src/supervisor/chat/first-record.test.ts`
 - Gives:
-  - `firstRecordReader` in `src/supervisor/chat/first-record.ts`: `firstRecordReader(facts: typeof claudeFacts): ChatRecordReader`
+  - `firstRecordReader` in `src/supervisor/chat/first-record.ts`: `firstRecordReader(facts: typeof recordFacts): ChatRecordReader`
 - Uses:
-  - `claudeFacts` in `src/controller/harnesses/claude-facts.ts`: `const claudeFacts: { version: string; readAt: string; values: Record<string, { value: unknown; source: "help" | "run" | "documentation" }> }` (M3-S6-T01)
   - `ChatRecordReader` in `src/supervisor/chat/record-reader.ts`: `interface ChatRecordReader { id: string; directory: string; pattern: string; read(line: Record<string, unknown>): RecordItem[] }` (M4-S6-T04)
   - `RECORD_READERS` in `src/supervisor/chat/record-reader.ts`: `const RECORD_READERS: Map<string, ChatRecordReader>` (M4-S6-T04)
   - `RecordItem` in `src/supervisor/chat/record-reader.ts`: `type RecordItem = { event: Omit<ActivityEvent, "id">; call?: string } | { resultOf: string; ok: boolean; output: string; at: number }` (M4-S6-T04)
   - `readActivity` in `src/supervisor/chat/activity.ts`: `readActivity(request: { harness: string; cursor?: string; before?: string; limit: number }, home: string): Promise<Outcome<EventPage, "no_reader" | "not_readable">>` (M4-S6-T04)
+  - `recordFacts` in `src/shared/record-facts.ts`: `const recordFacts: { version: string; values: Record<RecordFactName, unknown> }` (M4-S6-T05)
+  - `recordFact` in `src/shared/record-facts.ts`: `recordFact<T>(name: RecordFactName, schema: z.ZodType<T>): T` (M4-S6-T05)
+  - `RecordFactName` in `src/shared/record-facts.ts`: `type RecordFactName // the union of the names below "values" of record-facts.json, for example "recordTime"` (M4-S6-T05)
 
 **Goal.** The conversation of the harness of the first complete case becomes activity events with the types of tool calls.
 
 **Steps**
-1. In `first-record.ts`, export `firstRecordReader`. It takes each field name from the facts of M4-S6-T05. Check the type of each value with `zod` before its use. An absent or different field gives no event, never an exception and never a success.
+1. In `first-record.ts`, export `firstRecordReader`. It takes each field name from `recordFacts`. Check the type of each value with `zod` before its use. An absent or different field gives no event, never an exception and never a success.
 2. A text of the role of the model gives `agent`, a text of the role of the person gives `person`. A part with thoughts gives nothing. A line with the helper mark gives nothing: the tool call that started the helper shows its task and its result.
 3. A tool call gives `tool` with `name`, `input` as JSON text, and the type of `toolTypes`, or `other`. A tool result gives the local result parser. `ok` is `false` only if the error field is `true`.
-4. `title` is the text of the input field that `titleFields` gives for the tool, else the name. For the type `edit`, make `added`, `removed` and `diff` from the old and the new text of the input, whose field names are in the schema of `tools.json`. The fact `editFields` has the two names.
-5. In `record-reader.ts`, register the reader in `RECORD_READERS` with the identifier `claude`, the directory of the fact `transcripts` and the pattern `**/*.jsonl`.
+4. `title` is the text of the input field that `titleFields` gives for the tool, else the name. For the type `edit`, make `added`, `removed` and `diff` from the old and the new text of the input, whose field names are in the fact `editFields`.
+5. In `record-reader.ts`, register the reader in `RECORD_READERS` with the identifier `claude`, the directory of the fact `directory` and the pattern `**/*.jsonl`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CHT-35: the record gives the messages and the steps in sequence` | `src/supervisor/chat/first-record.test.ts` | `readActivity` over a home directory with `conversation.jsonl` gives the two prompts, the two texts and one `tool` for each tool call, in the sequence and with the times of the lines. |
+| `CHT-35: the record gives the messages and the steps in sequence` | `src/supervisor/chat/first-record.test.ts` | `readActivity` over a home directory with `src/shared/fixtures/first-record/conversation.jsonl` gives the two prompts, the two texts and one `tool` for each tool call, in the sequence and with the times of the lines. |
 | `CHT-41: each result goes to its call` | same | Put the results of three calls into the opposite sequence. Each `tool` has the `output` of its own identifier. The call that failed has `ok` `false`. |
 | `CHT-37: an unknown type and an unknown part do not stop the reader` | same | Add a line of the type `zz` and a part of the type `zz` between two messages. The events are the same as without them. |
 | `CHT-35: thoughts and the steps of a helper are not in the chat` | same | Add a part with thoughts and a copy of a line with the helper mark. The events are the same as without them. |

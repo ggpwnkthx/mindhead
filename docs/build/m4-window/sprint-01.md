@@ -52,24 +52,33 @@ Expected: exit code 0 for each; the two traces print `0 requirements without a t
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>`
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }`
   - `TestServer` in `src/testing/test-server.ts`: `type TestServer = { address: string; token: string; clock: TestClock; controller: Controller; engine: FakeEngine; call(method: string, params?: object, headers?: object): Promise<{ status: number; body: unknown }>; stop(): Promise<void> }`
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>`
+  - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>`
 - Uses:
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `systemIdSource` in `src/shared/id-source.ts`: `const systemIdSource: IdSource` (M0-S1-T08)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
+  - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; connect(workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>; stop(): Promise<void> }` (M3-S1-T08b)
+  - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, ids: IdSource, record: Omit<ProjectRecord, "id">): Promise<Outcome<ProjectRecord, StoreRefusal | "no_free_identifier">>` (M0-S3-T03)
+  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, ids: IdSource, record: unknown): Promise<Outcome<WorkspaceRecord, StoreRefusal | "host_absent" | "project_absent" | "no_free_identifier">>` (M0-S3-T03)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
+  - `linkOf` in `src/controller/components/workspace-access.ts`: `linkOf(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
 
 **Goal.** The kinds of the state have one list, and a test starts the real server in one line. The state connection follows in T01b and T01c.
 
 **Steps**
 1. In `src/shared/api/state.ts`, export `STATE_KINDS` with `server`, `host`, `project`, `workspace`, `task`, `queueEntry`, `inboxEntry`, `seenMark`, `reviewNote`, `pullRequest`, `publicationRequest`, `removal`, `forward`, `preview`, `device`, `login`, `provider`, `secret`, `usage` and the names of step 2.
-2. Add `harness`, `model`, `skill`, `skillRepository`, `skillDecision`, `template`, `savedCommand`, `schedule`, `scheduleRun`, `setting` and `badRecord` to the end of the list. Export `type StateKind = (typeof STATE_KINDS)[number]`, `StateObjects` and `StateSource`.
+2. Add `harness`, `model`, `skill`, `skillRepository`, `skillDecision`, `template`, `savedCommand`, `schedule`, `scheduleRun`, `setting`, `badRecord`, `problem` and `queues` to the end of the list. The last two are lists that M3 put into the method `state`; they are an addition to the specification. Export `type StateKind = (typeof STATE_KINDS)[number]`, `StateObjects` and `StateSource`.
 3. In `src/server/serve.ts`, add the options `stateSource`, `handlers` and `versions` to `serveController`. Entries of `handlers` replace the entries of `productHandlers(controller)` with the same name. The two others have no effect until T01c and M4-S1-T03.
 4. In `test-server.ts`, export `startTestServer`. It makes a directory below `os.tmpdir()` as `MINDHEAD_HOME`, a `podman` stand-in with `makeFakeEngine`, whose directory is first in `PATH`, and a `TestClock` that starts at 1800000000000. It calls `startController` with them and `systemIdSource`, then `serveController` with port 0 and the `parts`.
 5. `TestServer.call` sends `POST /api/<method>` with the token, `Mindhead-Version: 1` and, for a class other than `read`, a new operation identifier of `newOperationId`. `headers` replaces a header, and the value `""` leaves it out.
 6. `stop` ends the server, the controller and the stand-in, and deletes the directory. With `clock: "system"`, the controller gets `systemClock`, and `TestServer.clock` is not used.
+7. Export `seedWorkspaces`. It makes one project `demo` with `createProjectRecord` and, for each name, a workspace with `createWorkspaceRecord`, with the state `stopped` on the host `local`. The other fields of the records are those of `seed` in `src/testing/test-controller.ts`. The controller made the host `local` at its start.
+8. Export `connectSupervisor`. `startTestServer` gives `startController` a function that opens a link: it looks for the test supervisor of the workspace in a map, and gives a `failure` without one. `connectSupervisor` writes `supervisor` into this map and returns the result of `controller.lifecycle.links.connect(workspaceId)`, as `connect` of `src/testing/test-controller.ts` does it.
 
 **Tests**
 
@@ -78,6 +87,7 @@ Expected: exit code 0 for each; the two traces print `0 requirements without a t
 | `the test server answers a call with the real handlers` | `src/testing/test-server.test.ts` | `call("state")` gives 200 and a `result` with `revision`. `call("state", {}, { Authorization: "" })` gives 401. |
 | `a part replaces a handler` | same | With a handler for `state` in `parts.handlers` that returns `failure("engine-refused", "no")`, `call("state")` gives 500 and the code `engine-refused`. |
 | `the test server leaves nothing` | same | After `stop`, the directory of `controller.directories` does not exist, and a connection to `address` is refused. |
+| `a test makes workspaces and links them to a test supervisor` | same | `seedWorkspaces(server, ["w1", "w2"])` gives two identifiers, and `call("state")` has the project `demo` and the two workspaces. After `connectSupervisor` for the first one with a supervisor of `startTestSupervisor(defaultScript())`, `linkOf` gives `success` for it and `failure` for the second. |
 
 **Acceptance**
 
@@ -86,7 +96,7 @@ bun test src/testing/test-server.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] Each later server test starts the server with `startTestServer` and not in a different way.
@@ -110,28 +120,29 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `onCommit` in `src/controller/store/store.ts`: `onCommit(store: Store, run: () => void): () => void`
   - `onStateChange` in `src/controller/server-interface/state.ts`: `onStateChange(controller: Controller, run: () => void): () => void`
 - Uses:
-  - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: AgentStatus) => void): () => void` (M3-S4-T07)
-  - `createHostRecord` in `src/controller/data-model/create.ts`: `createHostRecord(store: Store, input: HostInput): Promise<Outcome<{ hostId: string }, string>>` (M0-S3-T02)
-  - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, input: ProjectInput): Promise<Outcome<{ projectId: string }, string>>` (M0-S3-T03)
-  - `createWorkspaceRecord` in `src/controller/data-model/create.ts`: `createWorkspaceRecord(store: Store, input: WorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>` (M0-S3-T02)
+  - `subscribe` in `src/controller/agent-status/receive.ts`: `subscribe(listener: (workspaceId: string, status: ReceivedStatus) => void): () => void` (M3-S4-T07)
   - `STATE_KINDS` in `src/shared/api/state.ts`: `const STATE_KINDS: readonly StateKind[]` (M4-S1-T01)
-  - `renameWorkspace` in `src/controller/data-model/create.ts`: `renameWorkspace(store: Store, workspaceId: string, name: string): Promise<Outcome<true, string>>` (M0-S3-T03)
+  - `renameWorkspace` in `src/controller/data-model/create.ts`: `renameWorkspace(store: Store, id: string, name: string): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T03)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `ProblemRow` in `src/shared/api/state.ts`: `type ProblemRow = { kind: string; workspaceId?: string; what?: string; cause: string; next?: string; at: number }` (M3-S15-T09)
 
 **Goal.** The controller gives all objects of its state in one form and tells when one of them can be different.
 
 **Steps**
-1. In `src/controller/server-interface/state.ts`, export `STATE_READERS`. Move the code that reads hosts, projects, workspaces and seen marks for the method `state` into the readers `host`, `project`, `workspace` and `seenMark`. A seen mark gets `id` with the workspace identifier. Each other kind that has no code yet gives `[]`.
-2. In `src/shared/api/state.ts`, change `objects` in the result of the method `state` to one list for each kind of `STATE_KINDS`.
-3. In `src/controller/store/store.ts`, export `onCommit`. It calls `run` one time after each successful `transact` and returns a function that ends this.
+1. In `src/controller/server-interface/state.ts`, export `STATE_READERS`. Move the code that makes each list of the method `state` into the reader of its kind: `host`, `project`, `workspace`, `seenMark`, and the lists of M3 `harness`, `login`, `queueEntry`, `queues` and `problem`. Change no field that an object has already. Each other kind has no code yet and gives `[]`.
+2. Each object needs a field `id`. A seen mark and an entry of `queues` get the workspace identifier. A harness without one gets its name. A problem gets `<kind>:<workspaceId>:<what>`, with an empty text for an absent field.
+3. In `src/controller/store/store.ts`, export `onCommit`. It calls `run` one time after each successful write, thus after a `put` and after a `transact`, and returns a function that ends this. A `put` that uses `transact` inside gives one call, not two.
 4. In `src/controller/server-interface/state.ts`, export `controllerStateSource`. `read` calls each reader.
 5. Export `onStateChange` and use it for the source’s `onChange`. It calls `run` after `onCommit`, after `subscribe` for an agent status, and each 1000 ms through `controller.clock`, because host and link values are only in memory. The caller compares the objects, thus a call without a difference has no effect.
+6. In `src/shared/api/state.ts`, change `objects` in the result of the method `state` to one list for each kind of `STATE_KINDS`. The schema of a list keeps the fields that it does not know.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-23: the state has one list for each kind` | `src/controller/server-interface/state.test.ts` | With one host, one project and one workspace in the store, the keys of `objects` of the method `state` are exactly `STATE_KINDS`. `host`, `project` and `workspace` have one object with the identifier of the record, and `task` is `[]`. |
-| `API-23: a commit tells the listener of the state source` | same | Subscribe with `onStateChange` and count calls. One `renameWorkspace` gives 1 call. After the unsubscribe function, a second one gives no more calls. |
+| `API-23: the state has one list for each kind` | `src/controller/server-interface/state.test.ts` | After `seedWorkspaces` with one name, the keys of `objects` of the method `state` are exactly `STATE_KINDS`. `host` (the host `local`), `project` and `workspace` have one object with the identifier of the record, and `task` is `[]`. |
+| `API-23: a commit tells the listener of the state source` | same | After `seedWorkspaces`, subscribe with `onStateChange` and count calls. One `renameWorkspace` gives 1 call. After the unsubscribe function, a second one gives no more calls. |
 | `API-23: a live value without a commit tells the listener in one second` | same | Without a commit, `clock.advance(1000)` gives exactly 1 call. |
 
 **Acceptance**
@@ -141,7 +152,7 @@ bun test src/controller/server-interface/state.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `8 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `StateObjects` has a list for each kind, also for a kind without an object.
@@ -169,7 +180,14 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `state` in `src/shared/api/state.ts`: `state({}): { revision: string; objects: StateObjects }`
 - Uses:
   - `StateObjects` in `src/shared/api/state.ts`: `type StateObjects = Record<StateKind, { id: string }[]>` (M4-S1-T01)
-  - `renameWorkspace` in `src/controller/data-model/create.ts`: `renameWorkspace(store: Store, workspaceId: string, name: string): Promise<Outcome<true, string>>` (M0-S3-T03)
+  - `renameWorkspace` in `src/controller/data-model/create.ts`: `renameWorkspace(store: Store, id: string, name: string): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T03)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `createProjectRecord` in `src/controller/data-model/create.ts`: `createProjectRecord(store: Store, ids: IdSource, record: Omit<ProjectRecord, "id">): Promise<Outcome<ProjectRecord, StoreRefusal | "no_free_identifier">>` (M0-S3-T03)
+  - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02b)
+  - `Store.put` in `src/controller/store/store.ts`: `put<T>(kind: RecordKind<T>, value: T): Promise<Outcome<number, StoreRefusal>>` (M0-S2-T01b)
+  - `Store.transact` in `src/controller/store/store.ts`: `transact<R extends string>(change: (tx: Transaction) => Outcome<true, R>, options?: { requested: boolean }): Promise<Outcome<Committed, StoreRefusal | R>>` (M0-S2-T04)
+  - `Transaction` in `src/controller/store/store.ts`: `interface Transaction { get<T>(kind: RecordKind<T>, parts: readonly string[]): Found<T>; list<T>(kind: RecordKind<T>): readonly StoredRecord<T>[]; put<T>(kind: RecordKind<T>, value: T): void; delete(key: RecordKey): void }` (M0-S2-T03)
+  - `SocketRoute` in `src/server/sockets.ts`: `type SocketRoute = { open(socket: ServerSocket, query: URLSearchParams): void; message(socket: ServerSocket, data: string | Uint8Array): void; close(socket: ServerSocket): void }` (M3-S1-T07)
 
 **Goal.** A client that opens `/ws/events` gets all objects, and then one update for each change. This is the thin slice of the sprint.
 
@@ -186,10 +204,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-23: a new connection gets all objects with a revision` | `src/server/state-feed.test.ts` | With one host, one project and one workspace in the store, the first `state` message has the three objects, and its revision matches `^[a-z0-9]{8}\.1$`. |
-| `API-23: an update has the identifier and the action of each object` | same | Add, rename and delete a project record, with `clock.advance(50)` after each. The three updates have one change each with `add`, `replace` and `delete`, the kind `project` and its identifier, and each `from` is the revision before it. |
+| `API-23: a new connection gets all objects with a revision` | `src/server/state-feed.test.ts` | After `seedWorkspaces` with one name, the first `state` message has the three objects, and its revision matches `^[a-z0-9]{8}\.1$`. |
+| `API-23: an update has the identifier and the action of each object` | same | Add a project record with `createProjectRecord`, rename it with `store.put(projectKind, ...)`, and delete it with `delete` in `store.transact`, with `clock.advance(50)` after each. The three updates have one change each with `add`, `replace` and `delete`, the kind `project` and its identifier, and each `from` is the revision before it. |
 | `API-23: a change without a difference sends nothing` | same | A `stateSource` of the test calls its listener with equal objects. After `clock.advance(1000)`, `messages` has only the full state. |
-| `API-23: an update names only the object that changed` | same | With two workspaces, `renameWorkspace` for one gives exactly one change with its identifier. |
+| `API-23: an update names only the object that changed` | same | After `seedWorkspaces` with two names, `renameWorkspace` for one gives exactly one change with its identifier. |
 
 **Acceptance**
 
@@ -223,6 +241,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `eventsRoute` in `src/server/state-feed.ts`: `eventsRoute(feed: StateFeed, clock: Clock): SocketRoute` (M4-S1-T01c)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `EventsProbe` in `src/testing/test-server.ts`: `type EventsProbe = { messages: ServerMessage[]; next(): Promise<ServerMessage>; closed: Promise<number>; close(): void }` (M4-S1-T01c)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `renameWorkspace` in `src/controller/data-model/create.ts`: `renameWorkspace(store: Store, id: string, name: string): Promise<Outcome<Committed, StoreRefusal | "absent">>` (M0-S3-T03)
 
 **Goal.** A client that lost its connection tells its last revision and gets only what it missed, or the full state when the history is different.
 
@@ -241,7 +261,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `API-22: a copy without data tells that it has no revision` | `src/shared/api/state-copy.test.ts` | `new StateCopy().follow()` is `{type:"follow",revision:null}`. After a full state with revision `h.4`, it is `h.4`. |
 | `API-26: an announcement does not change the revision` | same | Give a full state, an update, an `announce` with `x` and the next update. `accept` gives `applied`, `applied`, `announce` with the text `x`, `applied`, and `revision` is that of the last update. |
-| `API-22 API-24: a client that comes back gets a recovery point and only the changes` | `src/server/state-feed.test.ts` | Close the connection, rename two projects with `clock.advance(50)` after each, and connect with the last revision. The first message is the recovery point, the next two messages are updates with one change each, and the `revision` of the second is that of the recovery point. |
+| `API-22 API-24: a client that comes back gets a recovery point and only the changes` | `src/server/state-feed.test.ts` | Close the connection, rename the two workspaces of `seedWorkspaces` with `renameWorkspace` and `clock.advance(50)` after each, and connect with the last revision. The first message is the recovery point, the next two messages are updates with one change each, and the `revision` of the second is that of the recovery point. |
 | `API-24: a client that is current gets the recovery point and no objects` | same | Connect with the present revision. After `clock.advance(1000)`, `messages` has only the recovery point. After a rename and `advance(50)`, it has one update more. |
 | `API-25: a new history gives a full state for an equal number` | same | Keep the revision `<h1>.3` of a first `StateFeed`. Make a second one for the same source and make changes until its number is 3. `since("<h1>.3")` of the second gives one message with `objects`. |
 
@@ -276,13 +296,17 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `checkVersion` in `src/server/hello.ts`: `checkVersion(value: string | null, versions: readonly number[]): Outcome<number, "version-not-supported">`
   - `answerHello` in `src/server/hello.ts`: `answerHello(body: { versions: number[] }, versions: readonly number[], request: string): Response`
   - `src/server/hello.ts`: `POST /api/hello returns result with version, versions, product and demo`
+  - `CallDeps` in `src/server/calls.ts`: `type CallDeps = { token: TokenState; target: CallTarget; ids: IdSource; logger: Logger; codes: SignInCodes; versions: readonly number[] }`
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget; addresses?: AddressList; sockets?: SocketRoutes; versions?: readonly number[] }`
 - Uses:
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { token: TokenState; target: CallTarget; clock: Clock; ids: IdSource; logger: Logger }): Promise<Response>` (M3-S1-T03)
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
   - `ApiError` in `src/shared/api/errors.ts`: `type ApiError = { what: string; cause: string; next: string; code: ErrorCode; outcome: "failure" | "not known"; request: string; external?: string; details?: Record<string, unknown> }` (M3-S1-T04)
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; stateSource?: StateSource; handlers?: Map<string, Handler>; versions?: readonly number[] }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S1-T01)
+  - `CallDeps` in `src/server/calls.ts`: `type CallDeps = { token: TokenState; target: CallTarget; ids: IdSource; logger: Logger; codes: SignInCodes }` (M3-S1-T06)
+  - `ServerOptions` in `src/server/server.ts`: `type ServerOptions = { address?: string; port?: number; encryptedRoute?: boolean; clock: Clock; ids: IdSource; logger: Logger; token?: TokenState; target?: CallTarget; addresses?: AddressList; sockets?: SocketRoutes }` (M3-S1-T07)
 
 **Goal.** The server selects one API version with `POST /api/hello`, and it refuses each later request that does not name a version of the server. The client of the command line follows in T03b.
 
@@ -292,7 +316,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 3. In `hello.ts`, export `answerHello` for `POST /api/hello`. The answer has `result` with `version`, `versions`, `product` (`PRODUCT_VERSION`) and `demo: false`. Without a common version, answer with the status 409, the code `version-not-supported` and `details: { versions }`.
 4. Export `checkVersion`. A text that is not a number of `versions`, and `null`, give `version-not-supported`.
 5. In `handleCall` and before the upgrade of each WebSocket in `server.ts`, call `checkVersion` with the header `Mindhead-Version` or the parameter `version` of the address. A failure gives the same 409 answer. `hello` and `login.code` need no version, but they need the token. `POST /login` needs neither.
-6. Give `startServer` the option `versions`, with `API_VERSIONS` as the default. `serveController` passes its option `versions` on.
+6. Add the field `versions` to `ServerOptions`, with `API_VERSIONS` as the default, and to `CallDeps`. `startServer` gives it to `handleCall`, and `serveController` passes its option `versions` on.
 7. A request body can have the field `needs`, a list of texts with the mandatory functions of the client (addition to the specification: API-21 gives no field for them). If `refusedNeeds` gives a name, answer with 400, `parameter-not-valid` and `details: { name: "needs", functions }` before the operation starts. Remove `needs` from the parameters. Ignore each other unknown field.
 
 **Tests**
@@ -376,10 +400,14 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `readBody` in `src/server/limits.ts`: `readBody(request: Request, limit: number): Promise<Outcome<Uint8Array, "too_large">>`
   - `CallRate` in `src/server/limits.ts`: `class CallRate { constructor(clock: Clock); take(client: string): { ok: true } | { ok: false; retryAfterSeconds: number } }`
   - `sendLimited` in `src/server/limits.ts`: `sendLimited(socket: ServerWebSocket<unknown>, message: string | Uint8Array): boolean`
+  - `CallDeps` in `src/server/calls.ts`: `type CallDeps = { token: TokenState; target: CallTarget; ids: IdSource; logger: Logger; codes: SignInCodes; versions: readonly number[]; rate: CallRate }`
 - Uses:
-  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { token: TokenState; target: CallTarget; clock: Clock; ids: IdSource; logger: Logger }): Promise<Response>` (M3-S1-T03)
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
+  - `CallDeps` in `src/server/calls.ts`: `type CallDeps = { token: TokenState; target: CallTarget; ids: IdSource; logger: Logger; codes: SignInCodes; versions: readonly number[] }` (M4-S1-T03)
+  - `ServerSocket` in `src/server/sockets.ts`: `type ServerSocket = { send(data: string | Uint8Array): void; close(code: number, reason: string): void }` (M3-S1-T07)
+  - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
 
 **Goal.** One client that sends or keeps too much is refused, and all other clients continue.
 
@@ -387,10 +415,10 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 1. In `limits.ts`, export `BODY_LIMIT_BYTES` (`// API-31`), `MESSAGE_LIMIT_BYTES` and `BACKLOG_LIMIT_BYTES` (`// API-32`), `CALLS_PER_SECOND = 120 // API-33` and `RATE_WINDOW_MS = 1000 // API-33`.
 2. Export `readBody`. It reads the stream in parts, counts the bytes and stops at the first byte above the limit. It does not trust `Content-Length`.
 3. Export `CallRate`. It counts the calls of one client identifier in the last `RATE_WINDOW_MS`. It removes a client when its window ends, so that its memory has a limit.
-4. In `handleCall`, first use `CallRate` with the header `Mindhead-Client` after the token check, and answer 429 with `rate-limit` and the header `Retry-After` in full seconds, at least 1.
+4. Add the field `rate` to `CallDeps`: `startServer` makes one `CallRate` with its `clock`. In `handleCall`, first use it with the header `Mindhead-Client` after the token check, and answer 429 with `rate-limit` and the header `Retry-After` in full seconds, at least 1.
 5. Then use `readBody` with `BODY_LIMIT_BYTES` and answer 413 with `body-too-large`. Set `maxRequestBodySize` of `Bun.serve` to 134217728, so that this code decides.
 6. In `sockets.ts`, close a WebSocket with the code 1009 when a message is above `MESSAGE_LIMIT_BYTES`. Set `maxPayloadLength` of `Bun.serve` to 8388608 for the same reason.
-7. Export `sendLimited`. If the waiting bytes (`getBufferedAmount()`) plus the message are above `BACKLOG_LIMIT_BYTES`, it closes the socket with the code 1013 and gives `false`. Set `backpressureLimit` of `Bun.serve` to 67108864. Each send of `src/server/` to a WebSocket goes through it.
+7. Export `sendLimited`. If the waiting bytes (`getBufferedAmount()`) plus the message are above `BACKLOG_LIMIT_BYTES`, it closes the socket with the code 1013 and gives `false`. Set `backpressureLimit` of `Bun.serve` to 67108864. The function `send` of the `ServerSocket` that `sockets.ts` gives to each route calls it, so that no route changes.
 
 **Tests**
 
@@ -429,9 +457,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `deleteOldOperations` in `src/controller/server-interface/changes.ts`: `deleteOldOperations(store: Store, now: number): Promise<Outcome<number, string>>`
 - Uses:
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
-  - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<OperationRecord>` (M0-S2-T11)
-  - `runChange` in `src/controller/server-interface/changes.ts`: `runChange(store: Store, clock: Clock, method: string, params: unknown, context: CallContext, handler: Handler): Promise<Outcome<unknown, ErrorCode>>` (M3-S1-T08)
+  - `OPERATION` in `src/shared/records/operation.ts`: `const OPERATION: RecordKind<StoredOperation>` (M0-S2-T11)
+  - `runChange` in `src/controller/server-interface/changes.ts`: `runChange(controller: Controller, method: string, params: unknown, context: CallContext, handler: Handler): Promise<Outcome<unknown, ErrorCode>>` (M3-S1-T08)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
+  - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
+  - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; connect(workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>; stop(): Promise<void> }` (M3-S1-T08b)
+  - `createCallTarget` in `src/controller/server-interface/call-target.ts`: `createCallTarget(controller: Controller, handlers: Map<string, Handler>): CallTarget` (M3-S1-T08)
+  - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
+  - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
 **Goal.** One change has one identifier for all its tries. The controller keeps the result of an identifier for 30 days and refuses an identifier outside its time.
 
@@ -440,7 +473,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. Export `ChangeCall`. Each `run` calls `send` with the same identifier. After `success` or `failure`, a later `run` returns that result and sends nothing. After `unknown`, it sends again. Two `run` at the same time share one `send`.
 3. In `changes.ts`, export `OPERATION_KEEP_MS` (`// API-47`) and `OPERATION_FUTURE_MS = 300000 // API-48`.
 4. Export `checkOperationTime`. An age of `OPERATION_KEEP_MS` or more, and a time that is `OPERATION_FUTURE_MS` or more in the future, give `operation-id-expired`. `bad_form` gives `parameter-not-valid`.
-5. In `runChange`, call `checkOperationTime` after the check for an absent identifier and before the check for a recorded one.
+5. In `runChange`, call `checkOperationTime` with `controller.clock.now()` after the check for an absent identifier and before the check for a recorded one.
 6. Export `deleteOldOperations`. In one `transact`, it deletes each record of the kind `OPERATION` with the state `success` or `failure` whose age from `startedAt` is `OPERATION_KEEP_MS` or more, and gives their number. Records with `intended` or `not_known` stay.
 7. In `start-controller.ts`, call `deleteOldOperations` at the start and each 86400000 ms through the clock. `stop` cancels the timer.
 
@@ -450,8 +483,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `API-37: a retry has the same identifier and a new call has a new one` | `src/shared/api/change-call.test.ts` | The first `send` gives `unknown`, the second `success`. Two `run` pass the same identifier to `send`. A second `ChangeCall` with a new `newOperationId` passes a different one. |
 | `API-37: a known result is not sent again` | same | After `failure`, a second `run` returns the same outcome, and `send` ran one time. |
-| `API-47 API-48: a result stays for 30 days and an older identifier is refused` | `src/controller/server-interface/operation-times.test.ts` | Send `agent.seen` with a new identifier at time t. At t + 29 days the same call gives the recorded result, and the store has one record of the kind `OPERATION`. At t + 31 days the call gives 400 and `operation-id-expired`, and the store has no such record. |
-| `API-48: an identifier from the future is refused` | same | An identifier whose time is 299999 ms after the clock gives 200. One of 300000 ms gives 400 and `operation-id-expired`. |
+| `API-47 API-48: a result stays for 30 days and an older identifier is refused` | `src/controller/server-interface/operation-times.test.ts` | Run `agent.seen` for the workspace of `seed()` through `createCallTarget` with a new identifier at time t. Stop the controller, and start it on the same `home` with a `TestClock` at t + 29 days: the same call gives the recorded result, and the store has one record of the kind `OPERATION`. The same at t + 31 days gives `failure` with `operation-id-expired`, and the store has no such record. |
+| `API-48: an identifier from the future is refused` | same | For the same call, an identifier whose time is 299999 ms after the clock gives `success`. One of 300000 ms gives `failure` with `operation-id-expired`. |
 
 **Acceptance**
 
@@ -468,7 +501,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Out of scope.** The command line and the two answers of a change that started (T05b).
 
-**Common mistakes.** Do not make a new identifier in a retry loop.
+**Common mistakes.** Do not make a new identifier in a retry loop. Do not advance a clock by days: each timer of the controller then runs for each step. Start the controller again with a later clock.
 
 ### M4-S1-T05b Tell a failure apart from a result that is not known
 
@@ -482,11 +515,13 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `ChangeCall` in `src/shared/api/change-call.ts`: `class ChangeCall<T, R extends string> { constructor(id: string, send: (operationId: string) => Promise<Outcome<T, R>>); run(): Promise<Outcome<T, R>> }` (M4-S1-T05)
   - `withRepeats` in `src/cli/repeat.ts`: `withRepeats(client: ApiClient, clock: Clock, ids: IdSource): ApiClient` (M3-S2-T15)
-  - `startDropAnswerProxy` in `src/testing/drop-answer-proxy.ts`: `startDropAnswerProxy(target: string, mode: "before" | "middle"): Promise<{ address: string; seen: { method: string; operation?: string }[]; dropNext(count: number): void; close(): Promise<void> }>` (M3-S1-T09)
+  - `startDropAnswerProxy` in `src/testing/drop-answer-proxy.ts`: `startDropAnswerProxy(target: string, mode: "before" | "middle"): Promise<DropAnswerProxy>` (M3-S1-T09)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `answerFor` in `src/server/answers.ts`: `answerFor(outcome: Outcome<unknown, ErrorCode>, method: MethodDefinition, request: string): Response` (M3-S1-T04)
   - `createApiClient` in `src/cli/api-client.ts`: `createApiClient(connection: ServerConnection, ids: IdSource, clock: Clock): ApiClient` (M3-S1-T09)
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `DropAnswerProxy` in `src/testing/drop-answer-proxy.ts`: `type DropAnswerProxy = { address: string; seen: { method: string; path: string; headers: Record<string, string> }[]; dropNext(count: number): void; close(): Promise<void> }` (M3-S1-T09)
 
 **Goal.** A client learns from the answer of a change if it failed or if its result is not known, and the command line repeats only the second.
 
@@ -499,7 +534,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-37: the command line repeats a lost call with the same identifier` | `src/server/change-calls.test.ts` | `startDropAnswerProxy(address, "before")` drops one answer of `agent.seen`. The client of `withRepeats` gives `success`. `seen` has two entries with the same `operation`. The next call has a different one. |
+| `API-37: the command line repeats a lost call with the same identifier` | `src/server/change-calls.test.ts` | `startDropAnswerProxy(address, "before")` drops one answer of `agent.seen` for a workspace of `seedWorkspaces`, after `dropNext(1)`. The client of `withRepeats` gives `success`. `seen` has two entries with the same `headers["mindhead-operation"]`. The next call has a different one. |
 | `API-39: a change without an identifier is refused` | same | `agent.seen` with the header `Mindhead-Operation` left out gives 400 and `operation-id-absent`, and the store has no seen mark. |
 | `API-38: a refused stop and a stop without an answer are different` | same | Two calls of `workspace.stop` with two identifiers: the first has `outcome` `failure` and `engine-refused`; the second has the status 500, `outcome` `not known` and `engine-no-answer`. |
 
@@ -529,22 +564,23 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `ERROR_MEANING` in `src/shared/errors/error-codes.ts`: `const ERROR_MEANING: Record<ErrorCode, string>`
   - `errorAnswer` in `src/server/answers.ts`: `errorAnswer(error: ApiError, headers?: Record<string, string>): Response`
 - Uses:
-  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES: { readonly [code: string]: number }` (M0-S4-T06)
+  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES // an as const object with one property per code in table 28 of docs/specs/interfaces/server-interface.md, valued at its HTTP status` (M0-S4-T06)
   - `apiErrorSchema` in `src/shared/api/errors.ts`: `const apiErrorSchema: z.ZodType<ApiError>` (M3-S1-T04)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
   - `NEXT_STEP` in `src/shared/api/errors.ts`: `const NEXT_STEP: Record<ErrorCode, string>` (M3-S1-T04)
   - `answerFor` in `src/server/answers.ts`: `answerFor(outcome: Outcome<unknown, ErrorCode>, method: MethodDefinition, request: string): Response` (M3-S1-T04)
-  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { token: TokenState; target: CallTarget; clock: Clock; ids: IdSource; logger: Logger }): Promise<Response>` (M3-S1-T03)
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
+  - `refusal` in `src/server/answers.ts`: `refusal(code: ErrorCode, cause: string, request: string, details?: Record<string, unknown>): Response` (M3-S1-T04)
 
 **Goal.** Each refusal of the server has the same fields and one code of the list, and a later release cannot lose a code.
 
 **Steps**
 1. In `error-codes.ts`, compare `ERROR_CODES` with table 28 and add each code that is absent, with its status. Export `ERROR_MEANING` with the text of the column "When it applies" for each code, without the code marks.
 2. In `src/shared/api/errors.ts`, compare `apiErrorSchema` with table 27 and `NEXT_STEP` with the codes, and add what is absent. If the file has a second table of codes and statuses, make it an alias of `ERROR_CODES`.
-3. In `answers.ts`, export `errorAnswer`. It is the one function of `src/server/` that makes an error answer: it takes the status from `ERROR_CODES`. Use it in `answerFor`, `handleCall` and each other file of `src/server/` that has a status of 400 or more with a JSON body.
+3. In `answers.ts`, export `errorAnswer`. It is the one function of `src/server/` that makes an error answer: it takes the status from `ERROR_CODES`. Use it in `answerFor`, `refusal`, `handleCall` and each other file of `src/server/` that has a status of 400 or more with a JSON body. `refusal` keeps its parameters.
 4. In `answerFor`, a failure whose reason is not a key of `ERROR_CODES` gives `internal-error`, never a success.
-5. In `handleCall`, an exception of a handler gives 500 and `internal-error` with the cause `The cause is in the log.` The log entry has the request identifier and the text of the exception.
+5. In `handleCall`, an exception of a handler gives 500 and `internal-error` with the cause `The cause is not known. Request <id> has the details in the log.` of M3-S1-T04. The log entry has the request identifier and the text of the exception.
 6. Write `released-error-codes.json` as an object from code to meaning for all codes of table 28. A person adds the codes of each release to it, and no task removes one.
 
 **Tests**
@@ -633,7 +669,7 @@ Expected: `1 pass`, `0 fail`; exit code 0.
   - `ApiOmittedItem` in `src/shared/api/types.ts`: `type ApiOmittedItem = { path: string; type: string; size?: number; cause: string }`
   - `MethodDefinition` in `src/shared/api/method.ts`: `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string; unanswered?: ErrorCode; outside?: Record<string, OutsideSource>; continues?: boolean; needsWorkspace?: boolean; secretParams?: readonly string[] }`
 - Uses:
-  - `MethodDefinition` in `src/shared/api/method.ts`: `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string }` (M3-S1-T03)
+  - `MethodDefinition` in `src/shared/api/method.ts`: `type MethodDefinition = { name: string; class: MethodClass; params: z.ZodType; result: z.ZodType; what: string; unanswered?: ErrorCode; outside?: Record<string, OutsideSource> }` (M3-S1-T04)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
 
 **Goal.** Each type of tables 15 and 16 has one schema, and a method definition can say that it continues, that it needs the supervisor and which parameters are secret.
@@ -938,7 +974,7 @@ Expected: `11 pass`, `0 fail`; exit code 0.
   - `schedule.next` in `src/shared/api/library.ts`: `schedule.next({ cron?: string; date?: number }): { next: number[] }`
   - `schedule.run` in `src/shared/api/library.ts`: `schedule.run({ id: string }): { scheduleId: string; at: number; result: string; cause?: string }`
 - Uses:
-  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: { token: TokenState; target: CallTarget; clock: Clock; ids: IdSource; logger: Logger }): Promise<Response>` (M3-S1-T03)
+  - `handleCall` in `src/server/calls.ts`: `handleCall(request: Request, deps: CallDeps): Promise<Response>` (M3-S1-T03)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>` (M4-S1-T07)
   - `ALL_METHODS` in `src/shared/api/all-methods.ts`: `const ALL_METHODS: ReadonlyMap<string, MethodDefinition>` (M4-S1-T07b)
@@ -987,7 +1023,7 @@ Expected: `14 pass`, `0 fail`; exit code 0.
 - Uses:
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>` (M4-S1-T07)
   - `ALL_METHODS` in `src/shared/api/all-methods.ts`: `const ALL_METHODS: ReadonlyMap<string, MethodDefinition>` (M4-S1-T07b)
-  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES: { readonly [code: string]: number }` (M0-S4-T06)
+  - `ERROR_CODES` in `src/shared/errors/error-codes.ts`: `const ERROR_CODES // an as const object with one property per code in table 28 of docs/specs/interfaces/server-interface.md, valued at its HTTP status` (M0-S4-T06)
   - `ERROR_MEANING` in `src/shared/errors/error-codes.ts`: `const ERROR_MEANING: Record<ErrorCode, string>` (M4-S1-T06)
   - `apiErrorSchema` in `src/shared/api/errors.ts`: `const apiErrorSchema: z.ZodType<ApiError>` (M3-S1-T04)
   - `API_VERSIONS` in `src/shared/api/version.ts`: `const API_VERSIONS: readonly number[]` (M4-S1-T03)
@@ -1046,6 +1082,10 @@ Expected: `4 pass`, `0 fail`; exit code 0; `there`; exit code 0.
   - `ServerParts` in `src/testing/test-server.ts`: `type ServerParts = { stateSource: StateSource; handlers: Map<string, Handler> }` (M4-S1-T01)
   - `answerFor` in `src/server/answers.ts`: `answerFor(outcome: Outcome<unknown, ErrorCode>, method: MethodDefinition, request: string): Response` (M3-S1-T04)
   - `encodeResult` in `src/server/answers.ts`: `encodeResult(method: MethodDefinition, value: unknown): unknown` (M3-S1-T04)
+  - `seedWorkspaces` in `src/testing/test-server.ts`: `seedWorkspaces(server: TestServer, names: string[]): Promise<{ projectId: string; workspaceIds: string[] }>` (M4-S1-T01)
+  - `connectSupervisor` in `src/testing/test-server.ts`: `connectSupervisor(server: TestServer, workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>` (M4-S1-T01)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
+  - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
 
 **Goal.** The call route has one path for all methods: definition, checked parameters, handler, checked result. A method that a later sprint builds is in one list.
 
@@ -1064,8 +1104,8 @@ Expected: `4 pass`, `0 fail`; exit code 0; `there`; exit code 0.
 | `API-40: each method has a handler or a later sprint` | `src/server/method-results.test.ts` | Each name of `ALL_METHODS` except `login.code` is in `productHandlers(controller)` or in `OPEN_METHODS`. Each sprint of `OPEN_METHODS` is a sprint of `docs/build/roadmap.md` after M4-S1. |
 | `API-40: a result that does not fit its row is refused` | same | A handler of `parts.handlers` for `state` returns `{ revision: 7 }`. The answer has 500, `internal-error` and no `result`. |
 | `API-40: a method of a later sprint tells that it is not available` | same | `skill.get` with `{ "id": "x" }` gives 500 and `function-not-available`. A name without a definition, `skill.none`, gives 404 and `method-not-known`. |
-| `API-43: a cut answer tells it` | same | The link of the test supervisor answers `term.read` with a cut text, then with a complete one. `agent.read` gives `cut: true`, then `cut: false`. |
-| `API-44: a source without an answer gives not known` | same | For a workspace without a link, each method with a handler, the class `read` and `needsWorkspace` gives `outcome` `not known`, the code `workspace-no-answer`, a cause that is not empty, and no `result`. |
+| `API-43: a cut answer tells it` | same | Link a workspace of `seedWorkspaces` with `connectSupervisor`. Its test supervisor answers `term.read` with a cut text, then with a complete one. `agent.read` gives `cut: true`, then `cut: false`. |
+| `API-44: a source without an answer gives not known` | same | For a workspace of `seedWorkspaces` without a link, each method with a handler, the class `read` and `needsWorkspace` gives `outcome` `not known`, the code `workspace-no-answer`, a cause that is not empty, and no `result`. |
 
 **Acceptance**
 
@@ -1102,15 +1142,16 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `API_VERSIONS` in `src/shared/api/version.ts`: `const API_VERSIONS: readonly number[]` (M4-S1-T03)
   - `createProblems` in `src/controller/diagnostics/problems.ts`: `createProblems(clock: Clock): Problems` (M0-S4-T08)
-  - `BadRecord` in `src/controller/store/load-records.ts`: `type BadRecord = { kind: string; parts: readonly string[]; cause: string }` (M0-S2-T10)
+  - `BadRecord` in `src/controller/store/load-records.ts`: `type BadRecord = { kind: string; parts: readonly string[] | null; key: string; cause: string }` (M0-S2-T10)
   - `ALL_RECORD_KINDS` in `src/shared/records/all-kinds.ts`: `const ALL_RECORD_KINDS: readonly RecordKind<unknown>[]` (M0-S3-T02)
+  - `Store.badRecords` in `src/controller/store/store.ts`: `badRecords(): readonly BadRecord[]` (M0-S2-T10)
 
 **Goal.** The full state has an object for each row of table 4 that a record or a live value gives, and no large contents.
 
 **Steps**
 1. In `record-objects.ts`, export `objectId`: one part gives this text; more parts give `JSON.stringify(parts)`, so that two keys never give the same text. Export `recordObjects`: one object for each good record of a kind, with `id` and the fields of the record without the names of `omit`.
 2. In `state.ts`, give the kinds `queueEntry`, `reviewNote`, `removal`, `device`, `login`, `skill`, `skillDecision`, `skillRepository`, `schedule` and `usage` the fields of their type in table 16. The other kinds with a record use `recordObjects`. Leave the field `valueRef` out of `login`, `provider` and `secret`.
-3. The `workspace` object has `progress` of a start, `agent` with source and age, and `terminals`. The kind `secret` has `scope`, `name` and `at`. The kind `badRecord` has `kind`, `key` and `cause` from the bad records of the store.
+3. The `workspace` object has `progress` of a start, `agent` with source and age, and `terminals`. The kind `secret` has `scope`, `name` and `at`. The kind `badRecord` has `id` (the text `key`), `kind`, `key` and `cause` from `store.badRecords()`; `parts` can be `null`, thus do not use it.
 4. The kind `server` has one object with the identifier `server`: `product`, `versions`, `startedAt`, `demo: false` and `problems: { id, what, cause, next }[]` from the `present()` of the problems.
 5. A value that is not known is absent, or has the text `not known` if its type has this value. It is never `0`, `[]` or `stopped`.
 6. `inboxEntry`, `preview`, `forward` and `model` give `[]` until M4-S4, M4-S9, M6-S1 and M5-S7 replace their readers. Write this in one comment at each.
@@ -1120,7 +1161,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-42: each kind with a record is in the full state` | `src/controller/server-interface/record-objects.test.ts` | Put one record of each kind of table 4 into the store. The state has one object of each kind of `STATE_KINDS` except `inboxEntry`, `preview`, `forward`, `model` and `badRecord`, and its `id` is `objectId` of the key. |
+| `API-42: each kind with a record is in the full state` | `src/controller/server-interface/record-objects.test.ts` | Put one record of each kind of table 4 into the store. The state has one or more objects of each kind of `STATE_KINDS` except `inboxEntry`, `preview`, `forward`, `model`, `badRecord` and `problem`, and the `id` of each object of a record is `objectId` of its key. |
 | `API-42: the state has no contents of files, diffs or conversations` | same | Put the text `known-text-7` into the output of a `testRun` record and into the data of an `activityEvent` record. `JSON.stringify` of the full state does not contain it. |
 | `API-42: an age alone makes no update` | same | A `stateSource` of the test gives a workspace with `agent.ageMs` from the clock. After `clock.advance(60000)`, a connected client has no new message, and a new client gets an `ageMs` that is 60000 larger. |
 | `API-42: no private value is in the state` | same | Store a login, a secret and a provider definition with 32 random characters as each value. `JSON.stringify` of the state contains the three names and none of the values, and no `valueRef`. |
@@ -1147,42 +1188,44 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Depends on: M4-S1-T12
 - Implements: API-45, API-55, API-56
 - Read: docs/specs/interfaces/server-interface.md section 4 "Effects and confirmations"
-- Files: change `src/controller/server-interface/effects.ts`; change `src/controller/server-interface/call-target.ts`; change `src/controller/server-interface/state.ts`; change `src/controller/server-interface/effects.test.ts`
+- Files: change `src/controller/server-interface/effects.ts`; change `src/controller/server-interface/call-target.ts`; change `src/controller/server-interface/state.ts`; change `src/shared/records/texts.ts`; change `src/controller/server-interface/effects.test.ts`
 - Gives:
   - `effectsOf` in `src/controller/server-interface/effects.ts`: `effectsOf(controller: Controller): Effects`
   - `EffectCheck` in `src/controller/server-interface/effects.ts`: `type EffectCheck = { effect: string; loss?: boolean }`
   - `checkEffect` in `src/controller/server-interface/effects.ts`: `checkEffect(effects: Effects, method: string, params: unknown, confirmed: EffectCheck): Promise<Outcome<true, ErrorCode> & { details?: Record<string, unknown> }>`
   - `readControllerEffect` in `src/controller/server-interface/effects.ts`: `readControllerEffect(controller: Controller, method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>`
+  - `ConfirmationRequestRecord` in `src/shared/records/texts.ts`: `type ConfirmationRequestRecord = { id: string; method: string; parameters: unknown; effect: string; endsAt: number; decision?: "approved" | "refused"; by?: RecordActor; reason?: string; operation?: string }`
 - Uses:
-  - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(parts: { items: readonly EffectItem[]; losses: readonly OmittedItem[] }): string` (M3-S2-T09)
+  - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(content: EffectContent): string` (M3-S2-T09)
   - `Handler` in `src/controller/server-interface/call-target.ts`: `type Handler = { run(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>>; examine?(params: unknown, context: CallContext): Promise<Outcome<unknown, ErrorCode>> }` (M3-S1-T08)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `ALL_METHODS` in `src/shared/api/all-methods.ts`: `const ALL_METHODS: ReadonlyMap<string, MethodDefinition>` (M4-S1-T07b)
   - `startTestServer` in `src/testing/test-server.ts`: `startTestServer(options?: { versions?: number[]; clock?: "test" | "system"; parts?: Partial<ServerParts> }): Promise<TestServer>` (M4-S1-T01)
-  - `runChange` in `src/controller/server-interface/changes.ts`: `runChange(store: Store, clock: Clock, method: string, params: unknown, context: CallContext, handler: Handler): Promise<Outcome<unknown, ErrorCode>>` (M3-S1-T08)
-  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<EffectParts, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
+  - `runChange` in `src/controller/server-interface/changes.ts`: `runChange(controller: Controller, method: string, params: unknown, context: CallContext, handler: Handler): Promise<Outcome<unknown, ErrorCode>>` (M3-S1-T08)
+  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<EffectContent, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
+  - `Controller.effects` in `src/controller/components/start-controller.ts`: `controller.effects: Effects` (M3-S2-T09)
 
 **Goal.** The controller deletes or replaces only what the person saw, and a loss of work needs a separate confirmation.
 
 **Steps**
-1. In `effects.ts`, export `effectsOf`, which gives the one `Effects` object of a controller (a `WeakMap`), and use it where the handlers of `state.ts` make or get this object.
+1. In `effects.ts`, export `effectsOf`, which gives the present value of `controller.effects`. Use it at each call where a handler reads this object, and keep no copy, so that a test can put a new `Effects` object into `controller.effects`.
 2. Export `readControllerEffect` as `effectsOf(controller).get(method, params)` and use it in the handler of `effect.get`.
-3. Export `EffectCheck` and `checkEffect`. It gets the present effect with `Effects.get`. A different identifier gives `failure("effect-changed", ...)` with `details: { effect: <the present Effect> }`. An `unknown` read gives `unknown` with its cause.
-4. In `effects.ts`, sort the items by kind and identifier and the losses by path before `effectIdentifier` gets them.
-5. In `checkEffect`, an equal identifier with one loss or more, or with a text in `failure` of the effect, and without `loss: true`, gives `failure("loss-not-confirmed", ...)` with `details: { losses }`. The message has the path of each loss.
-6. In `call-target.ts`, call `checkEffect` with `effectsOf(controller)` for each method whose parameters have the field `effect` and that is not `confirmation.add` or `inbox.confirm`. Do this in the same operation, immediately before `run` of the handler. If `runChange` has a recorded result, no check occurs.
-7. Remove a comparison of the effect that a handler has already. The `details` go into the error of the answer.
-8. In `state.ts`, make sure that each method with `effect` that has a handler is registered with `Effects.register`: `workspace.remove`, `workspace.renew`, `workspace.takeover`, `project.remove`, `host.lost`, `removal.delete`, `record.delete`, `checkpoint.restore`. Register each absent one with the objects that its operation deletes or replaces.
+3. Export `EffectCheck` and `checkEffect`. It gets the present effect with `Effects.get`. `effectIdentifier` sorts the items and the losses already: do not sort them again. A different identifier gives `failure("effect-changed", ...)` with `details: { effect: <the present Effect> }`. An `unknown` read gives `unknown` with its cause.
+4. In `checkEffect`, an equal identifier with one loss or more, or with a text in `failure` of the effect, and without `loss: true`, gives `failure("loss-not-confirmed", ...)` with `details: { losses }`. The message has the path of each loss.
+5. In `call-target.ts`, call `checkEffect` with `effectsOf(controller)` for each method whose parameters have the field `effect` and that is not `confirmation.add` or `inbox.confirm`. Do this in the same operation, immediately before `run` of the handler. If `runChange` has a recorded result, no check occurs.
+6. Remove a comparison of the effect that a handler has already. The `details` go into the error of the answer.
+7. In `state.ts`, make sure that each method with `effect` that has a handler is registered with `Effects.register`: `workspace.remove`, `workspace.renew`, `workspace.takeover`, `project.remove`, `host.lost`, `removal.delete`, `record.delete`, `checkpoint.restore`. Register each absent one with the objects that its operation deletes or replaces.
+8. In `texts.ts`, add the optional field `operation`, an operation identifier, to the schema of `ConfirmationRequestRecord`. It is an addition to the specification, and M4-S1-T14 writes it.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `API-45: a changed effect refuses the deletion` | `src/controller/server-interface/effects.test.ts` | A handler of `parts.handlers` for `workspace.remove` counts its runs. The test registers the effect of `workspace.remove` with `effectsOf(server.controller).register`. The effect gets one more loss after `effect.get`. The call with the first identifier gives 409, `effect-changed`, `details.effect.effect` with the new identifier, and 0 runs. |
+| `API-45: a changed effect refuses the deletion` | `src/controller/server-interface/effects.test.ts` | A handler of `parts.handlers` for `workspace.remove` counts its runs. The test puts `new Effects()` into `server.controller.effects` and registers the effect of `workspace.remove` there. The effect gets one more loss after `effect.get`. The call with the first identifier gives 409, `effect-changed`, `details.effect.effect` with the new identifier, and 0 runs. |
 | `API-45: an effect that is not known refuses the deletion` | same | The registered read gives `unknown("connection_lost", "x")`. The call gives `outcome` `not known` and 0 runs. |
 | `API-55: a loss without a confirmation names each loss` | same | The effect has the losses `a.txt` and `b/c.bin`. The call without `loss` gives 409, `loss-not-confirmed`, and `details.losses` has the two paths. |
 | `API-56: a loss confirmation needs the present effect` | same | With `loss: true` and an old identifier the call gives `effect-changed`. With `loss: true` and the present one it gives 200 and 1 run. |
-| `API-45: the same objects in a different sequence have the same identifier` | same | Two registered reads give the same two items and two losses in opposite sequence. `readControllerEffect` gives the same identifier for both reads. |
+| `API-45: the same objects in a different sequence have the same identifier` | same | Two `Effects` objects, one after the other in `server.controller.effects`, have a read for `workspace.remove` with the same two items and two losses in opposite sequence. `readControllerEffect` gives the same identifier for both. |
 | `API-45: each method with an effect is registered` | same | For each method of `ALL_METHODS` with the parameter `effect` and a handler in `productHandlers`, except `confirmation.add` and `inbox.confirm`, `effect.get` does not give `parameter-not-valid` with `details.name` `method`. |
 
 **Acceptance**
@@ -1192,13 +1235,13 @@ bun test src/controller/server-interface/effects.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `checkEffect` has one caller for all methods, in `call-target.ts`.
 - [ ] `effect.get` changes no object.
 
-**Common mistakes.** Do not accept `loss: true` as a replacement for `effect`.
+**Common mistakes.** `register` throws a `Bug` for a method that has an entry: a test uses a new `Effects` object. Do not accept `loss: true` as a replacement for `effect`.
 
 ### M4-S1-T14 Keep confirmation requests for a person
 
@@ -1223,28 +1266,30 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; stateSource?: StateSource; handlers?: Map<string, Handler>; versions?: readonly number[] }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S1-T01)
+  - `confirmationRequestKind` in `src/shared/records/texts.ts`: `const confirmationRequestKind: RecordKind<ConfirmationRequestRecord>` (M0-S3-T07c)
+  - `ConfirmationRequestRecord` in `src/shared/records/texts.ts`: `type ConfirmationRequestRecord = { id: string; method: string; parameters: unknown; effect: string; endsAt: number; decision?: "approved" | "refused"; by?: RecordActor; reason?: string; operation?: string }` (M4-S1-T13)
 
 **Goal.** A script leaves an operation for a person, and the controller does it one time after the approval or never.
 
 **Steps**
-1. In `confirmations.ts`, export `CONFIRMATION_KEEP_MS = 86400000 // API-52` and `addConfirmation`. It checks the parameters with the schema of the method, refuses a method of the class `read` with `parameter-not-valid`, compares `effect` with `effectsOf(controller).check(method, params, effect)`, and stores a record of the kind `confirmationRequest`. Use it in the handler of `confirmation.add`.
+1. In `confirmations.ts`, export `CONFIRMATION_KEEP_MS = 86400000 // API-52` and `addConfirmation`. It checks the parameters with the schema of the method, refuses a method of the class `read` with `parameter-not-valid`, compares `effect` with `effectsOf(controller).check(method, params, effect)`, and stores a record of `confirmationRequestKind`. The handler of `confirmation.add` uses it.
 2. Export `answerConfirmation`. A request that is absent, has a decision or is at its end time gives `request-ended`. For an approval, call `checkEffect` with `effect` and `loss` first; its failure changes nothing.
-3. Then write the decision, the actor `person` and the reason in one `transact`, which reads the record again and gives `request-ended` if it has a decision. Two answers at the same time thus give one decision.
-4. After an approval is in the store, call the method through `CallTarget` with the identifier of the operation that `newOperationId` made and that the same `transact` stored in the new field `operation` of the record.
+3. Then write `decision`, `by` (a person) and `reason` in one `transact`, which reads the record again and gives `request-ended` if it has a decision. Two answers at the same time thus give one decision.
+4. After an approval is in the store, call the method through `CallTarget` with the identifier of the operation that `newOperationId` made and that the same `transact` stored in the field `operation` of the record.
 5. Export `continueConfirmations`. It calls the method of each approved request whose operation has no result again, with the stored `operation`. The operation record prevents a second effect. `serveController` calls it one time after the server listens.
 6. Export `endOldConfirmations`. It deletes each request without a decision whose `endsAt` is not after `now`, and gives their number. `serveController` calls it at the start and each 60000 ms through the clock of the controller.
 7. Add the handler `inbox.confirm` to `productHandlers`.
-8. The reader of the kind `inboxEntry` gives one object for each open request: `{ id, kind: "confirmation", at, method, params, effect, expiresAt }`.
+8. The reader of the kind `inboxEntry` gives one object for each open request: `{ id, kind: "confirmation", at, method, params, effect, expiresAt }`. `params` is the field `parameters` of the record, `expiresAt` is `endsAt`, and `at` is `endsAt` minus `CONFIRMATION_KEEP_MS`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `API-51: an approval does the operation one time` | `src/controller/server-interface/confirmations.test.ts` | A handler of `parts.handlers` for `workspace.remove` counts its runs. Send `inbox.confirm` two times at the same time with two operation identifiers. The count is 1, one answer has `approved: true`, and the other has `request-ended`. |
-| `API-51: a changed workspace refuses the approval` | same | The registered effect gets one more loss after the request. The approval gives `effect-changed`, the count is 0, and the request is still open. |
+| `API-51: a changed workspace refuses the approval` | same | The effect of `workspace.remove` in a new `Effects` object of the controller gets one more loss after the request. The approval gives `effect-changed`, the count is 0, and the request is still open. |
 | `API-51: an approval survives a restart` | same | Write an approved request with an `operation` that has no operation record into the store. Give `continueConfirmations` a target of `createCallTarget` with the handler that counts. The count is 1. After a second call, it is still 1. |
 | `API-51: a refusal does no operation` | same | `approve: false` with the reason `no` stores the decision and the reason in the record. The count is 0, and the answer has `approved: false`. |
-| `API-52: a request ends after 24 hours` | same | Advance the clock by 24 hours. The state has no `inboxEntry`, an approval gives `request-ended`, and the count is 0. |
+| `API-52: a request ends after 24 hours` | same | `expiresAt` of the answer is 86400000 ms after the clock. Put the record again with an `endsAt` 60000 ms after the clock, and advance the clock by 60000 ms. The state has no `inboxEntry`, an approval gives `request-ended`, and the count is 0. |
 
 **Acceptance**
 
@@ -1275,7 +1320,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; stateSource?: StateSource; handlers?: Map<string, Handler>; versions?: readonly number[] }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S1-T01)
   - `StateCopy` in `src/shared/api/state-copy.ts`: `class StateCopy { revision: string | null; objects: StateObjects; follow(): ClientMessage; accept(message: ServerMessage): Accepted }` (M4-S1-T02)
 
