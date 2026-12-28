@@ -248,6 +248,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.start": (p) => void start(p.id),
     "workspace.rename": (p) => edit(p.id, { name: p.name }),
     "workspace.model": (p) => edit(p.id, { model: p.model || undefined }),
+    "models.catalog": () => [],
     "workspace.usage": (p) => {
       const w = demo.workspace(p.id);
       const roles = ["workspace", ...(w.nested ? ["engine"] : []), ...(w.egress.mode === "open" ? [] : ["egress"])] as ("workspace" | "engine" | "egress")[];
