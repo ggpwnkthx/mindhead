@@ -130,10 +130,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `readSystemFacts` in `src/controller/hosts/system-facts.ts`: `readSystemFacts(route: HostRoute, clock: Clock): Promise<Outcome<SystemFacts, never>>` (M1-S2-T03)
   - `ensureWorkspaceImages` in `src/controller/images/image-set.ts`: `ensureWorkspaceImages(builder: ImageBuilder, request: ImageSetRequest): Promise<ImageResult<ImageSet>>` (M1-S3-T15)
   - `createImageBuilder` in `src/controller/images/image-builder.ts`: `createImageBuilder(): ImageBuilder` (M1-S3-T04)
-  - `DEFAULT_OS_IMAGE` in `src/controller/images/pins.ts`: `const DEFAULT_OS_IMAGE: string` (M1-S3-T02)
-  - `PRODUCT_VERSION` in `src/shared/version.ts`: `const PRODUCT_VERSION: string` (M0-S1-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `targetBuildSettings` in `src/testing/target-images.ts`: `targetBuildSettings(target: E2eTarget): BuildSettings` (M1-S3-T11)
+  - `productPrograms` in `src/controller/images/workspace-image.ts`: `productPrograms(): MindheadFiles` (M1-S3-T12b)
 
 **Goal.** A main container starts on the real engine as user 59000 without capabilities, and one test helper can show each limit with and without its option.
 
@@ -142,7 +142,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 1. In `container-spec.ts`, export the types of Gives. `ContainerSpec` has no field for privileged mode, a bind mount, a device or a capability. Later cards add fields to it.
 2. Export `renderCreateArgs`. It gives `["create", "--name", name, "--user", "59000:59000", "--cap-drop", "ALL", "--read-only", "--network", "none", image, ...command]`. Keep the user in `const CONTAINER_USER = "59000:59000" // ISO-1`.
 3. A name that does not match `^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$` gives `failure("bad_name", "<name> is not a container name")`. The role `engine` gives `failure("role_not_ready", "the engine container comes with M2-S10")`.
-4. In `workspace-target.ts`, export `testImages`. It calls `ensureWorkspaceImages` with `createImageBuilder()`, the host `local`, `DEFAULT_OS_IMAGE`, no certificates, the processor of the facts, and `build.registry` (default `https://registry.npmjs.org`) and `build.network` of the settings. `programs` is the file "/opt/mindhead/version" with `PRODUCT_VERSION`. Keep one result for each target.
+4. In `workspace-target.ts`, export `testImages`. It calls `ensureWorkspaceImages(createImageBuilder(), …)` with `hostId` `target.name`, `engine` `target.engine`, `settings` `targetBuildSettings(target)`, `programs` `productPrograms()` and an `onProgress` that does nothing. Give `workspace` and `helper` of the `success`. A different result throws with its message. Keep one result for each target.
 5. Export `makeTestWorkspace`. It opens a `HostEngine` with the facts of `readEngineFacts` and `readSystemFacts`. It renders the arguments for the role `workspace`, the name `mindhead-<runId><4 digits of a counter>` and the command `tini -- sleep infinity`, applies `change`, and sends `create` and `start` with `engine.change`. A result other than `success` throws with its message.
 6. `change.remove` has two forms. `--cap-drop` removes this option and, if the next word does not start with `--` and is not the image, that word. `--security-opt no-new-privileges` (with a space) removes only this pair. A text that is not in the arguments throws `option not found: <text>`. `change.add` puts its words immediately after `create`.
 7. `exec` calls `engine.run(["exec", "--user", user ?? "59000:59000", name, ...argv])` and throws for `unknown`. `cleanup` runs `rm --force` for the container of this call only, and throws for a result other than `success` or `absent`.

@@ -84,7 +84,7 @@ bun test tests/e2e/nested-engine-image.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The image has no program of the main container and no socket of the host.

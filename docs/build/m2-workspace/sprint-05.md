@@ -202,6 +202,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `limitFor` in `src/shared/link/catalog.ts`: `limitFor(method: string): number` (M2-S5-T02)
   - `notReady` in `src/shared/link/catalog.ts`: `const notReady: z.ZodType` (M2-S5-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `stripControlCharacters` in `src/shared/outside-text.ts`: `stripControlCharacters(text: OutsideText): string` (M0-S1-T07)
 
 **Goal.** One session object works at each end of the link: it numbers requests, checks answers and reports what is not known.
 
@@ -211,7 +212,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 2. A response with `ok: false` gives `failure("refused", <e>)`. At the limit, give `unknown("timeout", ...)`. `close()` gives `unknown("connection_lost", ...)` to each open request, and a `request` after `close()` gives it at once and sends nothing.
 3. An answer whose `r` does not match the schema `answer`, and a damaged response with the number of an open request, give `unknown("bad_answer", ...)` (LNK-8). An answer for a number that is not open has no effect (LNK-7).
 4. `receive` uses one `FrameReader`. Its failure calls `drop` with the reason and then `close()`. Frames of the kinds 1 to 5 go to `onData`. `sendData` sends such a frame.
-5. For a request of the other end, examine first (LNK-6). A method that is unknown, that has the wrong sender or `notReady`, or that has no handler gets `ok: false` and `not permitted: <method>`. Bad parameters get `bad parameters: <method>`. Remove control characters from the method name and cut it at 64 characters.
+5. For a request of the other end, examine first (LNK-6). A method that is unknown, that has the wrong sender or `notReady`, or that has no handler gets `ok: false` and `not permitted: <method>`. Bad parameters get `bad parameters: <method>`. Cut the method name at 64 characters, after `stripControlCharacters(outsideText(m, "service"))`.
 6. Then call the handler. `success` gives `ok: true` with its value. `failure` gives its message as the error text (TRN-42). `unknown` gives `not known: <message>`. A handler that throws gives `the operation failed`, and the session continues.
 7. `notify` sends an event. A received event goes to `onEvent` after the check with its schema. An unknown or damaged event is dropped. No answer goes back (LNK-5).
 
@@ -1053,7 +1054,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 1. In `workspace-status.ts`, export the class `WorkspaceStatus`. `baseline` replaces all data. `apply` changes the data with `set` and `removed` of the events `terminals`, `ports` and `agent`. Before the first `baseline`, `view()` is `undefined` and `apply` does nothing.
 2. Check each value (CMP-10). A port is a whole number from 1 to 65535. A terminal must match the schema of `TerminalDetails`, with an identifier of `^[a-z0-9-]{1,64}$` and a size from 1 to 1000. Drop an entry that is not correct and keep the others.
 3. In `src/shared/agent-status.ts`, export `AGENT_STATES`. An agent state that is not in it becomes `unknown`. A status without an agent also has `unknown`. In `set` of the event `agent`, the keys are `state` and `message`.
-4. Remove the control characters from `message` with `stripControlCharacters`, cut it at 4096 characters (addition to the specification), and make it an `OutsideText` with the source `agent`.
+4. Give `message` through `stripControlCharacters(outsideText(message, "agent"))`, cut the text at 4096 characters (addition to the specification), and make it an `OutsideText` with the source `agent` again.
 5. The value `not_known` for the ports gives `found: false`, and not an empty list.
 6. Limit the lists to 256 terminals and 1024 ports (addition to the specification). Drop the entries above the limit and set `cut: true`.
 

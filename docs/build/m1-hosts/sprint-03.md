@@ -805,7 +805,7 @@ Expected: `3 pass`, `0 fail`; `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 
 **Goal.** The workspace image has the user of the agent, and the workspace image and the helper image have the files of Mindhead below `/opt/mindhead`.
 
 **Steps**
-1. In `workspace-image.ts`, export `MindheadFiles` and `productPrograms`. For now it gives one file, `/opt/mindhead/version`, with `PRODUCT_VERSION` and a line end, and the mode 0644. M2-S3-T02 adds the program for containers.
+1. In `workspace-image.ts`, export `MindheadFiles` and `productPrograms`. For now it gives one file, `/opt/mindhead/version`, with `PRODUCT_VERSION` and a line end, and the mode 0644. M2-S3-T02b makes the list that also has the program for containers.
 2. Export `workspaceImageDefinition` and `helperImageDefinition`. Each one gives the argument `FROM_IMAGE`, the network of the settings if there is one, `Dockerfile`, and each program as the file `programs/<path without its first />`. A path that does not start with `/opt/mindhead/` throws a `Bug`. `workspaceImageDefinition` also adds `ADD_AGENT_USER_SH` as "scripts/add-agent-user.sh" (mode 0755).
 3. Create `images/scripts/add-agent-user.sh` with `set -eu`. If `getent passwd 59000` or `getent group 59000` gives a name that is not `agent`, exit with 1. If the user is absent, run `groupadd --gid 59000 agent` and `useradd --uid 59000 --gid 59000 --create-home --home-dir /home/agent --shell <shell> agent`.
 4. The shell is `/bin/bash` if this file exists, else `/bin/sh`. Then make `/workspace` with `mkdir -p` and give it to `59000:59000` with `chown`.
