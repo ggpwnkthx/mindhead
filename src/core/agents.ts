@@ -33,7 +33,7 @@ import { canAnswer, harness } from "./harnesses.ts";
 import { quote } from "./messenger.ts";
 import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
-import { skillsOf, STARTS } from "./orchestrators.ts";
+import { skillsOf } from "./orchestrators.ts";
 import { services } from "./providers.ts";
 import { VERSION } from "../version.ts";
 import { isPublic, PublicSkills } from "./public-skills.ts";
@@ -251,6 +251,7 @@ export class AgentApi {
       ...rest,
       agents: {
         atTheSameTime: crew.atOnce,
+        startsBeforeAPause: crew.startLimit || "no limit",
         notesOnModelsFrom: this.app.about.at ? new Date(this.app.about.at).toISOString().slice(0, 10) : `Mindhead ${VERSION}`,
         harnesses: crew.harnesses.map((id) => this.harnessStatus(crew, project, id)),
         hosts: this.app.hosts.all().filter((h) => crew.hosts.includes(h.id)).map((h) => ({ name: h.name, state: h.state, cpus: h.facts?.cpus, memoryGb: h.facts && Math.round(h.facts.memoryBytes / 2 ** 30), agentsThere: running.filter((w) => w.hostId === h.id).length, startingThere: h.starting, startsFailedLastHour: h.startsFailed })),
@@ -260,7 +261,7 @@ export class AgentApi {
           ...(crew.publicSkills === "off" ? {} : { repositories: this.app.store.skillRepos.all().filter((r) => r.projects.includes(project.id)).map((r) => r.id) }),
           ...(this.app.assessments.on(project.id) ? { assessment: this.assessmentStatus(project.id, crew) } : {}),
         },
-        ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${STARTS} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
+        ...(crew.paused ? { paused: crew.paused === "limit" ? `after ${crew.startLimit || "many"} starts in a row; a person has to say that it may go on` : "by a person" } : {}),
       },
     };
   }

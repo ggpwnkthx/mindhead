@@ -49,8 +49,6 @@ const HOSTS_MS = 60_000;
 const MAX_SIGNALLED = 20;
 
 const MAX_OPEN = 60;
-/** After this many starts somebody should have a look at what is going on, and at the bill. */
-export const STARTS = 30;
 /** More issues than this at once are no goal any more. */
 const ISSUES_AT_ONCE = 10;
 
@@ -128,6 +126,7 @@ export class Orchestrators {
       return list.length ? [[id, list]] : [];
     })) };
     if (patch.atOnce !== undefined && !(Number.isInteger(patch.atOnce) && patch.atOnce >= 1 && patch.atOnce <= 32)) throw new Error("between 1 and 32 agents at once");
+    if (patch.startLimit !== undefined && !(Number.isInteger(patch.startLimit) && patch.startLimit >= 0 && patch.startLimit <= 1000)) throw new Error("between 0 and 1000 starts before a pause, where 0 is no limit");
     if (patch.publicSkills !== undefined && !["off", "ask", "allow"].includes(patch.publicSkills)) throw new Error("public skills are off, ask or allow");
     if (patch.assessSkills !== undefined && typeof patch.assessSkills !== "boolean") throw new Error("having skills assessed is on or off");
     if (patch.assessor) {
@@ -947,7 +946,7 @@ export class Orchestrators {
     }
     let room = crew.atOnce - all.filter((t) => t.state === "running" && !this.archived(t)).length;
     if (!ready.length || room <= 0) return;
-    let left = STARTS - all.filter((t) => (t.startedAt ?? 0) > (crew.countedFrom ?? lead.createdAt) && !this.archived(t)).length;
+    let left = (crew.startLimit || Infinity) - all.filter((t) => (t.startedAt ?? 0) > (crew.countedFrom ?? lead.createdAt) && !this.archived(t)).length;
 
     let head: string | undefined;
     for (const task of ready) {

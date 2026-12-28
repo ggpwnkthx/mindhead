@@ -180,8 +180,9 @@ before you end your turn. Give each finding a task to go in, or say which
 you left out and why.
 
 Let the work set how many fixes each agent gets. One task can cover several
-findings. Each new start takes time and counts toward the limit of 30 starts,
-when Mindhead pauses until the person lets it go on.
+findings. Each new start takes time and counts toward the limit on starts,
+when Mindhead pauses until the person lets it go on. `mindhead status` shows
+the limit: 30 unless the person changed it, and there may be none.
 
 ## Who does what
 

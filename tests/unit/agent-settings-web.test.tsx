@@ -55,3 +55,9 @@ test("an orchestrator's choices say when they are the same as for new agents", (
   expect(crew()).toContain("Its agents may use The same as for new agents.");
   expect(crew()).not.toContain("Use the same as for new agents");
 });
+
+test("the starts before a pause show as they are, also a number that isn't on offer", () => {
+  state = demoState();
+  const shown = (startLimit?: number) => { shop().orchestrator = { ...shop().orchestrator, startLimit }; return text(renderToStaticMarkup(<CrewRows project={shop()} />)); };
+  for (const [limit, words] of [[undefined, "30 starts"], [0, "No limit"], [100, "100 starts"], [45, "45 starts"], [1, "1 start"]] as const) expect(shown(limit)).toContain(`Starts before a pause Then Mindhead waits until you let it go on ${words} `);
+});

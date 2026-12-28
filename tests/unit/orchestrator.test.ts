@@ -30,13 +30,15 @@ afterEach(() => {
 const set = (t: Task, patch: Partial<Task>) => app.store.tasks.put({ ...app.store.tasks.get(t.id)!, ...patch });
 
 test("a project without settings gets sensible ones, and only a person's choices widen them", () => {
-  expect(crewOf(project)).toEqual({ harness: "claude", harnesses: ["claude"], hosts: ["local"], atOnce: 4, publicSkills: "ask", assessSkills: false });
+  expect(crewOf(project)).toEqual({ harness: "claude", harnesses: ["claude"], hosts: ["local"], atOnce: 4, startLimit: 30, publicSkills: "ask", assessSkills: false });
   const { orchestrators } = app;
   expect(() => orchestrators.plan(lead, { brief: "x", harness: "codex" })).toThrow("isn't one of the harnesses");
   orchestrators.update(project.id, { harnesses: ["claude", "codex"] });
   expect(orchestrators.plan(lead, { brief: "Fix the thing", harness: "codex" })).toMatchObject({ harness: "codex", state: "waiting", name: "fix-thing" });
   expect(() => orchestrators.plan(lead, { brief: "x", host: "elsewhere" })).toThrow("isn't one of the hosts");
   for (const atOnce of [0, 33, 1.5, Number.NaN]) expect(() => orchestrators.update(project.id, { atOnce })).toThrow("between 1 and 32");
+  for (const startLimit of [-1, 1001, 1.5, Number.NaN, "5", null] as number[]) expect(() => orchestrators.update(project.id, { startLimit })).toThrow("between 0 and 1000 starts");
+  for (const startLimit of [1000, 0]) expect(crewOf(orchestrators.update(project.id, { startLimit })).startLimit).toBe(startLimit);
   expect(() => orchestrators.update(project.id, { harnesses: ["nope"] })).toThrow("no harness");
 });
 
@@ -350,6 +352,57 @@ function canDispatch(create?: () => Promise<void>) {
   };
   return made;
 }
+
+/** So many tasks, and room for all of them. The host is there, and a workspace is made at once. */
+async function startMany(n: number, patch: { startLimit?: number } = {}) {
+  const made = canDispatch();
+  app.orchestrators.update(project.id, { atOnce: 32, ...patch });
+  // Counted from before the tasks, whatever the clock says.
+  app.store.projects.put({ ...app.project(project.id), orchestrator: { ...app.project(project.id).orchestrator, countedFrom: Date.now() - 1000 } });
+  for (let i = 0; i < n; i++) app.orchestrators.plan(lead, { brief: "x", name: `t${i}` });
+  await inner().tick(project.id);
+  return made;
+}
+const crewNow = () => crewOf(app.project(project.id));
+const agentsStatus = async () => ((await app.agents.handle(lead.id, "status", {})) as any).agents;
+
+test("Mindhead pauses after 30 starts, unless the person set another limit", async () => {
+  const made = await startMany(31);
+  expect([made.length, crewNow().paused]).toEqual([30, "limit"]);
+  expect(await agentsStatus()).toMatchObject({ startsBeforeAPause: 30, paused: "after 30 starts in a row; a person has to say that it may go on" });
+});
+
+test("another limit pauses after that many starts, and only a person ends the pause", async () => {
+  const made = await startMany(5, { startLimit: 2 });
+  expect([made.length, crewNow().paused]).toEqual([2, "limit"]);
+  expect(await agentsStatus()).toMatchObject({ startsBeforeAPause: 2, paused: "after 2 starts in a row; a person has to say that it may go on" });
+  // Another limit, or none, doesn't end the pause.
+  for (const startLimit of [0, 3]) {
+    app.orchestrators.update(project.id, { startLimit });
+    await inner().tick(project.id);
+    expect([made.length, crewNow().paused]).toEqual([2, "limit"]);
+  }
+  // Going on starts the count over.
+  await Bun.sleep(2);
+  app.orchestrators.pause(project.id, undefined);
+  await Bun.sleep(2);
+  await inner().tick(project.id);
+  expect([made.length, crewNow().paused]).toEqual([5, undefined]);
+  // Lowered below what was started: the next start pauses.
+  app.orchestrators.update(project.id, { startLimit: 1 });
+  expect(crewNow().paused).toBeUndefined();
+  app.orchestrators.plan(lead, { brief: "x", name: "more" });
+  await inner().tick(project.id);
+  expect([made.length, crewNow().paused]).toEqual([5, "limit"]);
+});
+
+test("without a limit it never pauses by itself", async () => {
+  const made = await startMany(32, { startLimit: 0 });
+  expect([made.length, crewNow().paused]).toEqual([32, undefined]);
+  const status = await agentsStatus();
+  expect(status.startsBeforeAPause).toBe("no limit");
+  expect(status).not.toHaveProperty("paused");
+});
 
 test("retry: the old workspace is not adopted while its removal is queued, and the task waits", async () => {
   const asked = slowRemovals();

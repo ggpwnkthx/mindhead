@@ -116,6 +116,8 @@ export interface Crew {
   hosts: string[];
   /** This many agents at the same time. */
   atOnce: number;
+  /** After this many starts in a row Mindhead pauses, until a person lets it go on. 0: no limit. */
+  startLimit: number;
   /** Skills out of the public repositories picked for the project. off: none. ask: a person approves each content first. allow: any of them. */
   publicSkills: "off" | "ask" | "allow";
   /** Has a model look each content of those over for threats, before anybody is asked and any agent gets it. */
@@ -134,6 +136,9 @@ export interface Assessor { harness: string; model?: string }
 /** The version of a harness that an agent gets on a host: the latest, if it could be installed there. */
 export const newest = (h: AppState["harnesses"][number] | undefined, hostId: string): string | undefined => h?.stuck?.find((s) => s.hostId === hostId)?.version ?? h?.version;
 
+/** After this many starts somebody should have a look at what is going on, and at the bill, unless a person set another limit. */
+export const START_LIMIT = 30;
+
 export function crewOf(p: ProjectConfig): Crew {
   const own = p.orchestrator ?? {};
   return {
@@ -142,6 +147,7 @@ export function crewOf(p: ProjectConfig): Crew {
     harnesses: own.harnesses?.length ? own.harnesses : [p.defaults.harness],
     hosts: own.hosts?.length ? own.hosts : [p.defaults.host],
     atOnce: own.atOnce ?? 4,
+    startLimit: own.startLimit ?? START_LIMIT,
     publicSkills: own.publicSkills === "off" || own.publicSkills === "allow" ? own.publicSkills : "ask",
     assessSkills: own.assessSkills === true,
   };

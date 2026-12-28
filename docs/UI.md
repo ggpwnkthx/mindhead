@@ -496,5 +496,5 @@ For settings:
 
 - The list of hosts agents may reach that holds for every project is only in
   `config.json` ([CONFIGURATION.md](CONFIGURATION.md)). The window can't show or change it.
-- An orchestrator's harness and how many agents it runs at once can't go back to
-  Mindhead's own default once they were picked, only to the same value.
+- An orchestrator's harness, how many agents it runs at once and how many it starts before
+  a pause can't go back to Mindhead's own default once they were picked, only to the same value.

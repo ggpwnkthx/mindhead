@@ -12,11 +12,11 @@ import { AllowedModels } from "./allowed.tsx";
 import { hostsIn, origin, type Own, type Start } from "./levels.ts";
 import { loginNote } from "./login-words.ts";
 import { ModelPick, modelName } from "./models.tsx";
-import { AT_ONCE, Several, useCrew } from "./orchestrator.tsx";
+import { AT_ONCE, Several, START_LIMITS, useCrew } from "./orchestrator.tsx";
 import { settingPath } from "./settings-index.ts";
 import { SkillDecisions } from "./public-skill.tsx";
 import { setSkillProject } from "./skills-data.ts";
-import { useApp } from "./store.ts";
+import { plural, useApp } from "./store.ts";
 import { Choice, type Item, Menu, Pick, Row, Switch } from "./ui.tsx";
 import "./agent-settings.css";
 
@@ -167,6 +167,15 @@ export function AtOnce({ projectId }: { projectId: string }) {
   return <Choice label="Agents at the same time" value={String(crew.atOnce)} onChange={(v) => void save({ atOnce: Number(v) })} options={AT_ONCE} />;
 }
 
+/** After how many starts Mindhead pauses. */
+export function StartLimit({ projectId }: { projectId: string }) {
+  const { crew, save } = useCrew(projectId);
+  const value = String(crew.startLimit);
+  // Another number can come from a terminal.
+  const options = START_LIMITS.some((o) => o.value === value) ? START_LIMITS : [...START_LIMITS, { value, label: plural(crew.startLimit, "start") }].sort((a, b) => (Number(a.value) || Infinity) - (Number(b.value) || Infinity));
+  return <Choice label="Starts before a pause" value={value} onChange={(v) => void save({ startLimit: Number(v) })} options={options} />;
+}
+
 /** The team in a few words. */
 export function crewWords(app: AppState, p: ProjectConfig): string[] {
   const crew = crewOf(p);
@@ -190,6 +199,7 @@ export function CrewRows({ project: p, spots }: { project: ProjectConfig; spots?
   return (
     <>
       <Setting spot={home("at-once")} label="Agents at the same time" note="The others wait for their turn"><AtOnce projectId={p.id} /></Setting>
+      <Setting spot={home("start-limit")} label="Starts before a pause" note="Then Mindhead waits until you let it go on"><StartLimit projectId={p.id} /></Setting>
       <Setting spot={home("crew-harnesses")} label="Its agents may use" note={said.harnesses?.length ? <>It picks one for each task. {back({ harnesses: [] })}</> : SAME}><Several label="Its agents may use" value={crew.harnesses} options={harnesses} onChange={(harnesses) => void save({ harnesses })} /></Setting>
       <Setting spot={home("crew-hosts")} label="Its agents run on" note={said.hosts?.length ? <>With several, each goes where there is most room. {back({ hosts: [] })}</> : SAME}><Several label="Its agents run on" value={crew.hosts} options={hosts} onChange={(hosts) => void save({ hosts })} /></Setting>
       <Setting spot={home("crew-skills")} label="Public skills for its agents" note={<>From <a href="#/settings/skills">repositories picked for this project</a>. A stranger wrote them. Those in your library it gives freely</>}><Choice label="Public skills for its agents" value={crew.publicSkills} onChange={(publicSkills) => void save({ publicSkills })} options={[{ value: "ask", label: "Ask me", note: "The first use of each goes to your Inbox, and so does changed content" }, { value: "allow", label: "Let it", note: `Any skill in those repositories, also after an update${crew.assessSkills ? ". You are asked where an assessment finds something or fails" : ". Best with an assessment first"}` }, { value: "off", label: "None" }]} /></Setting>
