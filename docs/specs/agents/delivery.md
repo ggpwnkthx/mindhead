@@ -199,7 +199,7 @@ Line feed is `U+000A` and tab is `U+0009`.
 
   Type a draft without `Enter`. Set the agent to `idle`. Expect no automatic input for 3 minutes after the last terminal activity. Expect delivery after the 3 minutes if no other condition prevents it.
 - **DLV-15** Hold the task prompt before terminal submission. Request delivery of another message. Expect the other message to wait.
-- **DLV-16, DLV-17** Show a harness prompt. Send a message without input authorization. Expect no text.
+- **DLV-16, DLV-17** Show a harness prompt. Send a message without input authorization. Expect no text. Repeat with the agent state `unknown`.
 
   Authorize input to that terminal. Replace the terminal with one that also shows a harness prompt. Repeat the delivery with the original authorization. Expect no text in the replacement terminal.
 - **DLV-18** Request delivery without input authorization. Open a harness prompt after the first prompt check and before the supervisor writes the text. Expect no text. Repeat with the agent state `unknown`.
