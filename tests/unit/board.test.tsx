@@ -259,6 +259,42 @@ test("a task that Mindhead adopted is marked on the board and in the Tasks tab, 
   expect(wordsOn(app.tasks.find((t) => t.name === "invoices")!, { ...app, workspaces: [] }).adopted).toContain("invoices (made 3h ago)");
 });
 
+for (const name of ["e2e-tests", "checkout-ui"]) test(`the ${name} card shows a short origin and gives the reason in its details`, async () => {
+  state = structuredClone(app);
+  const task = state.tasks.find((t) => t.name === name)!;
+  task.because = ["cart-service", "inventory-sync"];
+  task.why = "totals were rounded twice";
+
+  await withView(<Board projectId="p_shop" />, async (host) => {
+    const card = host.querySelector(`[data-card="${name}"]`)!;
+    expect(card.querySelector(".board-origin")?.textContent).toBe("Came from cart-service and 1 more");
+    expect(card.querySelector(".board-origin")?.textContent).not.toContain(task.why!);
+    expect(host.querySelector('[data-card="payments"] .board-origin')).toBeNull();
+    if (name === "e2e-tests") expect(card.querySelector(".board-line")?.textContent).toBe("Waits for checkout-ui and payments");
+
+    const toggle = card.querySelector<HTMLElement>(task.workspaceId ? "summary" : ".board-title button")!;
+    await act(() => { toggle.click(); });
+    expect(card.querySelector(".board-more")?.textContent).toContain("Came from cart-service and inventory-sync: totals were rounded twice");
+  });
+});
+
+test("the Tasks tab gives the origin and reason alongside the tasks it waits for", async () => {
+  const { TasksPanel } = await import("../../src/web/orchestrator.tsx");
+  state = structuredClone(app);
+  const task = state.tasks.find((t) => t.name === "e2e-tests")!;
+  task.because = ["cart-service"];
+  task.why = "the <img> tag\x1b was missing";
+
+  await withView(<TasksPanel w={state.workspaces.find((w) => w.id === "w_lead")!} reloadRepo={() => {}} />, async (host) => {
+    const toggle = [...host.querySelectorAll(".task-row button")].find((b) => b.querySelector("b")?.textContent === task.name) as HTMLButtonElement;
+    await act(() => { toggle.click(); });
+    const details = toggle.closest(".task")!.querySelector(".task-more")!;
+    expect(details.textContent).toContain("after checkout-ui, payments");
+    expect(details.textContent).toContain("Came from cart-service: the <img> tag was missing");
+    expect(details.querySelector("img")).toBeNull();
+  });
+});
+
 test("a dropped task says who removed its workspace, and where its work is", () => {
   const task = app.tasks.find((t) => t.name === "legacy-cleanup")!;
   const { note, removal } = wordsOn(task, app);
