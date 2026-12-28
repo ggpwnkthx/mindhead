@@ -16,6 +16,8 @@ This specification includes:
 - how the chat gets activity events and keeps them
 - which rows the chat draws
 - the scroll position
+- how the supervisor reads the record of a harness for the chat
+- the text format of messages and steps
 - how the chat goes to a hit.
 
 It does not include these subjects:
@@ -23,8 +25,6 @@ It does not include these subjects:
 - How the controller sends a message to an agent. Delivery includes it.
 - How the window gets the state of workspaces. Client state includes it.
 - The record of a harness as a source of the agent state. Agent status includes it.
-- How the supervisor reads the record of a harness for the chat. No specification includes it.
-- The text format of messages and steps. No specification includes it.
 - The search and the Timeline view. Search includes them.
 
 ## 3. Terms
@@ -61,6 +61,10 @@ It does not include these subjects:
 | volume | A file system that the engine manages and keeps when a container stops. |
 | agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
 | accessible name | The text that a screen reader speaks for a control. |
+| text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
+| control character | A character that can change how a terminal or display shows text. |
+| helper | A second agent that a harness starts in the same container for a part of its work. |
+| tool call | One use of a tool by an agent, with its input and its result. |
 
 ## 4. Concepts
 
@@ -93,6 +97,7 @@ The chat draws the row again only if the object of its activity event changes.
 Some harnesses write each step of a conversation into files in the home volume of the workspace.
 The supervisor reads these files and gives the steps to the controller.
 Claude Code, Codex, Pi and Copilot write a record that Mindhead can read.
+The record is a structured source, thus it comes before all other sources. The text of the terminal screen is never a source of the chat.
 For other harnesses, Mindhead has no record.
 
 The controller also knows some messages itself.
@@ -108,6 +113,86 @@ The record can be unreadable for a short time and readable again later.
 
 One message can be in both sources, with slightly different times.
 Without a comparison, the chat shows such a message two times.
+
+A record is a text file in which each line is one JSON object. Its format is a private format of the harness, and each version can change it.
+Thus the supervisor has one reader for each format, and a line that a reader does not know must not stop it.
+A harness adds lines during its work, thus the last line can be incomplete at the time of a read.
+The supervisor then ignores this line and reads it again at the next look.
+
+An agent can write in its home volume. It can put a very large file or a symbolic link in the place of a record.
+The supervisor thus reads only regular files in the directory of the harness, and only a limited quantity for one page.
+All text of a record stays text from outside.
+
+### The fields of an activity event
+
+Each activity event has `id`, `at` and `kind`. Table 1 gives the other fields.
+
+Table 1: The kinds and their fields
+
+| Kind | Fields |
+| --- | --- |
+| `person`, `agent` | `text` |
+| `message` | `text`, and `by` with `mindhead` or `agent` |
+| `tool` | `tool`, `name`, `title`, `input`, `ok`, `output`, `ms`, `added`, `removed`, `diff`, `cut` |
+| `turn-start`, `turn-end` | `ms` for the end of a turn |
+| `question`, `answer`, `report`, `publish-request` | `inboxId`, `text`, `by` |
+| `note` | `path`, `line`, `text` |
+| `checkpoint`, `restore` | `n`, `text` |
+| `publish` | `branch`, `head` |
+| `task` | `taskId`, `name`, `state` |
+| `start`, `exit`, `signed-out` | `text` with the cause, if it is known |
+
+The field `tool` gives the type of a tool call: `command`, `read`, `edit`, `search`, `web`, `helper`, `plan` or `other`.
+A tool that the reader does not know has the type `other`, with its name and its input.
+The field `ok` is absent until the tool call has a result. A record without a result does not prove a success.
+
+A helper is a second agent that the harness starts in the same container. Its steps are not in the chat, because they hide the steps of the agent.
+One tool call of the type `helper` shows its task and its result.
+Some records also contain the thoughts of the model. The chat does not show it, because it is not an answer to the person.
+
+Table 2: The maximum lengths in an activity event
+
+| Field | Characters |
+| --- | --- |
+| Text of a message | 12000 |
+| Input or output of a tool call | 8000 |
+| Diff of a tool call | 4000 |
+| Title of a tool call | 300 |
+| Name of a tool | 128 |
+
+### The text format
+
+A model writes its text in Markdown. Without a format, tables and code are difficult to read.
+But the text can come from a repository or a web page. A format can thus carry an attack:
+
+- An image or a style with a remote address tells a server that somebody reads the text, and can send data in the address.
+- HTML can show a control that looks like a control of Mindhead.
+- A link can show one address and lead to a different one.
+- Characters that change the direction of the text can hide a part of a command.
+
+The chat thus shows only the forms of table 3. It shows all other forms as the characters that the agent wrote.
+
+Table 3: The forms of the text of an agent
+
+| Form | How the chat shows it |
+| --- | --- |
+| Paragraph, line break, bold, italic, line through the text | As usual text with this style |
+| Heading | Bold text. It is not a heading of the page. |
+| List, numbered list, list with check marks | A list. The check marks are not controls. |
+| Code in a line | A font with a fixed width |
+| Code block | A font with a fixed width, colors for the syntax, a scroll bar and a control to copy |
+| Table | A table with a scroll bar |
+| Quote, horizontal line | A block with a line at its side, or a line |
+| Link with `http` or `https` | A link that opens a new tab. Its address is visible if it differs from the text. |
+| Path of a file in the workspace | A link to the Files view |
+| Image, HTML and other forms | The characters of the source |
+
+The text of a person, of Mindhead and of a different agent has no format. The chat shows exactly its characters.
+
+One row of a tool call has its type as a shape, its title, its result and its duration.
+The result has a word and a sign: "Runs", "Succeeded", "Failed" or "Result not known".
+The person can unfold the row to see the input, the output and the diff.
+In a completed turn, more than three consecutive tool calls are one row with their number and the number of failures.
 
 ### Event pages, cursor and look
 
@@ -141,7 +226,7 @@ The chat thus draws only the rows near the visible area.
 It keeps empty space of an estimated height for the other rows.
 When a row appears, the chat measures its real height, which changes the positions of the other rows.
 
-A long message is folded: the chat shows its start and a control to show all of it.
+A message with 1500 characters or 18 lines is folded: the chat shows its start and a control to show all of it.
 
 ### The anchor and the end
 
@@ -166,7 +251,7 @@ The two sources of a message can differ in time, so the window reads back to 2 m
 
 The window cannot always show the message.
 The record can be unreadable, or the event can have only the start of a very long text.
-An activity event has a maximum of 12000 characters of text.
+Table 2 gives the maximum lengths.
 
 ## 5. Requirements
 
@@ -191,6 +276,30 @@ An activity event has a maximum of 12000 characters of text.
 - **CHT-17** If two sources record one message less than 2 minutes apart, the window must show it one time.
 
 CHT-2 has priority over CHT-6. If a look is in progress, the look of CHT-6 starts when that look ends.
+
+### The record of a harness
+
+- **CHT-35** If a harness has a readable record, the supervisor must get the steps from it and not from the terminal.
+- **CHT-36** The supervisor must use only complete lines of a record, and read an incomplete last line again later.
+- **CHT-37** If the supervisor does not know a line of a record, it must ignore the line and continue.
+- **CHT-38** The supervisor must read only regular files in the record directory of the harness, and must not obey symbolic links.
+- **CHT-39** For one event page, the supervisor must read at most 16 MiB of records.
+- **CHT-40** If the supervisor cannot read the record, the event page must have the coverage `messages` and the cause.
+- **CHT-41** The supervisor must connect a result to its tool call through the identifier in the record.
+- **CHT-42** If a tool call has no result in the record, the chat must not show it as a success.
+- **CHT-43** The supervisor must cut each field to table 2 and mark the event as cut.
+
+### The text format
+
+- **CHT-44** The chat must show the text of an agent with the forms of table 3 and all other forms as characters.
+- **CHT-45** The chat must not get data from an address in a message before the person selects a link.
+- **CHT-46** The chat must make a link only for `http`, `https` and files of the workspace.
+- **CHT-47** The chat must not give a link target access to the window or to its page address.
+- **CHT-48** The chat must show control characters and characters that change the text direction as visible marks.
+- **CHT-49** The chat must show the text of a person, Mindhead or a different agent without a format, with its source.
+- **CHT-50** The chat must show each tool call with its type, its title, its result in a word and its duration.
+- **CHT-51** When the person unfolds a tool call, the chat must show its input, output and diff, and each cut.
+- **CHT-52** The chat must fold a message with 1500 characters or 18 lines, and show a control for the full text.
 
 ### The rows
 
@@ -257,3 +366,18 @@ Use a test server that answers `activity.list` with known activity events. Recor
 | CHT-32 | Open an address and read the focus and its accessible name. |
 | CHT-33 | Delay the search and type in the composer. Make sure that the focus stays there. |
 | CHT-34 | Open an address for words near the end of a long message. Look for the full message. |
+| CHT-35 | Write a false step on the terminal screen of an agent with a record. Make sure that the chat does not show it. Do the same steps with each harness that has a record. Compare the chat with the record. |
+| CHT-36 | Write a half line at the end of a record and do a look. Complete the line. Make sure that the event comes one time after the second look. |
+| CHT-37 | Put an unknown type, a line that is not JSON and an empty line between two messages. Make sure that the chat shows the two messages. |
+| CHT-38 | Put a symbolic link to a different file and a named pipe in the record directory. Make sure that the supervisor reads neither and that the look ends. |
+| CHT-39 | Make a record of 100 MiB. Record the reads for one event page. Make sure that they are at most 16 MiB and that `more` or the cause is correct. |
+| CHT-40 | Remove the read permission of the record. Make sure that the page has `messages` and the cause, and that the chat shows the messages of the controller. |
+| CHT-41, CHT-42 | Start three tool calls at the same time and end two in the opposite sequence. Make sure that each one has its result, and that the third shows "Runs". End the agent. Make sure that the third shows "Result not known". |
+| CHT-43 | Make one event with each field one character above table 2. Compare each length, and look for the cut mark. |
+| CHT-44 | Send each form of table 3, an image, a `script` element and a `button` element. Compare the chat with the table. |
+| CHT-45 | Send an image, a link and a style with the address of a test server. Make sure that the server gets no request before a click. |
+| CHT-46, CHT-47 | Send links with `https`, `javascript`, `data` and `file`. Make sure that only the first is a link. Open it. Make sure that the page cannot control the window and gets no address of it. |
+| CHT-48 | Send text with an escape sequence and with a character that changes the direction. Make sure that the chat shows a mark for each one. |
+| CHT-49 | Send Markdown as a person and from a different agent. Make sure that the chat shows its exact characters with the source. |
+| CHT-50, CHT-51 | Do one tool call of each type, one with a failure. Compare each row and its unfolded contents with the record. |
+| CHT-52 | Send messages with 1499 and 1500 characters, and with 17 and 18 lines. Make sure that only the second of each pair is folded. |

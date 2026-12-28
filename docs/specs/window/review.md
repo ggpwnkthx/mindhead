@@ -58,7 +58,7 @@ This specification does not include:
 | mirror | The git repository of a project that the controller keeps on its machine. |
 | origin | The repository from which the controller gets a project, or the remote of that repository for a local project. |
 | checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
-| undo point | The checkpoint that the supervisor makes immediately before a restore. |
+| undo point | The checkpoint that the supervisor makes immediately before a restore or the undo of a change. |
 | restore | The operation that makes the working tree and the index the same as in a checkpoint. |
 | file draft | The unsaved text for a file in the window. |
 | stale mark | A visible message that tells the person that the data can be out of date. |
@@ -85,6 +85,7 @@ This specification does not include:
 | newly failed test | A test that failed in this test run and passed in the previous comparable test run. |
 | comparison | The page that shows two to four agents of one project adjacent to each other. |
 | page address | The text after `#` in the browser address. It names the page, the view and the selected item. |
+| first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
 
 ## 4. Concepts
 
@@ -114,7 +115,9 @@ Some changes have no lines to show: a binary file, a new name, a new permission,
 The person must know about these changes also.
 
 A diff can be very long, for example when the agent adds generated files.
-The supervisor then sends only a part. A person who does not know this approves files that they did not see.
+The window thus reads the list of the changed files first, and then the diff of one file when the person opens it.
+The full diff has no limit, and a person can examine each file. Only the diff of one very large file has a limit.
+A person who does not know about a cut approves lines that they did not see.
 
 A file name and a line come from the agent.
 A control character, or a character that changes the direction of text, can make a line look different from its real contents.
@@ -134,9 +137,10 @@ The supervisor then writes the old lines of the base into the working tree. The 
 The agent can change the file between the moment when the person looks and the moment of the undo.
 The supervisor thus compares the hunk of the request with the hunk in the file at that moment.
 
-An undo deletes work. The checkpoint method of Snapshot can keep this work:
-it copies the full working tree and the index and does not change the branch.
-A checkpoint has a number, and the person can restore it later.
+An undo deletes work. The supervisor thus makes an undo point first.
+It is a checkpoint that copies the full working tree and the index and does not change the branch.
+The undo of a change is a command of the person, the same as a restore. Newer checkpoints thus do not replace its undo point.
+The undo point has a number, and the person can restore it later.
 
 ### 4.5 Notes
 
@@ -161,6 +165,7 @@ A restore can also move the branch back to the commit of the checkpoint.
 The commits after the checkpoint are then only in the undo point.
 If the origin already has these commits, the branch and the origin are different after the move.
 The controller finds this from its mirror, after it asks the origin. The origin does not always answer.
+The window then shows this condition, and the person decides. The undo point keeps the commits, thus the person can go back.
 
 ### 4.7 The test run
 
@@ -187,6 +192,11 @@ An agent also starts tests itself.
 Some harnesses report each command to the supervisor, and the supervisor can record a test run from that.
 The agent has control of the workspace. It can change the tests, the test command and the files with the results.
 Thus a result from a workspace shows what occurred there. It is not proof against a hostile agent.
+The window thus tells that a result comes from the workspace of the agent.
+A test run in a new workspace with the same commit gives better evidence. It is not in the first complete case.
+
+The usual time limit of a test run is 10 minutes. The tests of a large project can take longer, thus a project can set a longer limit.
+A test report can have many thousands of tests. The controller keeps the failed tests first, because the person needs them most.
 
 ### 4.8 Comparable test runs
 
@@ -207,6 +217,7 @@ A test can also change between "passed" and "failed" without a change of the fil
 A person can give the same task to two, three or four agents with different harnesses or models.
 The comparison shows their state, changes, tests, time and commits adjacent to each other.
 It also shows one file in the versions of the agents.
+Results of different test commands or for old files are not comparable. One control thus starts the same tests for all agents.
 
 Two versions of a file are comparable only if the agents have the same base.
 With different bases, a difference can come from a different start and not from the agents.
@@ -232,17 +243,19 @@ Nothing merges by itself. A merge or a publication is a separate decision.
 - **REV-8** The Changes view must show the branch and the commit identifier of the base.
 - **REV-9** For a changed file without changed lines, the Changes view must show the type of the change.
 - **REV-10** If the read of the diff fails, the Changes view must show the failure and not "no changes".
-- **REV-11** If the diff is larger than the approved limit, the Changes view must name each absent or cut file.
+- **REV-11** If the diff of a file is larger than 4 MiB, the Changes view must show the cut and the size.
+- **REV-51** The Changes view must list all changed files and read the diff of one file when the person opens it.
+- **REV-52** If more than 5000 files changed, the Changes view must show the number of the files that it does not list.
 - **REV-12** In a diff, the window must show each control character and each direction character as a visible sign.
 - **REV-13** After a change of the working tree, the Changes view must show the stale mark until the new diff arrives.
 - **REV-14** If the changes of a file change, the window must remove the viewed mark of that file.
 
 ### The undo of a change
 
-- **REV-15** Before the supervisor undoes a hunk or a file, it must make a checkpoint.
-- **REV-16** If that checkpoint fails or does not contain the file, the supervisor must not undo the change.
+- **REV-15** Before the supervisor undoes a hunk or a file, it must make an undo point.
+- **REV-16** If the undo point fails or does not contain the file, the supervisor must not undo the change.
 - **REV-17** If the file does not contain the hunk that the person saw, the supervisor must refuse the undo.
-- **REV-18** After an undo, the window must show the number of the checkpoint and a control that restores the file.
+- **REV-18** After an undo, the window must show the number of the undo point and a control that restores the file.
 
 ### Notes
 
@@ -265,13 +278,15 @@ SNP-32 to SNP-37 of Snapshot give the rules for the restore.
 - **REV-30** If the agent is in a turn, the controller must not start a restore without a confirmation from the person.
 - **REV-31** If the origin has a commit after the checkpoint, the controller must refuse to move the branch back.
 - **REV-32** If the controller cannot ask the origin, the window must show this before a move of the branch.
+- **REV-57** After such a notice, the controller must move the branch only if the person confirms it.
 - **REV-33** After a restore, the controller must tell the agent, unless the person switched this message off.
 
 ### Test runs
 
 - **REV-34** If the project has no test command, the window must show a proposed command and wait for the person.
 - **REV-35** The supervisor must do a test run in the main container, with the permissions of the agent.
-- **REV-36** If a test run continues for more than the approved time, the supervisor must end all its processes.
+- **REV-36** If a test run reaches the time limit of the project, the supervisor must end all its processes.
+- **REV-53** The time limit of a project must be 10 minutes by default, and the person can set 1 to 60 minutes.
 - **REV-37** The supervisor must give each test run one state from table 1.
 - **REV-38** If a test run failed without a failed test in its report, the window must not show "0 failed".
 - **REV-39** For each test run, the supervisor must record the command, the commit and the changes without a commit.
@@ -280,6 +295,8 @@ SNP-32 to SNP-37 of Snapshot give the rules for the restore.
 - **REV-42** The supervisor must compare a test run only with a test run that obeys the conditions of section 4.8.
 - **REV-43** The Tests view must show newly failed tests separately from failed tests without a previous result.
 - **REV-44** If the supervisor removes tests or output from a result because of a limit, the Tests view must show this.
+- **REV-54** For each test run, the controller must keep at most 500 tests, failed ones first, and the last 32 KiB of output.
+- **REV-55** The Tests view must tell that a result comes from the workspace of the agent.
 - **REV-45** The window must send the selected failures to the agent as one quoted message of at most 6000 characters.
 
 ### The comparison
@@ -287,6 +304,7 @@ SNP-32 to SNP-37 of Snapshot give the rules for the restore.
 - **REV-46** The comparison must show the state, the changes, the last test run and the commits of two to four agents.
 - **REV-47** If a value of an agent is not known, the comparison must show this and not zero or "none".
 - **REV-48** If two agents have different bases, the comparison must tell this and not compare their files line by line.
+- **REV-56** The comparison must have one control that starts the same test command for all its agents.
 - **REV-49** Before the window archives the other agents, it must name them and get a confirmation from the person.
 - **REV-50** If the archive of one agent fails, the comparison must show the result for each agent.
 
@@ -305,12 +323,14 @@ Use a workspace with a scripted agent, so that the test controls each change of 
 | REV-8 | Merge a new commit of the origin into the branch. Compare the base in the window with the newest common commit. |
 | REV-9 | Rename a file, change a permission, change an image, add a link and change a nested repository. Look for the type of each change. |
 | REV-10 | Make the git command fail. Look for the failure in the Changes view. |
-| REV-11 | Make changes in 20 files that are together larger than the approved limit. Compare the names in the message with the files that the view does not show. |
+| REV-11 | Make a file with a diff of exactly 4 MiB and one with a larger diff. Open the two. Make sure that only the second has the message with its size. |
+| REV-51 | Change 20 files with diffs of 1 MiB. Open the Changes view and record the requests. Make sure that the list has 20 files and that only the open file has a request for its diff. |
+| REV-52 | Change 5001 files. Make sure that the view lists 5000 and tells that one is absent. |
 | REV-12 | Put `U+202E` and `U+001B` into a line and into a file name. Look for a visible sign for each one. |
 | REV-13 | Change a file and delay the new diff. Look for the stale mark until the new diff arrives. |
 | REV-14 | Mark two files. Change one of them. Compare the two viewed marks. |
-| REV-15, REV-18 | Undo a hunk. Restore the checkpoint that the window names. Compare the file with its contents before the undo. |
-| REV-16 | Make the checkpoint fail. Request an undo. Make sure that the file stays the same. |
+| REV-15, REV-18 | Undo a hunk. Do 45 turns, then restore the undo point that the window names. Compare the file with its contents before the undo. |
+| REV-16 | Make the undo point fail. Request an undo. Make sure that the file stays the same. |
 | REV-17 | Open the Changes view, let the agent change the hunk, then undo it from the view. Look for the refusal and compare the file. |
 | REV-19 | Write a note on a deleted line and on an added line. Make sure that each note is at its line. |
 | REV-20 | Write a note. Start the controller again and open a different browser. Look for the note. |
@@ -323,10 +343,12 @@ Use a workspace with a scripted agent, so that the test controls each change of 
 | REV-30 | Request a restore during a turn. Make sure that no file changes before the confirmation. |
 | REV-31 | Publish a commit after a checkpoint. Request to move the branch back. Look for the refusal. |
 | REV-32 | Disconnect the origin. Request to move the branch back. Look for the message before the confirmation. |
+| REV-57 | Do the procedure for REV-32 and refuse. Make sure that the branch stays. Repeat and confirm. Make sure that the branch moves and that the undo point has the commits. |
 | REV-33 | Do a restore with the message on, then off. Examine the terminal of the agent. |
 | REV-34 | Open the Tests view of a project without a test command. Make sure that no process starts before the person agrees. |
 | REV-35 | Use a test command that prints its user, host name and capabilities. Compare them with a shell of the agent. |
-| REV-36 | Use a test command that starts a process in the background and waits. After the approved time, look for the two processes. |
+| REV-36 | Use a test command that starts a process in the background and waits. Set the clock to 10 minutes later. Make sure that the two processes are absent. |
+| REV-53 | Set the limit of a project to 0, 1, 60 and 61 minutes. Make sure that the controller accepts only 1 and 60. Do a test run of 11 minutes with the limit 60. Make sure that it completes. |
 | REV-37 | Cause each state of table 1. Include a workspace that stops during a test run. |
 | REV-38 | Use a test command that writes an empty test report and ends with exit code 1. Look for the state "failed" without a count. |
 | REV-39, REV-40 | Do a test run, then change a file. Compare the record with the repository, and look for the message about older files. |
@@ -334,42 +356,12 @@ Use a workspace with a scripted agent, so that the test controls each change of 
 | REV-42 | Do test runs with two different commands, and one that you cancel. Make sure that the window does not compare them. |
 | REV-43 | Break a test that passed, and add a new test that fails. Make sure that the two tests are in different groups. |
 | REV-44 | Make more tests and output than the limits permit. Look for the message in the Tests view. |
+| REV-54 | Make a test report with 600 tests, of which the last 10 failed, and 40 KiB of output. Make sure that the result has 500 tests with the 10 failed ones, and the last 32 KiB. |
+| REV-55 | Do a test run. Look for the words about its source in the Tests view and in the comparison. |
 | REV-45 | Select 100 failures with long messages and send them. Count the characters. Make sure that the message gives the number of absent failures. |
 | REV-46 | Give one task to four agents. Compare the values with the page of each agent. |
 | REV-47 | Disconnect the host of one agent. Make the read of the diff fail for a second agent. Look for the values that are not known. |
 | REV-48 | Compare two agents that started from different commits. Look for the message. |
+| REV-56 | Compare three agents, one of them with an old result. Use the control. Make sure that each agent has a new test run with the same command. |
 | REV-49 | Keep one of three agents. Make sure that the two others stay the same before the confirmation, and that their volumes stay after it. |
 | REV-50 | Make one of two archive requests fail. Compare the message with the state of each agent. |
-
-## 7. Open items
-
-1. **The largest diff, for REV-11.**
-   - Option A: 4 MiB for the full diff, with a list of the files that are absent or cut.
-   - Option B: no limit for the full diff, and the window reads the diff of one file at a time.
-   - Recommendation: option B when it is available, because a person can then examine each file. Option A is sufficient for the first version.
-2. **Checkpoints of an undo, for REV-15.**
-   SNP-43 of Snapshot keeps only the 40 newest automatic checkpoints, and SNP-44 keeps undo points and checkpoints of a person.
-   The checkpoint before the undo of a hunk is in neither group.
-   - Option A: it is an undo point, and Snapshot changes the definition of this term.
-   - Option B: it is an automatic checkpoint, and a new one can replace it after 40 turns.
-   - Recommendation: option A, because the undo of a person is a command and deletes work.
-3. **A move of the branch without an answer from the origin, for REV-32.**
-   - Option A: the window shows the condition, and the person decides.
-   - Option B: the controller refuses the move.
-   - Recommendation: option A. The undo point keeps the commits, thus the person can go back.
-4. **The time limit of a test run, for REV-36.**
-   - Option A: 10 minutes for all projects.
-   - Option B: 10 minutes, and a project can set a value of up to 60 minutes.
-   - Recommendation: option B, because the tests of a large project can take longer.
-5. **The number of tests in one result, for REV-44.**
-   - Option A: 500 tests, with the failed tests first, and the last 32 KiB of the output.
-   - Option B: all tests, in a file that the window reads part by part.
-   - Recommendation: option A. A comparison with an incomplete test report is then not possible, as section 4.8 tells.
-6. **A test run that the agent cannot influence.**
-   - Option A: tests run only in the workspace of the agent.
-   - Option B: a person or the orchestrator can also start the tests in a new workspace with the same commit.
-   - Recommendation: option A for the first version, and option B for the examination before an acceptance.
-7. **Tests for the comparison, for REV-46.**
-   - Option A: the person starts the tests of each agent.
-   - Option B: one control in the comparison starts the tests of all its agents.
-   - Recommendation: option B, because results for different commands or old files are not comparable.

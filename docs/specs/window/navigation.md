@@ -24,11 +24,11 @@ This specification includes:
 
 This specification does not include:
 
-- the state connection, the stale mark, the words for states, the terminal view and open files. Refer to CLS-1 to CLS-47 of Client state.
-- the contents of the Chat view. Refer to CHT-1 to CHT-34 of Chat.
-- the contents of the Preview view. Refer to PRV-1 to PRV-39 of Preview.
-- the contents of the Files, Changes and Tests views, and the comparison of agents. Refer to REV-1 to REV-50 of Review.
-- the search and the contents of the Timeline view. Refer to SRC-1 to SRC-47 of Search.
+- the state connection, the stale mark, the words for states, the terminal view and open files. Refer to CLS-1 to CLS-56 of Client state.
+- the contents of the Chat view. Refer to CHT-1 to CHT-52 of Chat.
+- the contents of the Preview view. Refer to PRV-1 to PRV-52 of Preview.
+- the contents of the Files, Changes and Tests views, and the comparison of agents. Refer to REV-1 to REV-57 of Review.
+- the search and the contents of the Timeline view. Refer to SRC-1 to SRC-52 of Search.
 - the use of the window with a keyboard or a screen reader. Refer to ACC-1 to ACC-50 of Accessibility.
 - the server token and the sign-in code. Refer to CMP-12 to CMP-14 of Components.
 - the rules for a publication, a login, a skill, a host and the use of a service. Refer to GIT-31 to GIT-46 of Git flow, SKL-20 to SKL-26 of Skills, HST-1 to HST-50 of Hosts and USG-1 to USG-41 of Usage. LGN-1 to LGN-42 of Logins give the rules for a login.
@@ -103,6 +103,9 @@ This specification does not include:
 | test run | One execution of a test command in a workspace, with its result. |
 | screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
 | CSS pixel | The unit of length of the browser. Its size on the screen changes with the zoom. |
+| first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
+| confirmation request | An operation that waits in the Inbox until a person confirms or refuses its effect. |
+| network fault | The condition of a workspace that runs but has no route to its network. |
 
 ## 4. Concepts
 
@@ -158,22 +161,30 @@ Table 2. The entries of the needs list
 | 1 | A harness prompt | Input in the terminal |
 | 1 | An agent without a valid login | A sign-in or a key |
 | 1 | A project at its start limit | A renewal of the limit |
+| 2 | A confirmation request | A confirmation or a refusal |
 | 2 | A removal that waits for a loss confirmation | A loss confirmation, or the end of the removal request |
 | 3 | A failed start of a workspace | A new start, or a removal |
+| 3 | A network fault of a workspace | A new start, or a repair of the host |
+| 3 | A failed run of a schedule | A new run, or a change of the schedule |
 | 3 | A failed setup command | An examination of its output |
 | 3 | A failed turn of an orchestrator | A message or a new start |
 | 3 | A message with the mark `maybe` | Send now, or the removal of the message |
 | 3 | A task or an agent with an `unreachable` workspace | None. The entry ends when the contact comes back. |
+| 4 | A usage limit that stopped an agent without an orchestrator | None. The entry shows the end of the limit. |
 | 4 | A login that needs a new sign-in | A sign-in |
 | 4 | A host that does not answer and has agents | A repair of the host |
 
-The groups show how the entries are different for the person. Open item 1 is about their sequence.
+The groups show how the entries are different for the person. The needs list shows group 1 first, and in each group the oldest entry first.
 In group 1, a short answer lets an agent continue immediately.
 In group 2, the person must first read what the removal deletes.
 In group 3, the person must find a cause. Group 4 is about services and machines, not about one agent.
 
 One host with a failure can make many workspaces `unreachable` at the same time.
 One entry for the host, with the names of its tasks, tells the person more than many entries with the same cause.
+
+A person cannot repair some entries now, for example an `unreachable` workspace after a short loss of the network.
+The needs list shows such an entry immediately. It counts and sends a notification only if the condition continues for 5 minutes.
+The person thus does not learn to ignore the number.
 
 A workspace that is `unreachable` can have an open question.
 The controller still has the question, because it keeps each question in its store.
@@ -187,7 +198,7 @@ Two clients can show the same entry. When a person answers in one of them, the o
 
 An agent that completes a turn has a new result.
 The result is new for the person until the person opens the agent or clears the entry.
-The seen mark keeps this time for each agent.
+The seen mark keeps this time for each agent. It is in the store of the controller, thus all windows show the same finished list.
 If the agent completes one more turn after the seen mark, the result is new again.
 
 ### 4.5 Notifications
@@ -196,6 +207,9 @@ A person does other work when the agents work.
 A notification tells the person that the needs list has a new entry.
 The browser shows notifications only if the person gives it permission.
 The operating system can show a notification on a locked screen, where other persons can read it.
+The usual text thus has only the name of the agent and the type of the entry. The person can permit the first words of the question.
+Many agents complete many turns. A notification for completed turns is thus a separate setting, and it is off at the start.
+Only an open window sends notifications. A service for messages without a window gets data outside the machine, and is not in the first complete case.
 
 Two windows in one browser get the same state. Without a common mark, each one sends the same notification.
 During a loss of the state connection, the window gets no new entries. It finds them when the state is current again.
@@ -269,6 +283,9 @@ If two pages can change the same value independently, the person cannot know whi
 
 A person types messages, answers, notes and commit messages in the window.
 This text is work of the person. A reload of the page or a closed tab can delete it.
+The browser does not always ask before it closes a page, for example after a crash or on a phone.
+The window thus saves the text in the local storage during the entry and shows it again after a reload.
+The text stays on the machine of the person. The window deletes it when the person sends it or deletes it.
 
 ### 4.12 Widths
 
@@ -308,7 +325,9 @@ CLS-36 of Client state applies to an error on this screen.
 - **NAV-11** If a workspace with an open entry becomes `unreachable`, the needs list must keep that entry.
 - **NAV-12** For an entry of an `unreachable` workspace, the window must show which of its actions wait for contact.
 - **NAV-13** If one host makes several workspaces `unreachable`, the needs list must show one entry with all their tasks and agents.
-- **NAV-14** In each window, the needs list must show its entries in the approved sequence.
+- **NAV-14** In each window, the needs list must show the groups of table 2 in sequence, each with its oldest entry first.
+- **NAV-50** The window must count an entry for a loss of contact only if the loss continues for more than 5 minutes.
+- **NAV-51** The needs list must show an entry that NAV-50 does not count, with the time of the loss.
 - **NAV-15** For each entry, the Inbox must show the cause, the project, the agent and the action from table 2.
 - **NAV-16** With a request to publish, the Inbox must show the branch, the destination and the changed files.
 - **NAV-17** The Inbox must show the words of an agent as text, with the name of the agent as the source.
@@ -322,12 +341,17 @@ CLS-36 of Client state applies to an error on this screen.
 
 - **NAV-23** The finished list must have an entry for each agent that completed a turn after its seen mark.
 - **NAV-24** When a person clears an entry of the finished list, the window must set the seen mark of that agent.
+- **NAV-52** The window must read and set seen marks through the server and keep none in the browser.
 
 ### Notifications
 
 - **NAV-25** If the tab is hidden and notifications are on, the window must send one for each new needs list entry.
 - **NAV-26** For one entry, the windows of one browser must send only one notification.
 - **NAV-27** After recovery of the state connection, the window must send notifications for the entries that came during the loss.
+- **NAV-53** By default, a notification must contain only the name of the agent and the type of the entry.
+- **NAV-54** With a setting of the person, a notification must also contain the first 100 characters of the question.
+- **NAV-55** The window must send a notification for a completed turn only if the person switched this setting on.
+- **NAV-56** The window must not send the text of a notification to a service outside the machine.
 - **NAV-28** When the person selects a notification, the window must open its entry.
 - **NAV-29** If the browser refuses notifications, the settings page must show this and tell the person how to permit them.
 
@@ -359,7 +383,12 @@ CLS-36 of Client state applies to an error on this screen.
 - **NAV-44** The window must have exactly one place where a person can change each setting at each level.
 - **NAV-45** For each value that a new agent gets, the window must show the level that gives the value.
 - **NAV-46** If a read for a page fails, the window must show the failure and not an empty list or zero.
-- **NAV-47** Before a reload deletes text that is not sent, the window must save the text or ask the person.
+- **NAV-47** The window must save unsent text of the person in the local storage and show it after a reload.
+- **NAV-57** The window must save the text at most 1 second after a change.
+- **NAV-58** After the person sends or deletes the text, the window must delete the saved copy.
+- **NAV-59** If the window cannot save the text, it must ask the person before the page closes.
+- **NAV-60** The window must not save a password, a token or a key in the local storage.
+- **NAV-61** If the server refuses the server token, the window must show the saved text only after a new sign-in.
 - **NAV-48** If one view fails, the window must show the failure in that view and keep the other parts in operation.
 
 ### Touch screens
@@ -384,7 +413,7 @@ Use a test server that sends a known state and refuses or delays requests when t
 | NAV-10 | Cause each item of table 2, one after the other. Look for one new entry each time. |
 | NAV-11, NAV-12 | Let an agent ask a question. Disconnect its host. Make sure that the question stays and that the window tells which action waits. |
 | NAV-13 | Disconnect a host with five tasks. Count the new entries. Make sure that one entry names the five tasks. |
-| NAV-14 | Cause two items of each group of table 2 in mixed sequence. Compare the needs list in two windows with the approved sequence. |
+| NAV-14 | Cause two items of each group of table 2 in mixed sequence. Compare the needs list in two windows with the sequence of table 2 and the times. |
 | NAV-15 | Open an entry of each type. Compare its contents with table 2. |
 | NAV-16 | Let an agent request a publication. Compare the branch, the destination and the files with the repository. |
 | NAV-17 | Let an agent ask a question with HTML, a link and a false message of Mindhead. Make sure that the Inbox shows characters only and names the agent. |
@@ -415,40 +444,15 @@ Use a test server that sends a known state and refuses or delays requests when t
 | NAV-44 | List each setting and the pages that can change it. Count the places for each level. |
 | NAV-45 | Set a different value at each level. Open the command for a new agent and read the level of each value. |
 | NAV-46 | Make each read of each page fail. Look for the failure, and for no empty list or zero. |
-| NAV-47 | Type a message, an answer, a note and a commit message. Reload the page. Make sure that the text stays or that the window asks first. |
+| NAV-47 | Type a message, an answer, a note and a commit message. Stop the browser and open the page again. Make sure that each text is there. |
 | NAV-48 | Send a record that makes one view fail. Make sure that the navigation and the other views continue to operate. |
 | NAV-49 | On a touch screen, use each control in a program that shows its input. Compare the bytes. |
-
-## 7. Open items
-
-1. **The sequence of the needs list, for NAV-14.**
-   - Option A: the groups of table 2, and the oldest entry first in each group.
-   - Option B: only the time, with the oldest entry first.
-   - Option C: option A, but the entries of an orchestrator come first, because more agents wait for it.
-   - Recommendation: option A. A short answer lets an agent continue immediately, and the sequence is easy to understand.
-2. **The location of the seen marks, for NAV-23 and NAV-24.**
-   - Option A: the local storage of each browser. A second browser then shows results that the person examined before.
-   - Option B: the store of the controller. All windows then show the same finished list.
-   - Recommendation: option B. CMP-17 of Components gives the local storage only for view preferences, and a seen mark is not a preference.
-3. **The text of a notification, for NAV-25.**
-   - Option A: the name of the agent and the type of the entry.
-   - Option B: also the first words of the question or the message.
-   - Recommendation: option A, with option B as a setting. A locked screen can show the text to other persons.
-4. **Notifications for finished work.**
-   - Option A: only the entries of the needs list cause a notification.
-   - Option B: a second setting also sends a notification when an agent completes its turn.
-   - Recommendation: option B, with this setting off at the start. Many agents complete many turns.
-5. **Notifications without an open window.**
-   - Option A: only an open window sends notifications.
-   - Option B: the controller also sends them to a service that the person selects.
-   - Recommendation: option A for the first version, because option B sends data to a service outside the machine.
-6. **The method for text that is not sent, for NAV-47.**
-   - Option A: the window saves the text in the local storage of the browser and shows it again after a reload.
-   - Option B: the browser asks the person before it closes the page.
-   - Recommendation: option A. The browser does not always ask, for example after a crash or on a phone.
-     CMP-17 of Components then needs an addition for this data.
-7. **Entries that the person cannot repair now, for NAV-10.**
-   SUP-24 of Supervision puts a task with an `unreachable` workspace on the needs list. The number of NAV-8 then includes it.
-   - Option A: count these entries.
-   - Option B: show them, but do not count them until the loss of contact continues for 5 minutes.
-   - Recommendation: option B. A short loss of the network does not need the person.
+| NAV-50, NAV-51 | Disconnect a host with a task. Make sure that the entry is visible immediately, that the three numbers stay the same and that no notification comes. Set the clock to 5 minutes later. Make sure that the numbers increase by one. |
+| NAV-52 | Clear an entry in one browser. Open a second browser. Make sure that the entry is absent there. Look for a seen mark in the local storage of the two. |
+| NAV-53, NAV-54 | Let an agent ask a question of 200 characters. Read the notification. Switch the setting on and repeat. Make sure that only the second one has the first 100 characters. |
+| NAV-55 | Hide the tab and let an agent complete a turn with the setting off, then on. Count the notifications. |
+| NAV-56 | Record all network traffic of the window and the controller during a notification. Make sure that no text of it leaves the machine. |
+| NAV-57, NAV-58 | Type a message and read the local storage after 1 second. Send the message. Make sure that the copy is absent. Repeat with a deletion of the text. |
+| NAV-59 | Fill the local storage and type a message. Close the page. Make sure that the browser asks. |
+| NAV-60 | Type a password, a token and a key in each field for them. Read the local storage. Make sure that the values are absent. |
+| NAV-61 | Type a message and replace the server token. Make sure that the sign-in screen does not show the text. Sign in. Make sure that the text is there. |

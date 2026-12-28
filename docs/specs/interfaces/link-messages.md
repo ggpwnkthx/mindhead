@@ -17,7 +17,7 @@ This specification does not include these subjects:
 
 - the frames, the fields of a message and the binary data. Refer to TRN-37 to TRN-49, TRN-58 and TRN-59 of Transport.
 - the start and the end of the link. Refer to TRN-27 to TRN-35 of Transport.
-- the commands of an agent and their output. Refer to AGC-1 to AGC-45 of Agent command.
+- the commands of an agent and their output. Refer to AGC-1 to AGC-51 of Agent command.
 - the signals of a harness to the supervisor. They stay in the workspace. Refer to AST-16 to AST-27 of Agent status.
 - the controller that can use a link. Refer to STO-35 and STO-36 of Store.
 
@@ -54,7 +54,7 @@ This specification does not include these subjects:
 | repository | The git repository of the workspace, in `/workspace`. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
 | checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
-| undo point | The checkpoint that the supervisor makes immediately before a restore. |
+| undo point | The checkpoint that the supervisor makes immediately before a restore or the undo of a change. |
 | save version | The base version, or the file version that the person approves for a write. |
 | event page | One answer to `activity.list`, with activity events, a cursor and a flag `more`. |
 | cursor | The value that tells the server which changes the window has. |
@@ -88,6 +88,7 @@ This specification does not include these subjects:
 | test run | One execution of a test command in a workspace, with its result. |
 | device permission | The decision of a person that a workspace or a project can use a serial device. |
 | terminal activity | The output that a harness sends to its terminal when nobody types and nobody changes the size of the terminal. |
+| own words | The text that an agent wrote in a conversation, without its tool calls and their results. |
 
 ## 4. Concepts
 
@@ -112,7 +113,7 @@ The first request on a new link is `hello`. No other request comes before its re
 The response tells the controller with which supervisor it speaks and what that supervisor can do:
 
 - the protocol version and the supervisor instance
-- the list of optional functions of this supervisor
+- one list with the functions that this supervisor supports, and the functions that it needs from the controller
 - the workspace status with the agent state and the terminals
 - the kernel, the state of the nested engine and the limits of the container
 - the test runs that the supervisor has
@@ -120,6 +121,12 @@ The response tells the controller with which supervisor it speaks and what that 
 
 This first workspace status is the baseline. All later events change it.
 TRN-30 to TRN-33 of Transport give the check of the protocol version and the checks of the link.
+The request `hello` has the same list from the controller. Later messages thus have no flags for functions.
+
+A new release of the controller finds workspaces that started with the release before it.
+The controller thus also speaks the protocol version of that release, and their agents can continue.
+A supervisor can be older than that. The controller then refuses the link and changes nothing in the workspace.
+The person gets a message that tells to start the workspace again, which gives it the present supervisor.
 CMP-10 of Components gives the checks on the data, because a program in the workspace can change what the supervisor sees.
 
 Two versions with the same protocol version can have different optional functions.
@@ -169,7 +176,8 @@ If it cannot learn the effect, it does nothing and answers "not known".
 
 The supervisor sees many changes in one second, for example terminal activity.
 It sends only what changed, with the supervisor instance and a revision that increases by one.
-If the controller has revision 7 and gets 9, revision 8 is absent. The controller then gets new data.
+If the controller has revision 7 and gets 9, revision 8 is absent. The controller then ends the link and opens a new one. The response to `hello` gives a new baseline.
+One method thus gives the full status after a loss, after a restart and after a gap.
 If the supervisor instance is different, the supervisor started again, and all earlier revisions have no meaning.
 
 Terminal output has a limit in the memory of the supervisor. If the controller reads too slowly, the supervisor omits output.
@@ -190,13 +198,15 @@ The supervisor compares it again immediately before the write, because the file 
 
 An agent uses the command `mindhead` in the workspace. The supervisor sends it to the controller as an agent request.
 If no controller has a link, the supervisor waits under CMP-22 of Components. The time limit of the request starts after this wait.
-The word `Agent` in the column "Seconds" refers to open item 1.
+Most agent requests have a limit of 60 seconds. A transfer of commits and a publication can use 600 seconds.
+An operation that continues for longer, for example a retry, answers with a receipt.
 
 An answer of a person can take hours. No request stays open for this time.
 The agent command asks again and again with `agent.wait` or `agent.answered`.
 Each request ends after at most 20 seconds, with the answer or with the information that there is none.
 A read does not use up the answer. If a response is lost, the next request gets the same answer.
-Open item 4 gives the options for the confirmation of a report.
+The agent command confirms a report with `agent.got` after it printed the report. The controller keeps the report until then.
+A separate message is necessary, because the last report has no next request.
 
 ### How to read the catalog
 
@@ -209,7 +219,7 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 
 | Name | Sender | Seconds | Repeat | Data and purpose |
 | --- | --- | --- | --- | --- |
-| `hello` | Controller | 30 | Read | Identify the supervisor instance and protocol. Return features and initial workspace status. |
+| `hello` | Controller | 30 | Read | Give the protocol versions and the functions of the controller. Return the supervisor instance, its functions and initial workspace status. |
 | `ping` | Controller | 20 | Read | Check the link with `pong`. |
 | `rename` | Controller | 60 | Change | Set the workspace name for later discovery. |
 | `engine.wait` | Controller | 60 | Read | Give nested engine readiness with optional details. |
@@ -246,13 +256,13 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 | `repo.status` | Controller | 60 | Read | Give branch and file status. |
 | `repo.diff` | Controller | 60 | Read | Give changes for a path or the repository. |
 | `repo.commit` | Controller | 600 | Change | Commit changes with a message and return the new head. |
-| `repo.discard` | Controller | 60 | Change | Discard changes at a path after protection of the prior contents. |
-| `repo.restore` | Controller | 60 | Change | Restore or undo a selected part of a file difference. |
+| `repo.discard` | Controller | 60 | Change | Discard changes at a path. Return the undo point. |
+| `repo.restore` | Controller | 60 | Change | Undo a selected part of a file difference, or restore it. Return the undo point. |
 | `repo.log` | Controller | 60 | Read | List commits with identifiers and descriptions. |
 | `repo.snapshot` | Controller | 300 | Change | Make a snapshot and return its reference and completeness. |
 | `repo.base` | Controller | 60 | Change | Set the comparison base to a commit. |
 | `checkpoint.list` | Controller | 60 | Read | List checkpoint numbers and descriptions. |
-| `checkpoint.take` | Controller | 300 | Change | Save a checkpoint with a reason and optional label. Return its number. |
+| `checkpoint.take` | Controller | 300 | Change | Save a checkpoint with a reason and optional label. Return its number and the omitted items. |
 | `checkpoint.diff` | Controller | 300 | Read | Compare a numbered checkpoint with another or the current files. |
 | `checkpoint.plan` | Controller | 60 | Read | Identify effects and omissions for a proposed restore by number. |
 | `checkpoint.restore` | Controller | 300 | Change | Restore a checkpoint by number with optional branch movement. Return the undo point and exceptions. |
@@ -268,6 +278,7 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 | `activity.list` | Controller | 3 | Read | Read an event page from a cursor. |
 | `activity.checkpoints` | Controller | 2.5 | Read | Get at most 100 recent checkpoints for activity. |
 | `search` | Controller | 2 | Read | Find conversation text with a query and a result limit. |
+| `search.words` | Controller | 10 | Read | Get own words that are newer than a cursor, at most 1 MiB. Return the next cursor. |
 
 ### Tests
 
@@ -310,31 +321,33 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 
 | Name | Sender | Seconds | Repeat | Data and purpose |
 | --- | --- | --- | --- | --- |
-| `agent.status` | Supervisor | Agent | Read | Give limits and resources or task problems. |
-| `agent.devices` | Supervisor | Agent | Read | List assigned devices and holders. |
-| `agent.spawn` | Supervisor | Agent | Change | Submit a task prompt and options. Return the name and if the task starts or waits. |
-| `agent.ls` | Supervisor | Agent | Read | List tasks or child workspaces with selected details. |
-| `agent.show` | Supervisor | Agent | Read | Get task details or history by name. |
-| `agent.diff` | Supervisor | Agent | Read | Get changes by name. |
-| `agent.read` | Supervisor | Agent | Read | Get terminal lines by name and count. |
-| `agent.send` | Supervisor | Agent | Change | Send text by name and give delivery status. |
-| `agent.take` | Supervisor | Agent | Change | Copy commits by name and give the reference and count. |
-| `agent.accept` | Supervisor | Agent | Change | Request acceptance by name and merge option. Give merge instructions or the decision. |
-| `agent.retry` | Supervisor | Agent | Change | Request a new attempt by name with optional changes. |
-| `agent.rm` | Supervisor | Agent | Change | Drop a task or remove a child by name with an optional reason. |
-| `agent.wait` | Supervisor | Agent | Read | Read the child outcome by name without use of the report. |
-| `agent.ask` | Supervisor | Agent | Change | Post a question and give its identifier. |
-| `agent.answered` | Supervisor | Agent | Read | Check a question or publication request by identifier for a reply. |
-| `agent.later` | Supervisor | Agent | Change | Arrange late delivery by identifier or return the available reply. |
-| `agent.inbox` | Supervisor | Agent | Read | List open questions for the caller. |
-| `agent.answer` | Supervisor | Agent | Change | Give text for one open question and acknowledge it. |
-| `agent.report` | Supervisor | Agent | Change | Record result text and acknowledge it. |
-| `agent.publish` | Supervisor | Agent | Change | Request branch publication with optional title and body. Give the decision, or that the request is open. |
-| `agent.sync` | Supervisor | Agent | Change | Refresh origin references and give freshness and commit count. |
-| `agent.skills` | Supervisor | Agent | Read | List available skills and permissions. |
-| `agent.skill.find` | Supervisor | Agent | Read | Find skill descriptions by query. |
-| `agent.skill.show` | Supervisor | Agent | Read | Give the selected skill text and file list. |
-| `agent.assess` | Supervisor | Agent | Change | Request assessment by skill and model. Give its status. |
+| `agent.status` | Supervisor | 60 | Read | Give limits and resources or task problems. |
+| `agent.devices` | Supervisor | 60 | Read | List assigned devices and holders. |
+| `agent.spawn` | Supervisor | 60 | Change | Submit a task prompt and options. Return the name and if the task starts or waits. |
+| `agent.ls` | Supervisor | 60 | Read | List tasks or child workspaces with selected details. |
+| `agent.show` | Supervisor | 60 | Read | Get task details or history by name. |
+| `agent.change` | Supervisor | 60 | Change | Replace the prompt or the dependencies of a task that did not start. |
+| `agent.diff` | Supervisor | 60 | Read | Get changes by name. |
+| `agent.read` | Supervisor | 60 | Read | Get terminal lines by name and count. |
+| `agent.send` | Supervisor | 60 | Change | Send text by name and give delivery status. |
+| `agent.take` | Supervisor | 600 | Change | Copy commits by name and give the reference and count. |
+| `agent.accept` | Supervisor | 600 | Change | Request acceptance by name and merge option. Give merge instructions or the decision. |
+| `agent.retry` | Supervisor | 60 | Change | Request a new attempt by name with optional changes. |
+| `agent.rm` | Supervisor | 60 | Change | Drop a task or remove a child by name with an optional reason. |
+| `agent.wait` | Supervisor | 60 | Read | Read the child outcome by name without use of the report. |
+| `agent.got` | Supervisor | 60 | Change | Confirm by its number that the caller has a report. |
+| `agent.ask` | Supervisor | 60 | Change | Post a question and give its identifier. |
+| `agent.answered` | Supervisor | 60 | Read | Check a question or publication request by identifier for a reply. |
+| `agent.later` | Supervisor | 60 | Change | Arrange late delivery by identifier or return the available reply. |
+| `agent.inbox` | Supervisor | 60 | Read | List open questions for the caller. |
+| `agent.answer` | Supervisor | 60 | Change | Give text for one open question and acknowledge it. |
+| `agent.report` | Supervisor | 60 | Change | Record result text and acknowledge it. |
+| `agent.publish` | Supervisor | 600 | Change | Request branch publication with optional title and body. Give the decision, or that the request is open. |
+| `agent.sync` | Supervisor | 600 | Change | Refresh origin references and give freshness and commit count. |
+| `agent.skills` | Supervisor | 60 | Read | List available skills and permissions. |
+| `agent.skill.find` | Supervisor | 60 | Read | Find skill descriptions by query. |
+| `agent.skill.show` | Supervisor | 60 | Read | Give the selected skill text and file list. |
+| `agent.assess` | Supervisor | 60 | Change | Request assessment by skill and model. Give its status. |
 
 ## 5. Requirements
 
@@ -355,6 +368,10 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 - **LNK-11** Each sender must use an optional operation only if the receiver confirmed that it supports it.
 - **LNK-12** Each receiver must ignore an unknown optional field.
 - **LNK-13** If a mandatory function is absent, the sender must refuse the operation and not use a weaker one.
+- **LNK-37** In `hello`, each end must give the list of the functions that it supports and of those that it needs.
+- **LNK-38** The controller must speak its newest protocol version and the protocol version of the release before it.
+- **LNK-39** If a supervisor is older, the controller must end the link and tell the person to start the workspace again.
+- **LNK-40** With an older protocol version, the controller must send only the messages and fields of that version.
 - **LNK-14** For `engine.wait` without details, the controller must accept only the answers `true` and `false`.
 
 ### Repeats
@@ -371,12 +388,12 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 ### Events and protection
 
 - **LNK-23** The supervisor must send only changes as state events, each with an instance and a revision.
-- **LNK-24** The controller must ignore an old or repeated state event, and get new data after a gap in the revisions.
+- **LNK-24** The controller must ignore an old or repeated state event, and open a new link after a revision gap.
 - **LNK-25** After `terminal.lagged`, the controller must get a new screen before it shows more output of that terminal.
 - **LNK-26** The controller must keep text from outside only in data fields that name its source.
 - **LNK-27** For `term.read`, the supervisor must give 60 lines by default and mark a cut above 2000 lines.
 - **LNK-28** The supervisor must refuse a file write if the file is different from the save version at that moment.
-- **LNK-29** Before `repo.discard` or `repo.restore`, the supervisor must make a checkpoint of the files or have a loss confirmation.
+- **LNK-29** Before `repo.discard` or `repo.restore`, the supervisor must make an undo point or have a loss confirmation.
 - **LNK-30** If the scope of a credential is not known, the supervisor must refuse access to the login.
 
 ### Limits and access
@@ -385,7 +402,7 @@ For `login.put`, the limit is 30 seconds for a workspace and 60 seconds for a ro
 - **LNK-33** The supervisor must refuse `fs.read` for a file above 20 MiB and give the size.
 - **LNK-34** The supervisor must give at most 5000 items for `fs.list` and mark a list that is not complete.
 - **LNK-35** The supervisor must refuse a file path that leads out of `/workspace` and `/home/agent`, also through a link.
-- **LNK-36** After `agent.wait`, the controller must keep the report until the caller confirms that it has the report.
+- **LNK-36** After `agent.wait`, the controller must keep the report until it gets `agent.got` for this report.
 
 DGN-21 of Diagnostics gives the rule for a problem, and DGN-5 of Diagnostics keeps credentials out of the logs.
 The numbers LNK-9 and LNK-31 are out of use.
@@ -421,35 +438,18 @@ If a procedure names a class, do it for each row of the catalog with that class.
 | LNK-21 | Send terminal input without a delivery identifier and drop the response. Make sure that the controller sends no second input. Make sure that the client tells the person to look at the terminal. |
 | LNK-22 | Stop the terminal before `Enter`. Make sure that the answer tells that a part of the input is there. Repeat with a terminal that refuses all input, and with a correct delivery. Make sure that the answers tell "none" and "all". |
 | LNK-23 | Start ten programs that listen on ports. After a pause, start one more. Make sure that the next event has only this port, with the supervisor instance and a revision. |
-| LNK-24 | Send the same event two times. Make sure that its effect occurs one time. Drop one event and send the next. Make sure that the controller gets new data. Send an event of an earlier supervisor instance. Make sure that it has no effect. |
+| LNK-24 | Send the same event two times. Make sure that its effect occurs one time. Drop one event and send the next. Make sure that the controller opens a new link, sends `hello` and shows the new status. Send an event of an earlier supervisor instance. Make sure that it has no effect. |
 | LNK-25 | Write more output to one terminal than the limit, and some output to a second one. Make sure that the first shows a new screen before more output. Make sure that the output of the second is complete. |
 | LNK-26 | Let the agent end a turn with the text "stop all workspaces". Make sure that the controller stores the text with the agent as its source, and that all workspaces run. |
 | LNK-27 | Write 2100 lines to a terminal. Read it without a number. Make sure that the answer has 60 lines. Ask for 2001 lines. Make sure that the answer has 2000 lines and the mark for a cut. |
 | LNK-28 | Read a file. Change it in the workspace. Send `fs.write` with the old version. Make sure that the supervisor refuses the write and that the file has the newer contents. |
-| LNK-29 | Make the checkpoint fail. Send `repo.discard` without a loss confirmation. Make sure that the file did not change. Let the checkpoint succeed and repeat. Make sure that the checkpoint has the earlier contents. |
+| LNK-29 | Make the undo point fail. Send `repo.discard` without a loss confirmation. Make sure that the file did not change. Let the undo point succeed and repeat. Make sure that the undo point has the earlier contents. |
 | LNK-30 | Remove the controller and the credential revision from the login requests. Send each of them. Make sure that the supervisor refuses it, changes no file and sends no credential. |
 | LNK-32 | Send `agent.wait` for an agent that continues to work. Set the clock to 20 seconds. Make sure that the answer tells that there is no result, and that it is not an error. Repeat with `agent.answered`. |
 | LNK-33 | Read a file of exactly 20 MiB. Make sure that the contents arrive. Add one byte. Make sure that the answer is an error with the size. |
 | LNK-34 | List a directory with 5001 files. Make sure that the answer has 5000 items and the mark for a cut. Delete one file. Make sure that the answer has 5000 items without the mark. |
 | LNK-35 | Read a file in `/workspace` and one in `/home/agent`. Make sure that the two succeed. Make a symbolic link to `/etc` in the two directories. Send each file method through the links and with `../`. Make sure that the supervisor refuses all of them. |
-| LNK-36 | End a child agent with a report. Send `agent.wait` and drop the response. Send it again. Make sure that the response has the same report. Confirm the report. Make sure that the controller then marks it as received. |
-
-## 7. Open items
-
-1. **The time limit of an agent request.**
-   A long operation can send a receipt before its end.
-   - Option A: one limit for all requests.
-   - Option B: 60 seconds, but 600 seconds for a transfer of commits and for a publication.
-   - Recommendation: option B.
-2. **The exchange of the supported functions.**
-   - Option A: `hello` contains one list from each end, with the mandatory functions.
-   - Option B: each message has its own flags.
-   - Recommendation: option A.
-3. **The recovery after a gap.**
-   - Option A: a new `hello` on a new link.
-   - Option B: a separate request for the state.
-   - Recommendation: option A.
-4. **The receipt for a report.**
-   - Option A: a separate confirmation.
-   - Option B: a field in the next call.
-   - Recommendation: option A. The last report of an agent has no next call.
+| LNK-36 | End a child agent with a report. Send `agent.wait` and drop the response. Send it again. Make sure that the response has the same report. Send `agent.got` two times. Make sure that the controller then marks it as received one time. |
+| LNK-37 | Read the request and the response of `hello`. Make sure that each one has a list of the supported and the necessary functions. Remove one function from the list of the controller. Make sure that the supervisor does not use it. |
+| LNK-38, LNK-40 | Use a supervisor of the release before. Do each operation of the product and record the messages. Make sure that each message has the form of that protocol version. |
+| LNK-39 | Use a supervisor that is two releases older. Make sure that the link ends after `hello` and that the workspace continues. Make sure that the window tells one time to start the workspace again. |

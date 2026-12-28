@@ -19,6 +19,8 @@ This specification includes these subjects:
 - terminal input and output
 - open files
 - error messages
+- the signs for states: a word, a shape and a color
+- the language of the window
 - demo mode.
 
 It does not include these subjects:
@@ -79,6 +81,11 @@ It does not include these subjects:
 | agent state | The condition of an agent at one time, for example `working` or `idle`. Table 1 of Agent status gives the values. |
 | sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
 | error message | The text that tells a person about an operation that failed. |
+| sign | A word, a shape and a color that together show one state. |
+| network fault | The condition of a workspace that runs but has no route to its network. |
+| local storage | The browser storage that keeps values for a site after the window closes. |
+| text from outside | Text that an agent, a repository, a skill, a web page or an external service wrote. |
+| takeover | The operation that makes a controller the owner of a workspace that it did not own. |
 
 ## 4. Concepts
 
@@ -121,6 +128,11 @@ A silent connection is one that stays open but carries no data, for example afte
 Recovery gets the window back to a complete and current state.
 The server identifies a recovery point for this.
 The server sends the updates that the window does not have, or a new full state.
+For this, the server keeps a limited history of updates. A short interruption then costs little traffic.
+
+A silent connection shows no error. The server thus sends its present revision at a fixed interval, also when nothing changes.
+If no message arrives for 15 seconds, the window knows that the connection is silent.
+The same message shows a last update that did not arrive.
 The window is current again only when it reaches the recovery point.
 An open connection alone does not show that the data is current.
 
@@ -155,6 +167,63 @@ A host has the state `online`, `connecting` or `offline`.
 An `online` host can answer the controller but give no list of its containers.
 Engine results calls this a container list that is not known.
 
+### Signs for states
+
+A sign tells a state with three things: a word, a shape and a color.
+Some persons do not see the difference between two colors, and a screen reader reads only the word.
+Thus the color never has information that the word and the shape do not have.
+
+There are five colors. Each one has a constant meaning, also in other parts of the window:
+
+- blue for work in progress
+- green for a good condition
+- amber for a condition that needs a person or that is not known
+- red for a failure
+- gray for an object that does not operate.
+
+Table 1: The signs of workspaces and hosts
+
+| State or condition | Word | Shape | Color |
+| --- | --- | --- | --- |
+| Workspace `creating` | "Setting up" | Ring with a gap | Blue |
+| Workspace `running`, without an agent state | "Ready" | Full circle | Green |
+| Workspace `stopping` | "Stopping" | Empty square | Gray |
+| Workspace `stopped` | "Stopped" | Full square | Gray |
+| Workspace `error` | "Failed" | Cross | Red |
+| Workspace `removing` | "Removing" | Circle with a minus | Gray |
+| Workspace `unreachable` | "Cannot be reached" | Circle with a question mark | Amber |
+| Network fault of a `running` workspace | "No network" | Line with a break | Red |
+| Adopted workspace | "Adopted" | Two rings that connect | Gray |
+| Archived workspace | "Archived" | Box | Gray |
+| Host `online` | "Online" | Full circle | Green |
+| Host `connecting` | "Connecting" | Ring with a gap | Blue |
+| Host `offline` | "Offline" | Circle with a diagonal line | Red |
+| Container list that is not known | "Containers not known" | Circle with a question mark | Amber |
+| A different value that is not known | "Not known" | Circle with a question mark | Amber |
+
+Table 2: The signs of an agent in a `running` workspace
+
+| Agent state or condition | Word | Shape | Color |
+| --- | --- | --- | --- |
+| `starting` | "Agent starts" | Ring with a gap | Blue |
+| `working` | "Working" | Three points | Blue |
+| `idle` | "Ready" | Full circle | Green |
+| `idle`, with a result that the person did not see | "Done" | Check mark | Green |
+| `waiting`, for a person | "Needs you" | Diamond with an exclamation mark | Amber |
+| `waiting`, for a different agent | "Waits for an agent" | Two vertical lines | Gray |
+| `signed-out` | "Signed out" | Key | Amber |
+| `limited` | "Limit reached" | Clock | Amber |
+| `failed` | "Turn failed" | Triangle with an exclamation mark | Red |
+| `exited` | "Agent ended" | Circle with a vertical line | Gray |
+| `unknown` | "Agent state not known" | Circle with a question mark | Amber |
+
+A `running` workspace shows the sign of its agent. The network fault is a second sign adjacent to it, because the agent can still operate.
+The stale mark is not a sign of an object. It has the words "No contact with Mindhead. This data is old."
+
+An adopted workspace has an owner that is a different controller. This controller has no link to it, and this is not a fault.
+The window thus shows no `unreachable` for it. It shows "Adopted" and what the engine tells: "Containers run", "Containers stopped" or "Containers not known".
+A person who wants more uses the takeover.
+
 ### The Agents page
 
 The Agents page is a table with one row for each agent.
@@ -187,6 +256,7 @@ Git does not track this directory.
 A program can write output faster than a browser can draw it.
 The display budget limits the time to show output in one display frame, so that the window still accepts input.
 Output that waits for the display has a limit.
+A display frame at 60 frames per second has approximately 16 ms. The display budget of 4 ms leaves the other time for the input and for the page.
 When the window omits output, the screen copy is wrong until it gets a new terminal screen.
 
 ### Open files, file draft and conflict
@@ -195,6 +265,9 @@ The person can open a file of a workspace and edit it.
 The agent can change the same file at the same time.
 The server can tell the window about such a change with a message, the file change notice.
 The window can also examine an open file again and again.
+Notices are fast, but their source does not include each file, for example a file that git ignores.
+The window thus uses notices for each open file, together with periodic checks.
+The checks of a hidden tab are less frequent, because each one costs a read in the workspace.
 
 The window keeps two versions.
 The base version is the file content when the person started the file draft.
@@ -211,6 +284,23 @@ Demo mode shows the product with sample data.
 The server runs without a controller and without real workspaces.
 The window uses the same paths to read and to change data as in normal mode.
 
+### Data in the browser
+
+The local storage of the browser keeps only the view preferences and the text that a person did not send.
+All other data comes from the server. DAT-41 of Data model gives the rule.
+
+### Language
+
+The window has one language in the first complete case: English.
+A second language needs a translation of each error and each instruction, and a test of each.
+Text from outside stays in its language.
+
+### The limits
+
+The limits of this specification apply under the reference workload in table 1 of Performance.
+It has 60 workspaces, 240 tasks, 2 windows and 25 changes of one record in each second.
+The byte limit is for the state updates before compression. It does not include a full state or the data of a recovery.
+
 ## 5. Requirements
 
 ### State transfer
@@ -225,14 +315,16 @@ The window uses the same paths to read and to change data as in normal mode.
 
 ### State connection
 
+- **CLS-48** At least each 5 seconds, the server must send its present revision on each state connection.
+- **CLS-49** The server must keep the updates of the last 5 minutes for a recovery, up to 8 MiB.
 - **CLS-8** The window must have a maximum of one state connection that is open or in progress.
 - **CLS-9** The window must ignore events and asynchronous results from an obsolete connection.
-- **CLS-10** After a connection failure, the window must retry at the approved intervals until recovery or access refusal.
+- **CLS-10** After a connection failure, the window must retry after 1, 2, 4 and 8 seconds, and then at intervals of 10 seconds.
 - **CLS-11** If the server refuses access, the window must show the sign-in screen and stop retries until the credentials change.
 - **CLS-12** Until the first full state arrives, the window must show the status of the state connection.
 - **CLS-13** If the window loses continuity, the window must keep its last complete state on screen with a stale mark.
 - **CLS-14** After loss of continuity, the window must keep the stale mark until it reaches the recovery point.
-- **CLS-15** The window must detect a silent state connection or a missed update before the approved timeout.
+- **CLS-15** The window must detect a silent state connection or a missed update in at most 15 seconds.
 
 ### States of workspaces and hosts
 
@@ -251,6 +343,10 @@ The window uses the same paths to read and to change data as in normal mode.
 - **CLS-45** The window must use different words for the stale mark and for the state `unreachable`.
 - **CLS-46** The window must use different words for the host states `online`, `connecting` and `offline`.
 - **CLS-47** The window must show the condition of ENG-28 of Engine results with words that differ from the host states.
+- **CLS-50** The window must show each state of tables 1 and 2 with its word, its shape and its color.
+- **CLS-51** If a `running` workspace has no network route, the window must show the network fault adjacent to the agent state.
+- **CLS-52** For an adopted workspace, the window must show "Adopted" and its container state, and not `unreachable`.
+- **CLS-53** The window must show no agent state for an adopted workspace.
 
 ### Agents page
 
@@ -265,15 +361,17 @@ The window uses the same paths to read and to change data as in normal mode.
 - **CLS-21** If the terminal connection fails, the terminal view must release its input focus.
 - **CLS-22** If the terminal view cannot accept input, it must not keep that input to send it later.
 - **CLS-23** After a connection failure, the terminal view must tell the person that the terminal can contain incomplete input.
-- **CLS-24** The window must display terminal output in order with the approved display budget.
-- **CLS-25** The window must keep the amount of terminal output that waits for display below the approved limit.
+- **CLS-24** The window must display terminal output in order and use at most 4 ms of each display frame for it.
+- **CLS-25** For each terminal view, the window must keep at most 256 KiB of terminal output that waits for display.
 - **CLS-26** If the window omits terminal output because of the limit, the window must show a gap mark.
 - **CLS-27** After a gap in terminal output, the window must get a new terminal screen before it displays more output.
 
 ### Open files
 
 - **CLS-28** If the person opens a file, the window must read that file.
-- **CLS-29** If an open file changes outside the window, the window must read that file again before the approved time limit.
+- **CLS-29** If an open file changes outside the window, the window must read it in 2 seconds, or 10 for a hidden tab.
+- **CLS-54** For each open file, the server must send file change notices to the window.
+- **CLS-55** If an open file has no source of notices, the window must examine it at the intervals of CLS-29.
 - **CLS-30** After recovery of the state connection, the window must read each open file again.
 - **CLS-31** After a file change notice or connection loss, the window must show the stale mark until it reads the file.
 - **CLS-32** If a new read succeeds and there is no file draft, the window must display the new file content.
@@ -281,12 +379,13 @@ The window uses the same paths to read and to change data as in normal mode.
 - **CLS-34** On a conflict, the window must keep the file draft until the person selects the file draft or file version.
 - **CLS-35** If the file differs from the save version, the server must refuse the write.
 
-### Errors, demo mode and limits
+### Errors, language, demo mode and limits
 
+- **CLS-56** The window must show its own texts in English.
 - **CLS-36** If an action fails, the window must show the error on the screen that accepts the action.
 - **CLS-37** In demo mode, the window must meet these requirements through the client path of normal mode.
-- **CLS-38** Under the reference workload, the server must keep the state update traffic per window below the approved byte limit.
-- **CLS-39** Under the reference workload, the window must meet the approved time limits for state display and input response.
+- **CLS-38** Under the reference workload, the server must keep the state update traffic per window below 100 KiB in each second.
+- **CLS-39** Under the reference workload, the window must show a state change in 250 ms and respond to input in 100 ms.
 - **CLS-40** The project must include unit tests for the life cycles of the state connection and the terminal connection.
 
 ## 6. Verification
@@ -309,12 +408,14 @@ The window uses the same paths to read and to change data as in normal mode.
 | --- | --- |
 | CLS-8 | Start two state connections at the same time. Count the connections that are open or in progress. |
 | CLS-9 | Delay a result from a failed connection until a new one opens. Deliver it. Make sure that the state does not change and no extra retry starts. Repeat with a terminal connection. |
-| CLS-10 | Make connections of each type fail in sequence. Measure the retry intervals. Start the server again and look for recovery. |
+| CLS-10 | Make connections of each type fail in sequence. Make sure that the intervals are 1, 2, 4, 8, 10 and 10 seconds. Start the server again and look for recovery. |
 | CLS-11 | Refuse the credentials. Look for the sign-in screen and make sure that retries stop. Give valid credentials and look for a new connection. |
 | CLS-12 | Delay the first full state. Look for the connection status before it arrives. |
 | CLS-13 | Disconnect a window that has state. Open each screen with server state and look for the stale mark. Repeat with an update gap. |
 | CLS-14 | Open a new connection and delay the recovery data. Make sure that the stale mark stays until the window reaches the recovery point. |
-| CLS-15 | Stop all server messages, but keep the connection open. Measure the time to detect the failure. Repeat with a lost final update. Make sure that a healthy idle connection stays current. |
+| CLS-15 | Stop all server messages, but keep the connection open. Make sure that the stale mark comes in at most 15 seconds. Repeat with a lost final update. Make sure that a healthy idle connection stays current. |
+| CLS-48 | Change no state for 60 seconds. Read the messages of two windows. Make sure that the largest interval is 5 seconds and that each message has the present revision. |
+| CLS-49 | Disconnect a window for 4 minutes with some changes. Connect it. Make sure that it gets updates and no full state. Repeat with 6 minutes and with more than 8 MiB of changes. Make sure that it gets a full state. |
 
 ### States of workspaces and hosts
 
@@ -326,6 +427,9 @@ The window uses the same paths to read and to change data as in normal mode.
 | CLS-45 | Disconnect the window and also make a workspace `unreachable`. Compare the two texts. |
 | CLS-46 | Show a host in each of the three states. Compare the words. |
 | CLS-47 | Make an `online` host give no list of containers. Make sure that the window shows this condition with its own words. |
+| CLS-50 | Cause each row of tables 1 and 2. Compare the word, the shape and the color in the dark and the light theme. Repeat with a grayscale display and with forced colors. Make sure that no two states of one table look the same without color, unless their words differ. |
+| CLS-51 | Remove the gate of a workspace with a busy agent and prevent a new one. Make sure that the window shows "Working" and "No network". Repair the gate. Make sure that only "Working" stays. |
+| CLS-52, CLS-53 | Adopt a workspace that runs. Make sure that the window shows "Adopted" and "Containers run", and no agent state. Stop its containers. Make sure that the window shows "Containers stopped". |
 
 ### Agents page
 
@@ -344,8 +448,8 @@ The window uses the same paths to read and to change data as in normal mode.
 | CLS-21 | Give the terminal input focus. Disconnect it and look at the focus. |
 | CLS-22 | Type during an interruption. Open the connection again. Make sure that the window does not send that input. |
 | CLS-23 | Send part of a command and break the connection. Look for the message about incomplete input. |
-| CLS-24 | Send a burst of known output below the limit. Measure the work in each display frame and compare the output with its order. |
-| CLS-25 | Send output faster than the window can display it. Measure the largest amount that waits. |
+| CLS-24 | Send a burst of known output below the limit. Make sure that the work in each display frame is at most 4 ms. Compare the output with its order. |
+| CLS-25 | Send output faster than the window can display it. Make sure that the largest amount that waits is 256 KiB. |
 | CLS-26 | Make the window omit output. Look for the gap mark. |
 | CLS-27 | Delay the new terminal screen after an omission. Make sure that the screen comes before the next output. |
 
@@ -354,7 +458,8 @@ The window uses the same paths to read and to change data as in normal mode.
 | Requirement | Procedure |
 | --- | --- |
 | CLS-28 | Open two paths in one workspace, and the same path in another workspace. Look at each read request. |
-| CLS-29 | Change the file from an agent. Repeat with a file that git ignores. Measure the time to the new read. |
+| CLS-29 | Change the file from an agent. Repeat with a file that git ignores. Make sure that the new read comes in 2 seconds for a visible tab and in 10 for a hidden tab. |
+| CLS-54, CLS-55 | Open a tracked and an ignored file. Change the two from an agent. Make sure that a notice arrives for the first, and that a periodic check finds the second. |
 | CLS-30 | Change an open file when the connection is down. Look for a read request after recovery. |
 | CLS-31 | Delay the read after an external change, and after a connection loss. Look for the stale mark during the delay and after a read error. |
 | CLS-32 | Change an open text file with no file draft. Compare its display with the file. Repeat with an image. |
@@ -366,10 +471,11 @@ The window uses the same paths to read and to change data as in normal mode.
 
 | Requirement | Procedure |
 | --- | --- |
+| CLS-56 | Set the browser to a different language. Open each page and cause an error on each. Make sure that all texts of the window are in English. |
 | CLS-36 | Cause a sign-in error and look for it on the sign-in screen. Make an action fail on each other screen with actions. |
 | CLS-37 | In demo mode, recover after an update gap. Type in two terminals and check the echo. Save a file and read it again. |
-| CLS-38 | Run the reference workload. Count the state update bytes of each window and compare them with the limit. |
-| CLS-39 | Run the reference workload. Measure the time from a server change to its display, and from input to its effect during a terminal burst. |
+| CLS-38 | Run the reference workload. Count the state update bytes of each window. Make sure that no second has more than 100 KiB. |
+| CLS-39 | Run the reference workload. Measure the time from a server change to its display, and from input to its effect during a terminal burst. Make sure that the values are below 250 ms and 100 ms. |
 | CLS-40 | Run the unit tests. Look for the cases below. |
 
 Use these state connection cases for CLS-40:
@@ -389,86 +495,3 @@ Use these terminal connection cases for CLS-40:
 - a new terminal connection before the terminal screen
 - input during the interruption
 - a late event from an obsolete connection.
-
-## 7. Open items
-
-### Words for the states of workspaces and hosts
-
-A person must select the words that the window shows for the states in CLS-42, CLS-46 and CLS-47.
-
-Option A: use short words for a person.
-
-| State or condition | Words |
-| --- | --- |
-| `creating` | "Setting up" |
-| `running` | "Ready", or the state of the agent |
-| `stopping` | "Stopping" |
-| `stopped` | "Stopped" |
-| `error` | "Failed" |
-| `removing` | "Removing" |
-| `unreachable` | "Can't be reached" |
-| host `online` | "Online" |
-| host `connecting` | "Connecting" |
-| host `offline` | "Offline" |
-| container list not known | "Containers not known" |
-
-Option B: show the names of the states as they are in Lifecycle and Engine results.
-
-Recommendation: option A. A person reads it faster.
-With option A, an agent that ended needs words that differ from "Stopped", because of CLS-43.
-
-Engine results has an open item for the words of a value that is not known. Use one decision for both.
-
-### Capacity and limits
-
-Select the reference workload and its environment.
-
-| Workspaces | Tasks | Windows |
-| --- | --- | --- |
-| `60` | `240` | `2` |
-| `120` | `480` | `4` |
-
-Recommendation: the first row for the initial limit. It is a realistic large setup for one person.
-
-Use a fixed data set with 25 single-record changes per second for 60 seconds.
-Use changes that set one workspace state or task status, with no other state changes.
-Add a terminal burst of 1 MiB per second for 10 seconds.
-Use one reference browser and host, and record the conditions.
-
-Select the byte limit and the time limits for CLS-38 and CLS-39.
-The recommended limits are these:
-
-- 100 KiB per second of state update payload for each window, before compression
-- 250 ms from a state change to its display
-- 100 ms from input to local feedback during the terminal burst.
-
-Exclude the first full state and recovery data from the byte count.
-If these limits fail on the reference host, measure each delay before you select a larger limit.
-
-Select a terminal display budget and a limit for output that waits for display.
-Recommendation: 4 ms for each display frame and 256 KiB for each terminal view.
-As an alternative, select limits from measurements on the reference host.
-
-### Recovery
-
-Select a fixed retry interval, or a delay that increases to a limit.
-Recommendation: 1, 2, 4, 8 and then 10 seconds for each next retry.
-
-Select the time limit to detect a silent state connection or a missed update.
-Recommendation: 15 seconds, or a longer limit if the reference network needs it.
-
-Select one of these recovery methods:
-
-- Send a full state after each loss of continuity.
-- Use a limited history of updates, with a full state if necessary.
-
-Recommendation: the limited history. It reduces traffic after a short interruption.
-
-### Open file refresh
-
-Select notices for each file, or periodic checks of open files.
-Recommendation: notices for each file, with a periodic check for files that the source of notices does not include.
-
-Select the maximum time from an external change or deletion to a new read.
-You can use 2 seconds for a visible tab and 10 seconds for a hidden tab, or one limit for all open tabs.
-Recommendation: the two limits, because they reduce reads for hidden tabs.
