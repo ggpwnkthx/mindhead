@@ -32,7 +32,7 @@ These subjects are not a part of the product, and no specification includes them
 
 - debug probes, for example JTAG adapters
 - USB devices that are not serial devices
-- devices at a remote host.
+- devices at a remote host. A person with a board at a different machine can run Mindhead there.
 
 ## 3. Terms
 
@@ -137,12 +137,14 @@ Table 1: The identity of a device
 | No USB data | Only the path |
 
 The second type is weaker. Two boards of the same type in the same socket look the same.
+The permission then applies to each device of this type in this socket. Many cheap converters have no serial number, and the risk is small.
 The third type gives no protection when the device goes away and a device with the same path comes back.
 
 A board with its own USB can have an additional identity.
 Its own program shows one identity, and its loader shows a different one.
 After a reset, a device with a different identity appears in the same USB socket. It is the same board.
 But a person can also remove the board and connect a different one in this socket.
+An additional identity stays after the device session, because a board can stay in its loader. The next session must find it.
 
 ### 4.6 The device permission
 
@@ -168,6 +170,10 @@ An administrator of the host can then use the device during a device session.
 
 A serial line has no addresses. If two programs read it, each one gets a part of the data.
 Thus a device has one device session at a time, although more than one workspace can have the device permission.
+
+A program can hold a device for hours, and a different agent then waits.
+A person can end only the device session. The device permission stays, and the program gets an error.
+Many programs connect again immediately. Thus the same workspace must wait 30 seconds, and the other agent gets its turn.
 
 Table 2: The states of a device for an agent, in the answer of `mindhead devices`
 
@@ -213,6 +219,8 @@ The controller stops the read from the device at a limit, and the device or the 
 - **DEV-9** The controller must accept an additional identity only during a device session, in the same USB socket and in 20 seconds.
 - **DEV-10** The controller must not accept an additional identity if two new devices appear.
 - **DEV-11** The client must show each additional identity of a device, and a person must have a command that deletes it.
+- **DEV-43** The controller must keep an additional identity after the device session until a person deletes it.
+- **DEV-44** Before the permission for a device without a serial number, the client must show which devices the permission includes.
 
 DEV-8 does not apply during the 20 seconds of DEV-31.
 
@@ -243,6 +251,10 @@ DEV-8 does not apply during the 20 seconds of DEV-31.
 
 - **DEV-29** The controller must refuse a second device session of a device, and keep the first one.
 - **DEV-30** The controller must end a device session in less than 1 second after its connection ends.
+- **DEV-45** On a command of a person, the controller must end a device session in less than 1 second.
+- **DEV-48** When the controller ends a device session after DEV-45, it must keep the device permission.
+- **DEV-46** After DEV-45, the controller must refuse a new device session of the same workspace for 30 seconds.
+- **DEV-47** The controller must refuse the command of DEV-45 from an agent or an orchestrator.
 
 ### The device goes away
 
@@ -284,6 +296,8 @@ Do the procedures for a reset also with one real board of each type.
 | DEV-7 | Connect two boards of the same type with serial numbers. Exchange their sockets. Make sure that each permission stays with its board. |
 | DEV-8 | Give a permission for a device with only a path. Remove the device and connect a different one with the same path. Make sure that the workspace cannot connect before a person confirms. |
 | DEV-9, DEV-11 | Start the loader of a board with its own USB. Make sure that the session continues and that the client shows the additional identity. Delete it. Make sure that it goes away. |
+| DEV-43 | Do the procedure for DEV-9 without the deletion. End the session with the board in its loader. Start the controller again. Make sure that a new session finds the board. |
+| DEV-44 | Give a permission for a converter without a serial number. Make sure that the client shows its type and its USB socket before the permission. |
 | DEV-9 | End the session, then connect a different board in the same socket. Make sure that the workspace gets no access to it. |
 | DEV-10 | Remove a test device during a session and add two new ones. Make sure that the session does not continue with one of them. |
 | DEV-12, DEV-13 | Connect to port 2217 in a workspace without a permission. Send a permission from an agent. Make sure that the two requests fail. |
@@ -301,6 +315,8 @@ Do the procedures for a reset also with one real board of each type.
 | DEV-28 | Load a program through the USB port of an ESP32-S3 on a remote host. Make sure that the loader starts without a button. |
 | DEV-29 | Open a session, then connect from a second workspace. Make sure that the second connection breaks and that the first one still gets data. |
 | DEV-30 | Kill the program in the workspace. Make sure that a different workspace can connect after 1 second. |
+| DEV-45, DEV-46, DEV-48 | Open a session with a program that always connects again. End the session as a person. Make sure that a second workspace can connect in the next 30 seconds. After its session, make sure that the first workspace can connect again without a new permission. |
+| DEV-47 | Send the command of DEV-45 from an agent. Make sure that the session continues. |
 | DEV-31, DEV-32 | Remove a test device for 10 seconds during a session with 460800 baud. Make sure that the session continues with the same settings. |
 | DEV-33 | Remove the device for 25 seconds. Make sure that the program gets an error after 20 seconds. |
 | DEV-34 | Let the test device send 10 MiB, and do not read it. Make sure that the controller keeps a maximum of approximately 1 MiB. |
@@ -310,23 +326,3 @@ Do the procedures for a reset also with one real board of each type.
 | DEV-39, DEV-40 | End the permission during a session. Make sure that the program gets an error in less than 1 second. Make sure that no process listens on the port. |
 | DEV-41 | Interrupt the link and end the permission. Restore the link. Make sure that a connection to the device fails. |
 | DEV-42 | Remove a workspace with a permission. Make sure that the store has no permission for its identifier. |
-
-## 7. Open items
-
-1. **A device without a serial number, for DEV-7.**
-   - Option A: the permission applies to each device of the same type in the same USB socket.
-   - Option B: the permission applies until the device goes away outside a session, and the person then confirms it again.
-   - Recommendation: option A. Many cheap converters have no serial number, and the risk is small with the same type in the same socket.
-2. **The time for which an additional identity stays, for DEV-9.**
-   - Option A: it stays until a person deletes it.
-   - Option B: it goes away at the end of the device session.
-   - Recommendation: option A. A board can stay in its loader after a session, and the next session must find it.
-3. **Devices at a remote host.**
-   - Option A: only devices at the machine of the person are possible.
-   - Option B: the controller also uses devices of a remote host, through a temporary container with that device.
-   - Recommendation: option A. A person with a board at a different machine can run Mindhead there.
-4. **The end of a device session by a person.**
-   A program can hold a device for hours, and a different agent then waits.
-   - Option A: the person ends the device permission or stops the program.
-   - Option B: a command ends only the device session, and the permission stays.
-   - Recommendation: option B, because the person does not lose the permission.
