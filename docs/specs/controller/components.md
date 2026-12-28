@@ -130,6 +130,7 @@ A seen mark is different. It must be the same in each browser of the person, thu
 The server runs in the controller process and serves the window and the CLI.
 It accepts API requests over HTTP. It uses WebSockets for state and terminal data.
 The default listen address is the loopback address `127.0.0.1`, and the default port is `4310`.
+THR-36 of Threat model gives the rule for a listen address that is not a loopback address.
 Demo mode uses sample data and has no connection to a real controller.
 A page or a program on the same machine can try to use demo mode without a permission.
 Thus demo mode has a server token of its own, and the rules for the server token are the same as in normal mode.

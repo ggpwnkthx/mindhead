@@ -24,10 +24,10 @@ This specification includes:
 
 This specification does not include:
 
-- the revisions, the updates and the recovery of the state in the window. Refer to CLS-1 to CLS-15 of Client state.
+- the revisions, the updates and the recovery of the state in the window. Refer to CLS-1 to CLS-15, CLS-48 and CLS-49 of Client state.
 - the display of terminal output in the window. Refer to CLS-24 to CLS-27 of Client state.
 - the time limits of the writes of the store. Refer to STO-28 and STO-29 of Store.
-- the time limits of engine commands and of host checks. Refer to TRN-22 to TRN-25 of Transport and ENG-2, ENG-3 and ENG-25 of Engine results.
+- the time limits of engine commands and of host checks. Refer to TRN-22 to TRN-25, TRN-50, TRN-51 and TRN-63 of Transport and ENG-2, ENG-3 and ENG-25 of Engine results.
 - the flow control of forwarded connections. Refer to TRN-43 to TRN-49 of Transport.
 - the build of images. Refer to IMG-20 to IMG-27 of Images.
 - the limits of memory and processors that a person sets for a workspace. Refer to ISO-18 to ISO-20 of Containers.
@@ -105,7 +105,7 @@ This specification does not include:
 | model service | A provider that runs models for a harness. |
 | product version | The version number of a release, in the form `MAJOR.MINOR.PATCH`. |
 | local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 
 ## 4. Concepts
 

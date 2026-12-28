@@ -24,14 +24,14 @@ These subjects are in other specifications:
 
 - the mirror, the branches and the publication of commits: GIT-1 to GIT-65 of Git flow
 - the hosts and the images: HST-1 to HST-66 of Hosts and IMG-1 to IMG-52 of Images
-- the effect of the network mode and the allowlist: EGR-1 to EGR-25 of Network access
+- the effect of the network mode and the allowlist: EGR-1 to EGR-25, EGR-45 and EGR-46 of Network access
 - the settings of an orchestrator, for example its limits: SUP-10 and SUP-15 to SUP-18 of Supervision
 - the harnesses and their models: HRN-1 to HRN-65 of Harnesses
 - the preferences for services: USG-36 to USG-39 of Usage
-- the public skill repositories: SKL-7 to SKL-16 of Skills
+- the public skill repositories: SKL-7 to SKL-16 and SKL-51 to SKL-53 of Skills
 - account logins and the files that contain keys: LGN-1 to LGN-16 of Logins
-- the run of the tests and their results: REV-34 to REV-45 of Review
-- the saved work of a workspace: SNP-17 to SNP-30 of Snapshot
+- the run of the tests and their results: REV-34 to REV-45 and REV-53 to REV-56 of Review
+- the saved work of a workspace: SNP-17 to SNP-30 and SNP-48 to SNP-66 of Snapshot
 - the store: Store.
 
 ## 3. Terms
@@ -78,7 +78,7 @@ These subjects are in other specifications:
 | terminal | The text interface that gives input to a program and shows its output. |
 | failure | The result when the answer shows that the operation did not occur. |
 | global settings file | The file `~/.config/mindhead/config.json` on the machine of the person. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | certificate file | A file in the PEM format with more certificate authorities that the product trusts. |
 | secret range | The workspaces that can get a secret: those of one project, or those of all projects. |
 | proxy variables | The variables `HTTP_PROXY`, `HTTPS_PROXY`, `http_proxy` and `https_proxy`. They give the gate address and port to programs. |
@@ -98,6 +98,7 @@ These subjects are in other specifications:
 | harness definition | The data that tells Mindhead how to install, start and use one harness. |
 | setup command | The command of a project that prepares a new workspace before the agent starts. |
 | test command | The command of a project that starts its tests. |
+| public-skill setting | The setting of a project for public skills: `off` or `ask`. |
 
 ## 4. Concepts
 
@@ -156,6 +157,7 @@ Table 1: The project settings
 | Test time limit | `--test-limit` | An integer from 1 to 60, in minutes | 10 minutes |
 | Project port list | `--ports` | Integers from 1 to 65535 | Empty |
 | Publication setting | `--publish` | `ask`, `allow` or `deny` | `ask` |
+| Public-skill setting | `--public-skills` | `off` or `ask` | `ask` |
 
 A workspace can have its own value for the host, the harness, the model, the nested engine, the network mode and the limits.
 For example, a person can start one agent with more memory.
@@ -200,7 +202,7 @@ Table 2: The global settings
 
 | Setting | Contents | Default |
 | --- | --- | --- |
-| `baseImage` | The operating system image. Refer to Images. | `docker.io/library/ubuntu:26.04` |
+| `baseImage` | The operating system image. Refer to Images. | `docker.io/library/ubuntu:26.04` with the digest that the release pins |
 | `build.network` | The network of a build. Refer to Images. | The usual network of the engine |
 | `build.registry` | The package registry of a build. Refer to Images. | `https://registry.npmjs.org` |
 | `build.caFile` | The certificate file. Refer to Images. | No file |
@@ -347,6 +349,8 @@ LFC-36 of Lifecycle limits the project settings that come from label data.
 ### Secrets
 
 - **PRJ-31** The controller must refuse a secret name that does not match `^[A-Za-z_][A-Za-z0-9_]*$` or that table 4 contains.
+- **PRJ-64** The controller must keep up to 100 secrets of 64 KiB for each secret range.
+- **PRJ-65** The controller must refuse a secret above a limit of PRJ-64, give the limit and keep the earlier secrets.
 - **PRJ-32** The controller must refuse an empty secret value.
 - **PRJ-33** For a secret, the server must send only the name, the secret range and the change time to a client.
 - **PRJ-35** The controller must send a secret of one project only to workspaces of that project.
@@ -368,7 +372,7 @@ The numbers PRJ-29, PRJ-30 and PRJ-34 are out of use.
 
 - **PRJ-41** Without `--agents`, the controller must refuse the removal of a project that has a workspace and name the workspaces.
 - **PRJ-42** With `--agents`, the controller must remove the orchestrator before the other workspaces.
-- **PRJ-43** With `--agents`, the controller must apply SNP-17 to SNP-24 of Snapshot to each workspace.
+- **PRJ-43** With `--agents`, the controller must apply SNP-17 to SNP-24, SNP-48 and SNP-49 of Snapshot to each workspace.
 - **PRJ-44** If one workspace stays, the controller must keep the project and show the workspace and the cause.
 - **PRJ-45** The controller must delete the record, the tasks and the schedules of a project in one transaction.
 - **PRJ-46** When the controller removes a project, it must delete the secrets and the permissions of that project.
@@ -414,6 +418,7 @@ The procedures use a controller, an engine and a local git server with one repos
 | PRJ-26 | Write the name `alow` in the file. Make sure that the client shows this name. |
 | PRJ-27, PRJ-28 | Add an unknown name to the file, then change a preference with the CLI. Stop the controller during many such writes. Make sure that the file is always complete and has the unknown name. |
 | PRJ-31, PRJ-32 | Set secrets with the names `1A`, `A-B`, `PATH` and `LD_PRELOAD`, and one with an empty value. Make sure that the controller refuses each one. |
+| PRJ-64, PRJ-65 | Set 100 secrets for a project, one of them with a value of 64 KiB. Make sure that each one is there. Set one more secret. Then change the value of a secret to 64 KiB plus 1 byte. Make sure that the controller refuses the two, gives the limit and keeps the earlier values. |
 | PRJ-33 | Set a secret with a known text. Record all data from the server to a window. Make sure that the text is absent. |
 | PRJ-35 to PRJ-37 | Set secrets with the same names for two projects and for all projects. Read the environment of a harness in each project. Make sure that each value obeys the three requirements. |
 | PRJ-60 to PRJ-62 | Set the login policy of a host to off. Give a project a key that its harness uses and a different secret. Start one workspace as a person and one as an agent. Make sure that the two workspaces get only the key. Make sure that the client and the answer to the agent name the other secret. |

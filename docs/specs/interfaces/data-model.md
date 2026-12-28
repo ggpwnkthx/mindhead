@@ -24,7 +24,7 @@ This specification does not include these subjects:
 - how the store saves a change, a migration and bad records. STO-1 to STO-29 of Store give them.
 - the owner of a workspace. STO-30 to STO-54 and STO-56 of Store give the rules.
 - the transitions between the states of a workspace. Refer to LFC-1 to LFC-4 of Lifecycle.
-- the contents of a snapshot. Refer to SNP-1 to SNP-16 of Snapshot.
+- the contents of a snapshot. Refer to SNP-1 to SNP-16 and SNP-45 to SNP-47 of Snapshot.
 - the protection of credentials. Refer to LGN-1 to LGN-3 of Logins.
 - the names in the global settings file. Refer to section 4.4 of Projects.
 - the contents of the state that a client gets. Refer to API-22 to API-26 of Server interface.
@@ -115,7 +115,7 @@ No specification gives the tables of the database, because no other program read
 | Send now | The command that sends a message before the other messages in the message queue. |
 | Mindhead news | Messages from the controller about tasks and workspaces. |
 | public skill | A skill in a public repository. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
 | project setting | One value of a project that a person can change. |
 | model catalog | The list of facts about models, with a source and an age for each fact. |
@@ -168,6 +168,10 @@ No specification gives the tables of the database, because no other program read
 | confirmation request | An operation that waits in the Inbox until a person confirms or refuses its effect. |
 | long identifier | A text of 32 hexadecimal digits that identifies a message or an operation. |
 | client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
+| network fault | The condition of a `running` workspace that has no route to its network. |
+| snapshot run | A run of the main container only for a snapshot. The controller starts no agent in it. |
+| limit try | One request after a usage limit without a known end time, which shows if the limit continues. |
+| test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. |
 
 ## 4. Concepts
 
@@ -254,7 +258,7 @@ Table 3: Records about projects and workspaces
 | --- | --- | --- | --- |
 | Project | Project identifier | Name, source address and project settings. The digest of the custom image, with its time. The approved external addresses. The time of the last successful refresh and the cause of a later failure. | Table 1 of Projects, IMG-14 of Images, GIT-4 and GIT-59 of Git flow |
 | Workspace | Workspace identifier, one host and one project | Name, branch, base commit, role and parent workspace. The settings from its start. | PRJ-13 and PRJ-14 of Projects |
-| Same record | Same key | Stored state, archived mark, pin, agent-start mark, supervisor instance and explanation | Table 1 of Lifecycle, LFC-14 and LFC-40 |
+| Same record | Same key | Stored state, archived mark, pin, agent-start mark, supervisor instance and explanation. The mark of a snapshot run. The network fault with its cause. | Table 1, LFC-14, LFC-40 and LFC-54 of Lifecycle, SNP-50 of Snapshot |
 | Agent run | Workspace and run identifier | Exact harness version, model, start time and end | HRN-29 of Harnesses, AST-16 of Agent status |
 | Audit result | Workspace and time | A check result for each check of the last audit | ISO-21 to ISO-24 of Containers, DGN-31 of Diagnostics |
 | Failed start | Workspace identifier and time | The explanation, for the 200 newest failures | DGN-40 of Diagnostics |
@@ -295,7 +299,7 @@ Table 5: Records about credentials, skills and use
 | Provider definition | Provider identifier | Name, protocol, address and models of a provider that a person added | CLI-34 of Command line |
 | Secret | Secret range and secret name | The change time and a reference to the private value | PRJ-31 to PRJ-38 of Projects |
 | Credential copy | Login or key, and workspace | The host, the credential revision and the time of the copy | THR-30 of Threat model |
-| Usage | Provider and limit period | Usage figure, source, time and end time. The provider status. | USG-1 to USG-9 and USG-22 of Usage |
+| Usage | Provider and limit period | Usage figure, source, time and end time. The provider status. The number and the time of the last limit try. | USG-1 to USG-9, USG-22 and USG-45 to USG-48 of Usage |
 | Usage interface | Provider | The permission of a person for questions through an interface that is not documented | USG-42 of Usage |
 | Library skill | Skill name | Source, content revision and projects. The files with their executable marks. | SKL-1 to SKL-6 of Skills |
 | Skill repository | Address of the repository | Pinned commit and projects | SKL-13 to SKL-16 of Skills |
@@ -310,7 +314,7 @@ Table 6: Records about texts, settings and operations
 | --- | --- | --- | --- |
 | Template | Template identifier | Name, projects and text with fields | TPL-1 to TPL-8 of Prompts |
 | Saved command | Saved command identifier | Name, projects and text. The mark for the start. | TPL-5, TPL-6 and TPL-25 of Prompts |
-| Schedule | Schedule identifier and project | Cron expression, or one date and time. Action, text and optional workspace. If it is on. | TPL-27 to TPL-30, TPL-43 and TPL-45 to TPL-49 of Prompts |
+| Schedule | Schedule identifier and project | Cron expression, or one date and time. Action, a copy of the text and optional workspace. If it is on, and the cause of an automatic switch-off. | TPL-27 to TPL-30, TPL-43, TPL-45 to TPL-50 and TPL-56 to TPL-58 of Prompts |
 | Schedule run | Schedule and scheduled time | Result, cause and number of missed times | TPL-31 to TPL-35 of Prompts |
 | Setting | Setting name | A value that the controller keeps and that is not in the global settings file | TPL-8 of Prompts |
 | Operation | Operation identifier | Method, object and a hash of the parameters. Intention, result or the mark `not known`. | API-15 to API-17, API-47 and API-48 of Server interface |
@@ -390,7 +394,7 @@ Table 9: Files of the controller
 | Git LFS data and submodules | Data, adjacent to the mirror | The data that the normal objects do not contain | GIT-56 to GIT-60 of Git flow |
 | Copy of a skill repository | Data | The commits of one public repository | SKL-8 to SKL-15 of Skills |
 | Control sockets | Control sockets | The shared connections of `ssh` | TRN-54 and TRN-55 of Transport |
-| Backup file | The path that the person gives | The parts of table 2 of Installation | INS-24 to INS-32 and INS-52 to INS-54 of Installation |
+| Backup file | The path that the person gives | The parts of table 2 of Installation. An encrypted part contains the credentials, if the person requests them. | INS-24 to INS-32 and INS-52 to INS-54 of Installation |
 | Fault report | The path that the person gives | Diagnostic data without secret values | DGN-33 to DGN-38 of Diagnostics |
 
 The harness definitions file is `harnesses.json`. It contains a JSON list with one object for each definition.
@@ -531,6 +535,8 @@ A change of a copy never changes the original.
 - **DAT-17** The controller must put a reference to a credential into a record, and never the credential.
 - **DAT-18** If the controller cannot read a value again, it must keep the earlier value with its time and mark it.
 - **DAT-19** After a removal, the controller must connect the task history to the removal record.
+- **DAT-42** The controller must keep up to 10000 events in the history of one task.
+- **DAT-43** At this limit, the controller must delete the oldest event except a test exception, and mark the history as cut.
 - **DAT-30** When the controller deletes an object, it must delete and keep the records of table 8.
 - **DAT-31** After each start, the controller must find each reference to an absent record and show it as a problem.
 - **DAT-32** The controller must keep each value of table 7 together with the time at which it got the value.
@@ -603,6 +609,7 @@ To read a record, use the store of the temporary installation.
 | DAT-27 | Make a checkpoint, do a test run and send a message. Restart the workspace, which replaces its containers. Make sure that each file of table 14 that applies is there with its earlier contents. |
 | DAT-28 | Try to write to `/mindhead/repo` from a workspace. Make sure that the write fails. Do a refresh after a new commit in the origin. Make sure that a helper container wrote the commit, and that the workspace can read it. |
 | DAT-29 | Change one file of a delivered skill in the workspace. Read the record of the delivered skills. Make sure that it has the delivered content revision. Make sure that the file differs from it, and that the library did not change. |
+| DAT-42, DAT-43 | Give a task 10000 events, with a test exception as the second one. Make sure that each event is there. Add one more event. Make sure that the first event is absent and that the test exception stays. Make sure that `mindhead show --history` tells that older events are absent. |
 | DAT-30 | For each row of table 8, make an object with all the records that the row names. Remove the object. Make sure that the first group of records is absent and that the second group stays. |
 | DAT-31 | Stop the controller. Delete the record of a project that has a workspace from the store. Start the controller. Make sure that it shows the workspace and the absent project as a problem, and shows all other workspaces. |
 | DAT-32 | Get each value of table 7 with a fixed clock. Make sure that each value has the time of its read. |

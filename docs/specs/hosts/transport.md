@@ -51,7 +51,7 @@ These subjects are in other specifications:
 | session number | The number that the controller gives to each link. |
 | host login | The command `mindhead host login <name>`, with which a person opens the shared connections to a host. |
 | collected command | A command to a host for which the controller waits and keeps the output. |
-| git transfer | A command that moves commits between the mirror and a host or a workspace through `exec -i`. |
+| git transfer | A command that moves commits, Git LFS data or submodules between the machine of the controller and a workspace through `exec -i`. |
 | mirror | The git repository of a project that the controller keeps on its machine. |
 | time limit | The maximum time between the start and the end of a command or a request. |
 | idle limit | The maximum time during which a command can give no output. |
@@ -83,6 +83,8 @@ These subjects are in other specifications:
 | local host | The machine of the controller, as a host. The clients show it with the name `This machine`. |
 | SSH host key | The key with which an SSH server shows its identity. |
 | serial device | A device that sends and receives a sequence of bytes on a serial line, for example a board with a microcontroller. |
+| Git LFS data | The contents of the files that Git LFS keeps outside the normal objects. |
+| submodule | A nested repository that a commit names with an address and a commit identifier. |
 
 ## 4. Concepts
 
@@ -196,7 +198,7 @@ A command can take too long, become silent or become unnecessary.
 The controller can stop it for these reasons:
 
 - The command reached its time limit.
-- The command reached its idle limit. This limit is for work that can take hours but always shows progress.
+- The command reached its idle limit. The idle limit is 3 minutes and applies to git transfers. They can take hours but always show progress.
 - The caller cancelled the command, for example because a person removed the workspace.
 
 The controller first asks the local process to end, with the signal `SIGTERM`.
@@ -383,7 +385,7 @@ An end whose list does not have this function does not confirm data.
 ### Limits of a command
 
 - **TRN-50** If a command reaches its time limit, the controller must stop the command.
-- **TRN-22** If a command reaches its idle limit, the controller must stop the command.
+- **TRN-22** If a git transfer gives no output for the idle limit of 3 minutes, the controller must stop the command.
 - **TRN-23** If the caller cancels a command, the controller must stop the command.
 - **TRN-24** If a stopped process does not end in 1.5 seconds, the controller must kill it with `SIGKILL`.
 - **TRN-25** After `SIGKILL`, the controller must not wait for the output of the command.
@@ -457,7 +459,7 @@ Such a program obeys tables 1 to 3 and gives a set answer to each request.
 | TRN-17, TRN-18 | Open links with the session numbers 0, 7 and 8, and send a command without a session number. Make sure that links 0 and 7 have the same `ControlPath`, and that link 8 and the command have two other values. |
 | TRN-19 | Set the test `ssh` to give no answer. Send 8 collected commands to one host, and examine the host again between them. Make sure that only 7 processes start. |
 | TRN-20 | Record the `ControlPath` values of later commands and links. Do the host login. Make sure that it uses the same values and does not set `BatchMode=yes`. |
-| TRN-22 | Run a command that gives output at intervals shorter than the idle limit, and then becomes silent. Make sure that the controller stops it only after the silent time. |
+| TRN-22 | Run a git transfer that gives output each 2 minutes, for 10 minutes. Make sure that it continues. Stop its output. Make sure that the controller stops the command after 3 minutes and that the result is not known. |
 | TRN-23 | Cancel a command that runs. Make sure that its local process ends. |
 | TRN-24, TRN-25 | Run a command that ignores `SIGTERM` and starts a second process that keeps the output open. Let the command reach its time limit. Make sure that the first process ends after 1.5 seconds and that the caller then gets a result immediately. |
 | TRN-27, TRN-28 | Open a link. Make sure that the process list of the host shows `exec -i`. Make sure that the host and the workspace have no new TCP port that listens. |

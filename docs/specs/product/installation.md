@@ -24,15 +24,15 @@ This specification includes:
 
 This specification does not include:
 
-- the schema version, the migration and the refusal of newer data. Refer to STO-12 to STO-19 of Store.
-- the images of workspaces and how the controller builds them. Refer to IMG-20 to IMG-27 of Images.
-- the versions of harnesses. Refer to HRN-15 to HRN-31 of Harnesses.
+- the schema version, the migration and the refusal of newer data. Refer to STO-12 to STO-19 and STO-55 of Store.
+- the images of workspaces and how the controller builds them. Refer to IMG-20 to IMG-27 and IMG-44 to IMG-52 of Images.
+- the versions of harnesses. Refer to HRN-15 to HRN-31 and HRN-51 to HRN-60 of Harnesses.
 - how a person adds, examines and removes one host. Refer to HST-1 to HST-15 and HST-49 to HST-66 of Hosts.
-- the removal of one workspace and its snapshot. Refer to LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 of Snapshot.
+- the removal of one workspace and its snapshot. Refer to LFC-25 to LFC-28 of Lifecycle and SNP-17 to SNP-26 and SNP-48 to SNP-54 of Snapshot.
 - the form, the options and the output of each command. Refer to table 1 and CLI-9 of Command line.
 - the records and the stored files in detail. Refer to DAT-9 and DAT-34 of Data model.
 - the supported platforms. Refer to PRD-27 to PRD-33 of Product definition.
-- the logs. Refer to DGN-1 to DGN-15 of Diagnostics.
+- the logs. Refer to DGN-1 to DGN-15, DGN-45 to DGN-48 and DGN-50 of Diagnostics.
 - packages for the package managers of operating systems. No specification includes them.
 
 ## 3. Terms

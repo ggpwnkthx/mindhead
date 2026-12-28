@@ -6,12 +6,13 @@ Thus each row has the status "Decided" and the date of the decision.
 The project owner can change each decision.
 
 If a decision changes, change the requirements that the row names, then write the new date in the last column.
-A number in this file does not change. The next free number is D-294.
+A number in this file does not change. The next free number is D-319.
 The file [open items](open-items.md) lists the items that wait for the project owner. It also tells which decision closed each earlier item.
 
 The column "Basis" gives the reason of each decision:
 
 - "Decision of the orchestrator" tells that the orchestrator selected the answer.
+- "Recommendation of the list of open items" tells that the earlier list of limits without a value recommended the value.
 - "Recommendation of the open item" tells that the writer of the open item recommended the answer.
 - "Design rule" refers to the design rules in the [list of specifications](README.md).
 
@@ -26,6 +27,7 @@ The column "Basis" gives the reason of each decision:
 | D-60 | The excluded ranges are `2001::/23`, `2001:db8::/32`, `2002::/16` and `3fff::/20`. | The recommendation had only `2001::/32`. The public registry of special addresses also has the other ranges, and usual servers do not use them. | EGR-31 of Network access. | Decided 2026-12-28 |
 | D-61 | During a replacement, the new gate has a temporary address at offset 4. Then it gets the address at offset 2. | Two gates cannot have one address, and the proxy variables of the agent do not change. | EGR-6, EGR-49 and EGR-51 of Network access. | Decided 2026-12-28 |
 | D-62 | The new gate must pass the audit. A lost answer or an interruption leaves one gate with complete rules. | Design rules 1, 3, 5 and 6. | EGR-50, EGR-55 and EGR-56 of Network access. | Decided 2026-12-28 |
+| D-303 | Before network reuse, the controller compares the properties of the network with the expected properties. With a difference, it refuses the reuse. | A network with the correct name can have incorrect properties. Design rule 3. | EGR-41 and EGR-42 of Network access. | Decided 2026-12-28 |
 
 ## 2. Hosts
 
@@ -58,6 +60,11 @@ The column "Basis" gives the reason of each decision:
 | D-79 | The rules for the contents of images stay in Images. | Recommendation of the open item. | IMG-5 and IMG-6 of Images. | Decided 2026-12-28 |
 | D-80 | A build uses only a package registry without a sign-in. | Recommendation of the open item. | IMG-7 and IMG-44 of Images. | Decided 2026-12-28 |
 | D-81 | The operating system image must be an Ubuntu image. | Recommendation of the open item. | IMG-45 of Images. | Decided 2026-12-28 |
+| D-294 | An engine command that reads has a time limit of 60 seconds, and a change has 120 seconds. At the limit, the controller stops the command and the result is not known. | Decision of the orchestrator. Recommendation of the list of open items. Design rule 11. | ENG-2 and ENG-3 of Engine results. TRN-50 of Transport. | Decided 2026-12-28 |
+| D-295 | The idle limit is 3 minutes and applies to git transfers. At the limit, the controller stops the command. | Decision of the orchestrator. Recommendation of the list of open items. GIT-28 of Git flow has the same value. | TRN-22 of Transport. | Decided 2026-12-28 |
+| D-304 | Only the user account of the controller can open the directory of the control sockets. | A person who can open a control socket can send commands to the host without a login. Design rule 3. | TRN-54 and TRN-55 of Transport. | Decided 2026-12-28 |
+| D-305 | When the controller closes a link, it tells each terminal client. | Without a message, a terminal looks like a terminal of a silent program. Design rule 10. | TRN-57 of Transport. | Decided 2026-12-28 |
+| D-306 | The busy connections divide 1 MiB of unconfirmed data between them, and each one can always use 32 KiB. The total can thus be more than 1 MiB. | Two texts gave a different meaning to the limit of 1 MiB. Without a minimum, a connection becomes too slow. | TRN-46 of Transport. | Decided 2026-12-28 |
 
 ## 3. Workspaces
 
@@ -75,7 +82,7 @@ The column "Basis" gives the reason of each decision:
 | D-44 | A person can delete an additional identity of a device with a command. | A device can get an incorrect identity, and its permission then applies to a different device. A person must be able to correct an identity. | DEV-11 of Devices. CLI-67 of Command line. API-40 of Server interface. The method `device.forget` of Server interface. | Decided 2026-12-28 |
 | D-50 | The unconfirmed data in one direction of a link stays below 4 MiB plus 32 KiB for each open connection. There is no fixed limit for all connections together. | Without a limit, one slow receiver uses all the memory. Recommendation of the open item. Design rule 12. | PRT-38 of Ports. | Decided 2026-12-28 |
 | D-82 | Force is a loss confirmation, and the snapshot rules have no other exception. Only a person can give it, through a client, after the client showed the list. An agent request with a loss confirmation gets a refusal. | Decision of the orchestrator. Design rule 4. | T14 of Lifecycle. SNP-20 to SNP-22 and SNP-49 of Snapshot. ENG-20 of Engine results. CLI-19, CLI-54 and CLI-55 of Command line. API-55 and API-56 of Server interface. AGC-50 and AGC-51 of Agent command. THR-13 of Threat model. | Decided 2026-12-28 |
-| D-83 | If the snapshot of a task workspace fails, the old workspace stays and stops, and the replacement starts in a new workspace. The person and the orchestrator get one message with the name and the cause. An incomplete snapshot still waits for a loss confirmation. | Decision of the orchestrator. Design rules 4, 10 and 12. | SNP-55 to SNP-57 of Snapshot. SUP-14, SUP-40 to SUP-42 and SUP-57 of Supervision. AGC-31 of Agent command. | Decided 2026-12-28 |
+| D-83 | If the snapshot of a task workspace fails, the old workspace stays and stops, and the replacement starts in a new workspace. The person and the orchestrator get one message with the name and the cause. | Decision of the orchestrator. Design rules 4, 10 and 12. | SNP-55 to SNP-57 of Snapshot. SUP-14, SUP-40 to SUP-42 and SUP-57 of Supervision. AGC-31 of Agent command. | Decided 2026-12-28 |
 | D-84 | A start that continues after an interruption is the same attempt. | Decision of the orchestrator. Design rule 5. | LFC-46 of Lifecycle. SUP-12 and SUP-43 of Supervision. | Decided 2026-12-28 |
 | D-85 | LFC-8 applies only to a controlled workspace. An adopted workspace shows the word "Adopted" and its container state, and no agent state. | Decision of the orchestrator. | LFC-8, LFC-52 and LFC-53 of Lifecycle. CLS-52 and CLS-53 of Client state. | Decided 2026-12-28 |
 | D-86 | The checkpoint before the undo of a change is an undo point. | Decision of the orchestrator. | SNP-44 and SNP-68 of Snapshot. REV-15, REV-16 and REV-18 of Review. LNK-29 of Link messages. | Decided 2026-12-28 |
@@ -115,6 +122,7 @@ The column "Basis" gives the reason of each decision:
 | D-120 | An additional identity stays until a person deletes it. | Recommendation of the open item. | DEV-43 of Devices. | Decided 2026-12-28 |
 | D-121 | Only devices at the machine of the person are possible. | Recommendation of the open item. Design rule 15. | Section 2 of Devices. | Decided 2026-12-28 |
 | D-122 | A person can end a device session and keep the permission. The same workspace must then wait 30 seconds. | Recommendation of the open item. Design rule 11 for the time. | DEV-45 to DEV-48 of Devices. | Decided 2026-12-28 |
+| D-300 | For the replacement of a task workspace, an incomplete snapshot counts as a failed snapshot. The old workspace stays and stops, and the replacement starts in a new workspace. The person and the orchestrator learn what the snapshot does not contain. | Decision of the orchestrator. | SNP-55 to SNP-57 of Snapshot. SUP-40 to SUP-42 and SUP-57 of Supervision. AGC-31 of Agent command. | Decided 2026-12-28 |
 
 ## 4. Controller
 
@@ -146,6 +154,10 @@ The column "Basis" gives the reason of each decision:
 | D-137 | The secrets of a project do not go to a host with the login policy off. A secret that the harness uses is a key and still goes there. | Recommendation of the open item. LGN-19 of Logins gives the exception. | PRJ-60 to PRJ-62 of Projects. | Decided 2026-12-28 |
 | D-138 | The minimum is 1024 MiB of memory and 256 processes. | Recommendation of the open item. | PRJ-9 of Projects. Table 1 of Projects. | Decided 2026-12-28 |
 | D-139 | The window keeps the server token only in the session storage of its tab. | Components let the local storage keep only view preferences and text, and no requirement gave a location for the token. Design rule 3. | CMP-43 of Components. | Decided 2026-12-28 |
+| D-298 | A secret range has a maximum of 100 secrets of 64 KiB. The controller refuses a secret above a limit. | Decision of the orchestrator. Recommendation of the list of open items. Design rule 11. | PRJ-64 and PRJ-65 of Projects. | Decided 2026-12-28 |
+| D-307 | A controller removes a room or an assessment container only if it knows that it owns the container. | A second controller can use the same host. Design rule 7. | CMP-39 of Components. | Decided 2026-12-28 |
+| D-308 | An error in one request does not stop the other requests. | Design rule 12. | CMP-38 of Components. | Decided 2026-12-28 |
+| D-309 | With an absent or empty server token, the server refuses each access. | An empty file must not switch the protection off. Design rule 3. | CMP-37 of Components. | Decided 2026-12-28 |
 
 ## 5. Agents
 
@@ -195,6 +207,8 @@ The column "Basis" gives the reason of each decision:
 | D-169 | The limits are 10 minutes, 50 schedules, 5 failed runs, 20 kept runs and 10000 lines. | Recommendation of the open item. Design rule 11. | TPL-48, TPL-49 and TPL-57 to TPL-60 of Prompts. | Decided 2026-12-28 |
 | D-170 | A schedule uses the time zone of the machine with the controller. | Recommendation of the open item. The usual `cron` service does the same. | TPL-45 of Prompts. | Decided 2026-12-28 |
 | D-171 | A schedule keeps a copy of the text of its template. | Recommendation of the open item. | TPL-50 of Prompts. | Decided 2026-12-28 |
+| D-296 | A message queue has a maximum of 100 messages of 100000 characters. The controller refuses a message above a limit. | Decision of the orchestrator. Recommendation of the list of open items. Table 4 of Agent command has the same number of characters. | DLV-23 and DLV-49 of Delivery. | Decided 2026-12-28 |
+| D-310 | Only the current input field of the terminal shows if the previous text is present. | An earlier line of output can have the same end as the text. Design rule 8. | DLV-42 of Delivery. | Decided 2026-12-28 |
 
 ## 6. Orchestration
 
@@ -243,6 +257,8 @@ The column "Basis" gives the reason of each decision:
 | D-200 | A host name has 1 to 100 characters. Two names must differ in more than capital letters. | Recommendation of the open item. | DAT-1 and DAT-40 of Data model. | Decided 2026-12-28 |
 | D-201 | A removal record stays until a person deletes it. The deletion of its saved work needs a loss confirmation. | Recommendation of the open item. Design rule 4. | DAT-37 and DAT-38 of Data model. | Decided 2026-12-28 |
 | D-202 | Messages and operations have identifiers of 32 hexadecimal digits. An operation identifier starts with its time. | Recommendation of the open item. The time lets the controller refuse an old identifier. | DAT-39 of Data model. Table 1 of Data model. | Decided 2026-12-28 |
+| D-299 | The history of a task has a maximum of 10000 events. At the limit, the oldest event goes away, but each test exception stays. | Decision of the orchestrator. Recommendation of the list of open items. SUP-53 of Supervision keeps each test exception. | DAT-42 and DAT-43 of Data model. | Decided 2026-12-28 |
+| D-301 | A snapshot request answers with a receipt, and an event gives the progress and the result. Without progress for 3 minutes, the snapshot fails. | A fixed limit of 300 seconds is too short for the 10 GB of GIT-61 of Git flow. The snapshot can take longer than each fixed limit. Design rule 11. | LNK-41 and LNK-42 of Link messages. | Decided 2026-12-28 |
 
 ## 8. Window
 
@@ -290,6 +306,9 @@ The column "Basis" gives the reason of each decision:
 | D-236 | Terminals and conversations are recorded data after a secret scan. All other data is generated. | Recommendation of the open item. | DMO-27 and DMO-40 of Demo mode. | Decided 2026-12-28 |
 | D-237 | All values of demo mode in the browser have names that start with `demo-`. | Recommendation of the open item. | DMO-10 and DMO-38 of Demo mode. | Decided 2026-12-28 |
 | D-238 | A terminal shows the typed characters, and a message after Enter. | Recommendation of the open item. | DMO-25 and DMO-39 of Demo mode. | Decided 2026-12-28 |
+| D-297 | A workspace has a maximum of 500 notes of 10000 characters. The controller refuses a note above a limit. One message with notes has a maximum of 100000 characters, and the other notes stay. | Decision of the orchestrator. Recommendation of the list of open items. The limit of the message is the limit of the message queue. | REV-20, REV-22, REV-58 and REV-59 of Review. | Decided 2026-12-28 |
+| D-317 | In a pick with the arrow keys, the preview tells a screen reader which element the keys reached. | A person who does not see the screen needs the same information. WCAG, use of a keyboard. | PRV-36 of Preview. | Decided 2026-12-28 |
+| D-318 | A verification procedure puts the page into a frame of a different site and shows that this site gets no message. | Each requirement needs a procedure, and PRV-12 had none. | PRV-12 of Preview, with its procedure. | Decided 2026-12-28 |
 
 ## 9. Quality
 
@@ -323,6 +342,12 @@ The column "Basis" gives the reason of each decision:
 | D-264 | A fault report has placeholders, unless the person requests the real names. | Recommendation of the open item. | DGN-35 of Diagnostics. | Decided 2026-12-28 |
 | D-265 | The controller keeps the explanations of the 200 newest failed starts. | Recommendation of the open item. | DGN-40 of Diagnostics. | Decided 2026-12-28 |
 | D-266 | A clock difference of 60 seconds or more gives a warning and not `fail`. | Recommendation of the open item. | DGN-49 of Diagnostics. Table 3 of Diagnostics. | Decided 2026-12-28 |
+| D-311 | Each end-to-end test passes alone and in any sequence. | Tests that share a workspace make one failure look like many. Design rule 12. | TST-39 of Tests. | Decided 2026-12-28 |
+| D-312 | The unit suite does not read the personal git configuration of the developer. | A test must give the same result on each machine. | TST-37 of Tests. | Decided 2026-12-28 |
+| D-313 | The status page does not say that the product lacks a function that it has. | A reader makes decisions from the status page. Design rule 1. | TST-50 of Tests. | Decided 2026-12-28 |
+| D-314 | The status page gives the date of each test result. | A result without a date can be older than the present version. Design rule 1. | TST-49 of Tests. | Decided 2026-12-28 |
+| D-315 | An end-to-end suite removes its temporary directories at its end. | Directories that stay use the disk and can change a later test. | TST-41 of Tests. | Decided 2026-12-28 |
+| D-316 | If a behavior depends on layout, styles or page frames, its test uses a real browser. | A test without a browser has no layout, thus it cannot show the scroll behavior. | TST-38 of Tests. | Decided 2026-12-28 |
 
 ## 10. Product
 
@@ -357,3 +382,4 @@ The column "Basis" gives the reason of each decision:
 | D-291 | The uninstallation keeps the data directory with the saved work unless the person selects its deletion. | Recommendation of the open item. Design rule 4. | INS-45 and INS-60 of Installation. | Decided 2026-12-28 |
 | D-292 | The uninstallation removes an image only if no container of a different owner uses it, and it lists each image that stays. | Recommendation of the open item. Design rule 7. | INS-46, INS-47, INS-49 and INS-61 of Installation. | Decided 2026-12-28 |
 | D-293 | The uninstallation tells the person how to delete the local storage, and the window deletes its values at "Sign out". | Recommendation of the open item. | INS-62 and INS-63 of Installation. | Decided 2026-12-28 |
+| D-302 | The specifications are one group. Each requirement tells what the product must do, and no second group tells the present behavior. | Two groups with different texts for one subject can disagree. | The section "No references to the project" in the [list of specifications](README.md). | Decided 2026-12-28 |

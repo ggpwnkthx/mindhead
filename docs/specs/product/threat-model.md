@@ -24,13 +24,13 @@ This specification does not include:
 - the settings and the audit of the containers. Refer to ISO-1 to ISO-44 of Containers and NST-1 to NST-32 of Nested engine.
 - the destinations that a workspace can connect to. Refer to EGR-1 to EGR-57 of Network access.
 - the logins, the keys and their copies. Refer to LGN-1 to LGN-46 of Logins.
-- the server token and the sign-in code. Refer to CMP-12 to CMP-14 and CMP-37 of Components.
-- the delivery of text to an agent. Refer to DLV-13 to DLV-22 of Delivery.
+- the server token and the sign-in code. Refer to CMP-12 to CMP-14, CMP-37, CMP-42 and CMP-43 of Components.
+- the delivery of text to an agent. Refer to DLV-13 to DLV-22 and DLV-46 to DLV-48 of Delivery.
 - the preview and its bridge. Refer to PRV-1 to PRV-17 and PRV-37 to PRV-43 of Preview.
-- the publication of a branch. Refer to GIT-31 to GIT-40 of Git flow.
+- the publication of a branch. Refer to GIT-31 to GIT-40, GIT-54, GIT-58 and GIT-59 of Git flow.
 - the assessment of a public skill. Refer to SKL-20 to SKL-39 and SKL-55 to SKL-63 of Skills.
 - the ports and the serial devices. Refer to PRT-7 to PRT-14 of Ports and DEV-12 to DEV-17 of Devices.
-- the contents of logs and fault reports. Refer to DGN-5 to DGN-7 and DGN-33 of Diagnostics.
+- the contents of logs and fault reports. Refer to DGN-5 to DGN-7, DGN-33 and DGN-50 of Diagnostics.
 - the security of the machine of the person, of a model service and of a git host. No specification includes them.
 
 ## 3. Terms
@@ -323,8 +323,8 @@ Table 6: The reserved permissions
 | P-6 | The command that gives a serial device to an agent, and the command that ends a device session | DEV-12, DEV-13 and DEV-47 of Devices |
 | P-7 | A change to the network mode, the hosts, the harnesses, the models or the limits of a project | PRJ-19 of Projects |
 | P-8 | A change to a login or a key, also the import of a sign-in from a workspace | Logins |
-| P-9 | The renewal of the start limit | Supervision |
-| P-10 | An input authorization for a terminal that the sender did not start | Delivery |
+| P-9 | The renewal of the start limit | SUP-45 of Supervision |
+| P-10 | An input authorization for a terminal | DLV-16, DLV-17 and DLV-48 of Delivery |
 | P-11 | The deletion of saved work | SNP-63 of Snapshot |
 | P-12 | The approval of an external address for Git LFS data or a submodule | GIT-59 of Git flow |
 | P-13 | A test exception | SUP-52 of Supervision |

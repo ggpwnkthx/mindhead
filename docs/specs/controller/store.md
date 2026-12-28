@@ -100,6 +100,7 @@ Exclusive write access lasts for the life of that process and ends if the proces
 A slow disk can delay the result of a write even if other controller operations can continue.
 The write block limit is the maximum delay that one write can cause to other operations.
 Its value of 10 milliseconds is shorter than the time between two frames on a screen with 60 frames per second.
+The write itself can take longer, for example 33 milliseconds. The controller does its other work during this time, thus the limit still applies.
 The write time limit is a limit on the total delay before the controller gives a result for the write.
 
 ### Versions and bad records
@@ -175,6 +176,8 @@ For such a workspace, the controller can distinguish a record it kept before dis
 - **STO-18** If the schema version is newer than the controller version, the controller must stop and show the two versions.
 - **STO-19** If a store with records has no schema version, the controller must do a migration that keeps all the records.
 - **STO-55** After a successful migration, the controller must keep the three newest store copies and delete each older one.
+
+INS-51 of Installation applies before STO-13. It stops the controller before a migration from a release that is too old.
 
 ### Bad records
 

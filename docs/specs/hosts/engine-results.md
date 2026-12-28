@@ -79,7 +79,7 @@ For the git commands that move commits through `exec -i`, refer to GIT-28 and GI
 | owner | The one controller that has permission to control a workspace. |
 | image | The initial files for a container. |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. |
 
 ## 4. Concepts
@@ -246,7 +246,7 @@ All clients use the same words, for example: "not known: no connection to the ho
 ### The three results
 
 - **ENG-1** The controller must give each operation on a remote object exactly one of these results: success, failure or not known.
-- **ENG-2** The controller must give each engine command a time limit.
+- **ENG-2** The controller must use a time limit of 60 seconds for an engine command that reads, and 120 seconds for a change.
 - **ENG-3** If an engine command does not end before its time limit, the controller must give the result not known.
 - **ENG-4** If the controller gets no connection to the host, the controller must give the result not known.
 - **ENG-5** If the engine program gets no connection to the engine service, the controller must give the result not known.
@@ -259,6 +259,14 @@ All clients use the same words, for example: "not known: no connection to the ho
 - **ENG-7** The controller must keep the text of the engine with each failure and with each unknown error text.
 - **ENG-8** The controller must keep the cause with each not-known result.
 
+These operations have a limit of their own in the place of ENG-2:
+
+- a build and the download of an image: IMG-25 and IMG-26 of Images
+- the reads of a host examination: HST-19 and HST-20 of Hosts
+- a git transfer: TRN-22 of Transport and GIT-28 of Git flow
+- a setup command: 15 minutes, as Lifecycle tells.
+
+The command that carries a link has no time limit. TRN-31 and TRN-33 of Transport end it.
 TRN-22 to TRN-25 and TRN-50 to TRN-53 of Transport tell when the controller stops a command or ends its wait.
 
 ### Absent objects
@@ -315,8 +323,8 @@ The test engine can also give the answers of a connection that fails or breaks.
 | Requirement | Procedure |
 | --- | --- |
 | ENG-1 | For each engine command, set the test engine to each condition of table 1. Make sure that the controller gives exactly one result. Repeat with a call to a supervisor, a git operation with the origin and a question to a provider: one success, one refusal and one without an answer. |
-| ENG-2 | Do a start and a removal of a workspace. Make sure that each recorded engine command has a time limit. |
-| ENG-3 | Set the test engine to give no answer to `inspect`. Make sure that the result is not known with the cause "Time limit". |
+| ENG-2 | Do a host check, a start and a removal of a workspace. Record each engine command with its time limit. Make sure that `version`, a list and `inspect` have 60 seconds. Make sure that the creation, the start, the stop and the removal of an object have 120 seconds. |
+| ENG-3 | Set the test engine to give no answer to `inspect`, and then to the removal of a container. Set the clock to one second before each time limit. Make sure that the command continues. Set the clock to the time limit. Make sure that the result is not known with the cause "Time limit". |
 | ENG-4 | Set the test engine to give no connection to the host. Make sure that the result is not known with the cause "No connection to the host". |
 | ENG-5 | Set the test engine to answer that the engine service does not answer. Make sure that the result is not known. |
 | ENG-6 | Set the test engine to give exit code 0 and incomplete output. Make sure that the result is not known. |

@@ -20,7 +20,7 @@ This specification includes:
 
 This specification does not include:
 
-- the delivery of a text to an agent and the message queue. Refer to DLV-13 to DLV-35 of Delivery.
+- the delivery of a text to an agent and the message queue. Refer to DLV-13 to DLV-35 and DLV-45 to DLV-49 of Delivery.
 - the start of a workspace. Refer to LFC-14 to LFC-16 of Lifecycle.
 - the setup command and the test command of a project. Refer to PRJ-20 and PRJ-21 of Projects.
 - the names and the options of the commands of a person. Refer to CLI-22 and CLI-26 of Command line.

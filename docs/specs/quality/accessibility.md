@@ -30,7 +30,7 @@ This specification does not include:
 - the selection of an element of the preview with the arrow keys. Refer to PRV-36 of Preview.
 - the machines, the browsers and the start of the screen reader suite. Refer to TST-23 to TST-27 of Tests.
 - the accessibility of the page that an agent builds. The project of the person decides it.
-- the output of the CLI. Refer to CLI-41 to CLI-45 of Command line.
+- the output of the CLI. Refer to CLI-41 to CLI-45, CLI-51 and CLI-52 of Command line.
 - the language of the window. Refer to CLS-56 of Client state and PRD-40 of Product definition.
 
 ## 3. Terms

@@ -113,7 +113,7 @@ This specification does not include:
 | first complete case | The one set of items for which the product is complete, with tests, before a second set comes. |
 | automatic contact | A connection from the controller to an external service that no command of a person started. |
 | deep examination | A host examination that also starts temporary containers and a nested container. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | pull request | A request on a git host to merge a branch. GitLab uses the name merge request. |
 | serial device | A device that sends and receives a sequence of bytes on a serial line, for example a board with a microcontroller. |
 | project setting | One value of a project that a person can change. |

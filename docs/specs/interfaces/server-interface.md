@@ -23,8 +23,8 @@ This specification includes:
 This specification does not include these subjects:
 
 - the behavior of each operation. The last column of the catalog names the specification.
-- who has access. Refer to CMP-11 to CMP-14 and CMP-37 of Components.
-- how the window uses and shows the state. Refer to CLS-1 to CLS-15 and CLS-48 of Client state.
+- who has access. Refer to CMP-11 to CMP-14, CMP-37, CMP-42 and CMP-43 of Components.
+- how the window uses and shows the state. Refer to CLS-1 to CLS-15, CLS-48 and CLS-49 of Client state.
 - how the controller saves a change. Refer to STO-1 to STO-11 of Store.
 - the parts and the words of an error message. Refer to DGN-16 to DGN-24 of Diagnostics.
 - the sample data. Refer to DMO-13 to DMO-20 of Demo mode.
@@ -154,6 +154,7 @@ This specification does not include these subjects:
 | step | One line of the Timeline view. It shows one activity event. |
 | room | A temporary container for sign-in or renewal. |
 | hit | The message that a search result or an address names. |
+| public-skill setting | The setting of a project for public skills: `off` or `ask`. |
 
 ## 4. Concepts
 
@@ -431,7 +432,7 @@ Table 7: Projects
 | `project.image` | Get the digest of the custom image again | Project | The new digest and its time | External | IMG-14 of Images |
 | `project.removed` | List the mirrors of removed projects | None | Path, size and number of saved works of each mirror | Read | PRJ-59 of Projects |
 | `project.branches` | List the branches of the origin | Project | Branches, with the time of the refresh | Read | GIT-4 of Git flow |
-| `project.issues` | List the open issues at the git host | Project | Issues, with a mark if the list is incomplete | Read | GIT-44 to GIT-46 of Git flow |
+| `project.issues` | List one page of the open issues at the git host | Project and optional page | Issues, with a mark if the list is incomplete | Read | GIT-44 to GIT-46 and GIT-55 of Git flow |
 
 Table 8: Workspaces
 
@@ -445,7 +446,7 @@ Table 8: Workspaces
 | `workspace.others` | List the processes and drafts that a restart ends | Workspace | Processes and drafts | Read | IMG-32 of Images |
 | `workspace.stop` | Stop the containers | Workspace | The stop continues. | Host | ENG-17 and ENG-18 of Engine results |
 | `workspace.archive` | Stop a workspace and set its archived mark, or remove the mark | Workspace, and if it is archived | The workspace with its new mark | Host | Section 4.10 of Lifecycle, NAV-22 of Navigation |
-| `workspace.remove` | Remove a workspace | Workspace, and the loss confirmation if it is necessary | Saved work and omitted items | Host | SNP-17 to SNP-26 of Snapshot |
+| `workspace.remove` | Remove a workspace | Workspace, and the loss confirmation if it is necessary | Saved work and omitted items | Host | SNP-17 to SNP-26, SNP-48 and SNP-49 of Snapshot |
 | `workspace.takeover` | Get control of adopted workspaces | One or more workspaces and the confirmed effect | Each workspace and its earlier owner | Host | STO-37 to STO-43 of Store |
 | `removal.list` | List the removal records with their saved work | None | Records, with the size of the saved work | Read | SNP-25 to SNP-28 and SNP-62 of Snapshot |
 | `removal.delete` | Delete a removal record, and optionally its saved work | Removed workspace, and the confirmed effect | Confirmation | Record | DAT-37 and DAT-38 of Data model, SNP-69 of Snapshot |
@@ -464,7 +465,7 @@ Table 9: Text to agents and terminals
 | --- | --- | --- | --- | --- | --- |
 | `agent.launch` | Start the harness again after its end | Workspace, optional prompt, and if the conversation continues | The start continues. | Host | LFC-14 to LFC-16 of Lifecycle |
 | `agent.say` | Send a text now | Workspace, text and optional input authorization | Delivery status | Delivery | DLV-16 to DLV-20 of Delivery |
-| `queue.add` | Add a message to the message queue | Workspace and text | The queue entry | Record | DLV-24 of Delivery |
+| `queue.add` | Add a message to the message queue | Workspace and text | The queue entry | Record | DLV-23, DLV-24 and DLV-49 of Delivery |
 | `queue.update` | Change the text of a queue entry | Entry, revision and text | The entry with a new delivery identifier | Record | DLV-2 of Delivery |
 | `queue.hold` | Hold an entry that a person edits | Entry, client, and if the hold is on | Confirmation | Record | CLI-23 of Command line |
 | `queue.move` | Change the position of an entry | Entry and position | The new sequence | Record | STO-8 of Store |
@@ -497,7 +498,7 @@ Table 10: Files, changes and checkpoints
 | `checkpoint.diff` | Compare a checkpoint | Workspace, number and optional second number | The diff | Read | REV-28 of Review |
 | `checkpoint.plan` | Show the effect of a restore | Workspace and number | Files that change, later commits and omitted items | Read | REV-29 of Review, SNP-32 of Snapshot |
 | `checkpoint.restore` | Restore a checkpoint | Workspace, number, confirmed effect, and if the branch moves | The undo point and the items that stayed | Host | SNP-33 to SNP-37 of Snapshot, REV-30 to REV-33 of Review |
-| `note.add` | Write a review note | Workspace, file, line, version and text | The note | Record | REV-19 and REV-20 of Review |
+| `note.add` | Write a review note | Workspace, file, line, version and text | The note | Record | REV-19, REV-20 and REV-58 of Review |
 | `note.delete` | Delete a note | Note | Confirmation | Record | REV-20 of Review |
 | `note.send` | Send all notes that wait | Workspace, optional text and input authorization | Delivery status | Delivery | REV-22 to REV-26 of Review |
 
@@ -527,7 +528,7 @@ Table 12: Orchestrators, tasks, answers and publication
 | `orchestrator.update` | Change the harnesses, models, hosts and limits of the agents | Project and new values | The settings | Record | PRJ-9 of Projects |
 | `orchestrator.pause` | Pause new starts, or continue and renew the start limit | Project, and if it is paused | Confirmation | Record | SUP-15 to SUP-18 of Supervision |
 | `orchestrator.reset` | Replace an orchestrator that has no work | Project | The removal of the old one continues. | Host | CLI-14 of Command line |
-| `orchestrator.remove` | Remove the orchestrator | Project, if its agents go too, and the confirmed effect | Saved work of each workspace | Host | SNP-17 to SNP-26 of Snapshot |
+| `orchestrator.remove` | Remove the orchestrator | Project, if its agents go too, and the confirmed effect | Saved work of each workspace | Host | SNP-17 to SNP-26, SNP-48 and SNP-49 of Snapshot |
 | `task.accept` | Tell the orchestrator that the person accepts a task | Task | Delivery status. The acceptance waits for the orchestrator. | Delivery | NAV-34 of Navigation, SUP-34 to SUP-39 of Supervision |
 | `task.except` | Record a test exception | Task, commit of the candidate and reason | Confirmation | Record | SUP-51 to SUP-53 of Supervision |
 | `task.drop` | Drop a task | Task and the confirmed effect | The removal of its workspace continues. | Host | SUP-7 of Supervision |
@@ -561,7 +562,7 @@ Table 13: Logins, secrets, use and harnesses
 | `git.login` | Store a token for a git host | Address, token and optional user name | The account without the token | External | GIT-13 and GIT-16 of Git flow |
 | `service.put` | Add or change a provider definition | Name, protocol, address, models and optional key | The provider definition | Record | CLI-34 of Command line |
 | `service.delete` | Delete a provider definition | Provider | Confirmation | Record | CLI-34 of Command line |
-| `secret.set` | Store a secret | Secret range, name and value | Name and change time | Record | PRJ-31 to PRJ-38 of Projects |
+| `secret.set` | Store a secret | Secret range, name and value | Name and change time | Record | PRJ-31 to PRJ-38, PRJ-64 and PRJ-65 of Projects |
 | `secret.delete` | Delete a secret | Secret range and name | Workspaces with the old value | Record | PRJ-38 of Projects |
 | `usage.refresh` | Ask the providers for their usage | Optional provider | Usage figures with their time | External | USG-13 to USG-18 of Usage |
 | `usage.bias` | Set the preference for a provider | Provider and preference | The preference | Record | USG-36 to USG-39 of Usage |
@@ -585,7 +586,7 @@ Table 14: Skills, templates, saved commands and schedules
 | `skill.repo.get` | Read the skills of a pinned commit | Repository and commit | Skills with their items of section 4.5 of Skills | Read | SKL-12 and SKL-17 of Skills |
 | `skill.repo.share` | Change the projects of a repository | Repository and projects | The projects | Record | SKL-16 of Skills |
 | `skill.repo.update` | Move the pinned commit | Repository | New, changed and absent skills | External | SKL-14 and SKL-15 of Skills |
-| `skill.repo.copy` | Copy a public skill to the library | Repository, skill, content revision and projects | The skill | Record | SKL-17 and SKL-18 of Skills |
+| `skill.repo.copy` | Copy a public skill that has an assessment result to the library | Repository, skill, content revision and projects | The skill | Record | SKL-17, SKL-18, SKL-54 and SKL-56 of Skills |
 | `skill.repo.delete` | Remove a public repository | Repository | Confirmation | Record | CLI-38 of Command line |
 | `skill.public.get` | Read the contents of one content revision | Content revision | Text, files and items of section 4.5 of Skills | Read | SKL-22 of Skills |
 | `skill.public.decide` | Change an earlier decision | Project, content revision and decision | The decision, and the agents that have the skill | Record | SKL-20 to SKL-26 of Skills |
@@ -641,8 +642,8 @@ Table 16: The types with fields
 | `HostFacts` | `engine?: Text`, `engineVersion?: Text`, `rootless?: Boolean`, `userns?: Boolean`, `cgroup?: Text`, `arch?: "x64" or "arm64"`, `os?: Text`, `cpus?: Integer`, `memoryBytes?: Integer`, `seccomp?: Boolean`, `apparmor?: Boolean`, `selinux?: Boolean`, `nesting?: { ok: Boolean, reason?: Text }`. An absent field is a host fact that is not known. |
 | `Egress` | `mode: "open", "public" or "allowlist"`, `allow: Text[]` |
 | `Limits` | `memoryMb?: Integer`, `cpus?: Number`, `pids?: Integer` |
-| `Project` | `id: Id`, `name: Text`, `source: Text`, `defaultBranch: Text`, `image?: Text`, `imageDigest?: Text`, `imageAt?: Time`, `newerImages: Boolean`, `setup?: Text`, `testCommand?: Text`, `testMinutes?: Integer`, `ports?: Integer[]`, `publish: "ask", "allow" or "deny"`, `defaults: { host: Id, harness: Text, model?: Text, nested: Boolean, egress: Egress, limits: Limits }`, `orchestrator?: Crew` |
-| `Crew` | `harness: Text`, `model?: Text`, `harnesses: Text[]`, `allowedModels?: Map of Text[]`, `hosts: Id[]`, `atOnce: Integer`, `publicSkills: "off" or "ask"`, `assessor?: { harness: Text, model?: Text }`, `paused?: "person" or "limit"` |
+| `Project` | `id: Id`, `name: Text`, `source: Text`, `defaultBranch: Text`, `image?: Text`, `imageDigest?: Text`, `imageAt?: Time`, `newerImages: Boolean`, `setup?: Text`, `testCommand?: Text`, `testMinutes?: Integer`, `ports?: Integer[]`, `publish: "ask", "allow" or "deny"`, `publicSkills: "off" or "ask"`, `defaults: { host: Id, harness: Text, model?: Text, nested: Boolean, egress: Egress, limits: Limits }`, `orchestrator?: Crew` |
+| `Crew` | `harness: Text`, `model?: Text`, `harnesses: Text[]`, `allowedModels?: Map of Text[]`, `hosts: Id[]`, `atOnce: Integer`, `assessor?: { harness: Text, model?: Text }`, `paused?: "person" or "limit"` |
 | `Workspace` | `id: Id`, `name: Text`, `projectId: Id`, `hostId: Id`, `harness: Text`, `model?: Text`, `branch: Text`, `base: Text`, `role?: "orchestrator"`, `parentId?: Id`, `state: Text`, `shown: Text`, `stateAt: Time`, `cause?: Text`, `controlled: Boolean`, `archivedAt?: Time`, `pinnedAt?: Time`, `route: "ok", "fail" or "not known"`, `agent?: AgentStatus`, `progress?: Step[]`, `terminals: TerminalInfo[]` |
 | `AgentStatus` | `state: Text`, `source: Text`, `ageMs: Integer`, `message?: Text`, `cause?: Text` |
 | `Step` | `id: Text`, `label: Text`, `state: "todo", "doing", "done" or "failed"`, `startedAt?: Time`, `ms?: Integer` |
@@ -711,7 +712,7 @@ Table 19: Parameters and results of projects
 | `project.image` | `id: Id` | `imageDigest: Text`, `imageAt: Time` |
 | `project.removed` | None | `mirrors: { name: Text, path: Text, bytes: Integer, saved: Integer }[]` |
 | `project.branches` | `id: Id` | `branches: Text[]`, `at: Time`, `stale?: Text` |
-| `project.issues` | `id: Id` | `issues: Issue[]`, `more: Boolean` |
+| `project.issues` | `id: Id`, `page?: Integer` from 1 | `issues: Issue[]`, `more: Boolean` |
 
 Table 20: Parameters and results of workspaces
 
@@ -939,7 +940,7 @@ Table 28: The error codes
 | `engine-refused` | `500` | The engine gave an error. The field `external` has its text. |
 | `seccomp-absent` | `500` | The host does not apply seccomp profiles. |
 | `audit-failed` | `500` | A container did not pass the audit. |
-| `resource-limit` | `500` | A maximum of a host, a project or the start limit prevents a start. |
+| `resource-limit` | `500` | A maximum prevents the operation, for example the start limit, or a limit of a host, a message queue, the notes or the secrets. |
 | `image-failed` | `500` | The build or the download of an image failed. |
 | `workspace-no-answer` | `500` | The link is down, or the supervisor did not answer. |
 | `supervisor-too-old` | `500` | The supervisor has a protocol version that the controller does not support. The person starts the workspace again. |

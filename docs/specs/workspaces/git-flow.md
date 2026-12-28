@@ -28,10 +28,10 @@ These subjects are in other specifications:
 
 - the contents of a snapshot, the saved work and checkpoints: SNP-1 to SNP-69 of Snapshot
 - the source address, the main branch and the publication setting: PRJ-1 to PRJ-9 of Projects
-- the route of the git data to a host, and the limits of a command: TRN-1 to TRN-25 of Transport
+- the route of the git data to a host, and the limits of a command: TRN-1 to TRN-25, TRN-50, TRN-52, TRN-62 and TRN-63 of Transport
 - the sign-in to a git host, and a login that the person shares with agents: LGN-13 to LGN-16 of Logins
 - the steps of a start: LFC-10 to LFC-24 of Lifecycle
-- the merge of tasks by an orchestrator: SUP-34 to SUP-39 of Supervision
+- the merge of tasks by an orchestrator: SUP-34 to SUP-39 and SUP-50 to SUP-56 of Supervision
 - the view of changes and commits in the window: Review.
 
 ## 3. Terms
@@ -353,7 +353,7 @@ SNP-64 to SNP-66 of Snapshot give the rules for a recovery of saved work.
 
 ### Results
 
-- **GIT-28** If a copy of git data shows no progress for 3 minutes, the controller must stop the copy.
+- **GIT-28** If a git transfer or a refresh shows no progress for 3 minutes, the controller must stop it.
 - **GIT-29** After a result that is not known, the controller must do the check of table 2 before it repeats the operation.
 - **GIT-30** If the controller cannot calculate a number of commits, the client must show that the number is not known.
 

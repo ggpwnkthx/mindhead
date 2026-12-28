@@ -16,7 +16,7 @@ This specification includes the command `mindhead` on the machine of the person:
 This specification does not include these subjects:
 
 - the behavior of each operation. The last column of the catalog names the specification.
-- the command `mindhead` in a workspace. Refer to AGC-1 to AGC-51 of Agent command.
+- the command `mindhead` in a workspace. Refer to AGC-1 to AGC-53 of Agent command.
 - the calls between the CLI and the server. Refer to API-10 to API-17, API-40 and API-46 to API-58 of Server interface.
 - the installation and the start of the program for the first time. Refer to INS-1 to INS-13 of Installation.
 - the pages of the window. Refer to NAV-7 and NAV-39 of Navigation.
@@ -220,7 +220,6 @@ These options of `orchestrate` change the settings:
 - `--harness` and `--model` for the orchestrator itself
 - `--agents` and `--models` for the harnesses and the models of its agents
 - `--hosts` and `--at-once` for the hosts and the number of agents at one time
-- `--public-skills` with `off` or `ask`
 - `--assessor` and `--assessor-model` for the harness and the model that do the assessment of a public skill.
 
 Table 3: Workspaces
@@ -235,7 +234,7 @@ Table 3: Workspaces
 | `stop <workspace>`, `start <workspace>` | Stops the containers and keeps the volumes. Starts them again. | LFC-10 to LFC-16 of Lifecycle |
 | `restart <workspace> [--force]` | Replaces the containers with new ones from the current image. | LFC-13 of Lifecycle, IMG-32 of Images |
 | `archive <workspace>`, `unarchive <workspace>` | Stops the workspace and sets the archived mark. Removes the mark. | Section 4.10 of Lifecycle |
-| `rm <workspace> [--force]` | Removes a workspace after a snapshot. With `--force`, the person confirms the loss that the CLI shows. | SNP-17 to SNP-26 of Snapshot, CLI-54 |
+| `rm <workspace> [--force]` | Removes a workspace after a snapshot. With `--force`, the person confirms the loss that the CLI shows. | SNP-17 to SNP-26, SNP-48, SNP-49, SNP-53 and SNP-54 of Snapshot, CLI-54 |
 | `attach <workspace> [--shell]` | Connects the terminal of the person to the agent terminal or to a shell. `Ctrl-\` ends only the connection. | CMP-25 of Components |
 | `audit <workspace>` | Does the audit again and shows each check. | DGN-32 of Diagnostics |
 
@@ -287,14 +286,14 @@ Table 6: Usage, logins and secrets
 | `login remove <name>` | Deletes a provider definition. | CLI-34 |
 | `login share <name> [--project] [--for harnesses] [--models on/off] [--off]` | Changes which projects and harnesses get a login. | LGN-13 and LGN-15 of Logins |
 | `logout <name>` | Deletes a login and its copies in the workspaces. | LGN-27 of Logins |
-| `secret set <name> [--project]`, `secret rm <name> [--project]` | Stores or deletes a secret. The value comes from the terminal or from standard input. | PRJ-31 to PRJ-38 of Projects |
+| `secret set <name> [--project]`, `secret rm <name> [--project]` | Stores or deletes a secret. The value comes from the terminal or from standard input. | PRJ-31 to PRJ-38, PRJ-64 and PRJ-65 of Projects |
 
 Table 7: Skills and harnesses
 
 | Command | Effect | Rules |
 | --- | --- | --- |
 | `skill` | Lists the library. | SKL-6 of Skills |
-| `skill add <directory or owner/repo/name> [--name] [--project]` | Adds a skill to the library. | SKL-1 to SKL-4 and SKL-17 of Skills |
+| `skill add <directory or owner/repo/name> [--name] [--project]` | Adds a skill to the library. For a public skill, first shows its assessment result. | SKL-1 to SKL-4, SKL-17, SKL-54 and SKL-56 of Skills |
 | `skill show <name>` | Prints the text and the list of files. | SKL-49 of Skills |
 | `skill share <name> [--project] [--off]`, `skill rm <name>` | Changes the projects of a skill, or deletes it. | SKL-5 of Skills |
 | `skill give <name> <workspace>`, `skill take <name> <workspace>` | Gives a skill to one agent, or takes it back. | SKL-42 to SKL-46 of Skills |
@@ -345,8 +344,8 @@ Table 10: More operations on workspaces, texts and tests
 | `tests <workspace> [n]` | Lists the test runs, or shows one. | REV-41 of Review |
 | `task accept <task>`, `task drop <task>` | Tells the orchestrator that the person accepts a task, or drops the task. | SUP-34 to SUP-39 and SUP-7 of Supervision |
 | `task except <task> <commit> "<reason>"` | Records a test exception for the candidate with this commit. | SUP-51 to SUP-53 of Supervision |
-| `orchestrate --remove [--agents]` | Removes the orchestrator, or also its agents. | SNP-17 to SNP-26 of Snapshot |
-| `issues [project]` | Lists the open issues of the git host. | GIT-44 to GIT-46 of Git flow |
+| `orchestrate --remove [--agents]` | Removes the orchestrator, or also its agents. | SNP-17 to SNP-26, SNP-48 and SNP-49 of Snapshot |
+| `issues [project] [--page n]` | Lists one page of the open issues of the git host. | GIT-44 to GIT-46 and GIT-55 of Git flow |
 | `template put <name> [--project]`, `template rm <name>` | Stores a template from standard input, or deletes it. | TPL-1 to TPL-8 of Prompts |
 | `command put <name> "<text>" [--project] [--at-start]`, `command rm <name>` | Stores a saved command, or deletes it. | TPL-5, TPL-6 and TPL-25 of Prompts |
 | `schedule` | Lists the schedules with their next times and last results. | TPL-28 and TPL-44 of Prompts |

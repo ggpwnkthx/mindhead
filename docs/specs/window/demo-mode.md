@@ -24,7 +24,7 @@ This specification includes:
 This specification does not include:
 
 - the client path of demo mode in the window. Refer to CLS-37 of Client state.
-- the server token, the web origin and the other rules for access. Refer to CMP-11 to CMP-14 of Components. Demo mode obeys them without an exception.
+- the server token, the web origin and the other rules for access. Refer to CMP-11 to CMP-14, CMP-37, CMP-42 and CMP-43 of Components. Demo mode obeys them without an exception.
 - the operations of the server and the form of their errors. Refer to API-10 to API-12 and API-40 of Server interface.
 - the command that starts demo mode and its flags. Refer to CLI-7 of Command line.
 - the tests that use demo mode. Refer to TST-20 to TST-22 and TST-45 of Tests.

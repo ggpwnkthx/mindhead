@@ -51,7 +51,7 @@ For the display of a network fault, see Client state.
 | DNS rebinding | A change in the address for a name between a security check and a connection. |
 | label | A name and a value that the engine keeps on a container. |
 | client | A window or a `mindhead` command that sends requests to the controller and shows the answers. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | network fault | The condition of a `running` workspace that has no route to its network. |
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
 

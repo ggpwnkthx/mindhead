@@ -79,7 +79,7 @@ These specifications give that behavior:
 | assessment container | A temporary container for the assessment of a skill. |
 | model service | A provider that runs models for a harness. |
 | public skill | A skill in a public repository. |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. |
 | base image | The image that contains the tools that each workspace needs. |
 | publication setting | The project setting that tells if an agent can publish: `ask`, `allow` or `deny`. |
 | test run | One execution of a test command in a workspace, with its result. |

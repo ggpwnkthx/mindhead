@@ -212,6 +212,8 @@ Table 2: The limit of the unconfirmed data in one direction
 - **PRT-9** When a program listens on a port of the project port list, the controller must open the forward.
 - **PRT-10** If a person opens a forward for a workspace that does not run, the controller must give an error.
 
+THR-35 of Threat model gives the message when a person opens a forward.
+
 ### Addresses
 
 - **PRT-11** A forward must listen only on `127.0.0.1` and `::1` of the machine of the controller.

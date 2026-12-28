@@ -48,7 +48,7 @@ The third column gives the title of each specification that has the term in its 
 | assessment result | The result of an assessment: `nothing found`, `found` or `unclear`. | Skills, Server interface |
 | asset | A thing of value that Mindhead must protect. | Threat model |
 | attempt | One start of an agent for a task, also if the start fails. | Lifecycle, Supervision, Orchestrator guide, Usage, Command line, Agent command, Link messages, Data model |
-| audit | The set of checks that the controller does on the containers of a workspace. | Containers, Nested engine, Network access, Transport, Lifecycle, Snapshot, Logins, Threat model, Hosts, Harnesses, Skills, Command line, Performance, Diagnostics |
+| audit | The set of checks that the controller does on the containers of a workspace. | Containers, Nested engine, Network access, Transport, Lifecycle, Snapshot, Logins, Threat model, Hosts, Harnesses, Skills, Command line, Link messages, Performance, Diagnostics |
 | automatic checkpoint | A checkpoint that the supervisor makes before or after a turn, without a command from a person. | Snapshot, Review |
 | automatic contact | A connection from the controller to an external service that no command of a person started. | Product definition |
 | automatic run | A set of checks that a build service starts without a person. | Tests, Product definition, Installation, Performance |
@@ -77,7 +77,7 @@ The third column gives the title of each specification that has the term in its 
 | build service | The service that makes the program files of a release from a revision, without a person. | Installation |
 | built-in definition | A harness definition that comes with Mindhead. | Harnesses |
 | busy connection | A forwarded connection with more than 16 KiB of unconfirmed data. | Transport, Ports |
-| candidate | The exact revision that the orchestrator selects for acceptance after a merge. | Supervision, Orchestrator guide |
+| candidate | The exact revision that the orchestrator selects for acceptance after a merge. | Supervision, Orchestrator guide, Agent command |
 | capability | A Linux permission for a privileged operation. | Containers, Nested engine, Tests, Harnesses |
 | catch up | To read event pages one after the other until no more changes come. | Chat |
 | cause | The reason for a failure or for a not-known result. Table 1 of Engine results gives the causes for engine commands. | Engine results, Diagnostics |
@@ -165,7 +165,7 @@ The third column gives the title of each specification that has the term in its 
 | external address | An address of a submodule or of a Git LFS server that the files of a repository name. | Git flow |
 | external system | A machine, a program or a service that is not a part of Mindhead and that Mindhead works with. | Product definition, Server interface |
 | fact | One value in the model catalog, for example a price or a context size. | Harnesses |
-| failed snapshot | An operation that did not give a snapshot. | Snapshot, Command line |
+| failed snapshot | An operation that did not give a snapshot. | Snapshot, Supervision, Command line, Agent command, Link messages |
 | failure | The result when the answer shows that the operation did not occur. | Engine results, Hosts, Images, Git flow, Devices, Projects |
 | fault report | One file with diagnostic data that a person can attach to a description of a fault. | Product definition, Threat model, Command line, Server interface, Data model, Diagnostics |
 | field | A place in a template that has the form `{{name}}` and gets a value before an agent gets the text. | Prompts |
@@ -183,9 +183,9 @@ The third column gives the title of each specification that has the term in its 
 | gate | The container of a workspace that runs the proxy and controls network access. | Containers, Network access, Lifecycle, Tests, Product definition, Threat model, Images, Usage, Skills, Data model, Performance, Diagnostics |
 | git host | A service that keeps git repositories and pull requests, for example GitHub or GitLab. | Engine results, Product definition, Threat model, Git flow, Projects, Command line, Server interface, Data model |
 | Git LFS | An extension of git that keeps the data of large files on a separate server. | Git flow |
-| Git LFS data | The contents of the files that Git LFS keeps outside the normal objects. | Git flow |
+| Git LFS data | The contents of the files that Git LFS keeps outside the normal objects. | Transport, Git flow, Link messages |
 | git reference | A name in a git repository that leads to one commit. A branch is a git reference. | Containers, Snapshot, Git flow, Projects, Command line, Server interface, Agent command, Data model |
-| git transfer | A command that moves commits between the mirror and a host or a workspace through `exec -i`. | Transport |
+| git transfer | A command that moves commits, Git LFS data or submodules between the machine of the controller and a workspace through `exec -i`. | Transport |
 | global setting | One value that applies to the full installation and not to one project. | Images, Projects, Command line, Server interface, Data model |
 | global settings file | The file `~/.config/mindhead/config.json` on the machine of the person. | Projects, Data model |
 | goal | The result that the person wants for a project. | Supervision, Orchestrator guide, Product definition, Command line, Data model, Navigation, Search |
@@ -220,7 +220,7 @@ The third column gives the title of each specification that has the term in its 
 | image | The initial files for a container. | Nested engine, Transport, Engine results, Lifecycle, Tests, Product definition, Threat model, Installation, Hosts, Images, Projects, Harnesses, Skills, Performance, Diagnostics |
 | image builder | The part of the controller that makes images through the engine of a host. | Nested engine, Images |
 | Inbox | The part of the window with the needs list and the finished list. | Chat, Product definition, Command line, Server interface, Navigation, Accessibility |
-| incomplete snapshot | A snapshot with one omitted item or more. | Snapshot |
+| incomplete snapshot | A snapshot with one omitted item or more. | Snapshot, Supervision, Agent command, Link messages |
 | index | The git data that contains the staged files. | Snapshot, Command line, Review |
 | input authorization | The permission of a person for input at a harness prompt. | Delivery, Threat model, Agent status, Command line, Server interface, Agent command |
 | internal network | A network without a direct route to the internet. | Network access, Threat model |
@@ -240,7 +240,7 @@ The third column gives the title of each specification that has the term in its 
 | library | The set of skills that a person keeps in Mindhead. | Skills |
 | limit | A value with a unit that a measured value must not exceed. Table 2 of Performance gives the limits. | Performance |
 | limit period | The time after which a provider starts its count again, for example 5 hours or one week. | Usage, Data model |
-| limit try | One request after a usage limit without a known end time, which shows if the limit continues. | Delivery, Supervision, Usage |
+| limit try | One request after a usage limit without a known end time, which shows if the limit continues. | Delivery, Supervision, Usage, Data model |
 | link | The data connection between the controller and one supervisor. | Containers, Transport, Engine results, Lifecycle, Components, Store, Logins, Supervision, Preview, Product definition, Threat model, Installation, Hosts, Ports, Devices, Agent status, Prompts, Server interface, Agent command, Link messages, Review, Search, Performance, Diagnostics |
 | live region | A part of the page whose new text a screen reader speaks without a command. | Accessibility |
 | load value | A value that tells how busy a host is, for example the free memory. | Hosts, Server interface, Data model |
@@ -287,21 +287,21 @@ The third column gives the title of each specification that has the term in its 
 | nested container | A container that the nested engine creates. | Nested engine, Tests, Threat model, Hosts, Ports, Performance, Diagnostics |
 | nested engine | The rootless Podman service of one workspace. | Containers, Nested engine, Network access, Lifecycle, Snapshot, Components, Tests, Product definition, Threat model, Hosts, Images, Ports, Projects, Harnesses, Link messages, Data model, Performance, Diagnostics |
 | nested repository | A git repository in a directory of the working tree. A submodule is also a nested repository. | Snapshot, Git flow, Review |
-| network fault | The condition of a `running` workspace that has no route to its network. | Network access, Lifecycle, Client state, Navigation |
+| network fault | The condition of a `running` workspace that has no route to its network. | Network access, Lifecycle, Client state, Data model, Navigation |
 | network mode | The project setting that tells which destinations a workspace can connect to: `open`, `public` or `allowlist`. | Threat model |
 | newly failed test | A test that failed in this test run and passed in the previous comparable test run. | Review |
 | not known | The result when the controller cannot tell if an operation occurred, or what the answer of a remote object is. | Transport, Engine results, Lifecycle, Delivery, Supervision, Client state, Installation, Hosts, Images, Git flow, Ports, Devices, Harnesses, Agent status, Usage, Prompts, Command line, Server interface, Agent command, Link messages, Data model, Navigation, Review, Demo mode, Diagnostics |
 | note | A text of a person about one line of a diff, which goes to the agent. | Command line, Review, Search, Accessibility |
 | notification | A message of the browser that the operating system shows outside the browser tab. | Navigation |
 | object | A container, a volume, a network or an image on a host. | Engine results, Lifecycle, Installation, Diagnostics |
-| omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. | Snapshot, Hosts, Command line, Server interface, Data model |
+| omitted item | A file, a nested repository or a commit that a snapshot or a checkpoint does not contain. An ignored file is not an omitted item. | Snapshot, Supervision, Hosts, Command line, Server interface, Data model |
 | operation identifier | A value that identifies one intended action across retries and connections. | Command line, Server interface, Agent command, Link messages, Data model |
 | orchestrator | The agent that divides a goal into tasks, plans them and examines the results. | Lifecycle, Snapshot, Components, Delivery, Supervision, Orchestrator guide, Product definition, Threat model, Hosts, Git flow, Devices, Projects, Harnesses, Agent status, Usage, Skills, Command line, Agent command, Data model, Navigation, Review, Search, Performance |
 | origin | The repository from which the controller gets a project, or the remote of that repository for a local project. | Snapshot, Components, Product definition, Threat model, Git flow, Projects, Command line, Agent command, Link messages, Review |
 | own words | The text that an agent wrote in a conversation, without its tool calls and their results. | Link messages, Data model, Search |
 | owner | The one controller that has permission to control a workspace. | Engine results, Lifecycle, Components, Store, Product definition, Threat model, Installation, Images, Command line, Agent command, Data model, Performance, Diagnostics |
 | ownership record | The data on the host that contains the controller identifier of the owner. | Store, Threat model, Data model |
-| package registry | The server that gives packages of the npm type and the numbers of their versions. | Network access, Engine results, Tests, Product definition, Images, Projects, Harnesses, Data model, Performance |
+| package registry | A server that gives the packages of one programming language and the numbers of their versions. Harness packages come from the registry of the npm type. | Network access, Engine results, Tests, Product definition, Images, Projects, Harnesses, Data model, Performance |
 | page | The full contents of the window at one page address. | Navigation, Accessibility |
 | page address | The text after `#` in the browser address. It names the page, the view and the selected item. | Navigation, Review, Search |
 | page frame | An HTML frame in the page that the preview shows. | Preview, Tests, Accessibility |
@@ -337,7 +337,7 @@ The third column gives the title of each specification that has the term in its 
 | public repository | A git repository on the internet from which a person selected skills. | Git flow, Skills, Server interface, Data model |
 | public signature record | A public record to which a person can only add, and that lists each signature of a release. | Installation |
 | public skill | A skill in a public repository. | Orchestrator guide, Tests, Threat model, Projects, Skills, Command line, Server interface, Agent command, Data model, Navigation |
-| public-skill setting | The setting of a project for public skills: `off` or `ask`. | Threat model, Skills |
+| public-skill setting | The setting of a project for public skills: `off` or `ask`. | Threat model, Projects, Skills, Server interface |
 | publication | The push of commits from the mirror to a branch of the origin. | Product definition, Threat model, Git flow, Projects |
 | publication request | The request of an agent to publish one commit to one branch. | Supervision, Orchestrator guide, Git flow, Command line, Server interface, Agent command, Link messages, Data model |
 | publication setting | The project setting that tells if an agent can publish: `ask`, `allow` or `deny`. | Store, Tests, Git flow, Projects, Agent command |
@@ -391,7 +391,7 @@ The third column gives the title of each specification that has the term in its 
 | saved command | One line for the shell that a person keeps and starts in a workspace. | Product definition, Prompts, Command line, Server interface, Data model |
 | saved work | A snapshot that is in the mirror. | Lifecycle, Snapshot, Store, Tests, Installation, Hosts, Git flow, Projects, Command line, Server interface, Data model, Navigation |
 | scenario | A goal with a specific initial project state and sequence of events. | Orchestrator guide |
-| schedule | A record that tells Mindhead to send a text or to start work at specified times. | Harnesses, Prompts, Command line |
+| schedule | A record that tells Mindhead to send a text or to start work at specified times. | Harnesses, Prompts, Command line, Navigation |
 | schedule run | The effect of a schedule for one scheduled time, with its result. | Prompts, Server interface, Data model |
 | scheduled time | One time at which a schedule must have an effect. | Prompts, Server interface, Data model |
 | schema version | The number that identifies the structure of the records in a store. | Store, Installation, Data model, Diagnostics |
@@ -427,7 +427,7 @@ The third column gives the title of each specification that has the term in its 
 | skill | A separate set of instructions and files for a specific operation. | Components, Supervision, Orchestrator guide, Tests, Product definition, Threat model, Harnesses, Skills, Prompts, Command line, Agent command, Link messages, Data model, Navigation |
 | slot | The number of one shared `ssh` connection to a host. | Transport |
 | snapshot | A copy of the work in the repository that the supervisor makes for the controller. | Engine results, Lifecycle, Snapshot, Supervision, Threat model, Installation, Hosts, Git flow, Projects, Command line, Agent command, Link messages |
-| snapshot run | A run of the main container only for a snapshot. The controller starts no agent in it. | Lifecycle, Snapshot |
+| snapshot run | A run of the main container only for a snapshot. The controller starts no agent in it. | Lifecycle, Snapshot, Data model |
 | socket | A communication endpoint for a service. | Containers, Nested engine, Transport, Components, Agent status |
 | sort key | The value that sets the position of a row in the sort order. | Client state |
 | source address | The text that tells where the repository of a project is: a git address or a directory. | Git flow, Projects, Server interface, Data model |
@@ -455,7 +455,7 @@ The third column gives the title of each specification that has the term in its 
 | store copy | The copy of the store that the controller makes before a migration. Refer to STO-14 of Store. | Store, Installation, Command line, Data model |
 | stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. | Engine results, Lifecycle, Snapshot, Client state, Hosts, Server interface, Data model, Search, Diagnostics |
 | structured source | An event interface or a record of a harness. | Delivery, Harnesses, Agent status, Usage, Prompts |
-| submodule | A nested repository that a commit names with an address and a commit identifier. | Git flow |
+| submodule | A nested repository that a commit names with an address and a commit identifier. | Transport, Git flow, Link messages |
 | subnet | An address range on a network. | Network access |
 | subordinate identifier | A user or group number for use in a user namespace. | Nested engine, Hosts, Diagnostics |
 | success | The result when the answer shows that the operation occurred, and the controller read the full answer. | Engine results, Hosts, Git flow |
@@ -479,7 +479,7 @@ The third column gives the title of each specification that has the term in its 
 | terminal view | The part of the window that shows a terminal and accepts input for it. | Client state, Threat model, Server interface, Navigation, Search, Demo mode, Accessibility |
 | test command | The command of a project that starts its tests. | Supervision, Projects, Prompts, Server interface, Link messages, Review, Search |
 | test engine | An engine for tests that gives a set answer to each engine command. | Engine results, Lifecycle, Product definition, Threat model, Installation, Hosts, Images, Data model, Demo mode, Performance, Diagnostics |
-| test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. | Supervision, Orchestrator guide |
+| test exception | The recorded decision of a person that one candidate can be accepted without a passed test result. | Supervision, Orchestrator guide, Agent command, Link messages, Data model |
 | test report | The data from which the supervisor reads the result of each test of a test run. | Review |
 | test run | One execution of a test command in a workspace, with its result. | Supervision, Tests, Harnesses, Command line, Server interface, Link messages, Data model, Navigation, Review, Search |
 | test supervisor | A program for tests that gives set answers in the place of the supervisor. | Transport, Lifecycle, Threat model, Installation, Git flow, Ports, Link messages, Search, Performance, Diagnostics |
