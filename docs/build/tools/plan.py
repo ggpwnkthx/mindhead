@@ -28,7 +28,8 @@ Commands for a writer of the plan:
                                compared with names.md (for work on a part of the plan)
   names [<text>]               print the registry: name, file, signature, giving card, using cards
   carried [--open]             print each Carried row with its target card; --open prints the rows
-                               without a target card as the text of review/carried-open.md
+                               without a target card as a table for each target sprint
+  names-table                  write the tables of names.md from the Gives lines
   milestones                   write the card counts into milestones.md
 """
 import contextlib
@@ -82,8 +83,18 @@ LOOSE_VERBS = r"\b(names|shows|tells|mentions|describes|explains|indicates|repor
 PLACEHOLDER_RE = re.compile(r"(?<![\w$.)\]>])<([a-z][A-Za-z0-9 _'/-]*)>")
 HTML_TAGS = set("""a b i p div span button input main nav header footer section h1 h2 h3 h4 h5 h6 ul ol li table tr td th
 form label select option textarea iframe img pre code body html head title dialog details summary canvas svg script style
-link meta br hr em strong video audio aside article kbd mark del ins sub sup small output progress""".split())
-WARNING_CODES = ("test-placeholder", "test-loose", "gives-extends")
+link meta br hr em strong video audio aside article kbd mark del ins sub sup small output progress blockquote""".split())
+WARNING_CODES = ("test-placeholder", "test-loose", "failure-text")
+# A placeholder in a test is a fault where a text or a value that the card must decide stands in the brackets.
+# It is no fault where it is a value that exists only when the test runs: the test makes it, or reads it from a result.
+# The word that decides is the last one, or the last one before "of", "with" or "that". A word that is not here is a fault.
+RUN_TIME_WORDS = set("""
+id identifier identifiers name pid port path file directory folder root home cwd dir mirror url address link host device
+workspace project container network volume image engine run runid moveid serial digest hash oid sha commit snapshot index
+indextree worktree reference copy bundle fifo marker user variable key token task entry request operation element-id
+checkout head
+""".split())
+ELIDED_FAILURE_RE = re.compile(r'failure\("([^"]+)"(?:,\s*(?:\.\.\.|\u2026))?\)')
 VAGUE = [r"\bworks\b", r"\bcorrectly\b", r"\bproperly\b", r"\bas expected\b", r"\blooks\b",
          r"\bis correct\b", r"\bnames the (?!`)", r"\bappropriate\b", r"\bsuitable\b"]
 
@@ -98,6 +109,16 @@ SECTIONS = ["## Goal", "## Prerequisites", "## Deliveries", "## Tasks", "## Carr
 GIVES_RE = re.compile(r"^`([^`]+)`(?: in `([^`]+)`)?: `([^`]+)`$")
 USES_RE = re.compile(r"^`([^`]+)`(?: in `([^`]+)`)?: `([^`]+)` \((M\d-S\d+b?-T\d\d[b-d]?)(, source)?\)$")
 FILE_RE = re.compile(r"^(create|change|delete) `([^`]+)`(?: \([^()]*\))?$")
+
+
+def is_run_time(words):
+    """True for the text of a placeholder that stands for a value of the run (see RUN_TIME_WORDS)."""
+    if words.startswith("random ") or re.match(r"^[a-z]$|^([a-z])\1$|^[a-z]+-\d+$", words):
+        return True                        # a value that the test draws; <a> and <bb>: a variable that the same test sets
+    if "/" in words:
+        return True                        # <owner/repo/demo>: the parts of a path
+    head = re.split(r" (?:of|with|that|in) ", words)[0].split()[-1].lower()
+    return head in RUN_TIME_WORDS or re.match(r"^number of the (?:process|child)$", words) is not None
 
 
 def die(msg):
@@ -359,7 +380,7 @@ def load_progress():
             elif len(p) >= 3 and SPRINT_RE.match(p[1]) and p[2] == "prepared":
                 prepared.add(p[1])
     return {"lines": lines, "sprints": sprints, "milestones": milestones,
-            "state": state, "blocks": blocks, "prepared": prepared, "was_done": was_done}
+            "sprints_done": set(s for s, done in sprints if done), "state": state, "blocks": blocks, "prepared": prepared, "was_done": was_done}
 
 
 def append_log(text):
@@ -426,15 +447,15 @@ def roadmap_sprints():
 
 
 def load_names():
-    """names.md -> (name -> {path, sig, made}, list of (wrong text, correct text))."""
-    names, wrong = {}, []
+    """names.md -> name -> {path, sig, made, extended}."""
+    names = {}
     if not os.path.exists(NAMES):
-        return names, wrong
+        return names
     for line in read(NAMES):
         if not line.startswith("| ") or line.startswith("| ---") or line.startswith("| Thing"):
             continue
         cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)[1:-1]]
-        if len(cells) != 6:
+        if len(cells) != 5:
             continue
         path = re.match(r"^`([^`]+)`", cells[1])
         if not path:
@@ -446,9 +467,7 @@ def load_names():
             names[m.group(1)] = {"path": path.group(1), "sig": squeeze(m.group(2)) if m.group(2) else None,
                                  "made": made, "extended": extended}
         names.setdefault(path.group(1), {"path": path.group(1), "sig": None, "made": made, "extended": extended})
-        for m in re.finditer(r"`([^`]+)`", cells[5]):
-            wrong.append((m.group(1), path.group(1)))
-    return names, wrong
+    return names
 
 
 class Plan:
@@ -471,7 +490,7 @@ class Plan:
                 if c["id"] not in self.cards:
                     self.cards[c["id"]] = c
                     self.index[c["id"]] = (self.order.index(s), k)
-        self.names, self.wrong = load_names()
+        self.names = load_names()
         self.closure = {}
         self.carried = None
         self.events = {}     # path -> [(card id, verb)] in the order of work
@@ -852,7 +871,7 @@ def cmd_carried(only_open):
     print("Made by `python3 docs/build/tools/plan.py carried --open`. Do not edit by hand: make it again.")
     print("Each row is a part of a requirement that an earlier sprint could not show.")
     print("The target sprint needs a card that shows it: the requirement goes into `Secondary` of that card")
-    print("and into the start of a test name. `docs/build/review/hardening.md` section 6 gives the procedure.")
+    print("and into the start of a test name (`docs/build/templates/sprint.md`, Coverage).")
     print("If the last column names a card, that card probably shows the row already: add the requirement to its")
     print("`Secondary` and to the name of the test that shows it. Else add a card.")
     print("%d rows are open, of %d carried rows." % (len(open_rows), len(rows)))
@@ -898,6 +917,60 @@ def cmd_names(args):
             print("    %s" % entry["sig"])
         waiting += 1
     print("%d names from cards, %d names of names.md that no card gives yet" % (n, waiting))
+
+
+SHARED_BY = 3        # names.md has a name that cards of this many sprints use, besides the sprint that gives it
+NAME_PARTS = [("Results, records, settings and other shared code", ("src/shared/",)),
+              ("Controller", ("src/controller/",)),
+              ("Supervisor and agent command", ("src/supervisor/", "src/agentcmd/", "src/container/", "images/")),
+              ("Server and command line", ("src/server/", "src/cli/", "src/main")),
+              ("Window", ("src/window/",)),
+              ("Stand-ins and test helpers", ("src/testing/", "tests/")),
+              ("Project, scripts and release", ("",))]
+
+
+def names_tables(plan):
+    """The tables of names.md, from the Gives lines. The column "Thing" stays as it is; a new row gets the title of its card."""
+    things = {}
+    for line in read(NAMES):
+        cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if len(cells) == 5 and cells[1].startswith("`"):
+            things[(cells[1].strip("`"), cells[3])] = cells[0]
+    rows = {}
+    for name, givers in plan.givers.items():
+        home = sprint_of(givers[0][0])
+        users = {sprint_of(u) for g in givers for u in plan.users.get((name, g[0]), [])} - {home}
+        if len(users) >= SHARED_BY:
+            rows.setdefault(givers[0][1], []).append(name)
+    order = lambda card: plan.index[card]
+    parts = [[] for _ in NAME_PARTS]
+    for path, names in rows.items():
+        # one row for each card that makes names of this file: the check reads one maker for each name
+        for maker in sorted({plan.givers[n][0][0] for n in names}, key=order):
+            mine = [n for n in names if plan.givers[n][0][0] == maker]
+            later = sorted({g[0] for n in mine for g in plan.givers[n][1:]}, key=order)
+            cells = []
+            for n in mine:
+                cells.append("`%s`: `%s`" % (n, plan.givers[n][0][2]) if "`" not in plan.givers[n][0][2] else "`%s`" % n)
+            thing = things.get((path, maker)) or things.get((path, sprint_of(maker))) or plan.cards[maker]["title"]
+            row = [thing, "`%s`" % path, ", ".join(cells), maker, ", ".join(later) or "-"]
+            part = next(i for i, (_, heads) in enumerate(NAME_PARTS) if path.startswith(heads))
+            parts[part].append((path, order(maker), "| %s |" % " | ".join(c.replace("|", "\\|") for c in row)))
+    out = []
+    for (title, _), part in zip(NAME_PARTS, parts):
+        out += ["## " + title, "", "| Thing | Path | Names with signatures | Made in | Extended in |", "| --- | --- | --- | --- | --- |"]
+        out += [row for _, _, row in sorted(part)] + [""]
+    return out
+
+
+def cmd_names_table():
+    plan = Plan()
+    head = read(NAMES)
+    first = next((i for i, l in enumerate(head) if l.startswith("## ")), len(head))
+    tables = names_tables(plan)
+    with open(NAMES, "w", encoding="utf-8") as f:
+        f.write("\n".join(head[:first] + tables))
+    print("OK %s has %d rows" % (rel(NAMES), sum(l.startswith("| ") and "`" in l for l in tables)))
 
 
 # ---------- check ----------
@@ -1068,11 +1141,11 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
                 "split the card; give only names that later cards use")
     for name, path, sig in c["gives"]:
         if FREE_EXTENDS_RE.search(sig):
-            warn(cid, "gives-extends", "the signature of `%s` says 'and the ... of' a card in free text" % name,
+            err(cid, "gives-extends", "the signature of `%s` says 'and the ... of' a card in free text" % name,
                  "write the full type, or end the signature with ` // adds to <card>` (templates/task.md, 'A type that grows')")
         for card in adds_to(sig):
             if not any(g[0] == card and g[1] == path and plan.position(card, cid) for g in plan.givers.get(name, [])):
-                warn(cid, "gives-extends", "`%s` adds to %s, which does not give `%s` in `%s` before this card" % (name, card, name, path),
+                err(cid, "gives-extends", "`%s` adds to %s, which does not give `%s` in `%s` before this card" % (name, card, name, path),
                      "name the earlier card that gives this name (`plan.py names %s`)" % name)
         if mine.get(path) not in ("create", "change"):
             err(cid, "gives-file", "gives `%s` in `%s`, which Files does not create or change" % (name, path),
@@ -1083,7 +1156,7 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
             made = entry["made"]
             if path != entry["path"] or (entry["sig"] and sig != entry["sig"]):
                 err(cid, "names-md", "gives `%s` as `%s` in `%s`; names.md has `%s` in `%s`" % (name, sig, path, entry["sig"] or "(any)", entry["path"]),
-                    "copy the path and the signature from names.md")
+                    "copy the path and the signature from names.md, or run `plan.py names-table` if the new form is right")
             if made and made != cid and made != sprint:
                 maker = plan.cards.get(made)
                 elsewhere = maker is None or maker["path"] not in scope
@@ -1144,20 +1217,6 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
             err(cid, "uses-stale", "uses `%s` of %s, but %s changed it later" % (name, giver, newer[-1]),
                 "copy the entry from Gives of %s and name that card" % newer[-1])
 
-    # --- wrong names of names.md
-    spans = tokens_of(text)
-    reported = set()
-    for bad, good in plan.wrong:
-        if bad in reported or bad not in text:
-            continue
-        pattern = r"(?<![A-Za-z0-9_$./-])%s(?![A-Za-z0-9_$-])" % re.escape(bad)
-        if bad.endswith("/"):
-            pattern = r"(?<![A-Za-z0-9_$./-])%s" % re.escape(bad)
-        if any(re.search(pattern, s) for s in spans):
-            reported.add(bad)
-            err(cid, "wrong-name", "`%s` is a wrong name" % bad,
-                "names.md has the one name for this thing (row with `%s`): replace it and its exports" % good)
-
     # --- steps
     if not c["steps"]:
         err(cid, "steps", "no numbered step", "write the steps as `1. ...`")
@@ -1168,6 +1227,10 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
         if len(step) > MAX_STEP_CHARS:
             err(cid, "steps", "step %d has %d characters, the maximum is %d" % (n + 1, len(step), MAX_STEP_CHARS),
                 "one action in one step: make two steps, or move a signature to Gives")
+        elided = [m.group(1) for m in ELIDED_FAILURE_RE.finditer(step)]
+        if elided and not re.search(r"\b[Mm]essages? (?:is|are|has|have|ends?|starts?)\b|`message`|with the message|with the text", step):
+            warn(cid, "failure-text", "step %d gives a failure without the text of its message: %s" % (n + 1, ", ".join(sorted(set(elided)))),
+                 "write the exact message: `failure(\"reason\", \"<text>\")`, or a sentence `message` is `...` in the same step")
     known = set(mine) | used_paths | GROUND_FILES
     bases = set(p.split("/")[-1] for p in known)
     missing = set()
@@ -1180,6 +1243,15 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
             elif bare and not full and path not in bases:
                 missing.add(path)
     own_names = set(g[0] for g in c["gives"]) | set(u[0] for u in c["uses"])
+    # a later card can give a function with the same word as a member of a type of this card, or as a member that this card adds
+    # (or as a member of a type in a signature of Uses: `card` prints that type)
+    members = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", " ".join([g[2] for g in c["gives"]] + [u[2] for u in c["uses"]]
+                                                                 + [n.replace(".", " ") for n in own_names])))
+    for word in list(members):
+        if word[0].isupper():
+            for giver, _, sig in plan.givers.get(word, []):
+                if plan.before(giver, cid) or plan.position(giver, cid):
+                    members.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", sig))
     lacking = set()
     for token in tokens_of("\n".join(c["steps"])):
         for word in set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", token)):
@@ -1187,7 +1259,7 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
                 continue
             entry = plan.names.get(word)
             earlier = [g[0] for g in plan.givers.get(word, []) if g[0] != cid and plan.position(g[0], cid)]
-            if earlier or (entry and entry["made"] and entry["made"] not in (cid, sprint)):
+            if earlier or (word not in members and entry and entry["made"] and entry["made"] not in (cid, sprint)):
                 lacking.add((word, earlier[-1] if earlier else entry["made"]))
     for word, giver in sorted(lacking):
         err(cid, "uses-missing", "a step uses `%s`, which %s gives, but Uses has no entry for it" % (word, giver),
@@ -1233,7 +1305,8 @@ def check_card(plan, sp, c, want, every, scope, local, err, cross, warn):
                     "give the exact text, value, exit code or name in backticks that the test compares")
                 vague = True
                 break
-        holes = [m.group(0) for m in PLACEHOLDER_RE.finditer(name + " | " + asserts) if m.group(1) not in HTML_TAGS]
+        holes = [m.group(0) for m in PLACEHOLDER_RE.finditer(name + " | " + asserts)
+                 if m.group(1) not in HTML_TAGS and not is_run_time(m.group(1))]
         if holes:
             warn(cid, "test-placeholder", "the test `%s` has a placeholder: %s" % (name, ", ".join(sorted(set(holes)))),
                  "write the exact text or value that the test compares, or the name of the field that holds it")
@@ -1398,7 +1471,7 @@ def check_sprint(plan, path, every, scope, local, errors):
     for src, rid, left, target, card in carried_rows(plan):
         if target == sprint and not card:
             err("", "carried-open", "%s carries %s to this sprint, and no card names it: %s" % (src, rid, left),
-                "add it to `Secondary` and to a test name of the card that shows it, or add a card (review/hardening.md section 6)")
+                "add it to `Secondary` and to a test name of the card that shows it, or add a card (templates/sprint.md, Coverage)")
     stripped = [l.strip() for l in lines]
     for s in ("## Sprint check", "## Demonstration"):
         if s not in stripped:
@@ -1967,18 +2040,17 @@ def verify_card(plan, pr, c, brief):
     """Print the comparison of one card with the source. Returns the count of each status."""
     cid = c["id"]
     counts = {}
-    sprint = c["sprint"]
     for name, path, sig, giver in c["uses"]:
         status, detail = verify_entry(name, path, sig)
         counts[status] = counts.get(status, 0) + 1
         where = "" if name == path else "  %s" % path
         note = ""
         if status.startswith("ABSENT"):
-            if pr["state"].get(giver) == "done" or (giver in plan.cards and plan.cards[giver]["sprint"] != sprint):
+            if pr["state"].get(giver) == "done" or sprint_of(giver) in pr["sprints_done"]:
                 note = "  <- %s is done and must give it: stop and write a question" % giver
                 counts["stop"] = counts.get("stop", 0) + 1
             else:
-                note = "  <- no fault now: %s of this sprint is not done" % giver
+                note = "  <- no fault now: progress.md does not record %s as done" % giver
                 counts["later"] = counts.get("later", 0) + 1
         if brief and status == "FOUND":
             continue
@@ -2058,7 +2130,7 @@ def cmd_verify(ident):
     print("%s: %d Uses entries: %s" % (ident, n, ", ".join(
         "%d %s" % (total.get(k, 0), k) for k in ("FOUND", "DIFFERENT", "FILE ONLY", "ABSENT FILE", "ABSENT NAME"))))
     if total.get("later"):
-        print("%d of the absent entries are no fault now: a card of this sprint that is not done gives them." % total["later"])
+        print("%d of the absent entries are no fault now: progress.md does not record the giving card as done." % total["later"])
     if total.get("stop"):
         print("%d absent entries are faults: an earlier card is done and its file or name is not there. Write a question for each." % total["stop"])
     if total.get("type?"):
@@ -2142,6 +2214,8 @@ def main(argv):
         cmd_names(args)
     elif cmd == "carried" and args in ([], ["--open"]):
         cmd_carried(bool(args))
+    elif cmd == "names-table" and not args:
+        cmd_names_table()
     elif cmd == "milestones" and not args:
         cmd_milestones()
     else:

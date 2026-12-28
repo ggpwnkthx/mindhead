@@ -69,7 +69,7 @@ Expected: exit code 0 for the first two; at least one test for each of the three
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `INS-2 INS-6: the program file starts without a runtime` | `scripts/program-file.test.ts` | `serve --port <free port>` answers `GET /health` with 200 and `GET /` with 200 and `text/html`. The directory of the program file has one file, and `Bun.which("bun", { PATH })` for the `PATH` of the test is `null`. |
-| `INS-1: each supported platform has a program file` | same | `PLATFORMS` has `linux-x64` with `supported`. `buildProgram("src/cli/main.ts", <file>, { platform: <the platform of the machine> })` gives 0, and the file prints the product version for `--version`. |
+| `INS-1: each supported platform has a program file` | same | `PLATFORMS` has `linux-x64` with `supported`. `buildProgram("src/cli/main.ts", <file>, { platform: "linux-x64" })` gives 0, and the file prints the product version for `--version`. |
 | `INS-3: the images and the supervisor come from the program file` | `tests/e2e/program-file.test.ts` | The copied file starts a workspace up to `running`. The label `mindhead.image` of its image is `workspace`, the working directory has no new file, and `doctor <workspace>` of this file prints the product version of the file for `supervisor-version`. |
 
 **Acceptance**
@@ -464,7 +464,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `INS-23: the store has the records from before the migration` | `src/controller/installation/downgrade.test.ts` | `openStore` with a migration of the test to the schema 2 gets one more record and is closed. After `downgradeStore`, `examineStore` gives the schema 1, and the store opens without the added record. The file `kept` has it. |
-| `CLI-63 INS-23: a running controller stops the downgrade` | same | A child process has the store open. `runCli(["downgrade"], { home })` exits with 1 before a question, and `stderr` has `The process <its number> has the store.` The hash of each file in the state directory is equal. |
+| `CLI-63 INS-23: a running controller stops the downgrade` | same | A child process has the store open. `runCli(["downgrade"], { home })` exits with 1 before a question, and `stderr` has `The process <pid> has the store.` The hash of each file in the state directory is equal. |
 | `INS-23: a damaged or absent copy leaves the store` | same | A copy with 4096 random bytes gives `copy_not_readable`, and no copy gives `no_copy`. The store opens with all its records after each of them. |
 | `INS-23: the command asks first` | same | `runWithAnswer` with `n` exits with 1 and changes no file. With `y`, it exits with 0, and the output has `Next step: start the earlier release of Mindhead.` |
 
@@ -816,7 +816,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `CLI-63 INS-31: a running controller stops recover and downgrade` | `src/cli/commands/recover.test.ts` | A child process has the store open. `runCli` with `["recover", <file>]` and with `["downgrade"]` and the option `home` exit with 1, `stderr` has `The process <its number> has the store.`, and the hash of each file in the three directories is equal. |
+| `CLI-63 INS-31: a running controller stops recover and downgrade` | `src/cli/commands/recover.test.ts` | A child process has the store open. `runCli` with `["recover", <file>]` and with `["downgrade"]` and the option `home` exit with 1, `stderr` has `The process <pid> has the store.`, and the hash of each file in the three directories is equal. |
 | `INS-54: the command tells the person to sign in again` | same | `runWithAnswer` gives `y` and an incorrect passphrase. The exit code is 0, and the output has `The logins are not recovered. Next step: sign in again with "mindhead login".` |
 | `INS-31: the command asks before it writes` | same | With `n`, the exit code is 1, the hash of each file is equal, and there is no `.before-recover-` directory. |
 

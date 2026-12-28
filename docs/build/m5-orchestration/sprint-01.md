@@ -323,7 +323,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `AGC-1: each role can use only the commands of table 2` | `src/controller/agent-command/rights.test.ts` | The test has its own copy of table 2 with `Yes` and `No`. For each method and each of `lead-shop`, `api-1` and `solo`, `dispatchAgentRequest` gives the reason `not_permitted` for `No` and a different result for `Yes`. |
 | `AGC-1: MINDHEAD_ROLE does not change a right` | same | `dispatchAgentRequest` for `api-1` with `agent.accept` and `{ name: "api" }`, with `process.env.MINDHEAD_ROLE` set to `orchestrator` in the test, gives `not_permitted`. |
 | `AGC-2: spawn from a task agent and waits of an orchestrator are refused` | same | `agent.spawn` of `api-1`, `agent.wait` and `agent.spawn` with `wait: true` of `lead-shop` give `not_permitted`. The number of workspace and task records does not change. |
-| `AGC-7: a text at the limit is accepted and one character more is refused` | same | For each value of `AGENT_LIMITS`, the schema of one method with this text accepts the limit and refuses the limit plus 1 with a message that ends with `The limit is <limit>.`. |
+| `AGC-7: a text at the limit is accepted and one character more is refused` | same | For each value of `AGENT_LIMITS`, the schema of one method with this text accepts the limit and refuses the limit plus 1 with a message that ends with `"The limit is " + AGENT_LIMITS[<name>] + "."`. |
 | `AGC-7: an empty mandatory text is refused` | same | `""` and `"   "` as `text` of `agent.ask` give `parameter_not_valid` with `The text is empty.`. |
 | `AGC-50: a loss confirmation in an agent request is refused` | same | `agent.rm` with `{ name: "api", loss: true }` and with `{ name: "api", more: { loss: true } }` from `lead-shop` give `loss_only_by_person`. A handler that the test puts into `AGENT_HANDLERS` was not called. |
 
@@ -440,7 +440,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `AGC-10: the orchestrator guide has each orchestrator command with a correct example` | `src/supervisor/guides.test.ts` | For each row of `AGENT_COMMANDS` with the role `orchestrator`, one line of the `sh` blocks starts with `mindhead <command>`. Each word of a line that starts with `--` is in `options` of its row. |
+| `AGC-10: the orchestrator guide has each orchestrator command with a correct example` | `src/supervisor/guides.test.ts` | For each row of `AGENT_COMMANDS` with the role `orchestrator`, one line of the `sh` blocks starts with `"mindhead " + row.command`. Each word of a line that starts with `--` is in `options` of its row. |
 | `AGC-10: a guide names no command that its role cannot use` | same | For `task` and `independent`, each line that starts with `mindhead ` in a `sh` block has a row with this role. |
 | `AGC-10: the guide comes without an owner` | same | `waitForOwner` of the test never resolves. `relayAgentRequest` with `agent.guide` and `{ role: "orchestrator" }` gives the text of `orchestrator.md` with the clock at the same time. |
 

@@ -308,17 +308,18 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** At each start, the controller tells the person if the platform of its machine is not `supported`.
 
 **Steps**
-1. In `platform-level.ts`, `platformItem` reads `os` in the form `<ID> <VERSION_ID>`, for example `ubuntu 24.04`. `ubuntu` with the version `24.04` or newer on `x64` is `linux-x64`. Another text on `x64` is `linux-x64-other`. `arm64` is `linux-arm64`. If `os` or `arch` is absent, it gives `ABSENT`. Compare the two parts of the version as numbers.
+1. In `platform-level.ts`, `platformItem` reads `os` in the form `<ID> <VERSION_ID>`, for example `ubuntu 24.04`. `ubuntu` with the version `24.04` or newer on `x64` is `linux-x64`. Another text on `x64` is `linux-x64-other`. `arm64` is `linux-arm64`. If `os` or `arch` is absent, or `arch` is another one, it gives `ABSENT`. Compare the two parts of the version as numbers.
 2. `engineItem` gives `podman-rootless`, `podman-rootful`, `docker-rootful` or `docker-rootless`. Without `engine` or `rootless` it gives `ABSENT`.
-3. `readControllerPlatform` reads `/etc/os-release`, `process.platform` and `process.arch`, or `source`. For `darwin` it gives `darwin-<arch>`. If the file is not readable, it gives `linux-x64-other` or `linux-arm64`.
-4. `reportPlatform` calls `raise` with the key `controller-platform` and the code `function-not-available` if the level is not `supported`. `what`: `The machine of Mindhead is an experimental platform: <name>.` `cause`: `The project did not test this release on it.` `next`: `Read docs/status.md.`
-5. In `startController`, call the two functions after `createProblems`. The list `problems` of the state object `server` (M4-S1) and the output of `mindhead serve` then have the problem.
+3. `readControllerPlatform` reads `/etc/os-release`, `process.platform` and `process.arch`, or `source`. `os` is `ID` and `VERSION_ID` of the file without quotation marks, with one space. For `darwin` it gives `darwin-<arch>`. If the file is not readable, it gives `linux-x64-other` or `linux-arm64`.
+4. `reportPlatform` calls `raise` with the key `controller-platform` and the code `function-not-available` if `supportLevel("controller_platform", <item>)` is not `supported`. `<name>` is the `name` of the item in `SUPPORT_ITEMS`. `ABSENT` counts as not supported, with the name `not known`.
+5. `what` is `The machine of Mindhead is an experimental platform: <name>.` `cause` is `The project did not test this release on it.` `next` is `Read docs/status.md.`
+6. In `startController`, call the two functions after `createProblems`. The list `problems` of the state object `server` (M4-S1) and the output of `mindhead serve` then have the problem.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `PRD-24: an experimental platform is told at each start` | `src/controller/definition/controller-platform.test.ts` | For `fedora 42` on `x64`, two starts one after the other each give one problem with the key `controller-platform` and `Other Linux distribution` in `what`. |
+| `PRD-24: an experimental platform is told at each start` | `src/controller/definition/controller-platform.test.ts` | Two times, make `createProblems(systemClock)` and call `reportPlatform` with `readControllerPlatform({ osRelease: "ID=fedora\nVERSION_ID=42\n", platform: "linux", arch: "x64" })`. Each time gives one problem with the key `controller-platform` and `Other Linux distribution` in `what`. |
 | `PRD-24: a supported platform gives no problem` | same | `ubuntu 24.04` and `ubuntu 26.04` on `x64` give no problem. `ubuntu 22.04` gives one. |
 | `PRD-24: the state has the problem` | same | The list `problems` of the state object `server` of a test server has an entry with the identifier `controller-platform` after `reportPlatform` with `controller.problems` of this server and `linux-arm64`. |
 | `PRD-24: a platform without a readable file is experimental` | same | `readControllerPlatform` with an empty `osRelease` gives `linux-x64-other`. |
@@ -514,7 +515,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `PRD-40: the CLI has the same text in each language of the system` | `src/cli/english.test.ts` | The outputs of the two environments are equal for each command and for the failure. |
-| `PRD-40: no code uses the language of the system for a text` | same | The search of step 2 gives an empty list of `<file>:<line>`. |
+| `PRD-40: no code uses the language of the system for a text` | same | The search of step 2 gives an empty list. |
 | `PRD-40: the window has the same text in each language of the browser` | `tests/browser/english.test.ts` | For each page, the two texts are equal after the removal of each number, and `lang` is `en`. |
 
 **Acceptance**

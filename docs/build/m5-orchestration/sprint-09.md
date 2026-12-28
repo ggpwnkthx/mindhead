@@ -637,7 +637,7 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `SKL-37: no result contains the forbidden words` | `src/shared/assessment-text.test.ts` | The lines for the three results, joined and in lowercase letters, contain neither `safe` nor `harmless`. |
-| `SKL-39: the result has the model, the harness and the date` | same | Each of the three results with `at: 0`, `one/demo-1` and `scripted` has the first line `Assessment: <result>, by one/demo-1 with scripted, 1970-01-01`. |
+| `SKL-39: the result has the model, the harness and the date` | same | The first line for each of the three results, with `at: 0`, `one/demo-1` and `scripted`: `Assessment: nothing found, by one/demo-1 with scripted, 1970-01-01`, the same with `found`, and the same with `unclear`. |
 | `SKL-37 SKL-39: mindhead skill show prints the same lines` | `src/cli/commands/skill.test.ts` | On `startTestServer({ clock: "system" })`, `runCli(["skill", "show", "demo"], { home })` for a copied skill with a result prints each line of `assessmentLines`, and none of the two words. |
 
 **Acceptance**

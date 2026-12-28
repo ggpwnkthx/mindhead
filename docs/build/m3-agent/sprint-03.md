@@ -73,7 +73,7 @@ Expected: exit code 0 for each command; the trace prints `0 requirements without
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `HRN-1: a definition without a necessary element is refused with its name` | `src/controller/harnesses/definitions.test.ts` | For each of `install`, `bin`, `args` and `prompt`, one custom definition without it: `get` gives `failure` with `harness-not-complete`, and the message ends with `has no element <element>.` |
+| `HRN-1: a definition without a necessary element is refused with its name` | `src/controller/harnesses/definitions.test.ts` | For each of `install`, `bin`, `args` and `prompt`, one custom definition without it: `get` gives `failure` with `harness-not-complete`, and the message ends with `has no element install.`, `has no element bin.`, `has no element args.` and `has no element prompt.` |
 | `HRN-2: a custom definition replaces only its own elements` | same | A built-in definition of the test with `args`, `bin`, `secrets` and `skills`, and an item with the same identifier and `args: ["new"]`: `args` is `["new"]`, and the three other elements are equal to the built-in ones. |
 | `HRN-3: a mount or a capability in a definition is refused` | same | Items with `mounts`, `capabilities` and `privileged` each give one entry in `refused` with this name as the `element`. `get` of a good item in the same file gives `success`. |
 | `HRN-1: the schema accepts each name of table 10` | `src/shared/harness-definition.test.ts` | `missingElement` of a definition with each name of table 10 is `undefined`. `harnessDefinitionSchema` refuses `bin: 5`, and the path of the error is `["bin"]`. |
@@ -172,7 +172,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `the scripted harness runs only the lines with a dollar sign` | `src/testing/scripted-harness/main.test.ts` | The test starts `bun main.ts -- <prompt>` in a pseudo terminal of `Bun.spawn` with `SCRIPTED_HOME` in a temporary directory. The prompt `$ echo hi` with the second line `rm x` prints `hi`, `rm x` and `MINDHEAD-SCRIPTED-DONE 1`. The file `x` stays. |
+| `the scripted harness runs only the lines with a dollar sign` | `src/testing/scripted-harness/main.test.ts` | The test starts `bun main.ts --` with the prompt as one more argument in a pseudo terminal of `Bun.spawn` with `SCRIPTED_HOME` in a temporary directory. The prompt `$ echo hi` with the second line `rm x` prints `hi`, `rm x` and `MINDHEAD-SCRIPTED-DONE 1`. The file `x` stays. |
 | `a pasted text and Enter are the next prompt` | same | After a bracketed paste of `$ echo a` and `$ echo b`, the record has no second `prompt`. After 0x0D, the output has `MINDHEAD-SCRIPTED-DONE 2`. |
 | `the harness continues its count from the record` | same | After two prompts and the end of the program, a start with `--continue` and one more prompt prints `MINDHEAD-SCRIPTED-DONE 3`. With an empty `SCRIPTED_HOME`, `--continue` gives the exit code 1. |
 | `each turn gives its events in sequence` | same | A shell file `mindhead`, first in `PATH`, appends its standard input to a file. The events of one prompt are `ready`, `turn-start`, `turn-end`. With `$ !ask go`, the file has `prompt-open` with the text `go`, and `prompt-answer` after the key `y`. |
@@ -1008,7 +1008,7 @@ Expected: `7 pass`, `0 fail`; `10 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `selection.ts`, export `checkForPerson`. It gives `no-structured-source` for a definition without `status`, and `terms` for each harness other than `shell`, which has no maker.
 2. Export `checkForOrchestrator`. It refuses in this sequence: a definition without `status`, a definition with `builtIn: false`, a definition with `fixtures: "incomplete"`. The message is `The harness <id> cannot be used by an orchestrator: <cause>.`
-3. In the handler of `project.update`, before `set`, use `checkForOrchestrator` for the entry `orchestrator.harness` of `flattenPatch` and for each item of `orchestrator.harnesses`. A refusal gives `harness-not-available`, and the call stores nothing. An accepted value still gives `parameter-not-valid`: `set` has no such setting before M5-S2. M5-S2 calls the same function for `spawn`.
+3. In the handler of `project.update`, before `set`, use `checkForOrchestrator` for the entry `orchestrator.harness` of `flattenPatch` and for each item of `orchestrator.harnesses`. A refusal gives `harness-not-available`, and the call stores nothing. An accepted value still gives `parameter-not-valid`: `set` has no such setting. M5-S2 calls the same function for `spawn`.
 4. In the handlers of `project.add`, `project.update` and `workspace.create`, refuse a harness that the call contains and for which `HarnessSet` gives a `failure`, with `harness-not-available` and its message. A project without a harness in the call keeps the default of the settings, also before its definition exists (M3-S6).
 5. In the two `state.ts`, add the list `harness` to `objects`: one entry for each harness of `list()` and for each entry of `refused`. `structuredSource` and `terms` come from `checkForPerson`. This list is an addition to the specification.
 6. A request of an agent for a harness definition has no method in `LINK_CATALOG`, thus the supervisor requests of M2-S5 refuse it. Add no such method.

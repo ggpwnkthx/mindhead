@@ -102,8 +102,6 @@ CASES = [
          "  - `checkSource` in `scripts/check-rules.ts`: `checkSource(text: string): Finding[]` (M0-S1-T10)\n  - `package.json`")),
     ("a step that uses a given name without a Uses entry", "uses-missing",
      sub("  - `makeDirectories` in `src/controller/installation/directories.ts`: `makeDirectories(dirs: MindheadDirectories): Promise<Outcome<MindheadDirectories, \"not_a_directory\" | \"no_permission\">>` (M0-S1-T12)\n", "")),
-    ("a wrong name of names.md", "wrong-name",
-     sub("1. Create `biome.json` with", "1. Do not use `HostOutcome`. Create `biome.json` with")),
     ("a test without an exact file", "tests-file",
      sub("| `TST-29: an unchecked index access fails the type check` | same |", "| `TST-29: an unchecked index access fails the type check` | the test file |")),
     ("a test name with a requirement outside Implements and Secondary", "tests-ids",
@@ -127,6 +125,10 @@ CASES = [
      sub("Requirements: INS 7-10; TST 1-9, 28-29, 36-37, 46", "Requirements: INS 7-10; TST 1-9, 28-29, 36-37")),
     ("a Carried row with a target that is not a later sprint", "carried",
      sub("| M1-S5 |\n", "| M0-S1 |\n")),
+    ("a Gives entry that extends a type in free text", "gives-extends",
+     sub("`const PRODUCT_VERSION: string`", "`const PRODUCT_VERSION: string (and the fields of M0-S1-T01)`", 99)),
+    ("a Gives entry that adds to a card which does not give the name", "gives-extends",
+     sub("`const PRODUCT_VERSION: string`", "`const PRODUCT_VERSION: string // adds to M0-S1-T01`", 99)),
     ("a card of more than 80 lines", "lines",
      sub("**Common mistakes.** Do not switch off a recommended rule to make a file pass. Correct the file.",
          "**Common mistakes.** Do not switch off a recommended rule to make a file pass. Correct the file." + "\nOne more line." * 60)),
@@ -144,10 +146,12 @@ WARNING_CASES = [
      sub("| The output for `override.ts` contains `TS4114`. |", "| The output for override.ts tells the cause. |")),
     ("a loose verb with its exact text is no warning", "!test-loose",
      sub("| The output for `override.ts` contains `TS4114`. |", "| The output for `override.ts` shows `TS4114`. |")),
-    ("a Gives entry that extends a type in free text", "gives-extends",
-     sub("`const PRODUCT_VERSION: string`", "`const PRODUCT_VERSION: string (and the fields of M0-S1-T01)`", 99)),
-    ("a Gives entry that adds to a card which does not give the name", "gives-extends",
-     sub("`const PRODUCT_VERSION: string`", "`const PRODUCT_VERSION: string // adds to M0-S1-T01`", 99)),
+    ("a placeholder for a value of the run is no warning", "!test-placeholder",
+     sub("| The output for `override.ts` contains `TS4114`. |", "| The output for `override.ts` contains `<path>` and `<name of the workspace>`. |")),
+    ("a failure without the text of its message", "failure-text",
+     sub("4. Run `bun run format`, then `bun run lint`.", "4. An empty file gives `failure(\"empty\", ...)`. Run `bun run format`, then `bun run lint`.")),
+    ("a failure with the text of its message is no warning", "!failure-text",
+     sub("4. Run `bun run format`, then `bun run lint`.", "4. An empty file gives `failure(\"empty\", \"The file is empty.\")`. Run `bun run format`, then `bun run lint`.")),
     ("a Uses entry that a preparation took from the source", "!",
      sub(USES_OLD, USES_OLD.replace("path: string, text: string", "text: string").replace("(M0-S1-T10)", "(M0-S1-T10, source)"))),
 ]
@@ -245,9 +249,22 @@ def build_cases(tmp):
            code == 0 and "DIFFERENT   checkSource" in out and "(path, text, strict)" in out and "The file wins" in out, out)
     expect(bad, "verify: ABSENT NAME for a name that the file does not export",
            "ABSENT NAME resolveDirectories" in out and "M0-S1-T12 is done and must give it" not in out
-           and "of this sprint is not done" in out, out)
+           and "progress.md does not record M0-S1-T12 as done" in out, out)
     expect(bad, "verify: DIFFERENT for a member that the file does not have",
            "DIFFERENT   MindheadDirectories" in out and "members in the card that the file does not have: data" in out, out)
+
+    progress = os.path.join(tmp, "docs", "build", "progress.md")
+    before = open(progress, encoding="utf-8").read()
+    with open(progress, "a", encoding="utf-8") as f:
+        f.write("2030-01-01 M0-S1-T12 done\n")
+    code, out = run_plan(tmp, "verify", "M0-S1-T14")
+    expect(bad, "verify: an absent name of a card that progress.md records as done is a fault",
+           "M0-S1-T12 is done and must give it: stop and write a question" in out, out)
+    code, out = run_plan(tmp, "verify", "M0-S2")
+    expect(bad, "verify: an earlier sprint without a record is no fault",
+           "M0-S1-T09 is done and must" not in out and "does not record M0-S1-" in out, out)
+    with open(progress, "w", encoding="utf-8") as f:
+        f.write(before)
 
     write(tmp, rules, (CHECK_RULES % "path: string, text: string").replace("export function", "function"))
     code, out = run_plan(tmp, "verify", "M0-S1-T14")
@@ -327,7 +344,7 @@ def main():
                 f.write(change(original))
             code, out = run_check(tmp, "--warnings")
             if want.startswith("!"):
-                good = code == 0 and "0 errors" in out and "WARNING [%s" % want[1:] not in out.replace("WARNING [test-placeholder]", "")
+                good = code == 0 and "0 errors" in out and "WARNING [%s" % want[1:] not in (out if want != "!" else out.replace("WARNING [test-placeholder]", "").replace("WARNING [failure-text]", ""))
             else:
                 good = code == 0 and "0 errors" in out and "WARNING [%s]" % want in out
             if good:

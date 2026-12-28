@@ -219,7 +219,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. Add the method `transact` to `Store`. `change` gets a `Transaction` whose `get` and `list` show the newest committed values and the writes of this change. `put` and `delete` collect the writes. A `delete` of an absent key writes nothing.
-2. Run the changes one after the other: call a change function only after the commit before it ended. A `failure` of the function, or the first value that fails its schema (`failure("invalid", ...)`), writes nothing. Make `Store.put` call `transact`.
+2. Run the changes one after the other: call a change function only after the commit before it ended. A `failure` of the function, or the first value that fails its schema (`failure("invalid", "<kind> <key>: <path>: <message of the first fault of zod>")`, the key with ` ` between its parts), writes nothing. Make `Store.put` call `transact`.
 3. The revision is one counter of the store. Each written and each deleted record gets the next number. Keep the counter in `meta` as `revision` and write it in the same database transaction. `opened` gives it to the store.
 4. A change without a write returns `success` with the present revision and `changes: []`, and sends no message.
 5. In `faults.ts`, export `StoreFaults`. The store sends the present object `options.faults` with each `commit`, thus a test can change the object while the store is open.
@@ -495,7 +495,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `STO-13: the open ends only after the migration` | `src/controller/store/migration.test.ts` | A store of version 1 has the record `a` with `old`. Open it with a migration to 2 that runs `UPDATE records SET value = replace(value, 'old', 'new')`, and `pauseWriter`. After `waiting()`, the promise of `openStore` is not settled. After `release()`, the text of `a` is `new` and the open store has `migration: { from: 1, to: 2 }`. |
-| `STO-14: the copy exists before the first conversion` | same | After `waiting()` of the same case, a `Database` of the test opens `store-copy-<time>-v1.db`: `a` has the text `old` and `schema_version` is `1`. |
+| `STO-14: the copy exists before the first conversion` | same | After `waiting()` of the same case, a `Database` of the test opens the one file whose name matches `^store-copy-.+-v1\.db$`: `a` has the text `old` and `schema_version` is `1`. |
 | `STO-15: a failed step keeps version and records` | same | Two trials with a migration of two statements, first with the first and then with the second as `UPDATE nothing SET x = 1`. After each, the rows of `meta` and `records` of `store.db` equal those of the copy. |
 | `STO-16: a failed migration names cause and copy` | same | The outcome is `failure` with `migration_failed`. The message contains `no such table: nothing` and the full path of the copy, and that file exists. |
 | `STO-55: three copies stay, and a failure deletes none` | same | Five opens with migrations to 2, 3, 4, 5 and 6, with `advance(1000)` between them, leave the copies of the last three. A sixth open with a migration that fails leaves these three and its own. |
@@ -544,7 +544,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `STO-17: a newer store is not written` | `src/controller/store/version.test.ts` | Set `schema_version` to `99` with a `Database` of the test and close it. After the refused `openStore`, the bytes of `store.db` are the same as before. |
 | `STO-18: the refusal shows the two versions` | same | The outcome is `failure` with `newer_schema` and the message `The store has the schema version 99. This controller supports the version 1.` |
-| `STO-19: a store without a version keeps all records` | same | The test makes a file with only the table `records` of M0-S2-T01b and three rows of `TEST_KIND`. After `openStore`, `list(TEST_KIND)` has the three values, `schema_version` is `1`, and one file `store-copy-<time>-v0.db` exists. |
+| `STO-19: a store without a version keeps all records` | same | The test makes a file with only the table `records` of M0-S2-T01b and three rows of `TEST_KIND`. After `openStore`, `list(TEST_KIND)` has the three values, `schema_version` is `1`, and one file whose name matches `^store-copy-.+-v0\.db$` exists. |
 
 **Acceptance**
 
@@ -592,7 +592,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 3. One bad row never stops the loop. `openStore` uses `splitRows`. Its result is `success` also with bad records.
 4. Add `badRecords` to `Store`. `get` and `list` give good records only.
 5. A `put` or `delete` in a change with the key of a bad record gives `failure("bad_record", "the record <kind> <key> is not readable")` for the full change and writes nothing.
-6. Add `deleteBadRecord` to `Store`: it deletes the row of a bad record in one commit and removes it from `badRecords`. A key that is not in the list gives `failure("absent", ...)`. Only a decision of a person calls it (STO-21).
+6. Add `deleteBadRecord` to `Store`: it deletes the row of a bad record in one commit and removes it from `badRecords`. A key that is not in the list gives `failure("absent", "There is no bad record <kind> <key>.")`. Only a decision of a person calls it (STO-21).
 
 **Tests**
 

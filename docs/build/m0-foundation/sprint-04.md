@@ -218,7 +218,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `DGN-5: a known secret value is never in the log` | `src/controller/diagnostics/redact.test.ts` | Five random values in the registry, one of them the start of a second one. Log each in `message` and in `cause` at the level `error`: the file contains none of the five texts and ten times `[secret]`. |
-| `DGN-6: an external text shows [secret]` | same | The cause `fatal: https://x:<value>@host/a.git` is in the file as `fatal: https://x:[secret]@host/a.git`. |
+| `DGN-6: an external text shows [secret]` | same | With `s3cret-word` in the registry, the cause `fatal: https://x:s3cret-word@host/a.git` is in the file as `fatal: https://x:[secret]@host/a.git`. |
 | `DGN-7: work of the person gives only size and identifier` | same | An entry with `about: { kind: "prompt", bytes: 12, id: "a" }` has these three values. An object with the extra field `text: "my prompt"`, given with a cast, gives a line without `my prompt`. |
 | `DGN-10: a failed write tells once and does not throw` | same | With a directory at the path of the log, three `log` calls do not throw and `onLogFailure` has 1 call. |
 

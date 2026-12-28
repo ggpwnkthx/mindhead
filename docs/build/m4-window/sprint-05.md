@@ -107,14 +107,14 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `linkTerminalSource` in `src/controller/components/terminal-source.ts`: `linkTerminalSource(controller: Controller): TerminalSource`
 - Uses:
   - `TerminalSource` in `src/shared/api/terminals.ts`: `interface TerminalSource { attach(workspaceId: string, terminal: string, listener: TerminalListener): Promise<Outcome<Attachment, "object-not-known" | "workspace-no-answer">> }` (M4-S5-T01)
-  - `TerminalListener` in `src/shared/api/terminals.ts`: `interface TerminalListener { screen(snapshot: string, cols: number, rows: number): void; output(bytes: Uint8Array): void; ended(exitCode?: number): void; lost(why: "contact-lost" | "link-closed"): void }` (M4-S5-T01)
+  - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; linkClosed(): void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<OpenTerminal, string>>; onData(frame: Frame): void }` (M3-S2-T13)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean; handlers?: Map<string, Handler>; versions?: readonly number[] } & Partial<ServerParts>): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M4-S5-T01)
   - `WorkspaceLink.onStatusChange` in `src/controller/transport/workspace-link.ts`: `onStatusChange(listener: (status: LinkStatus) => void): () => void` (M2-S6-T08b)
   - `startTestController` in `src/testing/test-controller.ts`: `startTestController(options?: { home?: string; env?: Record<string, string>; clock?: Clock; ids?: IdSource; programs?: EnginePrograms; faults?: StoreFaults }): Promise<TestController>` (M3-S1-T08b)
-  - `TestController` in `src/testing/test-controller.ts`: `type TestController = { controller: Controller; home: string; seed(): Promise<{ projectId: string; workspaceId: string }>; connect(workspaceId: string, supervisor: TestSupervisor): Promise<Outcome<HelloAnswer>>; stop(): Promise<void> }` (M3-S1-T08b)
+  - `readConnection` in `src/cli/server-connection.ts`: `readConnection(directories: MindheadDirectories): Promise<Outcome<Found<ServerConnection>, "contact-file-not-readable">>` (M3-S2-T02)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `workspaceKind` in `src/shared/records/projects.ts`: `const workspaceKind: RecordKind<WorkspaceRecord>` (M0-S3-T02b)
   - `linkToWorkspace` in `src/controller/components/workspace-access.ts`: `linkToWorkspace(controller: Controller, workspaceId: string): Outcome<WorkspaceLink, "workspace-no-answer">` (M3-S1-T08b)
@@ -127,6 +127,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 3. `attach` calls `attach` of `link.terminals`. `write` calls `input` of the object that it gives one time and returns its result: `too_large` and `not_open` are a `failure`, and there is no second try (LNK-21). `resize` and `detach` call the functions with the same name.
 4. `TerminalClients` attaches again after the event `terminal.lagged` and calls `onScreen` before more output (LNK-25, M2-S6-T09b). Give each such call to `screen`, and send no `term.attach` of your own.
 5. Listen with `onStatusChange` of the link. At the state `down`, call `detach()` of the terminal, so that the link does not attach this client again, and then `lost("contact-lost")`. If the controller closes the link, `TerminalClients` calls `onLinkClosed`: call `lost("link-closed")` (TRN-57). The attachment ends in both cases.
+6. In the unit test, connect `startTestSupervisor(defaultScript())` with `connect(workspaceId, supervisor)` of `startTestController`.
+7. In the end-to-end test, call `terminal.shell` with `{ id }` through the field `client` of the workspace. Open `/ws/terminal` for this terminal at the address of `readConnection`, with the subprotocols `mindhead` and the token, as "src/testing/scripted-workspace.ts" does it.
 
 **Tests**
 

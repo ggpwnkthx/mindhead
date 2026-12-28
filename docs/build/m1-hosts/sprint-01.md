@@ -663,16 +663,17 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `removeObject` in `src/controller/engine-results/end-object.ts`: `removeObject(engine: EngineAccess, object: EngineObject): Promise<Outcome<true, EngineRefusal>>` (M1-S1-T11)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `systemClock` in `src/shared/clock.ts`: `const systemClock: Clock` (M0-S1-T08)
+  - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
 **Goal.** A test file in `tests/e2e/` runs one time for each test target, on the real engine and with its own Mindhead directories.
 
 **Steps**
 1. In `isolation.ts`, before the function changes `process.env`, keep the values of `HOME`, `PATH`, `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_STATE_HOME` in the exported object `realEnvironment`. An engine finds its images through them. Add a test for it to `isolation.test.ts`.
-2. In `e2e-target.ts`, export `TestTarget` and `parseTestTargets`. The forms are `podman@local`, `docker@local` and `<engine>@ssh://<user>@<host>[:<port>]`, with commas. An empty or absent text gives `podman@local`.
+2. In `e2e-target.ts`, export `TestTarget` and `parseTestTargets`. The forms are `podman@local`, `docker@local` and `<engine>@ssh://<user>@<host>[:<port>]`, with commas. An empty or absent text gives `podman@local`. Another form gives `failure("not_valid", "<entry> is not a test target.")`, and `forEachTarget` throws this message.
 3. Export `E2eTarget` and `forEachTarget`. It reads `MINDHEAD_E2E_HOSTS`, calls `describe("<subject> on <target name>", ...)` for each target, calls `body` with the target name and getters for the opened target, registers `beforeAll` to open it and `afterAll` to clean it up, and sets a 300000 ms test limit.
 4. Export `openE2eTarget`. Parse the same forms as `parseTestTargets` and require exactly one nonempty target name. Throw `invalid test target: <name>` otherwise. Use the program from `realEnvironment.PATH`, a `local` route with `realEnvironment` for `env`, and `systemClock`. Give `runId` 10 random hexadecimal digits for object names.
 5. In `openE2eTarget`, reject SSH with `the SSH test target needs M3-S13`. Send `version` before making `home`. If it is not `success`, throw with the target name. Make `home` as a temporary `MINDHEAD_HOME` directory. If later setup fails, call `cleanup` before rethrowing.
-6. `settings` starts with `modelCatalog` and `defaultSkillRepos` of `testConfiguration`, with the JSON object of `MINDHEAD_E2E_CONFIG` on top. A value that is not a JSON object throws. Write it to "config/config.json" below `home`.
+6. `settings` starts with `modelCatalog` and `defaultSkillRepos` of `testConfiguration`, with the JSON object of `MINDHEAD_E2E_CONFIG` on top: a field of this object replaces the whole field with the same name. A value that is not a JSON object throws `MINDHEAD_E2E_CONFIG is not a JSON object.` Write it to "config/config.json" below `home`.
 7. `cleanup` removes each container, volume and network whose name came in a `create`, `run --name`, `volume create` or `network create` command, except `mindhead-host`. It gets the names from `observe` and uses `removeObject`. Then it deletes `home`. `afterAll` calls it.
 8. In `tests/e2e/engine-results.test.ts`, make a volume with `ensureObject` and the label `mindhead.managed=1`, read it with `inspectObject`, call `listContainers`, and remove the volume with `removeObject`. The fixture has one test in `forEachTarget` that writes `home`.
 
@@ -680,7 +681,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `TST-10: a list of two test targets runs the tests two times` | `src/testing/e2e-target.test.ts` | `parseTestTargets("podman@local,docker@local")` gives two targets, and a bad entry gives `failure`. A child run of the fixture with `podman@local,podman@local` and a fake engine first in `PATH` prints `2 pass` and exits with 0. |
+| `TST-10: a list of two test targets runs the tests two times` | `src/testing/e2e-target.test.ts` | `parseTestTargets("podman@local,docker@local")` gives two targets, and a bad entry gives `failure`. A child run of the fixture, with `runProgram` and `podman@local,podman@local` and a fake engine first in `PATH` prints `2 pass` and exits with 0. |
 | `TST-40 TST-41: a run leaves no directory` | same | The fixture writes each `home` to the file of the variable `TARGET_HOMES`. After the child run, the file has two different paths, and none of them exists. |
 | `TST-42: MINDHEAD_E2E_CONFIG is a part of the configuration` | same | With `{"build":{"registry":"http://127.0.0.1:1/"}}`, `config.json` of the target has this value and `modelCatalog` with the value `off`. |
 | `TST-10: a test target without an answer fails the run` | same | With a fake engine whose `version` ends with exit code 1, the child run exits with 1 and its output contains `podman@local`. |

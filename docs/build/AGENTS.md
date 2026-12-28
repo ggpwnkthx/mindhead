@@ -93,7 +93,7 @@ Section 5.7 has the names that each card uses without an entry in `Uses`: `Outco
 - Never use `git push`, `git reset --hard`, `git clean`, `git rebase` or `--no-verify`.
 - Never contact a public server from a test. A program that needs one says so in the card (conventions section 6.7).
 - Never guess when a text is unclear or two texts disagree. Never invent a name, a type or a behavior that the card, the source and the named specification text do not give. See the next section.
-- Never read or copy source code of an older Mindhead.
+- Never use source code from outside the build tree. The only sources are `docs/specs/`, `docs/build/` and the files that earlier cards made.
 
 ## When you cannot continue
 

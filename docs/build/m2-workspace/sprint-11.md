@@ -11,7 +11,7 @@ New dependencies: none
 ## Goal
 
 Show the parts of earlier requirements that the sprints M2-S1 to M2-S7 could not take, now that a workspace starts.
-This sprint implements no new requirement. `docs/build/review/carried-open.md` lists the rows that it takes.
+This sprint implements no new requirement. `python3 docs/build/tools/plan.py carried` lists the rows that it takes (`-> M2-S11`).
 Four cards also connect a part of M1 with the start: the settings file, the certificate file, the custom image and the interval of the refresh.
 
 ## Prerequisites

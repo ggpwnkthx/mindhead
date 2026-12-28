@@ -153,6 +153,7 @@ Rules:
 - These names need no entry, each card can use them: `Outcome`, `UnknownCause`, `Found`, `success`, `failure`, `unknown`, `found`, `ABSENT`, `Bug`, `assertNever`,
   `Secret`, `parseSecret`, `OutsideText`, `OutsideSource`, `outsideText`, `Clock`, `IdSource`. `conventions.md` section 5.7 has their signatures.
 - A shared name of `docs/build/names.md` has the path and the signature of that file, and the card that the file names gives it.
+- Never write a second helper for a thing that an earlier card gives. If it lacks an option, this card changes it: `change` in `Files`, and the name again in `Gives`.
 - Do not write "find the export", "if it has a different name, use that" or "the file that ...". Find it yourself and write it down.
 
 ### A type that grows
@@ -168,7 +169,7 @@ The first form is the full new type. Use it when it has at most 300 characters.
 The second form has only the new and the changed members, then ` // adds to <card>` with the card whose `Gives` entry has the other members
 (`// adds to M1-S5-T01, M2-S7-T06` if two entries have them). That card gives the same name in the same file, earlier.
 `plan.py card` prints the entries of those cards below the new one, so that the reader has all members.
-Do not write "(and the fields of ...)", "(and the members of ...)" or "and the other fields". `plan.py check` counts each as a warning `gives-extends`.
+Do not write "(and the fields of ...)", "(and the members of ...)" or "and the other fields". `plan.py check` reports each as the error `gives-extends`.
 
 ### An entry from the source
 
@@ -184,12 +185,16 @@ Such an entry does not count for the limits of 12 entries and 80 lines. A writer
 - Give the three results where the card has a remote operation: what gives `success`, what gives `failure` with which `reason`, what gives `unknown`.
 - A step that says "on a failure", "if it fails" or "when the call is refused" says which result the function then returns (`failure` with which `reason`, or `unknown` with which cause),
   the exact message text, and what stays changed or is put back.
+- A `failure` or an `unknown` in a step has its message: `failure("not_found", "There is no host <name>.")`, not `failure("not_found", ...)`.
+  `plan.py check` counts an open one of a `failure` as the warning `failure-text`.
 - Give the exact text of each message, question and output line that a test compares. Where a text has a variable part, name the field that fills it: `"Cannot restore: " + told.why`.
 - Where a step maps one set of values to another (states to words, causes to sentences, codes to results), give each pair. Where it joins a list, give the separator and the sequence.
 - Each file path in a step is in `Files`, or is the path of a `Uses` entry. Write a path that is only test data as a text in quotes: `checkSource("src/a.ts", text)`.
 - Do not copy requirement text. The executor reads it with `plan.py req`. A value that a step needs (a path, a limit, a mode) is in the step, with its identifier.
 - Do not write a step for what `AGENTS.md` orders: tests first, the run of the commands, the commit, the progress record.
-- Do not name a file of an older implementation.
+- Do not name a file that no card of the plan makes.
+- A literal value of a product from outside (a path, an option, a field name) comes from the facts file or a fixture, never from memory (`conventions.md` 10.1).
+- A value that the specifications lack has the words "addition to the specification" in its step, and a row in `spec-gaps.md`.
 
 ## Tests
 
@@ -209,6 +214,9 @@ Such an entry does not count for the limits of 12 entries and 80 lines. A writer
   After such a verb comes the exact text in backticks, or the field with its value: not "the page shows the cause", but "the element with the role `alert` has the text `The host is offline.`".
 - `Asserts` names the setup by its helper and its options (the helper is in `Uses`), and the call that the test observes.
   A test that waits says for what it waits: a call in a log, a state, a marker line. It does not sleep.
+- Say in `Asserts` or in a step how the test makes its condition: which stand-in, which function of it, which value. Not only "the state changes during the paste".
+- A card that only adds tests changes no product file. If such a test fails, an earlier card has a fault: `Common mistakes` says "write a question".
+- A new page or view of the window goes into the page list of the accessibility tests: `src/testing/window-pages.ts` is in `Files`.
 - `plan.py check` counts a placeholder as the warning `test-placeholder` and a loose verb as `test-loose`.
   `python3 docs/build/tools/plan.py check <sprint-file> --warnings` prints them. A new or changed card has none.
 - Give the kind by the path: `src/**` is a unit test, `tests/e2e/` needs an engine, `tests/browser/` needs a browser.
