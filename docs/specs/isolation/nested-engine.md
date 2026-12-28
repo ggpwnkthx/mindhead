@@ -1,6 +1,6 @@
-# The nested engine
+# Nested engine
 
-Group: As-built
+Domain: Isolation
 Identifier: NST
 
 ## 1. Purpose
@@ -9,9 +9,9 @@ An agent can use containers to build software or to do tests. A separate engine 
 
 ## 2. Scope
 
-This specification includes the nested engine and its connection to the agent.
-For the common container settings and the startup audit, refer to `as-built/isolation.md`.
-For the destination rules, refer to `as-built/egress.md`.
+This specification covers the nested engine and its connection to the agent.
+For common container controls and the audit, see ISO-1 to ISO-40 of Containers.
+For destination rules, see EGR-12 to EGR-32 of Network access.
 
 ## 3. Terms
 
@@ -39,8 +39,98 @@ For the destination rules, refer to `as-built/egress.md`.
 | loopback address | The address of the local network interface in a network namespace. |
 | subordinate identifier | A user or group number for use in a user namespace. |
 | AppArmor and SELinux | Two access control systems of Linux. |
+| harness | The program that connects a model to its tools, for example Claude Code or Codex. |
+| mount | A file system at a path in a container. |
 
-## 4. Requirements
+## 4. Concepts
+
+### Service boundary
+
+The host engine starts a separate engine container for one workspace.
+Inside this container, `tini` starts a rootless service with the command `podman system service --time=0 tcp://127.0.0.1:2375`.
+The service stays available between requests.
+It controls nested containers without access to the socket of the host engine.
+
+The main container and the engine container share network interfaces and ports through one network namespace.
+Docker and Podman clients use their environment variables to reach the service on the shared loopback address.
+The supervisor checks the service from the main container before the second audit.
+
+The image builder prepares the initial files and their permissions before container creation.
+The nested engine interprets source paths for mounts in the engine container.
+The same code volume at the same path gives both containers access to the same files.
+The home volume of the agent stays separate.
+
+The service separates persistent data from temporary data.
+
+- `HOME=/storage/home` for the service account
+- `/storage/containers` for images and nested containers
+- `TMPDIR=/storage/tmp` for temporary files
+- `XDG_RUNTIME_DIR=/run/engine` for temporary service data
+
+The process limit of the engine container covers the service and its nested containers together.
+
+### User namespaces and file capabilities
+
+A user namespace translates user and group identifiers between a nested container and its parent.
+Root in a default nested container maps to the service account in the engine container.
+Other users and groups get subordinate identifiers.
+
+An outer user namespace limits the available numbers to its own map.
+The two ranges in NST-15 omit root and the service account.
+Without an outer user namespace, the numbers refer directly to host accounts.
+The high range in NST-16 reduces the risk of a conflict with a host account.
+
+A capability gives a process one type of privilege.
+The bounding set limits the capabilities that executable files can give a process.
+Two programs install the maps for a new namespace.
+
+- `newuidmap` uses `SETUID` to install the user map.
+- `newgidmap` uses `SETGID` to install the group map.
+
+The suffix `+ep` puts the file capability in the permitted and effective sets at execution.
+The flag `no-new-privileges` prevents this increase in privileges.
+The engine container omits the flag so the two programs can install the maps.
+The absence of `setuid` and `setgid` bits prevents identity changes through those bits.
+
+### Devices and access controls
+
+The device `/dev/net/tun` lets a process create a virtual network interface.
+The device `/dev/fuse` lets a process operate a file system in user space.
+
+The nested engine needs access to system paths to prepare mounts for nested containers.
+For example, hidden paths under `/proc` can prevent a new mount of the process file system.
+Docker and Podman use different options to expose paths that they normally hide.
+AppArmor and SELinux can restrict these operations independently of Linux capabilities.
+
+### System calls
+
+The kernel uses seccomp to filter requests from processes.
+The Mindhead engine profile starts with the rules of the Mindhead workspace profile.
+Both profiles return an error for calls without permission.
+Both permit ordinary file access and memory operations.
+Both permit local and internet sockets.
+
+On Linux `4.8` or later, both permit `ptrace` for process inspection.
+They also permit `process_vm_readv` and `process_vm_writev` on these kernels.
+
+The workspace profile restricts `clone` to flags with zero bits under mask `0x7e020000`.
+It returns error `38` for `clone3` and refuses the other calls in the table in NST-31.
+The engine profile removes these restrictions for four tasks.
+
+- Process creation and resource isolation in namespaces
+- Mount setup and selection of the root file system
+- Changes to the host name
+- Changes to the domain name
+
+The kernel still checks privileges in the applicable namespace.
+Both profiles refuse the operations below for these containers.
+
+- Kernel program control through `bpf` or key control through `keyctl`
+- Kernel module changes or system restarts
+- Clock changes or performance counters through `perf_event_open`
+- File system setup through `fsopen`, `fsconfig`, `fsmount` or `fspick`
+
+## 5. Requirements
 
 ### Service and access
 
@@ -61,11 +151,11 @@ For the destination rules, refer to `as-built/egress.md`.
 
 - **NST-13** The nested engine must map root in a default nested container to user `59000` in the engine container.
 - **NST-14** The engine image must use the same subordinate identifiers for users and groups.
-- **NST-15** If the engine of the host uses a user namespace, the controller must select subordinate identifiers `1–58999` and `59001–65535`.
-- **NST-16** If the engine of the host uses no user namespace, the controller must select 65536 subordinate identifiers from `2000000000`.
-- **NST-17** The image build must clear the `setuid` and `setgid` bits on regular files in the root file system.
-- **NST-18** The image build must give `newuidmap` only the file capability `cap_setuid+ep`.
-- **NST-19** The image build must give `newgidmap` only the file capability `cap_setgid+ep`.
+- **NST-15** If the host engine uses a user namespace, the controller must select subordinate identifiers `1–58999` and `59001–65535`.
+- **NST-16** If the host engine uses no user namespace, the controller must select 65536 subordinate identifiers from `2000000000`.
+- **NST-17** The image builder must clear the `setuid` and `setgid` bits on regular files in the root file system.
+- **NST-18** The image builder must give `newuidmap` only the file capability `cap_setuid+ep`.
+- **NST-19** The image builder must give `newgidmap` only the file capability `cap_setgid+ep`.
 - **NST-20** The controller must add only `SETUID` and `SETGID` to the empty bounding set of the engine container.
 - **NST-21** The controller must not set `no-new-privileges` for the engine container.
 - **NST-22** The controller must refuse all added capabilities other than `SETUID` and `SETGID` for the engine container.
@@ -81,12 +171,10 @@ For the destination rules, refer to `as-built/egress.md`.
 
 ### System calls
 
-- **NST-29** The controller must send `seccomp-engine.json` through stdin for the engine container.
-- **NST-30** The seccomp profile for the engine must have the default action `SCMP_ACT_ERRNO`.
-- **NST-31** The seccomp profile for the engine must add unconditional permission only for the 14 system calls in the table below.
-- **NST-32** The seccomp profile for the engine must block `bpf` and `keyctl` with the capabilities of the engine container.
-
-The table gives the system calls that the seccomp profile for the workspace does not permit unconditionally.
+- **NST-29** The controller must send the Mindhead engine profile through standard input for the engine container.
+- **NST-30** The Mindhead engine profile must have the default action `SCMP_ACT_ERRNO`.
+- **NST-31** The Mindhead engine profile must add unconditional permission only for the 14 system calls in the table.
+- **NST-32** The Mindhead engine profile must block `bpf` and `keyctl` with the capabilities of the engine container.
 
 | Function | System call |
 | --- | --- |
@@ -105,76 +193,63 @@ The table gives the system calls that the seccomp profile for the workspace does
 | Names | `sethostname` |
 | Names | `setdomainname` |
 
-## 5. Verification
+## 6. Verification
 
-| Requirement | Test |
-| --- | --- |
-| NST-1 | `tests/unit/spec.test.ts:20`, `tests/e2e/lifecycle.test.ts:183` |
-| NST-2 | `tests/e2e/lifecycle.test.ts:188` |
-| NST-3 | No test |
-| NST-4 | No test |
-| NST-5 | No test |
-| NST-6 | No test |
-| NST-7 | `tests/unit/spec.test.ts:23` |
-| NST-8 | No test |
-| NST-9 | `tests/e2e/lifecycle.test.ts:178`, `tests/e2e/lifecycle.test.ts:181` |
-| NST-10 | No test |
-| NST-11 | No test |
-| NST-12 | No test |
-| NST-13 | `tests/e2e/lifecycle.test.ts:183` |
-| NST-14 | No test |
-| NST-15 | No test |
-| NST-16 | No test |
-| NST-17 | No test |
-| NST-18 | No test |
-| NST-19 | No test |
-| NST-20 | `tests/unit/spec.test.ts:25` |
-| NST-21 | `tests/unit/spec.test.ts:26` |
-| NST-22 | `tests/unit/spec.test.ts:84` |
-| NST-23 | No test |
-| NST-24 | No test |
-| NST-25 | `tests/unit/spec.test.ts:27` |
-| NST-26 | `tests/unit/spec.test.ts:27` |
-| NST-27 | No test |
-| NST-28 | No test |
-| NST-29 | `tests/unit/spec.test.ts:18` |
-| NST-30 | `tests/unit/spec.test.ts:58` |
-| NST-31 | `tests/unit/spec.test.ts:56` |
-| NST-32 | `tests/unit/spec.test.ts:57` |
+### Service and storage
 
-## 6. Sources
+- **NST-1 to NST-5** Start a workspace with a nested engine.
+  Inspect both containers.
+  Expect a separate engine container with `59000:59000` and the same network namespace as the main container.
+  Expect `--time=0` and a service listener only at `127.0.0.1:2375`.
+  Check both variables in NST-5 in the main container.
+  Expect `tcp://127.0.0.1:2375` for each.
 
-| Requirement | Source |
-| --- | --- |
-| NST-1 | `src/core/workspaces.ts:576`, `src/core/workspaces.ts:580`, `images/engine.Containerfile:35`, `images/engine.sh:8` |
-| NST-2 | `src/core/workspaces.ts:592`, `src/engine/spec.ts:136` |
-| NST-3 | `images/engine.sh:8` |
-| NST-4 | `images/engine.sh:8` |
-| NST-5 | `src/core/workspaces.ts:551`, `src/engine/spec.ts:21` |
-| NST-6 | `src/core/workspaces.ts:468`, `src/core/workspaces.ts:599`, `src/core/workspaces.ts:600`, `src/core/workspaces.ts:601` |
-| NST-7 | `src/core/workspaces.ts:583`, `src/core/workspaces.ts:590`, `src/engine/spec.ts:151` |
-| NST-8 | `src/core/workspaces.ts:583`, `src/core/workspaces.ts:590` |
-| NST-9 | `src/core/workspaces.ts:555`, `src/core/workspaces.ts:586` |
-| NST-10 | `src/core/workspaces.ts:584` |
-| NST-11 | `images/engine.sh:3` |
-| NST-12 | `src/core/workspaces.ts:593` |
-| NST-13 | `images/engine.Containerfile:35`, `images/engine.sh:8` |
-| NST-14 | `images/engine.Containerfile:22`, `images/engine.Containerfile:23` |
-| NST-15 | `src/engine/images.ts:45`, `src/engine/images.ts:48`, `src/engine/images.ts:131` |
-| NST-16 | `src/engine/images.ts:45`, `src/engine/images.ts:48`, `src/engine/images.ts:131` |
-| NST-17 | `images/engine.Containerfile:26` |
-| NST-18 | `images/engine.Containerfile:27` |
-| NST-19 | `images/engine.Containerfile:28` |
-| NST-20 | `src/engine/spec.ts:66`, `src/engine/spec.ts:95`, `src/engine/spec.ts:96` |
-| NST-21 | `src/engine/spec.ts:123`, `src/engine/spec.ts:127` |
-| NST-22 | `src/engine/audit.ts:14`, `src/engine/audit.ts:34`, `src/engine/audit.ts:36` |
-| NST-23 | `src/engine/spec.ts:100`, `src/engine/spec.ts:101` |
-| NST-24 | `src/engine/audit.ts:57`, `src/engine/audit.ts:58` |
-| NST-25 | `src/engine/spec.ts:99` |
-| NST-26 | `src/engine/spec.ts:99` |
-| NST-27 | `src/engine/spec.ts:104` |
-| NST-28 | `src/engine/spec.ts:98` |
-| NST-29 | `src/engine/engine.ts:6`, `src/engine/spec.ts:97`, `src/engine/spec.ts:125` |
-| NST-30 | `images/seccomp-engine.json:2` |
-| NST-31 | `images/seccomp-engine.json:1240`, `images/seccomp-engine.json:1255` |
-| NST-32 | `images/seccomp-engine.json:2`, `images/seccomp-engine.json:1011`, `images/seccomp-engine.json:1218` |
+  Run `docker info` there.
+  Run `podman info` there.
+  Expect both clients to reach the service.
+- **NST-6** Delay the response to the supervisor during startup.
+  Expect no second audit until the supervisor confirms a response.
+- **NST-7 to NST-11** Inspect the mounts in two workspaces with nested engines.
+  Expect a distinct volume at `/storage` for each workspace.
+  Expect neither the host engine socket nor the home volume of the agent in either engine container.
+  Read `HOME` in each service process.
+  Expect `/storage/home`.
+  Create a file in `/workspace` in each main container.
+  Expect the same file at the same path in its engine container.
+- **NST-12** Start workspaces with limits of 512 and 4096 processes.
+  Expect engine container limits of 2048 and 4096 respectively.
+
+### Privileges and devices
+
+- **NST-13** Create a file as root in a default nested container on the code volume.
+  Read its owner in the engine container.
+  Expect user `59000`.
+- **NST-14 to NST-16** Build the image with and without a host engine user namespace.
+  Inspect the subordinate identifiers of the service account in each image.
+  Expect identical user and group ranges in each case.
+  Expect `1–58999` and `59001–65535` with the namespace and `2000000000–2000065535` without it.
+- **NST-17 to NST-19** Examine the permission bits of all regular files in the image.
+  Expect no `setuid` or `setgid` bits.
+  Read the file capabilities of both map programs with `getcap`.
+  Expect only `cap_setuid+ep` for `newuidmap` and only `cap_setgid+ep` for `newgidmap`.
+- **NST-20 to NST-24** Inspect a new engine container.
+  Expect only `SETUID` and `SETGID` in the bounding set and no `no-new-privileges` flag.
+  Expect only `/dev/net/tun` and `/dev/fuse` as host devices.
+
+  Add `SYS_ADMIN` to a copy of the report.
+  Submit it for audit.
+  Repeat with an extra host device instead.
+  Expect refusal each time.
+- **NST-25 to NST-28** Record the creation options on Docker and Podman with AppArmor active.
+  Expect `systempaths=unconfined` on Docker and `unmask=ALL` on Podman.
+  Expect `apparmor=unconfined` and `label=disable` on both.
+
+### System calls
+
+- **NST-29 to NST-32** Capture standard input at engine container creation.
+  Expect a seccomp profile with default action `SCMP_ACT_ERRNO`.
+  Compare its unconditional permissions with those of the workspace profile.
+  Expect exactly the 14 additional calls in NST-31.
+
+  Evaluate the rules for `bpf` and `keyctl` with only `SETUID` and `SETGID`.
+  Expect refusal for both calls.
