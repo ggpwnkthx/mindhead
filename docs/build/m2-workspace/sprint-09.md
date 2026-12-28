@@ -49,8 +49,8 @@ Expected: exit code 0; `true`; `0 requirements without a test`.
   - `writeOwnership` in `src/controller/store/ownership-record.ts`: `writeOwnership(place: OwnerPlace, owner: { controllerId: string; controllerName: string; changedAt: number }, expected: number | "absent"): Promise<Outcome<{ revision: number }, "changed">>`
   - `makeOwnerDirectory` in `src/testing/owner-directory.ts`: `makeOwnerDirectory(directory?: string): Promise<{ engine: HostEngine; directory: string; lose(when: "before" | "after"): void; remove(): Promise<void> }>`
 - Uses:
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
-  - `runHelper` in `src/controller/containers/helper-container.ts`: `runHelper(engine: HostEngine, ids: IdSource, job: { image: string; projectId: string; volumes: { name: string; at: string }[]; argv: string[]; stdin?: string | Uint8Array }): Promise<Outcome<{ exitCode: number; stdout: string }, "refused">>` (M2-S1-T09)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `runHelper` in `src/controller/containers/helper-container.ts`: `runHelper(engine: HostEngine, ids: IdSource, job: HelperJob): Promise<Outcome<ProgramResult, CreateReason>>` (M2-S1-T09)
   - `workspaceNames` in `src/controller/data-model/object-names.ts`: `workspaceNames(id: string): { main: string; network: string; gate: string; newGate: string; engine: string; codeVolume: string; homeVolume: string; engineVolume: string; ownerVolume: string }` (M2-S1-T08)
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget): Promise<LinkedWorkspace>` (M2-S6-T02)
   - `LinkedWorkspace` in `src/testing/linked-workspace.ts`: `type LinkedWorkspace = { workspaceId: string; main: string; engine: HostEngine; link: WorkspaceLink; exec(argv: string[]): Promise<{ exitCode: number; stdout: string; stderr: string }>; cleanup(): Promise<void> }` (M2-S6-T02)
@@ -101,6 +101,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `decideIdentity` in `src/controller/store/controller-identity.ts`: `decideIdentity(store: Found<string>, file: Outcome<Found<IdentityFile>>, newId: () => string): IdentityDecision`
   - `IdentityDecision` in `src/controller/store/controller-identity.ts`: `type IdentityDecision = { use: string; writeStore: boolean; writeFile: boolean } | { stop: "file_not_readable"; cause: string }`
   - `ownIdentity` in `src/controller/store/controller-identity.ts`: `ownIdentity(store: Store): { controllerId: string; controllerName: string }`
+  - `readIdentityFile` in `src/controller/store/controller-identity.ts`: `readIdentityFile(dirs: MindheadDirectories): Promise<Outcome<Found<IdentityFile>, "not_readable">>`
+  - `writeIdentityFile` in `src/controller/store/controller-identity.ts`: `writeIdentityFile(dirs: MindheadDirectories, identity: IdentityFile): Promise<Outcome<true, "not_writable">>`
 - Uses:
   - `newLongId` in `src/shared/records/identifiers.ts`: `newLongId(ids: IdSource): string` (M0-S3-T01)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock }): Promise<Outcome<Store, string>>` (M0-S2-T01)
@@ -112,9 +114,9 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Goal.** The controller has one identifier that stays the same after a restart and after the loss of the store.
 
 **Steps**
-1. In `controller-identity.ts`, export `IdentityFile` with a strict `zod` schema. Its path is `controllerFiles(dirs).controllerIdentity`. An absent file is `found: false`; a file that is not readable or not correct is a `failure`.
+1. In `controller-identity.ts`, export `IdentityFile` with a strict `zod` schema, `readIdentityFile` and `writeIdentityFile`. The path is `controllerFiles(dirs).controllerIdentity`. An absent file is `found: false`; a file that is not readable or not correct gives `not_readable`. The write uses `writePrivateFile`.
 2. Export the pure function `decideIdentity`. Only the store has a value: write the file. Only the file has one: write the store. The two agree: write nothing. None has one: `use` is `newId()`, and write the two. A `failure` of the file gives `stop`, never a new identifier. Two different values throw a `Bug` until M2-S9-T03.
-3. In `startController`, call it after `openStore` and before all other parts. `newId` is `newLongId(ids)` of `src/shared/records/identifiers.ts`. Write the store first, with the kind `controllerIdentity` and the key `["controller"]`, and then the file with `writePrivateFile`. `stateDirectory` is the real path. `machine` is the text `not_known` until M2-S9-T02b.
+3. In `startController`, call it after `openStore` and before all other parts. `newId` is `newLongId(ids)` of `src/shared/records/identifiers.ts`. Write the store first, with the kind `controllerIdentity` and the key `["controller"]`, and then the file with `writeIdentityFile`. `stateDirectory` is the real path. `machine` is the text `not_known` until M2-S9-T02b.
 4. A decision `stop` ends the start with `failure("identity", <message>)`. The message has the path of the file and the cause.
 5. Export `ownIdentity`. It reads the identifier from the store; an absent one is a `Bug`. The name is the host name of the machine from `node:os`, at most 100 characters (addition to the specification). The rest of the controller gets the identifier only from this function.
 
@@ -126,6 +128,7 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 | `STO-44: the file has the identifier of the store` | same | `controllerId` of the file is equal to that of the store, and the mode of the file is `0600`. |
 | `STO-45: a controller without its store keeps its identifier` | same | The test deletes `store.db` and its companions, and starts the controller. The new store has the old identifier. |
 | `STO-45: a file that is not readable stops the controller` | same | The file has the text `{`, and the store is absent. The start gives a `failure` whose message contains the path, and the file has the same bytes. |
+| `STO-44: a written identity file gives the same values` | same | `readIdentityFile` gives `found: false` for an absent file. After `writeIdentityFile`, it gives an equal `IdentityFile`. A file with one more field gives `not_readable`. |
 
 **Acceptance**
 
@@ -134,7 +137,7 @@ bun test src/controller/store/controller-identity.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `decideIdentity` has a test case for each of the four combinations and for the file that is not readable.
@@ -156,6 +159,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `IdentityFile` in `src/controller/store/controller-identity.ts`: `type IdentityFile = { controllerId: string; machine: string; stateDirectory: string }` (M2-S9-T02)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; agent?: AgentCommands }): Promise<Outcome<Controller, string>>` (M2-S7-T11)
   - `writePrivateFile` in `src/controller/data-model/private-file.ts`: `writePrivateFile(path: string, data: string | Uint8Array): Promise<Outcome<true, "not_writable">>` (M0-S3-T12)
+  - `openStore` in `src/controller/store/store.ts`: `openStore(options: StoreOptions): Promise<Outcome<Store, OpenRefusal>>` (M0-S2-T01b)
 
 **Goal.** The machine identifier is the same after each start on one machine, and different after a copy of the directories to a second machine.
 
@@ -211,10 +215,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ownIdentity` in `src/controller/store/controller-identity.ts`: `ownIdentity(store: Store): { controllerId: string; controllerName: string }` (M2-S9-T02)
   - `makeOwnerDirectory` in `src/testing/owner-directory.ts`: `makeOwnerDirectory(directory?: string): Promise<{ engine: HostEngine; directory: string; lose(when: "before" | "after"): void; remove(): Promise<void> }>` (M2-S9-T01)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(images: StartImages, agent: AgentCommands): StartStep[]` (M2-S7-T11)
-  - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, "bad_volume" | "refused">>` (M2-S1-T06)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: BenchEngine; directory: string; setSupervisor(s: SupervisorScript): void; received(): Promise<LinkCall[]>; addWorkspace(more?: Partial<WorkspaceRecord>): Promise<string>; read(id: string): WorkspaceRecord; stop(): Promise<void> }` (M2-S7-T01b)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `ensureVolume` in `src/controller/containers/volumes.ts`: `ensureVolume(engine: HostEngine, name: string, labels: Record<string, string>): Promise<Outcome<true, VolumeReason>>` (M2-S1-T06)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `createWorkspace` in `src/controller/lifecycle/create-workspace.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T02b)
+  - `createWorkspaceObjects` in `src/controller/containers/workspace-objects.ts`: `createWorkspaceObjects(engine: HostEngine, ids: IdSource, input: WorkspaceObjectsInput): Promise<Outcome<{ targets: AuditTarget[] }, ObjectReason>>` (M2-S3-T10b)
 
 **Goal.** The record of the owner is on the host before the main container of a new workspace is made.
 
@@ -289,7 +294,7 @@ bun test src/controller/store/controller-identity.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The check runs at each start, not only for a new store.
@@ -302,30 +307,31 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Depends on: M2-S9-T01
 - Implements: STO-35, STO-36
 - Read: docs/specs/controller/store.md section 4 "Ownership and recovery"; docs/specs/interfaces/link-messages.md section 4 "The start of a session"
-- Files: change `src/shared/link/catalog.ts`; create `src/supervisor/owner-gate.ts`; create `src/supervisor/owner-gate.test.ts`; change `src/supervisor/supervisor.ts`; change `src/testing/link-pair.ts`
+- Files: change `src/shared/link/catalog.ts`; change `src/shared/link/schemas.ts`; create `src/supervisor/owner-gate.ts`; create `src/supervisor/owner-gate.test.ts`; change `src/supervisor/supervisor.ts`; change `src/testing/link-pair.ts`
 - Gives:
   - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string | undefined): Promise<Outcome<true, "not_owner" | "no_record">>; owner(): Promise<Outcome<Found<OwnershipRecord>>> }`
   - `readOwnerFile` in `src/supervisor/owner-gate.ts`: `readOwnerFile(path: string): Promise<Outcome<Found<OwnershipRecord>>>`
   - `HelloRefused` in `src/shared/link/catalog.ts`: `type HelloRefused = { access: "none"; protocol: number; owner: { controllerId: string; controllerName: string } | null; ownerConnected: boolean }`
-  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { access: "owner"; protocol: number; instance: string; name?: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }`
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>>; ownerFile?: string }): Promise<Outcome<Supervisor>>`
+  - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { access?: "owner" } (and the fields of M2-S5-T02b)`
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>`
+  - `SupervisorDeps` in `src/supervisor/supervisor.ts`: `type SupervisorDeps = { ownerFile?: string } (and the fields of M2-S6-T05b)`
 - Uses:
   - `OwnershipRecord` in `src/shared/ownership.ts`: `type OwnershipRecord = { version: 1; controllerId: string; controllerName: string; revision: number; changedAt: number }` (M2-S9-T01)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { protocol: number; instance: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S5-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S6-T05b)
-  - `requestController` in `src/supervisor/supervisor.ts`: `requestController(method: string, params: unknown): Promise<Outcome<unknown>>` (M2-S5-T11)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { protocol: unknown; instance: string; revision: number; supports: string[]; needs: string[]; name?: unknown; kernel?: unknown; limits?: unknown; agent?: unknown; terminals?: unknown; ports?: unknown; engine?: unknown; tests?: unknown; repository?: unknown; prompted?: unknown }` (M2-S5-T02b)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `requestController` in `src/supervisor/supervisor.ts`: `requestController(supervisor: Supervisor, method: string, params: unknown): Promise<Outcome<unknown, RequestReason>>` (M2-S5-T05)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `LinkPair` in `src/testing/link-pair.ts`: `type LinkPair = { link: WorkspaceLink; supervisor: Supervisor; clock: TestClock; runDirectory: string; filter(change: (frame: Frame, to: "controller" | "supervisor") => Frame | undefined): void; breakLink(): void; stop(): Promise<void> }` (M2-S6-T01b)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `SupervisorDeps` in `src/supervisor/supervisor.ts`: `type SupervisorDeps = { recordPath?: string } (and the fields of M2-S5-T09b)` (M2-S6-T05b)
 
 **Goal.** The supervisor does work only for the owner and sends agent requests only to the owner.
 
 **Steps**
-1. In `catalog.ts`, add the optional parameter `controllerId` to `hello`. Its answer is `HelloAnswer` or `HelloRefused` (addition to the specification: the fields). An answer without `access` counts as `owner`, because the test supervisor has no gate.
+1. In `schemas.ts`, add the optional `access` to `HelloAnswer`. In `catalog.ts`, add the optional parameter `controllerId` to `hello`; its answer is `HelloAnswer` or `HelloRefused` (addition to the specification: the fields). An answer without `access` counts as `owner`, because the test supervisor has no gate.
 2. In `owner-gate.ts`, export `OwnerGate` and `readOwnerFile`, which reads the file with `ownershipSchema`. `check` reads the record at each call. An absent record gives `no_record`. A read with `failure` or `unknown`, and an absent `controllerId`, refuse too.
-3. In `supervisor.ts`, use the gate if `ownerFile` is there. The product gives it in M2-S9-T04b. For a controller that is not the owner, `hello` gives `HelloRefused`. `ownerConnected` tells if a link of the owner is open.
+3. In `supervisor.ts`, add `ownerFile` to `SupervisorDeps`, and use the gate if it is there. The product gives it in M2-S9-T04b. For a controller that is not the owner, `hello` gives `HelloRefused`. `ownerConnected` tells if a link of the owner is open.
 4. Put `check` into the one function that gives a request to its handler, before the search for the handler. A refusal is the error text `not_owner: <controller identifier of the owner>`, or `not_owner: not known`. `hello` and `ping` have no check. A link without access gets no event and no terminal data.
 5. `requestController` uses the newest link whose controller is the owner at that moment. Without one, it gives the same result as without a link.
 6. In `makeLinkPair`, `owner` writes the file and gives `ownerFile` to the supervisor. `connectAs` opens one more link with this identifier. Without `owner`, the pair stays as it is.
@@ -336,7 +342,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `STO-35: each request of a different controller is refused` | `src/supervisor/owner-gate.test.ts` | For each name of `LINK_CATALOG` with the sender `controller`, except `hello` and `ping`, a link of `connectAs("b")` gets an error that starts with `not_owner: `. The operation record has no new entry. |
 | `STO-35: a record that is absent or not readable refuses all` | same | The file is absent, has the text `{`, and has the mode `0000` in turn. A request of the owner gets `not_owner: not known` each time. |
-| `STO-36: an agent request goes only to the owner` | same | The link of `b` opened after that of the owner. A call of `requestController` arrives at the link of the owner, and 0 requests arrive at the other one. |
+| `STO-36: an agent request goes only to the owner` | same | The link of `b` opened after that of the owner. A call of `requestController(supervisor, "agent.status", {})` arrives at the link of the owner, and 0 requests arrive at the other one. |
 | `STO-35: hello gives a different controller no status` | same | The answer is equal to `{ access: "none", protocol, owner: { controllerId, controllerName }, ownerConnected: true }` and has no other field. |
 
 **Acceptance**
@@ -363,15 +369,15 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/transport/workspace-link.ts`; change `src/controller/lifecycle/workspace-links.ts`; change `src/controller/lifecycle/open-lifecycle.ts`; change `src/supervisor/main.ts`; change `src/testing/linked-workspace.ts`; create `src/controller/transport/not-owner.test.ts`
 - Gives:
   - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer; refused?: HelloRefused }`
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; get(workspaceId: string): Found<WorkspaceLink>; refusal(workspaceId: string): Found<HelloRefused>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }`
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)`
 - Uses:
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer>>; get(workspaceId: string): Found<WorkspaceLink>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S7-T01b)
-  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { access: "owner"; protocol: number; instance: string; name?: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S9-T04)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { onStatus(run: (workspaceId: string, status: LinkStatus) => void): () => void; onStateEvent(run: (workspaceId: string, name: string, changes: StateChanges) => void): () => void } (and the members of M2-S7-T01b)` (M2-S8-T10)
+  - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { access?: "owner" } (and the fields of M2-S5-T02b)` (M2-S9-T04)
   - `HelloRefused` in `src/shared/link/catalog.ts`: `type HelloRefused = { access: "none"; protocol: number; owner: { controllerId: string; controllerName: string } | null; ownerConnected: boolean }` (M2-S9-T04)
   - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer }` (M2-S5-T07)
   - `OWNER_FILE` in `src/shared/ownership.ts`: `const OWNER_FILE = "/mindhead/owner/owner.json"` (M2-S9-T01)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>>; ownerFile?: string }): Promise<Outcome<Supervisor>>` (M2-S9-T04)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `ownIdentity` in `src/controller/store/controller-identity.ts`: `ownIdentity(store: Store): { controllerId: string; controllerName: string }` (M2-S9-T02)
   - `openLifecycle` in `src/controller/lifecycle/open-lifecycle.ts`: `openLifecycle(controller: Controller, parts: LifecycleParts): LifecycleDeps` (M2-S7-T02c)
   - `writeOwnership` in `src/controller/store/ownership-record.ts`: `writeOwnership(place: OwnerPlace, owner: { controllerId: string; controllerName: string; changedAt: number }, expected: number | "absent"): Promise<Outcome<{ revision: number }, "changed">>` (M2-S9-T01)
@@ -412,7 +418,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Depends on: M2-S9-T02c, M2-S9-T04b
 - Implements: STO-33
 - Read: docs/specs/controller/store.md section 4 "Ownership and recovery"
-- Files: change `src/controller/lifecycle/control.ts`; create `src/controller/lifecycle/control.test.ts`; change `src/controller/lifecycle/reconcile.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/stop.ts`; change `src/controller/lifecycle/restart.ts`
+- Files: change `src/controller/lifecycle/control.ts`; change `src/controller/lifecycle/control.test.ts`; change `src/controller/lifecycle/reconcile.ts`; change `src/controller/lifecycle/start.ts`; change `src/controller/lifecycle/stop.ts`; change `src/controller/lifecycle/restart.ts`
 - Gives:
   - `checkControl` in `src/controller/lifecycle/control.ts`: `checkControl(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, "adopted" | "not_owner" | "no_record">>`
   - `runControlled` in `src/controller/lifecycle/control.ts`: `runControlled<T>(deps: LifecycleDeps, workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<Outcome<T, string>>): Promise<Outcome<T, string>>`
@@ -428,7 +434,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `restartWorkspace` in `src/controller/lifecycle/restart.ts`: `restartWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "running" }, string>>` (M2-S8-T02)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** The controller sends no command that changes a workspace of a different owner.
 
@@ -455,7 +461,7 @@ bun test src/controller/lifecycle/control.test.ts
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `grep -rn 'locks.run' src/controller/lifecycle` shows only `control.ts`, `marks.ts`, `reconcile.ts` and `start.ts` for `continueStart`, or fewer.
@@ -484,7 +490,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
   - `makeOwnerDirectory` in `src/testing/owner-directory.ts`: `makeOwnerDirectory(directory?: string): Promise<{ engine: HostEngine; directory: string; lose(when: "before" | "after"): void; remove(): Promise<void> }>` (M2-S9-T01)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** A command of a person makes this controller the owner, and of two controllers at the same time only one succeeds.
 
@@ -536,10 +542,10 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `TakeoverCommand` in `src/controller/store/takeover.ts`: `type TakeoverCommand = { operationId: string; workspaceId: string; by: "person"; expected: { controllerId: string; revision: number } | "absent" }` (M2-S9-T06)
   - `ownerPlace` in `src/controller/lifecycle/owner-place.ts`: `ownerPlace(deps: LifecycleDeps, workspaceId: string): Outcome<OwnerPlace, string>` (M2-S9-T02c)
   - `readOwnership` in `src/controller/store/ownership-record.ts`: `readOwnership(place: OwnerPlace): Promise<Outcome<Found<OwnershipRecord>>>` (M2-S9-T01)
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; get(workspaceId: string): Found<WorkspaceLink>; refusal(workspaceId: string): Found<HelloRefused>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S9-T04b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)` (M2-S9-T04b)
   - `readMain` in `src/controller/lifecycle/read-before-start.ts`: `readMain(engine: HostEngine, workspaceId: string): Promise<Outcome<{ state: "running" | "stopped" | "absent"; end?: MainEnd }>>` (M2-S7-T03)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** A person learns before the confirmation that the owner is connected, and a confirmed takeover then goes on.
 
@@ -584,7 +590,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `OwnerGate` in `src/supervisor/owner-gate.ts`: `class OwnerGate { constructor(readRecord: () => Promise<Outcome<Found<OwnershipRecord>>>); check(controllerId: string | undefined): Promise<Outcome<true, "not_owner" | "no_record">>; owner(): Promise<Outcome<Found<OwnershipRecord>>> }` (M2-S9-T04)
   - `readOwnerFile` in `src/supervisor/owner-gate.ts`: `readOwnerFile(path: string): Promise<Outcome<Found<OwnershipRecord>>>` (M2-S9-T04)
   - `HelloRefused` in `src/shared/link/catalog.ts`: `type HelloRefused = { access: "none"; protocol: number; owner: { controllerId: string; controllerName: string } | null; ownerConnected: boolean }` (M2-S9-T04)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>` (M2-S9-T04)
   - `OwnershipRecord` in `src/shared/ownership.ts`: `type OwnershipRecord = { version: 1; controllerId: string; controllerName: string; revision: number; changedAt: number }` (M2-S9-T01)
 
@@ -627,7 +633,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `WorkspaceLinks.onRefusal` in `src/controller/lifecycle/workspace-links.ts`: `onRefusal(run: (workspaceId: string, owner: { controllerId: string; controllerName: string } | null) => void): () => void`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
-  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; get(workspaceId: string): Found<WorkspaceLink>; refusal(workspaceId: string): Found<HelloRefused>; close(workspaceId: string): void; onEnd(run: (workspaceId: string, cause: string) => void): () => void }` (M2-S9-T04b)
+  - `WorkspaceLinks` in `src/controller/lifecycle/workspace-links.ts`: `class WorkspaceLinks { connect(workspaceId: string): Promise<Outcome<HelloAnswer, "not_owner">>; refusal(workspaceId: string): Found<HelloRefused> } (and the members of M2-S7-T01b and M2-S8-T10)` (M2-S9-T04b)
   - `OwnershipEvent` in `src/shared/link/catalog.ts`: `type OwnershipEvent = { owner: { controllerId: string; controllerName: string } | null }` (M2-S9-T08)
   - `updateWorkspace` in `src/controller/lifecycle/transitions.ts`: `updateWorkspace(store: Store, workspaceId: string, change: (old: WorkspaceRecord) => Omit<WorkspaceRecord, "state">): Promise<Outcome<true, "absent" | "not_saved">>` (M2-S7-T02)
   - `checkControl` in `src/controller/lifecycle/control.ts`: `checkControl(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, "adopted" | "not_owner" | "no_record">>` (M2-S9-T05)
@@ -637,7 +643,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: { known: true; text: string } | { known: false }; next: string; request: string; external?: string }): ErrorBody` (M0-S4-T06)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** The person of the earlier owner learns one time that the workspace is lost for this controller.
 
@@ -678,14 +684,14 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `nameHandlers` in `src/supervisor/workspace-name.ts`: `nameHandlers(file: string, record: OperationRecord): { handlers: LinkHandlers; name(): string | undefined }`
 - Uses:
   - `WorkspaceName` in `src/shared/records/identifiers.ts`: `const WorkspaceName: z.ZodType<string>` (M0-S3-T01)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
   - `OperationRecord` in `src/supervisor/operation-record.ts`: `type OperationRecord = { begin(id: string, method: string, params: unknown): Outcome<Seen, "different_data" | "bad_identifier" | "not_saved">; end(id: string, ended: Ended): Outcome<true, "not_saved">; close(): void }` (M2-S6-T04)
   - `runRecordedChange` in `src/supervisor/run-recorded-change.ts`: `runRecordedChange(record: OperationRecord, request: { op: string; method: string; params: unknown }, examine: () => Promise<Outcome<Found<unknown>>>, act: () => Promise<Outcome<unknown>>): Promise<Outcome<ChangeAnswer>>` (M2-S6-T05)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>>; ownerFile?: string }): Promise<Outcome<Supervisor>>` (M2-S9-T04)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number; owner?: OwnershipRecord }): Promise<LinkPair & { ownerFile: string; connectAs(controllerId: string): Promise<Outcome<WorkspaceLink>> }>` (M2-S9-T04)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
-  - `HelloAnswer` in `src/shared/link/catalog.ts`: `type HelloAnswer = { access: "owner"; protocol: number; instance: string; name?: string; supports: string[]; needs: string[]; terminals: TerminalDetails[]; repository: "complete" | "not_complete" | "not_known"; prompted: boolean | "not_known" }` (M2-S9-T04)
+  - `HelloAnswer` in `src/shared/link/schemas.ts`: `type HelloAnswer = { access?: "owner" } (and the fields of M2-S5-T02b)` (M2-S9-T04)
 
 **Goal.** A controller without its records can read the present name of a workspace from the supervisor.
 
@@ -739,7 +745,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
   - `takeOver` in `src/controller/store/takeover.ts`: `takeOver(deps: LifecycleDeps, command: TakeoverCommand): Promise<Outcome<{ earlierOwner: string | null }, "owner_changed" | "not_adopted" | "no_workspace">>` (M2-S9-T06)
   - `firstContact` in `src/controller/lifecycle/after-takeover.ts`: `firstContact(deps: LifecycleDeps, workspaceId: string, hello: HelloAnswer, name?: string): Promise<Outcome<{ agent: "running" | "none" }, string>>` (M2-S8-T09)
   - `makeError` in `src/shared/errors/error-message.ts`: `makeError(input: { code: ErrorCode; outcome: "failure" | "not known"; what: string; cause: { known: true; text: string } | { known: false }; next: string; request: string; external?: string }): ErrorBody` (M0-S4-T06)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** A controller without its records gets a usable workspace and project after the takeover, with no permission that the host data gives.
 
@@ -796,7 +802,7 @@ Expected: `4 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
   - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[], continueRemoval: ContinueRemoval): Promise<void>` (M2-S8-T05)
   - `stopWorkspace` in `src/controller/lifecycle/stop.ts`: `stopWorkspace(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<{ state: "stopped" }, string>>` (M2-S8-T01)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** A workspace without an ownership record gets this controller as its owner only if the controller made the record itself.
 
@@ -842,6 +848,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `WorkspaceView` in `src/controller/lifecycle/workspace-view.ts`: `type WorkspaceView = { workspaceId: string; name: string; hostId: string; projectId: string; shown: ShownState; explanation: string | null; mainEnd: MainEnd | null; owner: Outcome<{ controllerId: string; controllerName: string } | null>; own: boolean }`
   - `OwnerReadings` in `src/controller/lifecycle/workspace-view.ts`: `class OwnerReadings { read(deps: LifecycleDeps, workspaceId: string): Promise<void>; get(workspaceId: string): Outcome<{ controllerId: string; controllerName: string } | null> }`
   - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>, owners: OwnerReadings): WorkspaceView[]`
+  - `ownerReadingsOf` in `src/controller/lifecycle/workspace-view.ts`: `ownerReadingsOf(deps: LifecycleDeps): OwnerReadings`
 - Uses:
   - `WorkspaceView` in `src/controller/lifecycle/workspace-view.ts`: `type WorkspaceView = { workspaceId: string; name: string; hostId: string; projectId: string; shown: ShownState; explanation: string | null; mainEnd: MainEnd | null }` (M2-S7-T14)
   - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>): WorkspaceView[]` (M2-S7-T14)
@@ -852,13 +859,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `connectLifecycle` in `src/controller/lifecycle/host-events.ts`: `connectLifecycle(deps: LifecycleDeps, continueRemoval?: ContinueRemoval): { reconcile: ReconcileHost; settled(): Promise<void>; stop(): void }` (M2-S8-T05)
   - `adoptWorkspaces` in `src/controller/lifecycle/adoption.ts`: `adoptWorkspaces(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[]): Promise<void>` (M2-S8-T08)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** The data for each client has the name, the host and the owner of each workspace that this controller does not own.
 
 **Steps**
 1. In `workspace-view.ts`, export `OwnerReadings`. `read` calls `readOwnership` and keeps the answer in memory. `found: false` is kept as `success(null)`. `get` without a reading gives `unknown("no_answer", "The owner was not read since the start.")`.
-2. `reconcile` of `connectLifecycle` calls `read` for each adopted workspace of the host, after `adoptWorkspaces`.
+2. Export `ownerReadingsOf`. It gives the one `OwnerReadings` of this `LifecycleDeps` and makes it at the first call. `reconcile` of `connectLifecycle` calls its `read` for each adopted workspace of the host, after `adoptWorkspaces`. A caller of `readWorkspaceViews` gets the third argument from this function.
 3. Add `owner` and `own` to `WorkspaceView`. For an adopted workspace, `owner` is that of `OwnerReadings`. For another one, it is the own identity. `own` is `true` only if `owner` names the own identifier. An adopted workspace with `own: true` still needs a takeover.
 4. A `failure` or an `unknown` stays so in the view, with its cause. It never becomes `null` and never the own identifier.
 
@@ -869,6 +876,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 | `STO-34: a workspace of a different owner has its name, host and owner` | `src/controller/lifecycle/workspace-view.test.ts` | A bench without records adopts a workspace of a second identity. The view has the name, the host identifier and `owner` with the two values of this identity, and `own` is `false`. |
 | `STO-34: an owner that is not known is shown as not known` | same | With `no_answer`, `owner` has the kind `unknown` and a cause that is not empty. |
 | `STO-34: no ownership record is a fact` | same | With `absent`, `owner` is `success(null)`. |
+| `STO-34: the views use the readings of the reconciliation` | same | After `reconcile` and `settled()` with an adopted workspace, `ownerReadingsOf(deps).get(id)` gives the owner without a further engine command. Two calls with one `deps` give the same object, and a second bench gets its own one, whose `get` gives `unknown`. |
 
 **Acceptance**
 
@@ -877,7 +885,7 @@ bun test src/controller/lifecycle/workspace-view.test.ts
 bun run check
 ```
 
-Expected: `5 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The view has no default for the owner.
@@ -902,13 +910,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `takeOver` in `src/controller/store/takeover.ts`: `takeOver(deps: LifecycleDeps, command: TakeoverCommand): Promise<Outcome<{ earlierOwner: string | null }, "owner_changed" | "not_adopted" | "no_workspace">>` (M2-S9-T06)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
 
 **Goal.** One command of a person takes over each workspace of an owner on all hosts, with one result for each of them.
 
 **Steps**
 1. In `takeover-all.ts`, export `planTakeoverAll`. It takes each adopted workspace of `views` whose `owner` is `controllerId`, also the own identifier, and calls `planTakeover` for it.
-2. `notKnown` has one entry for each host of the store that is not online, one for each workspace whose `owner` is `unknown`, and one for each plan that is not a `success`. The answer never says that such a host has no workspace.
+2. The second list of the result has one entry for each host of the store that is not online, one for each workspace whose `owner` is `unknown`, and one for each plan that is not a `success`. The answer never says that such a host has no workspace.
 3. Export `takeOverAll`. It has one entry for each plan, in the same sequence, and calls `takeOver` with a new operation identifier and `expected` of the plan. Run at most 4 takeovers at the same time (addition to the specification). A `failure` or an `unknown` of one does not stop the others (STO-53).
 4. A repeat of the command after an interruption makes new plans. A workspace that this controller already controls is not in them.
 
@@ -954,7 +962,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `takeOverAll` in `src/controller/store/takeover-all.ts`: `takeOverAll(deps: LifecycleDeps, plans: readonly TakeoverPlan[]): Promise<{ workspaceId: string; result: Outcome<{ earlierOwner: string | null }, string> }[]>` (M2-S9-T12)
   - `readWorkspaceViews` in `src/controller/lifecycle/workspace-view.ts`: `readWorkspaceViews(deps: LifecycleDeps, lists: ReadonlyMap<string, { containers: Known<ContainerData[]>; lastAnswerAt: number | null }>, owners: OwnerReadings): WorkspaceView[]` (M2-S9-T11)
   - `setBenchOwner` in `src/testing/lifecycle-bench.ts`: `setBenchOwner(bench: LifecycleBench, workspaceId: string, owner: { controllerId: string; controllerName: string } | "absent" | "no_answer"): Promise<void>` (M2-S9-T02c)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { directory?: string; steps?: readonly StartStep[] }): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `takeOver` in `src/controller/store/takeover.ts`: `takeOver(deps: LifecycleDeps, command: TakeoverCommand): Promise<Outcome<{ earlierOwner: string | null }, "owner_changed" | "not_adopted" | "no_workspace">>` (M2-S9-T06)
   - `openE2eTarget` in `src/testing/e2e-target.ts`: `openE2eTarget(name: string): Promise<E2eTarget>` (M1-S1-T12)
 

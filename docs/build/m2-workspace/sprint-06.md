@@ -105,10 +105,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }` (M2-S6-T01)
   - `Frame` in `src/shared/link/frames.ts`: `type Frame = { kind: 0 | 1 | 2 | 3 | 4 | 5; channel: number; payload: Uint8Array }` (M2-S5-T01)
   - `encodeFrame` in `src/shared/link/frames.ts`: `encodeFrame(frame: Frame): Outcome<Uint8Array, "too_large">` (M2-S5-T01)
-  - `Supervisor` in `src/supervisor/supervisor.ts`: `type Supervisor = { requestController(method: string, params: unknown): Promise<Outcome<unknown>>; stop(): Promise<void> }` (M2-S5-T05)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
-  - `ByteProcess` in `src/controller/containers/host-engine.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(f: (bytes: Uint8Array) => void): void; onEnd(f: (cause: string) => void): void; kill(): void }` (M2-S5-T07)
+  - `Supervisor` in `src/supervisor/supervisor.ts`: `type Supervisor = { instance: string; session(): LinkSession | undefined; stop(): Promise<void> }` (M2-S5-T05)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `ByteProcess` in `src/controller/transport/host-command.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(run: (bytes: Uint8Array) => void): void; onEnd(run: (cause: string) => void): void; kill(): void }` (M2-S5-T06b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `SequenceIdSource` in `src/testing/test-clock.ts`: `class SequenceIdSource implements IdSource` (M0-S1-T08)
 
@@ -161,10 +161,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
   - `ForwardChannel` in `src/shared/forward-channel.ts`: `interface ForwardChannel { readonly channel: number; fromSocket(data: Uint8Array): void; socketEnded(): void; socketBroke(): void; isClosed(): boolean }` (M2-S6-T01)
   - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }` (M2-S6-T01)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `supervisorHandlers` in `src/controller/transport/supervisor-requests.ts`: `supervisorHandlers(workspaceId: string, handle: SupervisorRequestHandler): LinkHandlers` (M2-S5-T11)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -217,18 +217,19 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `startTestWorkspace` in `src/testing/workspace-target.ts`: `startTestWorkspace(target: E2eTarget, change?: { remove?: string[]; add?: string[] }): Promise<Outcome<TestWorkspace, StartupReason>>` (M2-S2-T09)
-  - `TestWorkspace` in `src/testing/workspace-target.ts`: `type TestWorkspace = { engine: HostEngine; name: string; workspaceId: string; link: WorkspaceLink; exec(argv: string[], user?: string): Promise<{ exitCode: number; stdout: string; stderr: string }>; cleanup(): Promise<void> }` (M2-S5-T14)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts: EngineFacts; read(args: string[]): Promise<Outcome<EngineOutput>>; change(args: string[], stdin?: string | Uint8Array): Promise<Outcome<EngineOutput>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>>> }` (M2-S1-T01)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `startTestWorkspace` in `src/testing/workspace-target.ts`: `startTestWorkspace(target: E2eTarget, change?: TestChange, afterCreate?: (workspace: TestWorkspace) => Promise<void>): Promise<StartedWorkspace>` (M2-S2-T08)
+  - `TestWorkspace` in `src/testing/workspace-target.ts`: `type TestWorkspace = { engine: HostEngine; id: string; name: string; images: { workspace: string; helper: string }; targets: AuditTarget[]; exec(argv: string[], user?: string): Promise<ProgramResult>; replace(): Promise<void>; cleanup(): Promise<void> }` (M2-S3-T10b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01c)
   - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
+  - `StartedWorkspace` in `src/testing/workspace-target.ts`: `type StartedWorkspace = { result: Outcome<true, string>; stages: string[]; audits: AuditResult[]; workspace: TestWorkspace; link: WorkspaceLink }` (M2-S5-T14)
 
 **Goal.** The end-to-end tests of this sprint have a workspace with an open link, and a forwarded connection reaches a server in it.
 
 **Steps**
-1. In `linked-workspace.ts`, export `makeLinkedWorkspace`. It calls `startTestWorkspace(target)`. A `failure` or an `unknown` throws an error with its message, and thus ends the test. The fields of the result come from the `TestWorkspace`; `main` is its `name`.
-2. `cleanup()` closes the link and calls `cleanup()` of the `TestWorkspace`. The test calls it in `afterAll`, thus also after a failed test.
+1. In `linked-workspace.ts`, export `makeLinkedWorkspace`. It calls `startTestWorkspace(target)`, which gives a `StartedWorkspace`. If its `result` is not `success`, call `cleanup()` of its `workspace` and throw an error with the message. `link` comes from the `StartedWorkspace`. `engine` and `exec` come from its `workspace`; `workspaceId` is the `id` and `main` the `name` of it.
+2. `cleanup()` calls `cleanup()` of the `TestWorkspace`, which closes the link first. The test calls it in `afterAll`, thus also after a failed test.
 3. In `forwards.test.ts`, use `forEachTarget("forwards", ...)`. Start the server with `exec(["sh", "-c", "cd /workspace && python3 -m http.server 8000 >/dev/null 2>&1 &"])`.
 4. For the client, use a `ForwardSocket` that keeps the received bytes. Call `openForward(link, 8000, socket)`, send `GET / HTTP/1.0` with two line ends, and wait for `end` of the socket. If the port refuses, open again each 200 ms for at most 20 seconds.
 
@@ -263,6 +264,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); setConfirms(on: boolean): void; reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }`
   - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }`
+  - `ForwardBudget` in `src/shared/forward-budget.ts`: `class ForwardBudget { open(channel: number): void; close(channel: number): void; queued(channel: number, bytes: number): void; mayTake(channel: number): number; sent(channel: number, bytes: number): void; confirmed(channel: number, bytes: number): boolean }`
 - Uses:
   - `Frame` in `src/shared/link/frames.ts`: `type Frame = { kind: 0 | 1 | 2 | 3 | 4 | 5; channel: number; payload: Uint8Array }` (M2-S5-T01)
   - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T01)
@@ -319,18 +321,19 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Uses:
   - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); setConfirms(on: boolean): void; reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }` (M2-S6-T03)
   - `ForwardSocket` in `src/shared/forward-channel.ts`: `interface ForwardSocket { write(data: Uint8Array): boolean; waiting?(): number; onDrain?(run: () => void): void; end(): void; reset(): void; pause(): void; resume(): void }` (M2-S6-T03)
-  - `LINK_FUNCTIONS` in `src/shared/link/functions.ts`: `const LINK_FUNCTIONS: readonly ["tcp.confirm", "devices", "engine.details", "file.version"]` (M2-S5-T09)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `openForward` in `src/controller/transport/forward.ts`: `openForward(link: WorkspaceLink, port: number, socket: ForwardSocket): Promise<Outcome<ForwardChannel, "refused">>` (M2-S6-T01c)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `makeLinkedWorkspace` in `src/testing/linked-workspace.ts`: `makeLinkedWorkspace(target: E2eTarget): Promise<LinkedWorkspace>` (M2-S6-T02)
+  - `CONTROLLER_FUNCTIONS` in `src/controller/transport/workspace-link.ts`: `const CONTROLLER_FUNCTIONS: FunctionLists` (M2-S5-T09b)
+  - `SUPERVISOR_FUNCTIONS` in `src/supervisor/supervisor.ts`: `const SUPERVISOR_FUNCTIONS: { supports: readonly string[]; needs: readonly string[] }` (M2-S5-T09b)
 
 **Goal.** The two ends confirm the bytes that they wrote, and a supervisor without this function can still forward a connection.
 
 **Steps**
-1. Add `"tcp.confirm"` of `LINK_FUNCTIONS` to the list `supports` that the controller sends in `hello` (`workspace-link.ts`) and to the list of the supervisor (`supervisor.ts`).
+1. Add `"tcp.confirm"` to the list `supports` of `CONTROLLER_FUNCTIONS` in `workspace-link.ts` and of `SUPERVISOR_FUNCTIONS` in `supervisor.ts`. The two lists go out with `hello`.
 2. After the exchange of `hello`, each end calls `setConfirms(true)` of its `ForwardTable` if the list `supports` of the other end contains `tcp.confirm`, and `setConfirms(false)` if not.
 3. In `src/supervisor/forward.ts`, let the `ForwardSocket` give `waiting()` from `writableLength` of the socket and `onDrain` from its event `drain`.
 
@@ -428,9 +431,9 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `OperationRecord` in `src/supervisor/operation-record.ts`: `type OperationRecord = { begin(id: string, method: string, params: unknown): Outcome<Seen, "different_data" | "bad_identifier" | "not_saved">; end(id: string, ended: Ended): Outcome<true, "not_saved">; close(): void }` (M2-S6-T04)
   - `Ended` in `src/supervisor/operation-record.ts`: `type Ended = { ok: true; result: unknown } | { ok: false; message: string }` (M2-S6-T04)
   - `openOperationRecord` in `src/supervisor/operation-record.ts`: `openOperationRecord(path: string, clock: Clock): Outcome<OperationRecord, "not_readable">` (M2-S6-T04)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -480,28 +483,29 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: LNK-17, LNK-18
 - Read: docs/specs/interfaces/link-messages.md section 4 table "Terminals"
-- Files: change `src/shared/link/catalog.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/supervisor.ts`; create `src/supervisor/terminal-changes.test.ts`; change `src/testing/link-pair.ts`; change `tests/e2e/link.test.ts`; change `scripts/dev/demo-m2-s5.ts`
+- Files: change `src/shared/link/catalog.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/main.ts`; create `src/supervisor/terminal-changes.test.ts`; change `src/testing/link-pair.ts`; change `tests/e2e/link.test.ts`
 - Gives:
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>`
+  - `SupervisorDeps` in `src/supervisor/supervisor.ts`: `type SupervisorDeps = { recordPath?: string } (and the fields of M2-S5-T09b)`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `changeAnswerSchema` in `src/shared/link/change-answer.ts`: `const changeAnswerSchema: z.ZodType<ChangeAnswer>` (M2-S6-T04)
   - `openOperationRecord` in `src/supervisor/operation-record.ts`: `openOperationRecord(path: string, clock: Clock): Outcome<OperationRecord, "not_readable">` (M2-S6-T04)
   - `runRecordedChange` in `src/supervisor/run-recorded-change.ts`: `runRecordedChange(record: OperationRecord, request: { op: string; method: string; params: unknown }, examine: () => Promise<Outcome<Found<unknown>>>, act: () => Promise<Outcome<unknown>>): Promise<Outcome<ChangeAnswer>>` (M2-S6-T05)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Outcome<unknown>; attach(params: unknown): Outcome<unknown>; detach(params: unknown): Outcome<unknown>; resize(params: unknown): Outcome<unknown>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Outcome<unknown> }` (M2-S5-T12)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals implements SupervisorPart { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void> }` (M2-S5-T12)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `SupervisorDeps` in `src/supervisor/supervisor.ts`: `type SupervisorDeps = { runDirectory: string; clock: Clock; ids: IdSource; parts: SupervisorPart[]; catalog?: Record<string, LinkCatalogEntry>; functions?: { supports: readonly string[]; needs: readonly string[] } }` (M2-S5-T09b)
 
 **Goal.** A lost answer to `term.open` or `term.close` can be followed by the same request, and only one program starts or ends.
 
 **Steps**
 1. In `catalog.ts`, add the field `op` (32 hexadecimal digits) to the parameters of `term.open` and `term.close`. The answer of the two is `changeAnswerSchema`.
-2. In `supervisor.ts`, add `recordPath` to the parameter of `startSupervisor` and open the record with `openOperationRecord`. The word `supervisor` gives the path `/home/agent/.mindhead/operations.db`. A record that is not readable ends the start with `failure`. `makeLinkPair` gives a path in its temporary directory.
+2. In `supervisor.ts`, add the optional `recordPath` to `SupervisorDeps`, and let `startSupervisor` open the record with `openOperationRecord`. The default is `operations.db` in `runDirectory`. `main.ts` gives "/home/agent/.mindhead/operations.db". A record that is not readable ends the start with the `failure` `not_readable`. `makeLinkPair` gives a path in its temporary directory.
 3. In `terminals.ts`, keep the operation identifier of the `term.open` with each terminal, and the exit of each terminal that ended.
 4. Let the handlers of `term.open` and `term.close` go through `runRecordedChange`. `examine` of `term.open` finds the terminal with this operation identifier. `examine` of `term.close` gives `found` only if the terminal has a recorded exit.
-5. In `link.test.ts` and `demo-m2-s5.ts`, send `term.open` and `term.close` with `requestChange` and an identifier of `newOperationId`.
+5. In `link.test.ts`, send `term.open` and `term.close` with `requestChange` and an identifier of `newOperationId`.
 
 **Tests**
 
@@ -530,22 +534,23 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M2-S6-T01c, M2-S6-T03, M2-S6-T05b
 - Implements: LNK-20
 - Read: docs/specs/interfaces/link-messages.md section 4 table 1 and table "Terminals"
-- Files: change `src/shared/link/catalog.ts`; create `src/supervisor/session-guard.ts`; create `src/supervisor/session-guard.test.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/supervisor.ts`
+- Files: change `src/shared/link/schemas.ts`; create `src/supervisor/session-guard.ts`; create `src/supervisor/session-guard.test.ts`; change `src/supervisor/terminals.ts`; change `src/supervisor/supervisor.ts`
 - Gives:
   - `SessionGuard` in `src/supervisor/session-guard.ts`: `class SessionGuard { attach(terminal: string, generation: number, channel: number): Outcome<true, SessionRefusal>; detach(terminal: string, generation: number): Outcome<true, SessionRefusal>; check(terminal: string, generation: number): Outcome<true, SessionRefusal> }`
+  - `TerminalDetails` in `src/shared/link/schemas.ts`: `type TerminalDetails = { terminal: string; generation: number; cols: number; rows: number; state: "running" | "ended"; exitCode: number | null }`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Outcome<unknown>; attach(params: unknown): Outcome<unknown>; detach(params: unknown): Outcome<unknown>; resize(params: unknown): Outcome<unknown>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Outcome<unknown> }` (M2-S5-T12)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals implements SupervisorPart { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void> }` (M2-S5-T12)
   - `ForwardTable` in `src/shared/forward-channel.ts`: `class ForwardTable { constructor(send: (frame: Frame) => void); setConfirms(on: boolean): void; reserve(channel: number): Outcome<true, "in_use">; release(channel: number): void; open(channel: number, socket: ForwardSocket): ForwardChannel; receive(frame: Frame): void; closeAll(): void }` (M2-S6-T03)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `TerminalDetails` in `src/shared/link/schemas.ts`: `type TerminalDetails = { terminal: string; cols: number; rows: number; state: "running" | "ended"; exitCode: number | null }` (M2-S5-T02b)
 
 **Goal.** A request for an earlier terminal with the same name has no effect on the present one.
 
 **Steps**
 1. Give each terminal a generation in `terminals.ts`: a whole number that starts at 1 for each terminal identifier and increases by 1 for each new terminal with this identifier (addition to the specification: the name of the field).
-2. In `catalog.ts`, add `generation` to the answer of `term.open`, to each terminal in the answer of `hello` and in the event `terminals`, and as a mandatory parameter to `term.attach`, `term.detach` and `term.resize`.
+2. In `schemas.ts`, add `generation` to `TerminalDetails`: thus it is in the result of `term.open`, in the answer of `hello` and in the event `terminals`. Add it also as a mandatory parameter to `term.attach`, `term.detach` and `term.resize`.
 3. In `session-guard.ts`, export `SessionGuard`, one for each link, with `type SessionRefusal = "old_generation" | "already_attached" | "absent"`. Its constructor takes a function that gives the present generation of a terminal as `Found<number>`.
 4. `attach` of a terminal that this link has attached gives `already_attached`. `detach` removes the entry. A generation that is not the present one gives `old_generation`, and a terminal that is not in the list gives `absent`.
 5. Let `term.attach`, `term.detach` and `term.resize` call the guard before their work. A failure becomes an error response with the text `<reason>: <terminal>`, and nothing changes. The end of a link removes its guard.
@@ -583,28 +588,29 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: nothing more
 - Files: change `src/controller/transport/terminal-clients.ts`; change `src/controller/transport/terminal-clients.test.ts`; change `tests/e2e/link.test.ts`; change `scripts/dev/demo-m2-s5.ts`
 - Gives:
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<() => void>>; linkClosed(): void }`
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<TerminalConnection, string>> } (and the members of M2-S5-T10b and M2-S5-T12b)`
 - Uses:
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<() => void>>; linkClosed(): void }` (M2-S5-T12)
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }` (M2-S5-T10)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: string, client: TerminalClient): Promise<Outcome<TerminalConnection, string>>; onData(frame: Frame): void } (and the members of M2-S5-T10b)` (M2-S5-T12b)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }` (M2-S5-T10b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `TerminalConnection` in `src/controller/transport/terminal-clients.ts`: `type TerminalConnection = { input(bytes: Uint8Array): void; detach(): Promise<void> }` (M2-S5-T12b)
 
 **Goal.** Each session request of the controller names the terminal that the client saw.
 
 **Steps**
-1. In `terminal-clients.ts`, change the second parameter of `attach` to `{ id, generation }`. Send `generation` with `term.attach`, and with `term.detach` when the client goes away.
+1. In `terminal-clients.ts`, change the second parameter of `attach` to `{ id, generation }`. Send `generation` with `term.attach`, and with the `term.detach` of `detach()` of the `TerminalConnection`.
 2. A `term.attach` with an error response gives `failure("refused", <error text>)`, and `onScreen` is not called. An unanswered one gives its `unknown`.
-3. In `link.test.ts` and `demo-m2-s5.ts`, take the generation from the answer of `term.open` and give it to `attach`.
+3. In `link.test.ts` and `demo-m2-s5.ts`, take the generation from the answer of `term.open` and give it to `attach`. In `demo-m2-s5.ts`, send `term.open` with `requestChange` and an identifier of `newOperationId`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `LNK-20: a client of an old terminal gets no screen of the new one` | `src/controller/transport/terminal-clients.test.ts` | Over `makeLinkPair()`, `shell-1` closes and opens again. `attach` with the generation 1 gives `failure` with a message that contains `old_generation`, and `onScreen` was called 0 times. With the generation 2, it was called 1 time. |
-| `LNK-20: a client that goes away detaches its own terminal` | same | The function that `attach` gave sends `term.detach` with the generation of `attach`. The filter of the pair sees the two equal values. |
+| `LNK-20: a client that goes away detaches its own terminal` | same | `detach()` of the connection that `attach` gave sends `term.detach` with the generation of `attach`. The filter of the pair sees the two equal values. |
 
 **Acceptance**
 
@@ -613,7 +619,7 @@ bun test src/controller/transport/terminal-clients.test.ts
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; exit code 0.
+Expected: `5 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No call of `term.attach` or `term.detach` in `src/controller/` lacks `generation`.
@@ -630,13 +636,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `InputResult` in `src/shared/link/catalog.ts`: `type InputResult = { written: "all" | "part" | "none"; submitted: boolean }`
   - `InputTarget` in `src/supervisor/terminal-input.ts`: `interface InputTarget { write(data: string): Outcome<true, "closed">; isRunning(): boolean }`
   - `typeInput` in `src/supervisor/terminal-input.ts`: `typeInput(terminal: InputTarget, text: string, submit: boolean): Promise<InputResult>`
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { input(id: string): Found<InputTarget> } (and the members of M2-S5-T12)`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `SessionGuard` in `src/supervisor/session-guard.ts`: `class SessionGuard { attach(terminal: string, generation: number, channel: number): Outcome<true, SessionRefusal>; detach(terminal: string, generation: number): Outcome<true, SessionRefusal>; check(terminal: string, generation: number): Outcome<true, SessionRefusal> }` (M2-S6-T06)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Outcome<unknown>; attach(params: unknown): Outcome<unknown>; detach(params: unknown): Outcome<unknown>; resize(params: unknown): Outcome<unknown>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Outcome<unknown> }` (M2-S5-T12)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals implements SupervisorPart { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void> }` (M2-S5-T12)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `notReady` in `src/shared/link/catalog.ts`: `const notReady: z.ZodType` (M2-S5-T02)
 
 **Goal.** The supervisor tells how much of an input went into a terminal.
 
@@ -681,8 +689,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `typeIntoTerminal` in `src/controller/transport/terminal-input.ts`: `typeIntoTerminal(link: WorkspaceLink, input: { terminal: string; generation: number; text: string; submit: boolean }): Promise<Outcome<InputResult, "refused">>`
 - Uses:
   - `InputResult` in `src/shared/link/catalog.ts`: `type InputResult = { written: "all" | "part" | "none"; submitted: boolean }` (M2-S6-T07)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -719,27 +727,30 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Depends on: M2-S6-T05b
 - Implements: LNK-23
 - Read: docs/specs/interfaces/link-messages.md section 4 "Events with a revision" and "The start of a session"
-- Files: create `src/shared/link/state-event.ts`; change `src/shared/link/catalog.ts`; create `src/supervisor/state-events.ts`; create `src/supervisor/state-events.test.ts`; change `src/supervisor/status.ts`; change `src/supervisor/status.test.ts`; change `src/supervisor/supervisor.ts`
+- Files: create `src/shared/link/state-event.ts`; create `src/supervisor/state-events.ts`; create `src/supervisor/state-events.test.ts`; change `src/supervisor/status.ts`; change `src/supervisor/status.test.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/main.ts`
 - Gives:
   - `StateChanges` in `src/shared/link/state-event.ts`: `type StateChanges = { set: Record<string, unknown>; removed: string[] }`
   - `StateEventData` in `src/shared/link/state-event.ts`: `type StateEventData = { instance: string; revision: number; changes: StateChanges }`
   - `stateEventSchema` in `src/shared/link/state-event.ts`: `const stateEventSchema: z.ZodType<StateEventData>`
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }`
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { onStart?(events: StateEvents): void } (and the members of M2-S5-T05)`
+  - `SupervisorStatus` in `src/supervisor/status.ts`: `class SupervisorStatus implements SupervisorPart { constructor(deps: { clock: Clock; terminals(): TerminalDetails[]; readPorts(): Promise<Outcome<number[], string>> }); terminalsChanged(): void; start(): void; stop(): void }`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; recordPath: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S6-T05b)
-  - `parseListeners` in `src/supervisor/status.ts`: `parseListeners(tcp: string, tcp6: string): number[]` (M2-S5-T13)
+  - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: SupervisorDeps): Promise<Outcome<Supervisor, "cannot_listen">>` (M2-S5-T05)
+  - `parseListeners` in `src/supervisor/status.ts`: `parseListeners(tcp: string, tcp6: string): Outcome<number[], "bad_table">` (M2-S5-T13)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `SupervisorStatus` in `src/supervisor/status.ts`: `class SupervisorStatus implements SupervisorPart { constructor(deps: { clock: Clock; terminals(): TerminalDetails[]; readPorts(): Promise<Outcome<number[], string>>; notify(event: string, data: StateEvent): void; instance(): string }); terminalsChanged(): void; start(): void; stop(): void }` (M2-S5-T13)
+  - `SupervisorPart` in `src/supervisor/supervisor.ts`: `type SupervisorPart = { handlers?(session: LinkSession): LinkHandlers; hello?(): Partial<HelloAnswer>; onData?(session: LinkSession, frame: Frame): void; onLinkClosed?(session: LinkSession): void }` (M2-S5-T05)
 
 **Goal.** The supervisor sends only what changed, and each event has a number that the controller can check.
 
 **Steps**
-1. In `state-event.ts`, export the three names. `stateEventSchema` accepts a revision from 1. In `catalog.ts`, use it for the data of each event of the class State. Add `revision` (0 or more) to the answer of `hello` (addition to the specification: the field names).
+1. In `state-event.ts`, export the three names. `StateEventData` has the fields that the catalog checks for each event of the class State since M2-S5-T02b. `stateEventSchema` accepts a revision from 1; the reader of M2-S6-T08b uses it.
 2. In `state-events.ts`, export `StateEvents`. One counter for all events starts at 0 and increases by 1 for each event that it sends.
 3. `publish` compares `values` with the values that it published last for this name. It sends only the different items in `set` and the names of absent items in `removed`. Without a difference, it sends nothing and uses no revision.
 4. `announce` always sends one event with `{ set: fields, removed: [] }`. It is for an event that has no lasting value, for example `terminal.lagged`.
-5. In `status.ts` and `supervisor.ts`, replace the events of M2-S5 with their own counter. `ports` has the port number as the item name and `true` as its value. `terminals` has the terminal identifier as the item name and its details as its value.
+5. In `supervisor.ts`, make one `StateEvents` and give it to each `SupervisorPart` with the new optional `onStart`, before the socket listens. In `status.ts`, `SupervisorStatus` publishes with it: remove its counter, `notify` and `instance`, also in `main.ts`. `ports` has the port number as the item name and `true` as its value. `terminals` has the terminal identifier and its details.
 6. Send each event to all open links. The answer of `hello` has the present `revision` and the full status. Read the two in one step without an `await` between them, so that no event is lost or double.
 
 **Tests**
@@ -775,16 +786,16 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `StateEventReader` in `src/controller/transport/state-events.ts`: `class StateEventReader { baseline(instance: string, revision: number): void; read(data: StateEventData): "apply" | "ignore" | "gap" }`
   - `WorkspaceLink.onStateEvent` in `src/controller/transport/workspace-link.ts`: `onStateEvent(listener: (name: string, changes: StateChanges) => void): () => void`
   - `WorkspaceLink.onStatusChange` in `src/controller/transport/workspace-link.ts`: `onStatusChange(listener: (status: LinkStatus) => void): () => void`
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): readonly number[] }`
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]> } (and the members of M2-S5-T13b)`
 - Uses:
   - `StateEventData` in `src/shared/link/state-event.ts`: `type StateEventData = { instance: string; revision: number; changes: StateChanges }` (M2-S6-T08)
   - `StateChanges` in `src/shared/link/state-event.ts`: `type StateChanges = { set: Record<string, unknown>; removed: string[] }` (M2-S6-T08)
   - `stateEventSchema` in `src/shared/link/state-event.ts`: `const stateEventSchema: z.ZodType<StateEventData>` (M2-S6-T08)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer }` (M2-S5-T07)
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, data: unknown): void }` (M2-S5-T13)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, data: unknown): void; view(): LinkStatusView | undefined }` (M2-S5-T13b)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
 
 **Goal.** The controller uses each state event one time, and gets the full status again after a gap.
@@ -794,7 +805,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 2. In `workspace-link.ts`, call `baseline` with `instance` and `revision` of each good answer to `hello`. For each event of the class State, call `read` before each effect.
 3. For `gap`, and for data that `stateEventSchema` refuses, end the link process with the cause `missed_event`. The usual pause of `WorkspaceLink` applies, and the next `hello` gives the full status. Do not treat bad data as an empty change.
 4. Add `onStateEvent` and `onStatusChange` to `WorkspaceLink`. Each registers a listener and gives a function that removes it. `onStateEvent` calls its listeners only after `apply`. `onStatusChange` calls them for each new `LinkStatus`, after the callback of the constructor.
-5. In `workspace-status.ts`, change `apply` to the form `{ set, removed }` of the items of M2-S6-T08, with the same checks of each value as before. Add the readers `terminals()` and `ports()`.
+5. In `workspace-status.ts`, change `apply` to the form `{ set, removed }` of the items of M2-S6-T08, with the same checks of each value as before. Add the readers `terminals()` and `ports()`; `view()` stays.
 
 **Tests**
 
@@ -829,8 +840,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `TerminalOutput` in `src/supervisor/terminal-output.ts`: `class TerminalOutput { constructor(deps: { write(bytes: Uint8Array): boolean; lagged(): void }); push(bytes: Uint8Array): void; drained(): void }`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals { open(params: unknown): Outcome<unknown>; attach(params: unknown): Outcome<unknown>; detach(params: unknown): Outcome<unknown>; resize(params: unknown): Outcome<unknown>; close(params: unknown): Promise<Outcome<unknown>>; read(params: unknown): Outcome<unknown> }` (M2-S5-T12)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `Terminals` in `src/supervisor/terminals.ts`: `class Terminals implements SupervisorPart { constructor(deps: { clock: Clock; onChange?: () => void }); list(): TerminalDetails[]; stop(): Promise<void> }` (M2-S5-T12)
   - `StateEvents` in `src/supervisor/state-events.ts`: `class StateEvents { constructor(instance: string, send: (name: string, data: StateEventData) => void); publish(name: string, values: ReadonlyMap<string, unknown>): void; announce(name: string, fields: Record<string, unknown>): void; revision(): number }` (M2-S6-T08)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
@@ -879,11 +890,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `WorkspaceLink.nextTerminalChannel` in `src/controller/transport/workspace-link.ts`: `nextTerminalChannel(): number`
   - `TerminalAttachment` in `src/controller/transport/terminal-attachment.ts`: `class TerminalAttachment { constructor(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient); attach(): Promise<Outcome<true, "refused">>; detach(): Promise<void>; isWaiting(): boolean }`
 - Uses:
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `WorkspaceLink.onStateEvent` in `src/controller/transport/workspace-link.ts`: `onStateEvent(listener: (name: string, changes: StateChanges) => void): () => void` (M2-S6-T08b)
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }` (M2-S5-T10)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }` (M2-S5-T10b)
   - `makeLinkPair` in `src/testing/link-pair.ts`: `makeLinkPair(options?: { cutAt?: number }): Promise<LinkPair>` (M2-S6-T01b)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
 
 **Goal.** A client never gets terminal output that does not follow from the screen that it has.
@@ -925,9 +936,10 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `openInside` in `src/supervisor/workspace-path.ts`: `openInside(roots: readonly string[], path: string, flags: number): Promise<Outcome<{ handle: FileHandle; realPath: string }, "outside" | "absent" | "not_readable">>`
   - `fileHandlers` in `src/supervisor/files.ts`: `fileHandlers(roots: readonly string[]): LinkHandlers`
+  - `READ_LIMIT_BYTES` in `src/supervisor/files.ts`: `const READ_LIMIT_BYTES = 20971520`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
-  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
+  - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Record<string, (params: unknown) => Promise<Outcome<unknown, string>>>` (M2-S5-T03)
 
 **Goal.** The methods `fs.read` and `fs.list` give files below `/workspace` and `/home/agent` only, with limits that the answer names.
 
@@ -977,20 +989,20 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `fileHandlers` in `src/supervisor/files.ts`: `fileHandlers(roots: readonly string[], record: OperationRecord): LinkHandlers`
   - `withUndoPoint` in `src/supervisor/undo-guard.ts`: `withUndoPoint<T>(lossConfirmed: boolean, makeUndoPoint: () => Promise<Outcome<string>>, change: () => Promise<Outcome<T>>): Promise<Outcome<{ undoPoint: string | null; result: T }, string>>`
 - Uses:
-  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Record<string, { sender: "controller" | "supervisor"; seconds: number | "event"; repeat: "read" | "change" | "session" | "delivery" | "state"; params: ZodType; answer: ZodType }>` (M2-S5-T02)
+  - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG: Readonly<Record<string, LinkCatalogEntry>>` (M2-S5-T02)
   - `changeAnswerSchema` in `src/shared/link/change-answer.ts`: `const changeAnswerSchema: z.ZodType<ChangeAnswer>` (M2-S6-T04)
-  - `LINK_FUNCTIONS` in `src/shared/link/functions.ts`: `const LINK_FUNCTIONS: readonly ["tcp.confirm", "devices", "engine.details", "file.version"]` (M2-S5-T09)
   - `OperationRecord` in `src/supervisor/operation-record.ts`: `type OperationRecord = { begin(id: string, method: string, params: unknown): Outcome<Seen, "different_data" | "bad_identifier" | "not_saved">; end(id: string, ended: Ended): Outcome<true, "not_saved">; close(): void }` (M2-S6-T04)
   - `openOperationRecord` in `src/supervisor/operation-record.ts`: `openOperationRecord(path: string, clock: Clock): Outcome<OperationRecord, "not_readable">` (M2-S6-T04)
   - `runRecordedChange` in `src/supervisor/run-recorded-change.ts`: `runRecordedChange(record: OperationRecord, request: { op: string; method: string; params: unknown }, examine: () => Promise<Outcome<Found<unknown>>>, act: () => Promise<Outcome<unknown>>): Promise<Outcome<ChangeAnswer>>` (M2-S6-T05)
   - `openInside` in `src/supervisor/workspace-path.ts`: `openInside(roots: readonly string[], path: string, flags: number): Promise<Outcome<{ handle: FileHandle; realPath: string }, "outside" | "absent" | "not_readable">>` (M2-S6-T10)
   - `fileHandlers` in `src/supervisor/files.ts`: `fileHandlers(roots: readonly string[]): LinkHandlers` (M2-S6-T10)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
+  - `SUPERVISOR_FUNCTIONS` in `src/supervisor/supervisor.ts`: `const SUPERVISOR_FUNCTIONS: { supports: readonly string[]; needs: readonly string[] }` (M2-S5-T09b)
 
 **Goal.** The supervisor refuses a write over a newer file, and has one function that refuses to discard work without an undo point or a loss confirmation.
 
 **Steps**
-1. In `catalog.ts`, `fs.write` has the parameters `{ op, path, contents, saveVersion }` and the answer `changeAnswerSchema` with the result `{ path, version }`. `saveVersion` is 64 hexadecimal digits or `absent`. Add `"file.version"` of `LINK_FUNCTIONS` to the list `supports` of the supervisor.
+1. In `catalog.ts`, `fs.write` has the parameters `{ op, path, contents, saveVersion }` and the answer `changeAnswerSchema` with the result `{ path, version }`. `saveVersion` is 64 hexadecimal digits or `absent`. Add `"file.version"` to the list `supports` of `SUPERVISOR_FUNCTIONS`.
 2. In `files.ts`, add `fs.write` through `runRecordedChange`. Refuse contents above 20971520 bytes. Open the directory of the file with `openInside`, and write the temporary file `.<name>.mindhead-<8 random characters>` through `/proc/self/fd/<fd>/`. Sync it. Use the mode of the old file, or `0644`.
 3. Immediately before the rename, read the present file and compare its SHA-256 with `saveVersion`. If it differs, or if the file exists for `absent`, delete the temporary file and give `failure("version_changed", "version_changed: <present version or absent>")`. Put no `await` for other work between the comparison and the rename.
 4. `examine` of an open operation gives `found({ path, version })` only if the present SHA-256 is that of the new contents.
@@ -1036,11 +1048,11 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `requestSupervisorReport` in `src/controller/transport/supervisor-report.ts`: `requestSupervisorReport(link: WorkspaceLink): Promise<Outcome<KernelStatus>>`
 - Uses:
   - `StateChanges` in `src/shared/link/state-event.ts`: `type StateChanges = { set: Record<string, unknown>; removed: string[] }` (M2-S6-T08)
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): readonly number[] }` (M2-S6-T08b)
-  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: WorkspaceLinkDeps); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]> } (and the members of M2-S5-T13b)` (M2-S6-T08b)
+  - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { readonly terminals: TerminalClients } (and the members of M2-S5-T07)` (M2-S5-T10b)
   - `KernelStatus` in `src/shared/kernel-status.ts`: `type KernelStatus = { capEff: string; capBnd: string; noNewPrivs: string; seccomp: string }` (M2-S2-T06)
   - `linkKernelReport` in `src/controller/containers/kernel-report.ts`: `linkKernelReport(link: WorkspaceLink): KernelReportSource` (M2-S5-T14)
-  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<{ argv: string[]; received(): Promise<{ method: string; id: number; params: unknown }[]>; send(step: ScriptedStep): Promise<void>; stop(): Promise<void> }>` (M2-S5-T04)
+  - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -1176,11 +1188,11 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/controller/components.md section 4 "Components and data"
 - Files: change `src/controller/transport/terminal-clients.ts`; change `src/controller/transport/terminal-clients.test.ts`; change `src/supervisor/supervisor.ts`; change `src/supervisor/supervisor.test.ts`; create `src/testing/fixtures/lifecycle/link-child.ts`; create `tests/e2e/link-loss.test.ts`
 - Gives:
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void; onTerminalEnded(): void }`
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void; onTerminalEnded(): void }`
   - `TerminalClients.follow` in `src/controller/transport/terminal-clients.ts`: `follow(link: WorkspaceLink): () => void`
 - Uses:
-  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { add(terminal: string, client: TerminalClient): () => void; attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<() => void>>; linkClosed(): void }` (M2-S6-T06b)
-  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }` (M2-S5-T10)
+  - `TerminalClients` in `src/controller/transport/terminal-clients.ts`: `class TerminalClients { attach(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient): Promise<Outcome<TerminalConnection, string>> } (and the members of M2-S5-T10b and M2-S5-T12b)` (M2-S6-T06b)
+  - `TerminalClient` in `src/controller/transport/terminal-clients.ts`: `type TerminalClient = { onScreen(screen: string, cols: number, rows: number): void; onOutput(bytes: Uint8Array): void; onLinkClosed(): void }` (M2-S5-T10b)
   - `TerminalAttachment` in `src/controller/transport/terminal-attachment.ts`: `class TerminalAttachment { constructor(link: WorkspaceLink, terminal: { id: string; generation: number }, client: TerminalClient); attach(): Promise<Outcome<true, "refused">>; detach(): Promise<void>; isWaiting(): boolean }` (M2-S6-T09b)
   - `WorkspaceLink.onStatusChange` in `src/controller/transport/workspace-link.ts`: `onStatusChange(listener: (status: LinkStatus) => void): () => void` (M2-S6-T08b)
   - `LinkStatus` in `src/controller/transport/workspace-link.ts`: `type LinkStatus = { state: "opening" | "open" | "down" | "closed" | "refused"; cause?: string; hello?: HelloAnswer }` (M2-S5-T07)
@@ -1195,7 +1207,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** A terminal and its process stay when the controller stops, a link breaks or a client goes away, and a client gets its terminal back by itself.
 
 **Steps**
-1. In `terminal-clients.ts`, let `attach` use one `TerminalAttachment` for each client. The function that it gives calls `detach()` and never sends `term.close` (CMP-25).
+1. In `terminal-clients.ts`, let `attach` use one `TerminalAttachment` for each client. `detach()` of the connection that it gives calls `detach()` of this attachment and never sends `term.close` (CMP-25).
 2. Add `follow(link)`. It registers `onStatusChange`. At the state `open`, it attaches each client that is still there (CMP-26). At `closed`, it calls `linkClosed()`. A `down` calls nothing.
 3. Add `onTerminalEnded` to `TerminalClient`. If the answer of `hello` does not have the terminal with the generation of the client, call `onTerminalEnded()` one time and remove the client.
 4. In `supervisor.ts`, the end of a link removes its session, its guard and its attachments, and nothing of a different link. No process of a terminal gets a signal.
@@ -1207,7 +1219,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CMP-26: a client gets its terminal back after a new link` | `src/controller/transport/terminal-clients.test.ts` | After `breakLink()` and `clock.advance(500)`, the same client got a second `onScreen` and then the output `abc`, without a second call of `attach`. |
-| `CMP-25: a client that goes away does not end the terminal` | same | After the function of `attach`, the filter saw `term.detach` and 0 `term.close`. A second client gets the screen, and `term.state` gives `running`. |
+| `CMP-25: a client that goes away does not end the terminal` | same | After `detach()` of the connection, the filter saw `term.detach` and 0 `term.close`. A second client gets the screen, and `term.state` gives `running`. |
 | `CMP-24: one bad frame closes only its link` | `src/supervisor/supervisor.test.ts` | Two connections to `control.sock` have a good `hello`. The bytes `00 00 00 04` on the first close it. The second answers `ping` with `pong`, and the terminal list is the same. |
 | `CMP-23: the workspace continues when the controller ends` | `tests/e2e/link-loss.test.ts` | `link-child.ts` prints `open` and gets `SIGKILL`. The container identifier and the process identifier of `sleep 1000` stay equal. |
 | `CMP-24: the same process runs after a new link` | same | `pkill -KILL -f "mindhead connect"` in the container ends the link. After the next state `open`, the terminal has the same generation and the process has the same identifier. |
@@ -1221,7 +1233,7 @@ bun test tests/e2e/link-loss.test.ts
 bun run check
 ```
 
-Expected: `9 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
+Expected: `12 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `terminal-clients.ts` does not contain `term.close`.
@@ -1244,7 +1256,7 @@ Expected: `9 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `newOperationId` in `src/shared/records/identifiers.ts`: `newOperationId(ids: IdSource, clock: Clock): string` (M0-S3-T01)
   - `WorkspaceLink.onStatusChange` in `src/controller/transport/workspace-link.ts`: `onStatusChange(listener: (status: LinkStatus) => void): () => void` (M2-S6-T08b)
-  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { baseline(hello: HelloAnswer): void; apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): readonly number[] }` (M2-S6-T08b)
+  - `WorkspaceStatus` in `src/controller/transport/workspace-status.ts`: `class WorkspaceStatus { apply(event: string, changes: StateChanges): void; terminals(): ReadonlyMap<string, TerminalDetails>; ports(): Found<readonly number[]> } (and the members of M2-S5-T13b)` (M2-S6-T08b)
 
 **Goal.** One script shows the deliveries of the sprint on a real workspace.
 
