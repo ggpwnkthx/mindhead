@@ -8,7 +8,7 @@ An earlier session stopped in the middle of a task. Continue that task and compl
 3. Read the section Handover of `docs/build/progress.md`.
 4. Show the card: `python3 docs/build/tools/plan.py card <id>`.
 5. Find out what is done. Run the commands of `Acceptance` of the card and read the result. Do not trust the Handover more than the commands.
-6. Continue the working loop of AGENTS.md at the first step that is not done. Do not run `plan.py start` again.
+6. Continue the working loop of AGENTS.md at the first step that is not done. Do not run `plan.py start` again. Run `python3 docs/build/tools/plan.py verify <id>` again: it is step 3 of the loop and changes nothing.
 7. When the task is complete, set the section Handover of `docs/build/progress.md` back to the one line `- (empty)`, then do steps 9 to 11 of the loop.
 
 If the files are in a state that you cannot understand, do not delete them.

@@ -2,13 +2,14 @@
 
 This file is the memory of the build. A new session reads it first.
 Do not edit the sections Milestones, Sprints and Task log by hand.
-The plan tool writes them: `python3 docs/build/tools/plan.py start|done|block|unblock|sprint-done|milestone-done`.
+The plan tool writes them: `python3 docs/build/tools/plan.py start|done|block|unblock|prepare-done|sprint-done|milestone-done`.
+The section Handover is the only part that a session writes by hand.
 `python3 docs/build/tools/plan.py next` reads this file and prints the next action.
 
 ## Handover
 
-Replace the lines below when a session stops in the middle of a task. Maximum 10 lines.
-Write what is done, what is left, and the command that fails now.
+Replace the lines below when a session stops in the middle of a task or of a preparation. Maximum 10 lines.
+Write what is done, what is left, and the command that fails now. The session that completes the work sets it back to `- (empty)`.
 
 - (empty)
 
@@ -98,5 +99,5 @@ Write what is done, what is left, and the command that fails now.
 
 ## Task log
 
-One line for each event, oldest first: `<date> <task> started|done|blocked <Q-n>|open`.
+One line for each event, oldest first: `<date> <task> started|done|blocked <Q-n>|open`, and `<date> <sprint> prepared`.
 

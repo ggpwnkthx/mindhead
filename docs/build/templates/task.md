@@ -54,9 +54,21 @@ Expected: <`2 pass`, `0 fail`>; exit code 0.
 
 ## What the executor has
 
-The executor sees the card, `AGENTS.md`, `conventions.md` sections 4 and 5, the requirement text of `Implements` and `Secondary`,
-the sections of `Read`, and the files that `Files` and `Uses` name. It sees no other card and it does not search.
-Thus each thing that a step needs has its exact path and its signature in the card. `plan.py check` examines this as far as a tool can.
+The executor sees the output of `plan.py card <id>`: the card, the entries of `Uses` as the plan has them,
+and the `Gives` entry of each type inside their signatures. It sees `AGENTS.md`, `conventions.md` sections 4, 5 and 6.2,
+the requirement text of `Implements` and `Secondary`, and the sections of `Read`.
+It can open each file that `Files` or `Uses` names, and the files from which they import a type. `plan.py verify <id>` compares each `Uses` entry with those files.
+Where the card and the file differ, the file is correct. It sees no other card and it does not search.
+
+Thus a card must give what no file can give:
+
+- each thing that a step needs, with its exact path and its signature;
+- each decision of behavior: which text, which mapping, which sequence, which result after a failure;
+- each value that a test compares.
+
+`plan.py check` examines the first as far as a tool can, and counts warnings for the mechanical faults of the other two.
+Before the first card of a sprint, a preparation session (`prompts/prepare-sprint.md`) compares the cards of the sprint with the source and corrects them.
+Do not write a card that depends on that session: it can only take from the source and the specification what they decide.
 
 ## Size
 
@@ -124,17 +136,45 @@ What a name is, and its signature:
 
 Rules:
 
-- `Gives`: the path is in `Files` of the card. Give a name only if a later card needs it, and each name that a later card needs.
+- `Gives`: the path is in `Files` of the card. Give each name that the files of the card export for a different file, and no name that stays inside its file.
+  You cannot know each later card. When your card needs a name of an earlier card that its `Gives` does not have,
+  add the entry to `Gives` of that card (or tell its owner). During the build, the preparation of the later sprint takes such a name from the source.
 - `Uses`: copy the entry from `Gives` of the giving card, character for character, and add the card. `plan.py check` compares them.
   The giving card is in an earlier sprint, or it is in `Depends on` (directly or through other cards).
 - One name is one thing in the whole plan. Two cards never give the same name in two files.
 - A card that changes a signature (a new parameter, a new member, a new value of a union) has the name in `Gives` again, with the full new signature.
   Later cards copy the newest one. A card that only adds an entry to a list or a table (a command to `COMMANDS`, a method, a row) changes no signature and gives the new entry under its own name.
 - Each name of the registry that a step or a test of the card has in backticks is in `Uses`. The tool examines this.
+- Each member of a type that a step or a test calls (`deps.record.restore`, `request.deliveryId`) is in the signature of that type, in `Uses` or in `Gives`.
+  This also holds for a type of a file that the card changes: the type has a `Uses` entry with the members that the steps call.
+- Each helper that a test calls (a bench, a stand-in, a fixture maker, a wait function) is in `Uses`, with the options that the test passes.
+- A type inside a signature has an entry of its own in a card (`MakeObject` in `ensureObject(engine: EngineAccess, make: MakeObject)`).
+  `python3 docs/build/tools/plan.py types` lists the types that no card gives.
 - These names need no entry, each card can use them: `Outcome`, `UnknownCause`, `Found`, `success`, `failure`, `unknown`, `found`, `ABSENT`, `Bug`, `assertNever`,
   `Secret`, `parseSecret`, `OutsideText`, `OutsideSource`, `outsideText`, `Clock`, `IdSource`. `conventions.md` section 5.7 has their signatures.
 - A shared name of `docs/build/names.md` has the path and the signature of that file, and the card that the file names gives it.
 - Do not write "find the export", "if it has a different name, use that" or "the file that ...". Find it yourself and write it down.
+
+### A type that grows
+
+A card that adds members to a type of an earlier card has the name in `Gives` again. There are two forms, and no other:
+
+```text
+  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { directory?: string; args: readonly string[]; ext?: GitExtras }`
+  - `GitCall` in `src/controller/git-flow/run-git.ts`: `type GitCall = { ext?: GitExtras } // adds to M1-S5-T01`
+```
+
+The first form is the full new type. Use it when it has at most 300 characters.
+The second form has only the new and the changed members, then ` // adds to <card>` with the card whose `Gives` entry has the other members
+(`// adds to M1-S5-T01, M2-S7-T06` if two entries have them). That card gives the same name in the same file, earlier.
+`plan.py card` prints the entries of those cards below the new one, so that the reader has all members.
+Do not write "(and the fields of ...)", "(and the members of ...)" or "and the other fields". `plan.py check` counts each as a warning `gives-extends`.
+
+### An entry from the source
+
+A `Uses` entry can end with `(M2-S1-T02, source)`. Only the preparation of a sprint writes this form, during the build:
+it says that the signature is a copy of the declaration in the file of the build tree, and `plan.py check` does not compare it with `Gives` of the card.
+Such an entry does not count for the limits of 12 entries and 80 lines. A writer of the plan never uses the form.
 
 ## Steps
 
@@ -142,7 +182,10 @@ Rules:
 - A step that makes an exported name says what the name does. Its signature is in `Gives` and is not repeated in the step, unless the step explains a parameter.
 - Give the decision, not the question. Not "choose a suitable limit", but "use `OUTPUT_LIMIT_BYTES = 1048576` (TRN-23)".
 - Give the three results where the card has a remote operation: what gives `success`, what gives `failure` with which `reason`, what gives `unknown`.
-- Give the exact text of each message, question and output line that a test compares.
+- A step that says "on a failure", "if it fails" or "when the call is refused" says which result the function then returns (`failure` with which `reason`, or `unknown` with which cause),
+  the exact message text, and what stays changed or is put back.
+- Give the exact text of each message, question and output line that a test compares. Where a text has a variable part, name the field that fills it: `"Cannot restore: " + told.why`.
+- Where a step maps one set of values to another (states to words, causes to sentences, codes to results), give each pair. Where it joins a list, give the separator and the sequence.
 - Each file path in a step is in `Files`, or is the path of a `Uses` entry. Write a path that is only test data as a text in quotes: `checkSource("src/a.ts", text)`.
 - Do not copy requirement text. The executor reads it with `plan.py req`. A value that a step needs (a path, a limit, a mode) is in the step, with its identifier.
 - Do not write a step for what `AGENTS.md` orders: tests first, the run of the commands, the commit, the progress record.
@@ -157,8 +200,17 @@ Rules:
   a requirement that an earlier sprint carried to this sprint, or one that a neighbor card implements.
 - A card with `Implements: none` and no `Secondary` has test names without identifiers, or the row `| (none) | | The commands of Acceptance show the result. |`.
 - `File` is the exact path in backticks, or `same` for the path of the row above. The path is in `Files`.
+  Only the row `(none)` has an empty `File` cell.
 - `Asserts` says what the test sets up, what it does, and the exact value that it compares: a text in backticks, a number, an exit code, a name.
   Not "works", "correctly", "properly", "as expected", "names the cause". Write the text that names the cause.
+- No placeholder in angle brackets in a test name or in `Asserts`: not `<the message>`, `<id>`, `<path>`.
+  Write the text itself, or the field that holds the value: "`told.why` is equal to `message` of the refusal", "the `id` that `workspace.create` returned".
+- No loose verb without its object: "names", "shows", "tells", "mentions", "describes", "explains", "indicates", "reports", "states".
+  After such a verb comes the exact text in backticks, or the field with its value: not "the page shows the cause", but "the element with the role `alert` has the text `The host is offline.`".
+- `Asserts` names the setup by its helper and its options (the helper is in `Uses`), and the call that the test observes.
+  A test that waits says for what it waits: a call in a log, a state, a marker line. It does not sleep.
+- `plan.py check` counts a placeholder as the warning `test-placeholder` and a loose verb as `test-loose`.
+  `python3 docs/build/tools/plan.py check <sprint-file> --warnings` prints them. A new or changed card has none.
 - Give the kind by the path: `src/**` is a unit test, `tests/e2e/` needs an engine, `tests/browser/` needs a browser.
 
 ## Acceptance

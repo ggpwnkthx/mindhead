@@ -19,7 +19,8 @@ Review the sprint `$1` against its requirements. You are a reviewer. Change no s
 6. Run `mkdir -p docs/build/reviews`. Write the result to `docs/build/reviews/$1.md` with these parts:
    a table `Requirement | Verdict | Test or reason`, a list of findings with file and line, and one line `Result: pass` or `Result: fail`.
    The result is `fail` if one requirement is `missing` or `weak`, or if step 4 or 5 found a fault.
-7. For each `missing` or `weak` requirement and each fault, add one entry to `docs/build/questions.md` with the kind "card cannot be done as written" and the task that owns the requirement.
+7. For each `missing` or `weak` requirement and each fault, run `python3 docs/build/tools/plan.py question <task> "<one line>"` with the task that owns the requirement,
+   and fill in the entry with the kind "card cannot be done as written". Do not run `plan.py block`: a person decides which card corrects it.
 8. Commit: `git add docs/build && git commit -m "$1: review"`.
 
 Do not correct what you find. A person decides which task card corrects it. Stop after the commit.
