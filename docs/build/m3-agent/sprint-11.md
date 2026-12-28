@@ -42,33 +42,38 @@ Expected: exit code 0; `true`.
 - Depends on: none
 - Implements: SNP-1, SNP-2, SNP-3, SNP-6
 - Read: docs/specs/workspaces/snapshot.md sections 4.2 and 4.3
-- Files: create `src/shared/snapshot-report.ts`; change `src/supervisor/snapshot/omitted-items.ts`; create `src/supervisor/snapshot/snapshot.ts`; create `src/supervisor/snapshot/snapshot.test.ts`
+- Files: create `src/shared/snapshot-report.ts`; create `src/supervisor/snapshot/snapshot.ts`; create `src/supervisor/snapshot/snapshot.test.ts`
 - Gives:
   - `SnapshotRef` in `src/shared/snapshot-report.ts`: `type SnapshotRef = { name: string; commit: string }`
   - `LfsData` in `src/shared/snapshot-report.ts`: `type LfsData = { oid: string; size: number; path: string }`
   - `NestedReport` in `src/shared/snapshot-report.ts`: `type NestedReport = { number: number; path: string; report: SnapshotReport }`
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string`
   - `NO_REPOSITORY` in `src/shared/snapshot-report.ts`: `const NO_REPOSITORY = "The workspace has no repository."`
-  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = { limitBytes?: number; env?: Record<string, string>; timeLimitMs?: number | null; lfsProgram?: string; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }`
+  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = SafeGitOptions & { limitBytes?: number; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }`
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>`
 - Uses:
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repo: string, options?: { limitBytes?: number; env?: Record<string, string> }): Promise<Outcome<{ indexTree: string; workTree: string; head: string | null; omitted: OmittedItem[]; ignored: IgnoredFiles }, "git_failed" | "conflict">>` (M3-S10-T10)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeLimitMs?: number | null }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
-  - `OmittedItem` in `src/supervisor/snapshot/omitted-items.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }` (M3-S10-T10)
-  - `IgnoredFiles` in `src/supervisor/snapshot/omitted-items.ts`: `type IgnoredFiles = { paths: string[]; more: number; bytes: number }` (M3-S10-T10)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
+  - `IgnoredFiles` in `src/shared/checkpoint.ts`: `type IgnoredFiles = { paths: string[]; more: number; bytes: number }` (M3-S10-T09b)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
+  - `omittedItemSchema` in `src/shared/checkpoint.ts`: `const omittedItemSchema: z.ZodType<OmittedItem>` (M3-S10-T09b)
+  - `ignoredFilesSchema` in `src/shared/checkpoint.ts`: `const ignoredFilesSchema: z.ZodType<IgnoredFiles>` (M3-S10-T09b)
+  - `findOmittedItems` in `src/supervisor/snapshot/omitted-items.ts`: `findOmittedItems(repository: string, options?: SafeGitOptions & { limitBytes?: number }): Promise<Outcome<{ omitted: OmittedItem[]; leaveOut: string[] }, "git_failed">>` (M3-S10-T10)
+  - `listIgnored` in `src/supervisor/snapshot/omitted-items.ts`: `listIgnored(repository: string, options?: SafeGitOptions): Promise<Outcome<IgnoredFiles, "git_failed">>` (M3-S10-T10)
+  - `SafeGitOptions` in `src/supervisor/snapshot/safe-git.ts`: `type SafeGitOptions = { env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }` (M3-S10-T09)
 
 **Goal.** One function of the supervisor makes a snapshot of a repository without nested repositories, and the repository of the agent stays the same.
 
 **Steps**
 1. In `src/shared/snapshot-report.ts`, export the zod schema and the type for each name of `Gives`. `head` is the last commit of the branch. `index` is the commit of the staged files, or `null` if they are equal to the working tree. T03 sets it.
-2. Move the types `OmittedItem` and `IgnoredFiles` with their schemas from `src/supervisor/snapshot/omitted-items.ts` to `src/shared/snapshot-report.ts`. Let `omitted-items.ts` export the two again, so that each earlier import stays correct.
-3. In `snapshot.ts`, export `takeSnapshot`. If `<repo>/.git` does not exist (`ENOENT`), it returns a report with `result: "failed"` and `failure: NO_REPOSITORY`. Else it calls `buildTrees` and gives `env` and `limitBytes` of the options to it. Do not write a second code that makes trees.
+2. The schema of the report uses `omittedItemSchema` and `ignoredFilesSchema` of `src/shared/checkpoint.ts`. Do not declare the two types again.
+3. In `snapshot.ts`, export `takeSnapshot`. If `<repo>/.git` does not exist (`ENOENT`), it returns a report with `result: "failed"` and `failure: NO_REPOSITORY`. Else it calls `findOmittedItems`, then `buildTrees` with its `leaveOut`, then `listIgnored`. It gives `env`, `timeoutMs` (`null` if absent) and `lfsProgram` to each one, and `limitBytes` to the first one.
 4. If `workTree` and `indexTree` are both equal to the tree of `head`, set `snapshot` to `head`. Else make a commit of `workTree` with `git commit-tree <workTree> -p <head> -m snapshot`. For `head: null`, omit `-p`.
 5. Run `git update-ref refs/mindhead/snapshot/snapshot <commit>` and put `{ name: "snapshot", commit }` into `refs`.
-6. Copy `omitted` and `ignored` from the answer of `buildTrees`. Set `result` to `incomplete` if `omitted` has an item, else to `complete`. Set `nested` and `lfs` to `[]`: T07 and T08 fill them.
-7. If a git command gives `failure`, return a report with `result: "failed"`, `snapshot: null`, `refs: []` and `failure: "git <first argument> failed: <text>"`. For `unknown`, `failure` is `git <first argument> gave no answer: <cause>`. `timeLimitMs` is the limit of each git command, `null` by default.
+6. Copy `omitted` of `findOmittedItems` and the answer of `listIgnored` into the report. Set `result` to `incomplete` if `omitted` has an item, else to `complete`. Set `nested` and `lfs` to `[]`: T07 and T08 fill them.
+7. If a git command gives `failure`, return a report with `result: "failed"`, `snapshot: null`, `refs: []` and the message of `runSafeGit` as `failure`. Do the same for `unknown`: its message has the text `gave no answer`.
 
 **Tests**
 
@@ -80,7 +85,7 @@ Expected: exit code 0; `true`.
 | `SNP-2: a directory without a repository has its own text` | same | An empty directory gives `result: "failed"` and `failure` equal to `The workspace has no repository.` |
 | `SNP-6: a snapshot changes no branch, index or file` | same | The SHA-256 of `git show-ref --heads`, of `.git/index` and of each file is the same before and after the call. |
 | `SNP-1: a snapshot without changes is the last commit` | same | With a clean working tree, `snapshot` equals `head` and `result` is `complete`. |
-| `SNP-2: a git command that fails gives a failed report` | same | `env.PATH` starts with a directory whose `git` exits with 128: `result` is `failed`, `snapshot` is `null` and `failure` starts with `git `. With a `git` that runs `sleep 60` and `timeLimitMs: 300`, `failure` contains `gave no answer: timeout`. |
+| `SNP-2: a git command that fails gives a failed report` | same | `env.PATH` starts with a directory whose `git` exits with 128: `result` is `failed`, `snapshot` is `null` and `failure` starts with `git `. With a `git` that runs `sleep 60` and `timeoutMs: 300`, `failure` contains `gave no answer: timeout`. |
 
 **Acceptance**
 
@@ -117,6 +122,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string` (M3-S11-T01)
   - `startSupervisor` in `src/supervisor/supervisor.ts`: `startSupervisor(deps: { runDirectory: string; clock: Clock; ids: IdSource; kernelStatus: () => Promise<Outcome<KernelStatus>> }): Promise<Outcome<Supervisor>>` (M2-S5-T05)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
+  - `notReady` in `src/shared/link/catalog.ts`: `const notReady: z.ZodType` (M2-S5-T02)
 
 **Goal.** The controller can start a snapshot with one link request, sees its progress, and a repeat of the request starts nothing.
 
@@ -163,7 +169,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `fetchFromWorkspace` in `src/controller/git-flow/fetch-workspace.ts`: `fetchFromWorkspace(deps: LifecycleDeps, workspaceId: string, call: { directory: string; refs: { from: string; to: string }[] }): Promise<Outcome<true, "no_ref" | "bad_object" | "git_failed">>`
   - `snapshotEvents` in `src/controller/transport/snapshot-watch.ts`: `snapshotEvents(link: WorkspaceLink, operation: string): SnapshotEvents`
 - Uses:
-  - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
+  - `fetchWorkspaceHead` in `src/controller/git-flow/fetch-workspace.ts`: `fetchWorkspaceHead(controller: Controller, workspaceId: string): Promise<Outcome<{ commit: string }, "no_branch" | "bad_object" | "git_failed">>` (M3-S9-T01)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
   - `WorkspaceLink` in `src/controller/transport/workspace-link.ts`: `class WorkspaceLink { constructor(deps: { open: () => Outcome<ByteProcess>; clock: Clock; onStatus: (s: LinkStatus) => void; onEvent: (name: string, data: unknown) => void }); start(): void; close(): void; request(method: string, params: unknown): Promise<Outcome<unknown>> }` (M2-S5-T07)
   - `SnapshotEvents` in `src/controller/transport/snapshot-watch.ts`: `type SnapshotEvents = { onEvent(run: (data: unknown) => void): () => void; onLink(run: (open: boolean) => void): () => void }` (M2-S6-T13)
@@ -178,7 +184,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `fetch-workspace.ts`, move the code of `fetchWorkspaceHead` that starts `git upload-pack` through the engine and connects it to `git fetch` into `fetchFromWorkspace`. `directory` is the repository in the main container, for example `/workspace`.
 2. `fetchFromWorkspace` runs one `git fetch` with `+<from>:<to>` for each entry of `refs`. Refuse with a `Bug` each `to` that does not start with `refs/mindhead/<workspace identifier>/incoming`.
-3. An absent reference gives `failure("no_ref", ...)`, a refused object `failure("bad_object", ...)`, each other error of git `failure("git_failed", ...)`. A broken connection gives `unknown("connection_lost", ...)`. Let `fetchWorkspaceHead` call this function and map `no_ref` to `no_branch`.
+3. An absent reference gives `failure("no_ref", ...)`, a refused object `failure("bad_object", ...)`, each other error of git `failure("git_failed", ...)`. A broken connection gives `unknown("connection_lost", ...)`. Let `fetchWorkspaceHead` call this function with `controller.services.lifecycle` and map `no_ref` to `no_branch`.
 4. In `workspace-link.ts`, add the two methods `listen(event: string, run: (data: unknown) => void): () => void` and `listenStatus(run: (open: boolean) => void): () => void` to `WorkspaceLink`. Each returns the function that ends the registration.
 5. In `snapshot-watch.ts`, export `snapshotEvents`. Its `onEvent` gives only events `snapshot` whose `operation` is the given one. Its `onLink` uses `listenStatus`.
 
@@ -274,15 +280,13 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S11-T02c
 - Implements: SNP-4, SNP-5, SNP-38
 - Read: docs/specs/workspaces/snapshot.md section 4.3 "The time of the index" and "The settings of the repository"
-- Files: change `src/supervisor/snapshot/snapshot.ts`; change `src/supervisor/snapshot/safe-git.ts`; change `src/supervisor/snapshot/build-trees.ts`; create `src/supervisor/snapshot/hostile-repository.test.ts`
-- Gives:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeLimitMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>`
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repo: string, options?: { limitBytes?: number; env?: Record<string, string>; lfsProgram?: string }): Promise<Outcome<{ indexTree: string; workTree: string; head: string | null; omitted: OmittedItem[]; ignored: IgnoredFiles }, "git_failed" | "conflict">>`
+- Files: change `src/supervisor/snapshot/snapshot.ts`; create `src/supervisor/snapshot/hostile-repository.test.ts`
+- Gives: none
 - Uses:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeLimitMs?: number | null }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repo: string, options?: { limitBytes?: number; env?: Record<string, string> }): Promise<Outcome<{ indexTree: string; workTree: string; head: string | null; omitted: OmittedItem[]; ignored: IgnoredFiles }, "git_failed" | "conflict">>` (M3-S10-T10)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
-  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = { limitBytes?: number; env?: Record<string, string>; timeLimitMs?: number | null; lfsProgram?: string; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
+  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = SafeGitOptions & { limitBytes?: number; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -290,9 +294,8 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `takeSnapshot`, if `indexTree` differs from `workTree`, make a commit with `git commit-tree <indexTree> -p <head> -m index`. Put it into `report.index`, and give it to the snapshot commit as its last parent. If the two trees are equal, `index` is `null`.
-2. In `safe-git.ts`, export `GIT_LFS_PROGRAM = "/usr/bin/git-lfs"`, the program of the base image, and add the option `lfsProgram` with this default.
-3. For the filter name `lfs` only, `runSafeGit` sets `filter.lfs.clean` to `<lfsProgram> clean -- %f`, `filter.lfs.process` to an empty text and `filter.lfs.required` to `true`. Each other filter that the repository names stays disabled, as before.
-4. Add `lfsProgram` to the options of `buildTrees`, and give it to each call of `runSafeGit`. `takeSnapshot` gives `options.lfsProgram` to `buildTrees`.
+2. Make each commit of `takeSnapshot` with `runSafeGit`, never with a different start of git, so that no hook of the repository starts.
+3. `runSafeGit` and `buildTrees` already keep the time of the index and stop each hook, file monitor and filter. Do not write this a second time. The tests examine it for a complete snapshot.
 
 **Tests**
 
@@ -329,7 +332,7 @@ Expected: `5 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
 - Files: change `src/supervisor/snapshot/snapshot.ts`; create `src/supervisor/snapshot/snapshot-report.test.ts`
 - Gives: none
 - Uses:
-  - `compareTree` in `src/supervisor/snapshot/compare-tree.ts`: `compareTree(repo: string, workTree: string, omitted: OmittedItem[]): Promise<Outcome<OmittedItem[], "git_failed">>` (M3-S10-T10)
+  - `compareTree` in `src/supervisor/snapshot/compare-tree.ts`: `compareTree(repository: string, workTree: string, omitted: readonly OmittedItem[], options?: SafeGitOptions): Promise<Outcome<OmittedItem[], "git_failed">>` (M3-S10-T10)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string` (M3-S11-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -338,7 +341,7 @@ Expected: `5 pass`, `0 fail`; `7 pass`, `0 fail`; exit code 0.
 **Goal.** The report is `complete` only after a comparison with the disk. The exit code of git alone never gives `complete`.
 
 **Steps**
-1. In `takeSnapshot`, call `compareTree(repo, workTree, omitted)` after the commit is made. It gives one item for each difference between the disk and the tree that `omitted` does not explain.
+1. In `takeSnapshot`, call `compareTree(repo, workTree, omitted, options)` after the commit is made, with the same options as before. It gives one item for each difference between the disk and the tree that `omitted` does not explain.
 2. Add these items to `omitted`. If a path is there two times, keep the first item.
 3. Set `result` to `complete` only after `compareTree` gave `success` and `omitted` is empty. Set it to `incomplete` if `omitted` has an item.
 4. If `compareTree` gives `failure` or `unknown`, return the failed report of T01 step 7. Do not return an empty list of changes.
@@ -374,25 +377,27 @@ Expected: `4 pass`, `0 fail`; `12 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S11-T04
 - Implements: SNP-13, SNP-14, SNP-15, SNP-46
 - Read: docs/specs/workspaces/snapshot.md section 4.4, the items "Unreadable file", "Unreadable directory" and "Large file"
-- Files: change `src/supervisor/snapshot/snapshot.ts`; change `src/supervisor/snapshot/build-trees.ts`; create `src/supervisor/snapshot/special-files.test.ts`; change `tests/e2e/snapshot.test.ts`
+- Files: change `src/supervisor/snapshot/snapshot.ts`; create `src/supervisor/snapshot/special-files.test.ts`; change `tests/e2e/snapshot.test.ts`
 - Gives: none
 - Uses:
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repo: string, options?: { limitBytes?: number; env?: Record<string, string>; lfsProgram?: string }): Promise<Outcome<{ indexTree: string; workTree: string; head: string | null; omitted: OmittedItem[]; ignored: IgnoredFiles }, "git_failed" | "conflict">>` (M3-S11-T03)
-  - `LARGE_FILE_LIMIT_BYTES` in `src/supervisor/snapshot/omitted-items.ts`: `const LARGE_FILE_LIMIT_BYTES = 1000000000` (M3-S10-T10)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
+  - `LARGE_FILE_LIMIT_BYTES` in `src/supervisor/snapshot/omitted-items.ts`: `const LARGE_FILE_LIMIT_BYTES = 1_000_000_000` (M3-S10-T10)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
   - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
+  - `findOmittedItems` in `src/supervisor/snapshot/omitted-items.ts`: `findOmittedItems(repository: string, options?: SafeGitOptions & { limitBytes?: number }): Promise<Outcome<{ omitted: OmittedItem[]; leaveOut: string[] }, "git_failed">>` (M3-S10-T10)
+  - `listIgnored` in `src/supervisor/snapshot/omitted-items.ts`: `listIgnored(repository: string, options?: SafeGitOptions): Promise<Outcome<IgnoredFiles, "git_failed">>` (M3-S10-T10)
 
 **Goal.** The report names the unreadable and the large files as omitted items, and the ignored files separately with their size.
 
 **Steps**
-1. In `takeSnapshot`, use `LARGE_FILE_LIMIT_BYTES` if the options have no `limitBytes`, and give the value to `buildTrees`. Only a unit test gives a different one.
-2. In `build-trees.ts`, let a tracked file that is above the limit or not readable keep its version of the index in `workTree`. The file is still an item of `omitted`.
-3. In `build-trees.ts`, make sure that an ignored file is never in `omitted`, also if it is large or not readable.
-4. In `build-trees.ts`, count the size of each ignored file into `ignored.bytes`, also the files below an ignored directory. `ignored.paths` has the directory as one path that ends in `/`.
+1. In `takeSnapshot`, give `limitBytes` to `findOmittedItems` only if the options have it. Its default is `LARGE_FILE_LIMIT_BYTES`. Only a unit test gives a different one.
+2. A tracked file that is above the limit or not readable is in `leaveOut`. `buildTrees` thus keeps its version of the index in `workTree`, and the file is an item of `omitted`. Do not remove its path from the tree.
+3. An ignored file is never in `omitted`, also if it is large or not readable. Take `ignored` only from `listIgnored`: it counts the files below an ignored directory and gives this directory as one path that ends in `/`.
+4. Write the tests of the table. Make each file of the end-to-end test in the workspace with `truncate`, so that it has no data on the disk.
 
 **Tests**
 
@@ -430,9 +435,9 @@ Expected: `4 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `listOtherCommits` in `src/supervisor/snapshot/other-commits.ts`: `listOtherCommits(repo: string, known: string[], options?: SnapshotOptions): Promise<Outcome<SnapshotRef[], "git_failed">>`
 - Uses:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeLimitMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S11-T03)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `SnapshotRef` in `src/shared/snapshot-report.ts`: `type SnapshotRef = { name: string; commit: string }` (M3-S11-T01)
-  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = { limitBytes?: number; env?: Record<string, string>; timeLimitMs?: number | null; lfsProgram?: string; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
+  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = SafeGitOptions & { limitBytes?: number; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
   - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
@@ -489,9 +494,9 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string` (M3-S11-T01)
   - `NestedReport` in `src/shared/snapshot-report.ts`: `type NestedReport = { number: number; path: string; report: SnapshotReport }` (M3-S11-T01)
-  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = { limitBytes?: number; env?: Record<string, string>; timeLimitMs?: number | null; lfsProgram?: string; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeLimitMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S11-T03)
-  - `OmittedItem` in `src/supervisor/snapshot/omitted-items.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }` (M3-S10-T10)
+  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = SafeGitOptions & { limitBytes?: number; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -523,7 +528,7 @@ bun test src/supervisor/snapshot/omitted-items.test.ts src/supervisor/snapshot/c
 bun run check
 ```
 
-Expected: `4 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
+Expected: `4 pass`, `0 fail`; `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] A checkpoint still reports each nested repository as an omitted item (SNP-67): the tests of M3-S10 have no change.
@@ -590,8 +595,8 @@ Expected: `6 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `SnapshotRef` in `src/shared/snapshot-report.ts`: `type SnapshotRef = { name: string; commit: string }` (M3-S11-T01)
   - `LfsData` in `src/shared/snapshot-report.ts`: `type LfsData = { oid: string; size: number; path: string }` (M3-S11-T01)
-  - `OmittedItem` in `src/supervisor/snapshot/omitted-items.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }` (M3-S10-T10)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeLimitMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S11-T03)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
   - `listOtherCommits` in `src/supervisor/snapshot/other-commits.ts`: `listOtherCommits(repo: string, known: string[], options?: SnapshotOptions): Promise<Outcome<SnapshotRef[], "git_failed">>` (M3-S11-T06)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -637,7 +642,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `copyLfsObjects` in `src/controller/git-flow/collect-lfs.ts`: `copyLfsObjects(deps: LifecycleDeps, workspaceId: string, directory: string, objects: LfsData[]): Promise<Outcome<true, "absent_object" | "bad_hash">>`
   - `SnapshotDeps` in `src/controller/snapshot/save-work.ts`: `type SnapshotDeps = LifecycleDeps & { fetchRefs: typeof fetchFromWorkspace; copyLfs: typeof copyLfsObjects }`
 - Uses:
-  - `collectLfsData` in `src/controller/git-flow/collect-lfs.ts`: `collectLfsData(workspaceId: string, from: string | null, to: string): Promise<Outcome<LfsObject[], "absent_object" | "bad_hash">>` (M3-S10-T08)
+  - `collectLfsData` in `src/controller/git-flow/collect-lfs.ts`: `collectLfsData(controller: Controller, workspaceId: string, from: string, to: string): Promise<Outcome<LfsPointer[], "absent_object" | "bad_hash" | "git_failed">>` (M3-S10-T08)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
   - `LfsData` in `src/shared/snapshot-report.ts`: `type LfsData = { oid: string; size: number; path: string }` (M3-S11-T01)
   - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
@@ -651,7 +656,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 **Goal.** The contents of a Git LFS file that only the workspace has are beside the mirror before the saved work counts as complete.
 
 **Steps**
-1. In `collect-lfs.ts`, move the part of `collectLfsData` that reads objects as a `tar` stream through the engine, checks each hash and stores them beside the mirror into `copyLfsObjects`. It reads from `<directory>/.git/lfs/objects`. Let `collectLfsData` call it.
+1. In `collect-lfs.ts`, move the part of `collectLfsData` that reads objects as a `tar` stream through the engine, checks each hash and stores them beside the mirror into `copyLfsObjects`. It reads from `<directory>/.git/lfs/objects`. Let `collectLfsData` call it with `controller.services.lifecycle` and `/workspace`.
 2. `copyLfsObjects` asks only for objects that the store beside the mirror does not have. An `oid` that does not match `^[0-9a-f]{64}$` gives `failure("bad_hash", ...)` before it becomes a part of a path. A broken stream gives `unknown("connection_lost", ...)`.
 3. In `save-work.ts`, add `copyLfs` to `SnapshotDeps` and to `makeSnapshotDeps`.
 4. In `saveRunningWork`, before the transaction of the references, call `copyLfs` with `/workspace` and `report.lfs`, and with `/workspace/<path>` and the list `lfs` of each nested report. Do not call it for an empty list.
@@ -661,7 +666,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SNP-47: the full contents are beside the mirror` | `tests/e2e/snapshot.test.ts` | The agent runs `git lfs track "*.bin"` and commits `a.bin` of 2097152 random bytes. After `saveRunningWork`, the file `<data directory>/mirrors/lfs/objects/<aa>/<bb>/<oid>` has the SHA-256 `<oid>`. |
+| `SNP-47: the full contents are beside the mirror` | `tests/e2e/snapshot.test.ts` | The agent runs `git lfs track "*.bin"` and commits `a.bin` of 2097152 random bytes. After `saveRunningWork`, the file `<data directory>/lfs/<project identifier>/<aa>/<bb>/<oid>` has the SHA-256 `<oid>`. |
 | `SNP-47: data with a wrong hash is refused` | `src/controller/snapshot/save-work.test.ts` | The engine rule of the bench gives a `tar` with other bytes for the object. The result is `failure` with the reason `copy_failed`, and the references below the prefix are the same as before. |
 | `SNP-47: a lost answer keeps the old saved work` | same | `copyLfs` gives `unknown("connection_lost")`. The result is `unknown`, and the references below the prefix are the same as before. |
 
@@ -674,7 +679,7 @@ bun test src/controller/git-flow/collect-lfs.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; `5 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `8 pass`, `0 fail`; `5 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The Git LFS data has one store beside the mirror, the one of M3-S10-T05.
@@ -860,18 +865,18 @@ Expected: `10 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/workspaces/snapshot.md section 4.5; docs/specs/interfaces/server-interface.md section 4 table 16, row `Removal`
 - Files: change `src/shared/records/runs.ts`; change `src/controller/caller.ts`; create `src/controller/snapshot/removal-record.ts`; create `src/controller/snapshot/removal-record.test.ts`
 - Gives:
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }`
-  - `removalRecord` in `src/shared/records/runs.ts`: `removalRecord [workspaceId]: { name; projectId; hostId; lastState; actor: string; reason; removedAt; taskId?; mirror: string; savedWorkRef?; omitted: OmittedItem[]; confirmedLoss?: string; hostLost: boolean; report?: SnapshotReport }`
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord`
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }`
+  - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord // zod: id, name, projectId, hostId, state, mirror: string; at: number; by: RecordActor; why?, taskId?, saved?, confirmedLoss?: string; omitted: OmittedItem[]; lossConfirmed, hostLost: boolean; report?: SnapshotReport`
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord`
   - `removalAnswer` in `src/controller/snapshot/removal-record.ts`: `removalAnswer(workspaceId: string, record: RemovalRecord): Removal`
 - Uses:
-  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: Caller, action: string): Outcome<true, "person_only">` (M1-S5-T07)
-  - `removalRecord` in `src/shared/records/runs.ts`: `removalRecord [workspaceId]: { name; projectId; hostId; lastState; actor: string; reason; removedAt; taskId?; savedWorkRef?; omitted: string[]; confirmedLoss?: string; hostLost: boolean }` (M0-S3-T05)
+  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: ActionCaller, action: string): Outcome<true, "person_only">` (M1-S5-T03b)
+  - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord = { id: string; name: string; projectId: string; hostId: string; state: string; by: RecordActor; why?: string; at: number; taskId?: string; saved?: string; omitted: string[]; lossConfirmed: boolean; hostLost: boolean }` (M0-S3-T05)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T07)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string }` (M1-S5-T03b)
   - `SavedWork` in `src/shared/snapshot-report.ts`: `type SavedWork = { mirror: string; prefix: string; report: SnapshotReport; at: number }` (M3-S11-T02c)
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string` (M3-S11-T01)
-  - `OmittedItem` in `src/supervisor/snapshot/omitted-items.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }` (M3-S10-T10)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
   - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // zod, the fields of the row Removal of table 16 of docs/specs/interfaces/server-interface.md` (M3-S2-T11)
   - `openStore` in `src/controller/store/store.ts`: `openStore(options: { stateDirectory: string; kinds: readonly RecordKind<unknown>[]; clock: Clock; faults?: StoreFaults }): Promise<Outcome<Store, string>>` (M0-S2-T03)
   - `StoreFaults` in `src/controller/store/faults.ts`: `type StoreFaults = { failAtWrite?: number; killAtWrite?: number }` (M0-S2-T03)
@@ -880,11 +885,11 @@ Expected: `10 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 **Goal.** A removal record tells where the saved work is, what it does not contain, or that there is no saved work.
 
 **Steps**
-1. In `runs.ts`, change the removal record to the fields of `Gives`: `omitted` is a list of `OmittedItem`, `mirror` and `report` are new. `report` is there because a recovery needs it. `savedWorkRef` is the prefix `refs/mindhead/<workspace identifier>/`.
-2. In `caller.ts`, add the two kinds `orchestrator` and `automatic` to `Caller`. `onlyPerson` refuses them, as it refuses an agent.
-3. In `removal-record.ts`, export the pure function `makeRemovalRecord`. `actor` is `person`, `agent <workspace identifier>`, `orchestrator <workspace identifier>` or `automatic <name>`.
-4. With `savedWork: null`, `savedWorkRef` and `report` are absent and `omitted` is `[]`: this is the fact that there is no saved work (SNP-28). `confirmedLoss` has the text of the loss that the person confirmed.
-5. Export `removalAnswer`. It gives the type `Removal`: `id` is the workspace identifier, `at` is `removedAt`, `by` is `actor`, `why` is `reason`, `state` is `lastState`, `saved` is `savedWorkRef`, and `lossConfirmed` is `true` if `confirmedLoss` is there.
+1. In `runs.ts`, change the schema and the type `RemovalRecord` to the form of `Gives`: `omitted` is a list of `OmittedItem`, and `mirror`, `confirmedLoss` and `report` are new. A recovery needs `report`. `saved` stays the prefix `refs/mindhead/<workspace identifier>/`. In the earlier tests that make such a record, correct only the values of these fields.
+2. In `caller.ts`, add the two kinds `orchestrator` and `automatic` to `ActionCaller`. `onlyPerson` refuses them, as it refuses an agent.
+3. In `removal-record.ts`, export the pure function `makeRemovalRecord`. `id` is the workspace identifier, `state` is the stored state, `by` is the value `by` of the input, and `why` is `reason`.
+4. With `savedWork: null`, `saved` and `report` are absent and `omitted` is `[]`: this is the fact that there is no saved work (SNP-28). `confirmedLoss` has the text of the loss that the person confirmed, and `lossConfirmed` is `true` exactly if it is there.
+5. Export `removalAnswer`. It gives the type `Removal`: the fields of the record with the same names, and `by` as a text: `person`, `agent <workspace identifier>`, `orchestrator <workspace identifier>` or `automatic <name>`.
 6. Do not write the record here. `removeWorkspaceRecords` of the data model does it: one transaction deletes the workspace record with its records and writes the removal record.
 
 **Tests**
@@ -892,8 +897,8 @@ Expected: `10 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `SNP-26: the answer is enough to read the files` | `src/controller/snapshot/removal-record.test.ts` | A bare repository has the reference `refs/mindhead/w1/snapshot` with the file `f`. With only the values of `removalAnswer`, `git -C <mirror> show <saved>snapshot:f` prints the file. |
-| `SNP-27: the record keeps the reference and the omitted items` | same | Save a record with `omitted` `[{ path: "big", type: "large_file", size: 1000000001, cause: "limit" }]` through `removeWorkspaceRecords`. Close the store and open it again. `savedWorkRef` is `refs/mindhead/w1/` and `omitted` is the same list. |
-| `SNP-28: a removal without saved work says so` | same | With `savedWork: null` and `confirmedLoss: "The snapshot failed: no space"`, the record has no field `savedWorkRef`. The answer has no field `saved` and `lossConfirmed: true`. |
+| `SNP-27: the record keeps the reference and the omitted items` | same | Save a record with `omitted` `[{ path: "big", type: "large_file", size: 1000000001, cause: "limit" }]` through `removeWorkspaceRecords`. Close the store and open it again. `saved` is `refs/mindhead/w1/` and `omitted` is the same list. |
+| `SNP-28: a removal without saved work says so` | same | With `savedWork: null` and `confirmedLoss: "The snapshot failed: no space"`, the record has no field `saved`. The answer has no field `saved` and `lossConfirmed: true`. |
 | `SNP-27: the store has the workspace or the removal record` | same | Call `removeWorkspaceRecords` with `failAtWrite` 1, 2 and so on up to the count of writes. After each `failure`, the workspace record is there and the removal record is absent. |
 
 **Acceptance**
@@ -908,7 +913,7 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `removeWorkspaceRecords` is the only function that deletes a workspace record together with its records.
-- [ ] The build tree has one type for the source of a command: `Caller`.
+- [ ] The build tree has one type for the source of a command: `ActionCaller`.
 
 **Out of scope.** The deletion of the containers and the volumes, and the command `mindhead rm` (M3-S12).
 
@@ -922,16 +927,16 @@ Expected: `4 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/snapshot/saved-work-list.ts`; create `src/controller/snapshot/saved-work-list.test.ts`; create `src/testing/run-with-answer.ts`; create `src/testing/run-with-answer.test.ts`
 - Gives:
   - `listRemovals` in `src/controller/snapshot/saved-work-list.ts`: `listRemovals(deps: LifecycleDeps): Promise<(Removal & { bytes?: number })[]>`
-  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: Caller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>`
+  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: ActionCaller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>`
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>`
 - Uses:
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
   - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // zod, the fields of the row Removal of table 16 of docs/specs/interfaces/server-interface.md` (M3-S2-T11)
   - `removalAnswer` in `src/controller/snapshot/removal-record.ts`: `removalAnswer(workspaceId: string, record: RemovalRecord): Removal` (M3-S11-T11)
-  - `removalRecord` in `src/shared/records/runs.ts`: `removalRecord [workspaceId]: { name; projectId; hostId; lastState; actor: string; reason; removedAt; taskId?; mirror: string; savedWorkRef?; omitted: OmittedItem[]; confirmedLoss?: string; hostLost: boolean; report?: SnapshotReport }` (M3-S11-T11)
+  - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord // zod: id, name, projectId, hostId, state, mirror: string; at: number; by: RecordActor; why?, taskId?, saved?, confirmedLoss?: string; omitted: OmittedItem[]; lossConfirmed, hostLost: boolean; report?: SnapshotReport` (M3-S11-T11)
   - `deleteRemovalRecord` in `src/controller/data-model/remove.ts`: `deleteRemovalRecord(store: Store, workspaceId: string, options: { work: boolean; lossConfirmed: boolean }, deleteSavedWork: (ref: string) => Promise<Outcome<true>>): Promise<Outcome<true, "loss_not_confirmed" | "not_saved">>` (M0-S3-T09)
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
-  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: Caller, action: string): Outcome<true, "person_only">` (M1-S5-T07)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `onlyPerson` in `src/controller/caller.ts`: `onlyPerson(caller: ActionCaller, action: string): Outcome<true, "person_only">` (M1-S5-T03b)
   - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `mirrorPath` in `src/controller/git/mirror.ts`: `mirrorPath(directories: MindheadDirectories, projectId: string): string` (M1-S5-T02)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
@@ -969,9 +974,9 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] No timer and no age limit deletes a reference below `refs/mindhead/`.
-- [ ] `grep -rn 'refs/mindhead' src/controller/git` shows no deletion.
+- [ ] `grep -rn 'refs/mindhead' src/controller/git-flow` shows no deletion.
 
-**Out of scope.** The Git LFS data of a deleted saved work stays beside the mirror.
+**Out of scope.** The Git LFS data of a deleted saved work stays until the mirror of its project goes away (M3-S12-T11).
 
 ### M3-S11-T12b Serve the list and the deletion of saved work
 
@@ -993,7 +998,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<{ items: EffectItem[]; losses: OmittedItem[]; failure?: string }, ErrorCode>>): void; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
   - `productHandlers` in `src/controller/server-interface/state.ts`: `productHandlers(controller: Controller): Map<string, Handler>` (M3-S1-T10)
   - `listRemovals` in `src/controller/snapshot/saved-work-list.ts`: `listRemovals(deps: LifecycleDeps): Promise<(Removal & { bytes?: number })[]>` (M3-S11-T12)
-  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: Caller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>` (M3-S11-T12)
+  - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: ActionCaller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>` (M3-S11-T12)
   - `Removal` in `src/shared/api/workspaces.ts`: `type Removal // zod, the fields of the row Removal of table 16 of docs/specs/interfaces/server-interface.md` (M3-S2-T11)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
@@ -1098,9 +1103,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `recoverWork` in `src/supervisor/snapshot/recover.ts`: `recoverWork(repo: string, report: SnapshotReport, branch: string, options?: SnapshotOptions): Promise<Outcome<true, "git_failed" | "bad_report" | "not_empty">>`
 - Uses:
   - `SnapshotReport` in `src/shared/snapshot-report.ts`: `type SnapshotReport // zod: result "complete" | "incomplete" | "failed"; branch, head, snapshot, index: string | null; refs: SnapshotRef[]; omitted: OmittedItem[]; ignored: IgnoredFiles; nested: NestedReport[]; lfs: LfsData[]; failure?: string` (M3-S11-T01)
-  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = { limitBytes?: number; env?: Record<string, string>; timeLimitMs?: number | null; lfsProgram?: string; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
+  - `SnapshotOptions` in `src/supervisor/snapshot/snapshot.ts`: `type SnapshotOptions = SafeGitOptions & { limitBytes?: number; known?: string[]; onProgress?: (bytes: { examined: number; saved: number }) => void }` (M3-S11-T01)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; env?: Record<string, string>; stdin?: Uint8Array; timeLimitMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S11-T03)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -1183,7 +1188,7 @@ bun test src/supervisor/repository-init.test.ts
 bun run check
 ```
 
-Expected: `8 pass`, `0 fail`; exit code 0.
+Expected: `9 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `initRepository` without `prepare` and `recovery` has the same effect as before: the tests of M2-S7-T07 have no change.
@@ -1195,7 +1200,7 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 - Implements: SNP-66
 - Secondary: SNP-64
 - Read: docs/specs/workspaces/snapshot.md section 4.5, the last paragraph
-- Files: change `src/shared/records/projects.ts`; create `src/controller/snapshot/recover-work.ts`; create `src/controller/snapshot/recover-work.test.ts`; change `src/controller/lifecycle/start-steps.ts`; change `src/controller/git-flow/send-large-data.ts`
+- Files: change `src/shared/records/projects.ts`; create `src/controller/snapshot/recover-work.ts`; create `src/controller/snapshot/recover-work.test.ts`; change `src/controller/lifecycle/start-steps.ts`
 - Gives:
   - `createFromRemoval` in `src/controller/snapshot/recover-work.ts`: `createFromRemoval(deps: LifecycleDeps, removedId: string, input: { taskPrompt: string; name?: string; hostId?: string; harness?: string; model?: string }): Promise<Outcome<{ workspaceId: string }, "not_found" | "no_saved_work" | "project_absent" | "start_failed">>`
   - `sendRecovery` in `src/controller/snapshot/recover-work.ts`: `sendRecovery(deps: LifecycleDeps, workspaceId: string): Promise<Outcome<true, "send_failed" | "recovery_failed">>`
@@ -1203,9 +1208,9 @@ Expected: `8 pass`, `0 fail`; exit code 0.
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
   - `createWorkspace` in `src/controller/lifecycle/start.ts`: `createWorkspace(deps: LifecycleDeps, input: CreateWorkspaceInput): Promise<Outcome<{ workspaceId: string }, string>>` (M2-S7-T01)
   - `makeStartSteps` in `src/controller/lifecycle/start-steps.ts`: `makeStartSteps(deps: LifecycleDeps): StartStep[]` (M2-S7-T01)
-  - `removalRecord` in `src/shared/records/runs.ts`: `removalRecord [workspaceId]: { name; projectId; hostId; lastState; actor: string; reason; removedAt; taskId?; mirror: string; savedWorkRef?; omitted: OmittedItem[]; confirmedLoss?: string; hostLost: boolean; report?: SnapshotReport }` (M3-S11-T11)
+  - `RemovalRecord` in `src/shared/records/runs.ts`: `type RemovalRecord // zod: id, name, projectId, hostId, state, mirror: string; at: number; by: RecordActor; why?, taskId?, saved?, confirmedLoss?: string; omitted: OmittedItem[]; lossConfirmed, hostLost: boolean; report?: SnapshotReport` (M3-S11-T11)
   - `pushToWorkspace` in `src/controller/git-flow/engine-push.ts`: `pushToWorkspace(deps: LifecycleDeps, workspaceId: string, refs: { commit: string; target: string }[]): Promise<Outcome<true, "refused">>` (M2-S7-T08)
-  - `sendLargeData` in `src/controller/git-flow/send-large-data.ts`: `sendLargeData(workspaceId: string): Promise<Outcome<{ absent: string[] }, "send_failed">>` (M3-S10-T05)
+  - `sendLfsObjects` in `src/controller/git-flow/collect-lfs.ts`: `sendLfsObjects(deps: LifecycleDeps, workspaceId: string, pointers: LfsPointer[]): Promise<Outcome<true>>` (M3-S10-T08)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `repo.init` in `src/shared/link/catalog.ts`: `repo.init({ op: string; source: string; branch: string; base: string; authorName?: string; authorEmail?: string; originMain: string; prepare?: boolean; recovery?: SnapshotReport }): { head: string; made: boolean }` (M3-S11-T14)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
@@ -1217,11 +1222,11 @@ Expected: `8 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `projects.ts`, add the optional field `recoveryOf: string` to the workspace record. It is the identifier of the removed workspace.
-2. In `recover-work.ts`, export `createFromRemoval`. An absent removal record gives `not_found`, one without `savedWorkRef` or `report` gives `no_saved_work`, and an absent project gives `project_absent`. No record is made in these cases.
+2. In `recover-work.ts`, export `createFromRemoval`. An absent removal record gives `not_found`, one without `saved` or `report` gives `no_saved_work`, and an absent project gives `project_absent`. No record is made in these cases.
 3. Then call `createWorkspace` with the project of the removal record and with `recoveryOf`, which goes into the record in its first transaction. Add this optional field to `CreateWorkspaceInput`. The default host is the host of the removal record, if it is there and `online`.
 4. In the step `checkout` of `makeStartSteps`, if the record has `recoveryOf`, call `sendRecovery` in the place of the request `repo.init`. The branch is `mindhead/<new workspace name>`.
 5. `sendRecovery` sends `repo.init` with `prepare: true`. Then it pushes each reference below `refs/mindhead/<removed identifier>/`, other than `base` and `head`, with `pushToWorkspace` to `refs/mindhead/recovery/<name>`.
-6. In `send-large-data.ts`, export `sendLfsObjects(deps, workspaceId, objects: LfsData[])` from the part of `sendLargeData` that sends the `tar` stream into `/workspace/.git/lfs/objects`. `sendRecovery` calls it for `report.lfs`. Nothing goes into the repository volume (GIT-17).
+6. `sendRecovery` then calls `sendLfsObjects(deps, workspaceId, report.lfs)`, which sends the objects into `/workspace/.git/lfs/objects`. Nothing goes into the repository volume (GIT-17).
 7. Then it sends `repo.init` with `recovery: report`. A `failure` of a send gives `send_failed`, one of the request gives `recovery_failed`, and `unknown` stays `unknown`. The start then ends as a failed start with this message, and the step `agent` does not run (SNP-66).
 
 **Tests**
@@ -1264,7 +1269,7 @@ Expected: `5 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
   - `createFromRemoval` in `src/controller/snapshot/recover-work.ts`: `createFromRemoval(deps: LifecycleDeps, removedId: string, input: { taskPrompt: string; name?: string; hostId?: string; harness?: string; model?: string }): Promise<Outcome<{ workspaceId: string }, "not_found" | "no_saved_work" | "project_absent" | "start_failed">>` (M3-S11-T14b)
   - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -1312,7 +1317,7 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Uses:
   - `saveWork` in `src/controller/snapshot/save-work.ts`: `saveWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed" | "container_failed" | "not_permitted">>` (M3-S11-T09b)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `removeWorkspaceRecords` in `src/controller/data-model/remove.ts`: `removeWorkspaceRecords(store: Store, workspaceId: string, removal: RemovalRecord): Promise<Outcome<true, "not_saved">>` (M0-S3-T09)
   - `parseTestTargets` in `src/testing/e2e-target.ts`: `parseTestTargets(text: string | undefined): Outcome<TestTarget[], "not_valid">` (M1-S1-T12)
   - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: ControllerSettings; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)

@@ -432,7 +432,7 @@ Expected: `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Depends on: M3-S14-T07
 - Implements: none
 - Read: docs/build/conventions.md sections 6.4 and 7
-- Files: change `src/testing/e2e-target.ts`; change `src/testing/scripted-workspace.ts`; change `src/controller/harnesses/start-agent.ts`
+- Files: change `src/testing/e2e-target.ts`; change `src/testing/scripted-workspace.ts`; change `src/controller/lifecycle/agent-start.ts`
 - Gives: none
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
@@ -445,7 +445,7 @@ Expected: `0 fail`; `2 pass`, `0 fail`; exit code 0.
 1. Run the first acceptance command one time. The steps below name the causes that a failed test can have.
 2. For each failed test, find the cause in this sequence: an engine option that Podman has and Docker does not; an answer in a different format; the owner of a file in a volume; a stand-in server that the container cannot reach.
 3. A stand-in server of a test runs on the local machine. A container reaches it only through an address of the machine. If this fails on Docker, correct the function of `e2e-target.ts` or `scripted-workspace.ts` that gives the address, not the tests.
-4. If a file that comes from the controller has a wrong owner, correct `start-agent.ts`: files go through the link. `docker cp` is not permitted, because it writes files as root.
+4. If a file that comes from the controller has a wrong owner, correct `agent-start.ts`: files go through the link. `docker cp` is not permitted, because it writes files as root.
 5. Correct only the files of `Files`. If the cause is in a different file, write a question into `docs/build/questions.md` with the name of the test, its output and the cause. Do not add a condition for the engine to a test, and do not raise a time limit.
 
 **Tests**

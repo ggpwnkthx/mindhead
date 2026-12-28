@@ -37,11 +37,11 @@ Expected: exit code 0; `41`.
 - Implements: none
 - Secondary: none
 - Read: docs/build/conventions.md section 6; docs/specs/interfaces/server-interface.md table 4
-- Files: create `src/testing/cli-bench.ts`; create `src/testing/cli-bench.test.ts`
+- Files: create `src/testing/cli-process-bench.ts`; create `src/testing/cli-process-bench.test.ts`
 - Gives:
-  - `CliBench` in `src/testing/cli-bench.ts`: `type CliBench = { home: string; target: RecordingTarget; objects(lists: Record<string, object[]>): void; run(args: string[], stdin?: string): Promise<CliRun>; answer(args: string[], answers: string[]): Promise<{ exitCode: number; output: string }>; stop(): Promise<void> }`
-  - `CliRun` in `src/testing/cli-bench.ts`: `type CliRun = { exitCode: number; stdout: string; stderr: string }`
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>`
+  - `CliProcessBench` in `src/testing/cli-process-bench.ts`: `type CliProcessBench = { home: string; target: RecordingTarget; objects(lists: Record<string, object[]>): void; run(args: string[], stdin?: string): Promise<CliRun>; answer(args: string[], answers: string[]): Promise<{ exitCode: number; output: string }>; stop(): Promise<void> }`
+  - `CliRun` in `src/testing/cli-process-bench.ts`: `type CliRun = { exitCode: number; stdout: string; stderr: string }`
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>`
 - Uses:
   - `RecordingTarget` in `src/testing/recording-target.ts`: `class RecordingTarget implements CallTarget` (M3-S1-T03)
   - `startServer` in `src/server/server.ts`: `startServer(options: ServerOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted">>` (M3-S1-T01)
@@ -53,7 +53,7 @@ Expected: exit code 0; `41`.
 **Goal.** A test runs one real `mindhead` process against a server whose answers the test selects.
 
 **Steps**
-1. In `cli-bench.ts`, export `CliBench`, `CliRun` and `startCliBench`. Make a temporary directory for `home`, and make the directories that `resolveDirectories({ MINDHEAD_HOME: home }, home, tmpdir(), 1000)` gives, with the mode 0700.
+1. In `cli-process-bench.ts`, export `CliProcessBench`, `CliRun` and `startCliBench`. Make a temporary directory for `home`, and make the directories that `resolveDirectories({ MINDHEAD_HOME: home }, home, tmpdir(), 1000)` gives, with the mode 0700.
 2. Start `startServer` with the port 0, a new `RecordingTarget` as `target`, and a token of 43 random `base64url` characters in the state `ready`. Write `{ "address", "token" }` as JSON with the mode 0600 to `controllerFiles(dirs).serverContact`.
 3. `objects(lists)` sets the answer of the method `state` to `{ revision: "r1", objects: lists }`, with an empty list for `host`, `project`, `workspace`, `seenMark` and `problem` if `lists` has none. `startCliBench` calls it one time with `{}`.
 4. `run` calls `runCli` with the `home` and the standard input. Without `stdin`, the standard input is empty. `answer` calls `runWithAnswer` with `["bun", "src/cli/main.ts", ...args]` and `MINDHEAD_HOME` in its environment. A result that is not `success` throws.
@@ -63,14 +63,14 @@ Expected: exit code 0; `41`.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `a command of the bench gets the objects of the test` | `src/testing/cli-bench.test.ts` | After `objects({ host: [<a host with the name "one">] })`, `run(["status"])` has `exitCode` 0, and `stdout` contains `one`. |
+| `a command of the bench gets the objects of the test` | `src/testing/cli-process-bench.test.ts` | After `objects({ host: [<a host with the name "one">] })`, `run(["status"])` has `exitCode` 0, and `stdout` contains `one`. |
 | `the bench records the calls of a command` | same | After `run(["status"])`, `target.calls` has at least one entry, and the `method` of the last one is `state`. |
 | `the bench starts no second server` | same | After two runs of `status`, the contact file has the same bytes as before the first run. After `stop`, the directory `home` is absent. |
 
 **Acceptance**
 
 ```sh
-bun test src/testing/cli-bench.test.ts
+bun test src/testing/cli-process-bench.test.ts
 bun run check
 ```
 
@@ -80,7 +80,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - [ ] The bench starts no controller and no engine program.
 - [ ] No test of the bench waits for a fixed time.
 
-**Common mistakes.** Do not put an option for tests into the product code: the command finds the server by its contact file.
+**Common mistakes.** `makeCliBench` of M3-S2-T04 runs a command in the process of the test. This bench is a different one: it starts the program. Do not put an option for tests into the product code: the command finds the server by its contact file.
 
 ### M3-S15-T02 Read what a client shows for a host
 
@@ -91,8 +91,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/hosts/hosts.md sections 4.3 and 4.5 with table 2; docs/specs/interfaces/data-model.md section 4 table 7
 - Files: create `src/shared/host-report.ts`; create `src/shared/host-report.test.ts`; create `src/controller/hosts/host-report.ts`; create `src/controller/hosts/host-report.test.ts`; change `src/controller/hosts/host-service.ts`; change `src/shared/api/state.ts`; change `src/controller/server-interface/state.ts`
 - Gives:
-  - `HostReport` in `src/shared/host-report.ts`: `type HostReport = { view: HostView; engineCauses: { engine: string; cause: string }[]; nested: NestedReport; start: { permitted: true; warnings: string[] } | { permitted: false; cause: string } }`
-  - `NestedReport` in `src/shared/host-report.ts`: `type NestedReport = { value: "possible" } | { value: "not_possible"; failed: { condition: string; repair: string }[] } | { value: "not_known"; cause: string }`
+  - `HostReport` in `src/shared/host-report.ts`: `type HostReport = { view: HostView; engineCauses: { engine: string; cause: string }[]; nested: NestedEngineReport; start: { permitted: true; warnings: string[] } | { permitted: false; cause: string } }`
+  - `NestedEngineReport` in `src/shared/host-report.ts`: `type NestedEngineReport = { value: "possible" } | { value: "not_possible"; failed: { condition: string; repair: string }[] } | { value: "not_known"; cause: string }`
   - `hostReportLines` in `src/shared/host-report.ts`: `hostReportLines(report: HostReport, now: number): string[]`
   - `readHostReport` in `src/controller/hosts/host-report.ts`: `readHostReport(hosts: HostService, host: HostRecord): Outcome<HostReport, "not_found">`
 - Uses:
@@ -153,12 +153,13 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `mindhead host` in `src/cli/commands/host.ts`: `mindhead host [<host>]`
 - Uses:
   - `hostReportLines` in `src/shared/host-report.ts`: `hostReportLines(report: HostReport, now: number): string[]` (M3-S15-T02)
-  - `HostReport` in `src/shared/host-report.ts`: `type HostReport = { view: HostView; engineCauses: { engine: string; cause: string }[]; nested: NestedReport; start: { permitted: true; warnings: string[] } | { permitted: false; cause: string } }` (M3-S15-T02)
+  - `HostReport` in `src/shared/host-report.ts`: `type HostReport = { view: HostView; engineCauses: { engine: string; cause: string }[]; nested: NestedEngineReport; start: { permitted: true; warnings: string[] } | { permitted: false; cause: string } }` (M3-S15-T02)
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
+  - `selectHost` in `src/cli/select.ts`: `selectHost(name: string, hosts: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
 
 **Goal.** `mindhead host` prints the state, the load values with their times, the causes, the warnings and the repairs of each host.
 
@@ -247,17 +248,17 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: HST-44, HST-57, ISO-44
 - Read: docs/specs/hosts/hosts.md section 4.6; docs/specs/isolation/containers.md section 4 "System calls"
-- Files: create `src/controller/lifecycle/start-refusal.ts`; create `src/controller/lifecycle/start-refusal.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/cli/commands/workspaces.ts`; create `src/cli/commands/start-warning.test.ts`
+- Files: create `src/controller/lifecycle/start-refusal.ts`; change `src/controller/lifecycle/start-refusal.test.ts`; change `src/controller/lifecycle/calls.ts`; change `src/cli/commands/workspaces.ts`; create `src/cli/commands/start-warning.test.ts`
 - Gives:
   - `seccompRefusal` in `src/controller/lifecycle/start-refusal.ts`: `seccompRefusal(reason: "seccomp_absent" | "seccomp_not_known", hostName: string): { code: "seccomp-absent"; cause: string; next: string }`
 - Uses:
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
   - `lifecycleHandlers` in `src/controller/lifecycle/calls.ts`: `lifecycleHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T08)
   - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
-  - `HostReport` in `src/shared/host-report.ts`: `type HostReport = { view: HostView; engineCauses: { engine: string; cause: string }[]; nested: NestedReport; start: { permitted: true; warnings: string[] } | { permitted: false; cause: string } }` (M3-S15-T02)
+  - `HostReport` in `src/shared/host-report.ts`: `type HostReport = { view: HostView; engineCauses: { engine: string; cause: string }[]; nested: NestedEngineReport; start: { permitted: true; warnings: string[] } | { permitted: false; cause: string } }` (M3-S15-T02)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** A person sees a warning about little free space before a start, and a refused start tells if the support for seccomp is absent or not known.
 
@@ -286,7 +287,7 @@ bun test src/controller/lifecycle/start-refusal.test.ts src/cli/commands/start-w
 bun run check
 ```
 
-Expected: `6 pass`, `0 fail`; exit code 0.
+Expected: `11 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The controller decides about the start also if the client shows no warning.
@@ -318,9 +319,9 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 **Goal.** A client gets the log entries of one workspace, one host or one request, the log of the supervisor and the last explanation, and changes the level of a running controller.
 
 **Steps**
-1. In `logs.ts`, define `log.read` (class `read`) and `log.level` (class `record`) with `defineMethod`. The optional results `supervisorLog` and `explanation` are an addition to the specification. `limit` is an integer from 1 to 1000 with the default 200.
+1. In `logs.ts`, define `log.read` (class `read`) and `log.level` (class `record`) with `defineMethod`. The optional results "supervisorLog" and `explanation` are an addition to the specification. `limit` is an integer from 1 to 1000 with the default 200.
 2. In `calls.ts`, export `diagnosticsHandlers`. `log.read` calls `readLogEntries` with the given selection, removes the entries before `since`, and gives the newest `limit` entries, the oldest first. `more` is `true` if it removed an entry because of `limit`.
-3. With `workspaceId`, add `supervisorLog` if `readSupervisorLog` gives a `success`, and `explanation` if `readExplanation` finds one. If the read of the supervisor log gives no `success`, leave the field out and write no text in its place.
+3. With `workspaceId`, add "supervisorLog" if `readSupervisorLog` gives a `success`, and `explanation` if `readExplanation` finds one. If the read of the supervisor log gives no `success`, leave the field out and write no text in its place.
 4. `log.level` calls `setLevel` of the logger of the controller and answers with the new level. The level of the start applies again after a restart of the controller.
 5. Add `diagnosticsHandlers(controller)` to `productHandlers`. The handlers never change the text of a supervisor log: the client makes it safe.
 
@@ -365,7 +366,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `COMMANDS` in `src/cli/command.ts`: `const COMMANDS: CommandSpec[]` (M3-S2-T01)
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
   - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** `mindhead logs` prints the explanation, the log entries and the supervisor log of a workspace, or the entries of a host or a request, and `--level` changes the level.
 
@@ -373,7 +374,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `logs.ts`, export `LOG_COMMANDS` with `logs`, and add the list to `COMMANDS`. `validate` permits exactly one of: a workspace, `--host`, `--request`, `--level`. Else it gives the text `Give one workspace, --host, --request or --level.`
 2. Find the workspace or the host by its name with the functions of "src/cli/select.ts", and call `log.read`. Print each entry as one line `<time in UTC> <level> <component> <event> <message>` on standard output.
 3. If the answer has `explanation`, print first the line `Explanation of the last failed start (<time in UTC>):`, then its text through `quoteOutside` with the source `The failed start of <workspace>`, then an empty line.
-4. If the answer has `supervisorLog`, print it after the entries through `quoteOutside` with the source `The supervisor of <workspace>`. Never print it in another way.
+4. If the answer has "supervisorLog", print it after the entries through `quoteOutside` with the source `The supervisor of <workspace>`. Never print it in another way.
 5. If `more` is `true`, write `There are older entries that are not shown.` to standard error. Without an entry, print `No entry.`
 6. `--level <level>` calls `log.level` and prints `The level of the log is now <level>.` A value other than `error`, `warn`, `info` and `debug` is a usage failure before a call.
 
@@ -567,10 +568,11 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `WorkspaceNotes` in `src/shared/workspace-notes.ts`: `type WorkspaceNotes = { networkFault?: string; owner?: { id: string; name: string } | "none"; ownerCause?: string; linkRefused: boolean; olderImage: boolean; building?: { type: string; line: string } }` (M3-S15-T08)
   - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
   - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
 
 **Goal.** `mindhead ls` and `mindhead status` show each fault, each cause and the next command below the table of the workspaces.
 
@@ -761,7 +763,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `ProblemRow` in `src/shared/api/state.ts`: `type ProblemRow = { kind: string; workspaceId?: string; what?: string; cause: string; next?: string; at: number }` (M3-S15-T09)
   - `STATUS_COMMANDS` in `src/cli/commands/status.ts`: `const STATUS_COMMANDS: CommandSpec[]` (M3-S2-T01)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
+  - `inlineOutside` in `src/cli/quote.ts`: `inlineOutside(text: string): string` (M3-S2-T12)
 
 **Goal.** `mindhead status` prints each project line and each problem with its cause and its next step.
 
@@ -805,7 +808,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `moveQuestion` in `src/shared/move-view.ts`: `moveQuestion(view: MoveView): string[]` (M1-S4-T08)
   - `WORKSPACE_COMMANDS` in `src/cli/commands/workspaces.ts`: `const WORKSPACE_COMMANDS: CommandSpec[]` (M3-S2-T08)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** `mindhead restart` names each process that ends, asks, and restarts only after a `y`.
 
@@ -902,7 +905,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `project.add` in `src/shared/api/projects.ts`: `project.add({ source: string; name?: string; host?: string; harness?: string; egress?: Egress; mainBranch?: string }): Project` (M3-S15-T12)
   - `directoryLines` in `src/shared/project-view.ts`: `directoryLines(branches: readonly string[]): string[]` (M1-S5-T14)
   - `networkOffer` in `src/shared/project-view.ts`: `networkOffer(allowlist: readonly string[]): { mode: "public" | "allowlist"; text: string; destinations: string[]; selected: boolean }[]` (M1-S5-T14)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** `mindhead project add` shows the branches of a directory, asks for an absent main branch, and offers the network mode `allowlist`.
 
@@ -953,7 +956,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** A refused value of `mindhead project set` is printed with its setting and the permitted values, and `--publish allow` tells its effect.
 
@@ -999,7 +1002,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
   - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
-  - `startCliBench` in `src/testing/cli-bench.ts`: `startCliBench(): Promise<CliBench>` (M3-S15-T01)
+  - `startCliBench` in `src/testing/cli-process-bench.ts`: `startCliBench(): Promise<CliProcessBench>` (M3-S15-T01)
 
 **Goal.** `mindhead host rm` names the projects that use the host, or each object that stays there with its cause.
 

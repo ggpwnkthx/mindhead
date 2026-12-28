@@ -53,6 +53,7 @@ Expected: exit code 0; the last line is `M3-S9 DEMO PASSED`.
   - `PullRequest` in `src/shared/api/repository.ts`: `type PullRequest = { number: number; url: string; state: string; at: number; failing: { name: string; url: string }[]; comments: { author: string; body: string; path?: string; line?: number }[]; unknown: string[] }`
   - `Issue` in `src/shared/api/repository.ts`: `type Issue = { number: number; title: string; body: string; url: string; labels: string[]; author?: string; updatedAt?: number; comments?: number; assignees?: string[] }`
   - `workspace.pr` in `src/shared/api/repository.ts`: `workspace.pr({ id: string }): PullRequest`
+  - `findOpenPullRequest` in `src/controller/git-flow/pull-request.ts`: `findOpenPullRequest(controller: Controller, host: GitHost, branch: string): Promise<Outcome<Found<PullRequest>, "refused" | "auth">>`
 - Uses:
   - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `gitLoginFor` in `src/controller/logins/git-login.ts`: `gitLoginFor(controller: Controller, address: string): Outcome<Found<{ origin: string; user: string; token: Secret }>, "insecure" | CredentialRefusal>` (M3-S9-T04b)
@@ -61,7 +62,7 @@ Expected: exit code 0; the last line is `M3-S9 DEMO PASSED`.
   - `pullRequestKind` in `src/shared/records/connections.ts`: `const pullRequestKind: RecordKind<{ number: number; address: string; state: string; stateAt: number }>` (M0-S3-T05)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16 of docs/specs/interfaces/server-interface.md, and refreshedAt?: number, refreshFailure?: string` (M1-S5-T04)
-  - `GitServer` in `src/testing/git-server.ts`: `interface GitServer { url(name: string): string; requests(): { method: string; path: string; withLogin: boolean }[]; setMode(mode: GitServerMode): void; stop(): Promise<void> }` (M3-S9-T04)
+  - `GitServer` in `src/testing/git-server.ts`: `type GitServer = { url(name: string): string; requests(): string[]; loginRequests(): string[]; hanging(): number; setMode(mode: GitServerMode): void; stop(): Promise<void> }` (M3-S9-T04)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { containers?: string[] }): Promise<LifecycleBench>` (M2-S7-T01)
 
@@ -74,7 +75,7 @@ Expected: exit code 0; the last line is `M3-S9 DEMO PASSED`.
 4. In `pull-request.ts`, export `gitHostOf`. For `github.com`, the interface is `https://api.github.com`. For a different host, ask `GET <scheme>://<host and port>/api/v3/meta` without a login. Status 200 with the header `X-GitHub-Enterprise-Version` gives `<scheme>://<host and port>/api/v3`, each other status `found: false`. The owner and the name are the last two parts of the path without `.git`.
 5. Export `askGitHost` with `fetch`, `redirect: "manual"`, a limit of 30 seconds on the `Clock`, and the headers `Authorization: Bearer <token of gitLoginFor>`, `Accept: application/vnd.github+json` and `X-GitHub-Api-Version: 2022-11-28`.
 6. Its results: status 401 gives `auth`, each other status from 300 gives `refused` with the text of the answer in `externalText`, and no answer gives `unknown`. `more` is `true` if the `Link` header has `rel="next"`.
-7. Export `openPullRequest`. First ask `/pulls?state=open&head=<owner>:<branch>` (GIT-41). An entry is the result. An empty list permits one `POST /pulls` with `title`, `head`, `base` (the main branch of the project) and `body`, through `runOperation`. An `unknown` or a `failure` of the search sends no `POST`.
+7. Export `findOpenPullRequest`: `/pulls?state=open&head=<owner>:<branch>`. Only an empty list gives `found: false`. Export `openPullRequest`. It searches first (GIT-41), and a found one is the result. `found: false` permits one `POST /pulls` with `title`, `head`, `base` (the main branch of the project) and `body`, through `runOperation`. An `unknown` or a `failure` of the search sends no `POST`.
 8. After a `POST` without an answer, search one more time. An entry is the result, and each other answer stays `unknown`. Store the number, the address and the state in the record of `pullRequestKind`.
 
 **Tests**
@@ -328,13 +329,13 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Gives:
   - `NamedAddress` in `src/controller/git-flow/external-addresses.ts`: `type NamedAddress = { kind: "submodule" | "lfs"; name?: string; path?: string; url: string; commit?: string }`
   - `readNamedAddresses` in `src/controller/git-flow/external-addresses.ts`: `readNamedAddresses(controller: Controller, repository: string, commit: string, source: string): Promise<Outcome<NamedAddress[], "git_failed">>`
-  - `checkAddress` in `src/controller/git-flow/external-addresses.ts`: `checkAddress(url: string): Outcome<true, "address_type">`
+  - `checkExternalAddress` in `src/controller/git-flow/external-addresses.ts`: `checkExternalAddress(url: string): Outcome<true, "address_type">`
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>`
   - `decideAddress` in `src/controller/git-flow/external-addresses.ts`: `decideAddress(controller: Controller, id: string, approve: boolean, actor: Actor): Promise<Outcome<{ approved: boolean; at: number }, "not_a_person" | "absent">>`
   - `ExternalAddress` in `src/shared/records/projects.ts`: `type ExternalAddress = { id: string; url: string; paths: string[]; state: "waiting" | "approved" | "refused"; at: number; client?: string }`
   - `inbox.address` in `src/shared/api/inbox.ts`: `inbox.address({ id: string; approve: boolean; reason?: string }): { approved: boolean; at: number }`
 - Uses:
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `projectKind` in `src/shared/records/projects.ts`: `const projectKind: RecordKind<ProjectRecord>` (M0-S3-T02)
   - `Controller.projects` in `src/controller/components/start-controller.ts`: `controller.projects: ProjectService` (M1-S5-T15)
   - `Actor` in `src/controller/delivery/authorization.ts`: `type Actor = { kind: "person"; client: string } | { kind: "agent"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S5-T11)
@@ -348,8 +349,8 @@ Expected: `3 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 **Steps**
 1. In `external-addresses.ts`, export `readNamedAddresses`. `ls-tree -r -z <commit>` gives the entries with the mode `160000` and tells if `.gitmodules` and `.lfsconfig` are there. Read the two with `config --blob <commit>:<file> -z --list`. Only an absent entry of `ls-tree` counts as an absent file.
 2. Join each `submodule.<name>.path` with its entry. An address that starts with `./` or `../` is relative to `source`. `lfs.url` gives an address of the kind `lfs`. An entry without an address in `.gitmodules` has the address `""`.
-3. Export `checkAddress`. Accept `https://`, `ssh://` and `<user>@<host>:<path>` (GIT-58). Each other form, an address that starts with `-`, and one with a password give `address_type`.
-4. Export `addressDecision`. The Git LFS address that comes from the source address is `same_origin`, also for a loopback address. For each other one, `checkAddress` comes first. Each other address needs an approval, also on the same git host.
+3. Export `checkExternalAddress`. Accept `https://`, `ssh://` and `<user>@<host>:<path>` (GIT-58). Each other form, an address that starts with `-`, and one with a password give `address_type`.
+4. Export `addressDecision`. The Git LFS address that comes from the source address is `same_origin`, also for a loopback address. For each other one, `checkExternalAddress` comes first. Each other address needs an approval, also on the same git host.
 5. An address without an entry in `externalAddresses` of the project record gets one entry `waiting` with its paths and an identifier of 10 hexadecimal digits. A second call adds only new paths.
 6. Export `decideAddress`. An actor whose `kind` is not `person` gives `not_a_person` (GIT-59). The decision is for the exact address and this project.
 7. In `projects.ts` of the records, add `externalAddresses: ExternalAddress[]` to the project record. In `inbox.ts`, define `inbox.address` with the class `record`.
@@ -445,12 +446,12 @@ Expected: `10 pass`, `0 fail`; exit code 0.
   - `AbsentItem` in `src/shared/records/projects.ts`: `type AbsentItem = { path: string; kind: "lfs" | "submodule"; cause: AbsentCause }`
   - `AbsentCause` in `src/shared/records/projects.ts`: `type AbsentCause = "waits_for_approval" | "refused" | "address_type" | "auth" | "no_answer" | "bad_hash" | "no_commit" | "limit" | "depth"`
 - Uses:
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `gitLoginFor` in `src/controller/logins/git-login.ts`: `gitLoginFor(controller: Controller, address: string): Outcome<Found<{ origin: string; user: string; token: Secret }>, "insecure" | CredentialRefusal>` (M3-S9-T04b)
   - `originAddress` in `src/controller/git-flow/push.ts`: `originAddress(controller: Controller, project: ProjectRecord): Promise<Outcome<string, "git_failed">>` (M3-S9-T02)
   - `NamedAddress` in `src/controller/git-flow/external-addresses.ts`: `type NamedAddress = { kind: "submodule" | "lfs"; name?: string; path?: string; url: string; commit?: string }` (M3-S10-T04)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
-  - `GIT_TRANSFER_IDLE_LIMIT_MS` in `src/controller/git/run-git.ts`: `const GIT_TRANSFER_IDLE_LIMIT_MS = 180_000` (M3-S9-T06)
+  - `GIT_TRANSFER_IDLE_LIMIT_MS` in `src/controller/transport/host-command.ts`: `const GIT_TRANSFER_IDLE_LIMIT_MS = 180000` (M1-S1-T03)
   - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16 of docs/specs/interfaces/server-interface.md, and refreshedAt?: number, refreshFailure?: string` (M1-S5-T04)
   - `MindheadDirectories` in `src/controller/installation/directories.ts`: `type MindheadDirectories = { config: string; state: string; data: string; controlSockets: string }` (M0-S1-T12)
   - `saveGitLogin` in `src/controller/logins/git-login.ts`: `saveGitLogin(controller: Controller, input: { url: string; token: string; user?: string }): Promise<Outcome<{ id: string; name: string }, "bad_address" | "insecure" | CredentialRefusal>>` (M3-S9-T04b)
@@ -471,7 +472,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `GIT-56: an object comes with the login and the correct hash` | `src/controller/git-flow/lfs-client.test.ts` | `downloadLfs` gives a file whose SHA-256 is the `oid`. The batch request has `withLogin` `true`, and the download request has no `Authorization` header. |
+| `GIT-56: an object comes with the login and the correct hash` | `src/controller/git-flow/lfs-client.test.ts` | `downloadLfs` gives a file whose SHA-256 is the `oid`. `loginRequests()` has the batch request and not the download request. |
 | `GIT-56: bad data leaves no file` | same | In the mode `bad-data`, the result is `failure` `bad_hash`, and the directory of the object is empty. |
 | `GIT-56: a directory gives its objects without a network` | same | For a directory with the object, the result is `success`, and the server got no request. |
 | `GIT-56: only correct pointers are found` | same | For a pointer file, a text file with only the first line and a file of 2000 bytes, `findLfsPointers` gives one entry with its path, `oid` and size. |
@@ -561,7 +562,7 @@ Expected: `1 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `readNamedAddresses` in `src/controller/git-flow/external-addresses.ts`: `readNamedAddresses(controller: Controller, repository: string, commit: string, source: string): Promise<Outcome<NamedAddress[], "git_failed">>` (M3-S10-T04)
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>` (M3-S10-T04)
   - `Controller.runOrigin` in `src/controller/components/start-controller.ts`: `controller.runOrigin: OriginRunner` (M3-S9-T05b)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `AbsentItem` in `src/shared/records/projects.ts`: `type AbsentItem = { path: string; kind: "lfs" | "submodule"; cause: AbsentCause }` (M3-S10-T05)
   - `originAddress` in `src/controller/git-flow/push.ts`: `originAddress(controller: Controller, project: ProjectRecord): Promise<Outcome<string, "git_failed">>` (M3-S9-T02)
   - `ProjectRecord` in `src/controller/projects/project-records.ts`: `type ProjectRecord // the fields of the type Project of table 16 of docs/specs/interfaces/server-interface.md, and refreshedAt?: number, refreshFailure?: string` (M1-S5-T04)
@@ -729,18 +730,18 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives:
   - `collectLfsData` in `src/controller/git-flow/collect-lfs.ts`: `collectLfsData(controller: Controller, workspaceId: string, from: string, to: string): Promise<Outcome<LfsPointer[], "absent_object" | "bad_hash" | "git_failed">>`
   - `uploadLfs` in `src/controller/git-flow/lfs-client.ts`: `uploadLfs(controller: Controller, project: ProjectRecord, address: string, pointers: LfsPointer[]): Promise<Outcome<true, LfsRefusal>>`
-  - `sendLfsObjects` in `src/controller/git-flow/collect-lfs.ts`: `sendLfsObjects(controller: Controller, workspaceId: string, pointers: LfsPointer[]): Promise<Outcome<true>>`
+  - `sendLfsObjects` in `src/controller/git-flow/collect-lfs.ts`: `sendLfsObjects(deps: LifecycleDeps, workspaceId: string, pointers: LfsPointer[]): Promise<Outcome<true>>`
 - Uses:
   - `findLfsPointers` in `src/controller/git-flow/lfs-pointers.ts`: `findLfsPointers(controller: Controller, repository: string, commit: string): Promise<Outcome<LfsPointer[], "git_failed">>` (M3-S10-T05)
   - `askLfsServer` in `src/controller/git-flow/lfs-client.ts`: `askLfsServer(controller: Controller, address: string, operation: "download" | "upload", pointers: LfsPointer[]): Promise<Outcome<LfsAnswer[], LfsRefusal>>` (M3-S10-T05)
   - `LfsPointer` in `src/controller/git-flow/lfs-pointers.ts`: `type LfsPointer = { path: string; oid: string; size: number }` (M3-S10-T05)
   - `LfsRefusal` in `src/controller/git-flow/lfs-client.ts`: `type LfsRefusal = "auth" | "refused" | "bad_hash" | "absent"` (M3-S10-T05)
   - `publishCommit` in `src/controller/git-flow/publish.ts`: `publishCommit(controller: Controller, input: PublishInput, operation: string): Promise<Outcome<Published, PublishRefusal>>` (M3-S9-T02b)
-  - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(controller: Controller, actor: HandoverActor, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | "refused">>` (M3-S9-T03b)
+  - `handOver` in `src/controller/git-flow/handover.ts`: `handOver(controller: Controller, actor: ActionCaller, senderId: string, receiverId: string): Promise<Outcome<{ reference: string; commit: string }, "no_relation" | "no_commits" | GitRefusal>>` (M3-S9-T03b)
   - `addressDecision` in `src/controller/git-flow/external-addresses.ts`: `addressDecision(controller: Controller, projectId: string, address: NamedAddress): Promise<Outcome<"same_origin" | "approved" | "refused" | "waiting", "address_type">>` (M3-S10-T04)
   - `readNamedAddresses` in `src/controller/git-flow/external-addresses.ts`: `readNamedAddresses(controller: Controller, repository: string, commit: string, source: string): Promise<Outcome<NamedAddress[], "git_failed">>` (M3-S10-T04)
   - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: { args: string[] }): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean; env?: Record<string, string>; settings?: [string, string][] }): Promise<Outcome<CommandOutput, "git_refused" | "git_absent">>` (M3-S9-T01)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
 
@@ -751,7 +752,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 2. In `lfs-client.ts`, export `uploadLfs`. Ask with the operation `upload`. An object with the action `upload` goes with `PUT` to its `href` and its headers, then `POST` to the action `verify` if there is one. An object without an action is at the origin already. For a directory, write the object into `<git directory>/lfs/objects` with a rename.
 3. In `publishCommit`, run `collectLfsData` from the base commit and then `uploadLfs` directly before each push (GIT-64). A `failure` or an `unknown` ends the publication before the push starts (GIT-65). The message has the paths and the cause.
 4. The address is the usual one of the origin. A different `lfs.url` in the commit needs `approved` of `addressDecision`; else the publication gives a `failure` with the address and the next step `mindhead inbox`.
-5. Export `sendLfsObjects`, which sends stored objects as a `tar` stream into `/workspace/.git/lfs/objects` of a workspace. In `handOver`, call `collectLfsData` for the sender, and after the push `sendLfsObjects` for the receiver only (GIT-63).
+5. Export `sendLfsObjects`, which sends objects of the store as a `tar` stream into `/workspace/.git/lfs/objects` of a workspace. In `handOver`, call `collectLfsData` for the sender, and after the push `sendLfsObjects` with `controller.services.lifecycle` for the receiver only (GIT-63).
 
 **Tests**
 
@@ -785,10 +786,12 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/workspaces/snapshot.md sections 4.2 and 4.3, and the requirements SNP-2 to SNP-6, SNP-10 and SNP-38
 - Files: create `src/supervisor/snapshot/safe-git.ts`; create `src/supervisor/snapshot/build-trees.ts`; create `src/supervisor/snapshot/checkpoint.ts`; create `src/supervisor/snapshot/build-trees.test.ts`
 - Gives:
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(repository: string, args: string[], options?: { env?: Record<string, string>; stdin?: Uint8Array }): Promise<Outcome<{ stdout: Uint8Array; stderr: string }, "git_failed">>`
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>`
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>`
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>`
   - `Trees` in `src/supervisor/snapshot/build-trees.ts`: `type Trees = { indexTree: string; workTree: string; head: string | null; branch: string | null; conflict?: string }`
   - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string): Promise<Outcome<{ commit: string }, "git_failed">>`
+  - `SafeGitOptions` in `src/supervisor/snapshot/safe-git.ts`: `type SafeGitOptions = { env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }`
+  - `GitOutput` in `src/supervisor/snapshot/safe-git.ts`: `type GitOutput = { exitCode: number; stdout: Uint8Array; stderr: string }`
 - Uses:
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
@@ -796,9 +799,9 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 **Goal.** One function gives the tree of the staged files and the tree of the working tree, and the agent sees no change.
 
 **Steps**
-1. In `safe-git.ts`, export `runSafeGit`. It runs `git --no-optional-locks -C <repository>` with `-c` for `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `core.untrackedCache=false`, `core.attributesFile=/dev/null`, `core.autocrlf=false` and `gc.auto=0`, and the author and committer `Mindhead <mindhead@localhost>` in the environment.
-2. Read the names of `config --get-regexp '^filter\.'` one time for each call of `buildTrees`. For each name add `filter.<name>.clean=`, `.smudge=`, `.process=` and `.required=false`, so that git reads the bytes of the disk (SNP-38). For the name `lfs`, set `clean` to `git-lfs clean -- %f` and `process` to `git-lfs filter-process`: this is the program of the supervisor.
-3. Each exit code other than 0 gives `git_failed` with standard error, never an empty result (SNP-10). No answer in 300 seconds gives `unknown` `timeout`.
+1. In `safe-git.ts`, export `runSafeGit`. It runs `git --no-optional-locks -C <cwd>` with `env` over the environment, with `-c` for `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `core.untrackedCache=false`, `core.attributesFile=/dev/null`, `core.autocrlf=false` and `gc.auto=0`, and the author and committer `Mindhead <mindhead@localhost>` in the environment.
+2. Read the names of `config --get-regexp '^filter\.'` one time for each call of `buildTrees`. For each name add `filter.<name>.clean=`, `.smudge=`, `.process=` and `.required=false`, so that git reads the bytes of the disk (SNP-38). For the name `lfs`, set `clean` to `<lfsProgram> clean -- %f` and `required` to `true`. The default of `lfsProgram` is `/usr/bin/git-lfs`, the program of the image.
+3. An exit code that is not in `exitCodes` (default `[0]`) gives `git_failed` with the message `git <first argument> failed: <standard error>`, never an empty result (SNP-10). No answer in `timeoutMs` (default 300000, `null` is no limit) gives `unknown` `timeout` with the message `git <first argument> gave no answer: timeout`.
 4. In `build-trees.ts`, export `buildTrees`. Copy `<git directory>/index` to a temporary file in the git directory with the same change time to the nanosecond (`cp --preserve=timestamps`), so that git still finds a file with the time of the index (SNP-5). Use it with `GIT_INDEX_FILE`. An absent index is an empty one.
 5. `indexTree` is the output of `write-tree` for the copy. Then `add --all --ignore-errors --pathspec-from-file=- --pathspec-file-nul` with `.` and one `:(exclude,literal)<path>` for each path of `leaveOut`, and `write-tree` gives `workTree`.
 6. If `ls-files --unmerged -z` of the copy is not empty, `write-tree` cannot write the index: then `indexTree` is equal to `workTree`, and `conflict` has the text of `ls-files --stage --unmerged`.
@@ -814,7 +817,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 | `SNP-31: a file that changed at the time of the index is saved` | same | Change a file with the same size and set its time and the time of the index to the same second with `utimes`. `workTree` has the new contents. |
 | `SNP-31: no program of the repository starts` | same | A `post-index-change` hook, a `core.fsmonitor` program and a filter `clean` each write a marker file. No marker is there, and the file with the filter has the bytes of the disk. |
 | `SNP-31: the commit has the two trees` | same | The second parent of the commit of `takeCheckpoint` has `indexTree`, its own tree is `workTree`, and the first parent is `HEAD`. |
-| `SNP-31: a git command that fails gives a failure` | same | A program `git` first in `PATH` fails for `write-tree`, `add` and `ls-files`, one for each run. Each result is `failure` `git_failed`. |
+| `SNP-31: a git command that fails gives a failure` | same | A program `git` first in `PATH` fails for `write-tree`, `add` and `ls-files`, one for each run. Each result is `failure` `git_failed`. `runSafeGit` for `show-ref --verify --quiet refs/heads/none` also fails, and with `exitCodes: [0, 1]` it gives `success` with `exitCode` 1. |
 
 **Acceptance**
 
@@ -838,14 +841,16 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives:
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }`
   - `CheckpointCause` in `src/shared/checkpoint.ts`: `type CheckpointCause = "before" | "after" | "hand" | "undo"`
-  - `OmittedItem` in `src/shared/checkpoint.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }`
-  - `CheckpointResult` in `src/shared/checkpoint.ts`: `type CheckpointResult = { checkpoint: Checkpoint; omitted: OmittedItem[]; ignored: { paths: string[]; more: number; bytes: number }; completeness: "complete" | "incomplete" | "failed" }`
+  - `IgnoredFiles` in `src/shared/checkpoint.ts`: `type IgnoredFiles = { paths: string[]; more: number; bytes: number }`
+  - `CheckpointResult` in `src/shared/checkpoint.ts`: `type CheckpointResult = { checkpoint: Checkpoint; omitted: OmittedItem[]; ignored: IgnoredFiles; completeness: "complete" | "incomplete" | "failed" }`
   - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string, clock: Clock, why: CheckpointCause, options?: { label?: string; prompt?: string }): Promise<Outcome<CheckpointResult, "git_failed">>`
   - `listCheckpoints` in `src/supervisor/snapshot/checkpoint.ts`: `listCheckpoints(repository: string): Promise<Outcome<Checkpoint[], "git_failed">>`
   - `readCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `readCheckpoint(repository: string, n: number): Promise<Outcome<{ checkpoint: Checkpoint; indexTree: string; workTree: string; omitted: OmittedItem[] }, "no_checkpoint" | "git_failed">>`
+  - `omittedItemSchema` in `src/shared/checkpoint.ts`: `const omittedItemSchema: z.ZodType<OmittedItem>`
+  - `ignoredFilesSchema` in `src/shared/checkpoint.ts`: `const ignoredFilesSchema: z.ZodType<IgnoredFiles>`
 - Uses:
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(repository: string, args: string[], options?: { env?: Record<string, string>; stdin?: Uint8Array }): Promise<Outcome<{ stdout: Uint8Array; stderr: string }, "git_failed">>` (M3-S10-T09)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `Trees` in `src/supervisor/snapshot/build-trees.ts`: `type Trees = { indexTree: string; workTree: string; head: string | null; branch: string | null; conflict?: string }` (M3-S10-T09)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
@@ -853,11 +858,12 @@ Expected: `6 pass`, `0 fail`; exit code 0.
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `requestRead` in `src/controller/transport/workspace-link.ts`: `requestRead(link: WorkspaceLink, method: string, params: unknown, tries: number): Promise<Outcome<unknown>>` (M2-S6-T05)
   - `requestChange` in `src/controller/transport/workspace-link.ts`: `requestChange(link: WorkspaceLink, method: string, params: unknown, op: string): Promise<Outcome<unknown>>` (M2-S6-T05)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
 
 **Goal.** The supervisor saves the working tree and the index in one commit with a number, a cause and a time.
 
 **Steps**
-1. In `src/shared/checkpoint.ts`, export the types with their zod schemas. The controller and the clients use them also.
+1. In `src/shared/checkpoint.ts`, export the types with their zod schemas. The controller and the clients use them also. `OmittedItem` stays in `src/shared/effect.ts`: export only its schema here.
 2. In `checkpoint.ts`, give `takeCheckpoint` the form of Gives. The two commits stay as they are. Without a commit in the repository, `head` is an empty text.
 3. The message of the second commit is `Mindhead checkpoint <n>`, an empty line, and one JSON line with `n`, `why`, `at`, `head`, `branch`, `prompt` (the first 200 characters), `label`, `conflict` and `omitted`.
 4. The number is one above the highest number of `for-each-ref refs/mindhead/checkpoints/`. Reserve it with `update-ref refs/mindhead/checkpoints/<n> <commit> <zeros>`. If a different checkpoint took the number, use the next one, at most 5 times.
@@ -897,26 +903,28 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/supervisor/snapshot/omitted-items.ts`; create `src/supervisor/snapshot/compare-tree.ts`; change `src/supervisor/snapshot/checkpoint.ts`; create `src/supervisor/snapshot/omitted-items.test.ts`
 - Gives:
   - `LARGE_FILE_LIMIT_BYTES` in `src/supervisor/snapshot/omitted-items.ts`: `const LARGE_FILE_LIMIT_BYTES = 1_000_000_000`
-  - `findOmittedItems` in `src/supervisor/snapshot/omitted-items.ts`: `findOmittedItems(repository: string): Promise<Outcome<{ omitted: OmittedItem[]; leaveOut: string[] }, "git_failed">>`
-  - `listIgnored` in `src/supervisor/snapshot/omitted-items.ts`: `listIgnored(repository: string): Promise<Outcome<{ paths: string[]; more: number; bytes: number }, "git_failed">>`
-  - `compareTree` in `src/supervisor/snapshot/compare-tree.ts`: `compareTree(repository: string, workTree: string, omitted: readonly OmittedItem[]): Promise<Outcome<OmittedItem[], "git_failed">>`
+  - `findOmittedItems` in `src/supervisor/snapshot/omitted-items.ts`: `findOmittedItems(repository: string, options?: SafeGitOptions & { limitBytes?: number }): Promise<Outcome<{ omitted: OmittedItem[]; leaveOut: string[] }, "git_failed">>`
+  - `listIgnored` in `src/supervisor/snapshot/omitted-items.ts`: `listIgnored(repository: string, options?: SafeGitOptions): Promise<Outcome<IgnoredFiles, "git_failed">>`
+  - `compareTree` in `src/supervisor/snapshot/compare-tree.ts`: `compareTree(repository: string, workTree: string, omitted: readonly OmittedItem[], options?: SafeGitOptions): Promise<Outcome<OmittedItem[], "git_failed">>`
 - Uses:
-  - `OmittedItem` in `src/shared/checkpoint.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }` (M3-S10-T09b)
-  - `CheckpointResult` in `src/shared/checkpoint.ts`: `type CheckpointResult = { checkpoint: Checkpoint; omitted: OmittedItem[]; ignored: { paths: string[]; more: number; bytes: number }; completeness: "complete" | "incomplete" | "failed" }` (M3-S10-T09b)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
+  - `CheckpointResult` in `src/shared/checkpoint.ts`: `type CheckpointResult = { checkpoint: Checkpoint; omitted: OmittedItem[]; ignored: IgnoredFiles; completeness: "complete" | "incomplete" | "failed" }` (M3-S10-T09b)
   - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string, clock: Clock, why: CheckpointCause, options?: { label?: string; prompt?: string }): Promise<Outcome<CheckpointResult, "git_failed">>` (M3-S10-T09b)
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(repository: string, args: string[], options?: { env?: Record<string, string>; stdin?: Uint8Array }): Promise<Outcome<{ stdout: Uint8Array; stderr: string }, "git_failed">>` (M3-S10-T09)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
+  - `IgnoredFiles` in `src/shared/checkpoint.ts`: `type IgnoredFiles = { paths: string[]; more: number; bytes: number }` (M3-S10-T09b)
+  - `SafeGitOptions` in `src/supervisor/snapshot/safe-git.ts`: `type SafeGitOptions = { env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }` (M3-S10-T09)
 
 **Goal.** Each checkpoint tells if it is complete and names each item that it does not contain, with the cause.
 
 **Steps**
 1. In `omitted-items.ts`, export `findOmittedItems`. It walks the working tree one time, without `.git` and without a follow of links, and ignores the paths of `ls-files --others --ignored --exclude-standard --directory -z`.
-2. A directory below the top with an entry `.git` is a `nested_repository`, also a submodule and one without a commit (SNP-67); do not go into it. A file or directory that `access` with `R_OK` refuses is an `unreadable_file` or `unreadable_directory`. A file above `LARGE_FILE_LIMIT_BYTES` (comment `// SNP-14`) is a `large_file` with its `size`. A file of exactly the limit is saved.
-3. `leaveOut` has the paths of all these items. `takeCheckpoint` gives them to `buildTrees`, so that one item does not stop the others (SNP-9).
+2. A directory below the top with an entry `.git` is a `nested_repository`, also a submodule and one without a commit (SNP-67); do not go into it. A file or directory that `access` with `R_OK` refuses is an `unreadable_file` or `unreadable_directory`. A file above `limitBytes` is a `large_file` with its `size`. The default is `LARGE_FILE_LIMIT_BYTES` (comment `// SNP-14`).
+3. The type of an item is one of these words or `other`. `leaveOut` has the paths of all these items. `takeCheckpoint` gives them to `buildTrees`, so that one item does not stop the others (SNP-9).
 4. In `compare-tree.ts`, export `compareTree`. Compare the paths, the types and the modes of the disk with `ls-tree -r -z <workTree>`, and the hashes with `hash-object --stdin-paths` through `runSafeGit`. Compare a different file one more time.
 5. A difference that no omitted item explains gives an item `other` with the cause `The file changed while Mindhead saved it.` or `Git did not save this file.`
-6. In `omitted-items.ts`, export `listIgnored`: the paths of the ignored files, cut at 1000 with the number of the others in `more`, and the sum of all sizes (SNP-15). They do not make a checkpoint incomplete.
+6. In `omitted-items.ts`, export `listIgnored`: the paths of the ignored files (an ignored directory is one path that ends in `/`), cut at 1000 with the number of the others in `more`, and the sum of the sizes of all files, also below such a directory (SNP-15). They do not make a checkpoint incomplete.
 7. In `takeCheckpoint`, `completeness` is `incomplete` with one or more omitted items, and `failed` if `findOmittedItems`, `compareTree` or `listIgnored` is not `success`. For `failed`, the checkpoint stays, and `omitted` has one item `other` with the path `.` and the cause.
 
 **Tests**
@@ -957,7 +965,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string, clock: Clock, why: CheckpointCause, options?: { label?: string; prompt?: string }): Promise<Outcome<CheckpointResult, "git_failed">>` (M3-S10-T09b)
   - `readCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `readCheckpoint(repository: string, n: number): Promise<Outcome<{ checkpoint: Checkpoint; indexTree: string; workTree: string; omitted: OmittedItem[] }, "no_checkpoint" | "git_failed">>` (M3-S10-T09b)
   - `listCheckpoints` in `src/supervisor/snapshot/checkpoint.ts`: `listCheckpoints(repository: string): Promise<Outcome<Checkpoint[], "git_failed">>` (M3-S10-T09b)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(repository: string, args: string[], options?: { env?: Record<string, string>; stdin?: Uint8Array }): Promise<Outcome<{ stdout: Uint8Array; stderr: string }, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -1012,8 +1020,8 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `takeCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `takeCheckpoint(repository: string, clock: Clock, why: CheckpointCause, options?: { label?: string; prompt?: string }): Promise<Outcome<CheckpointResult, "git_failed">>` (M3-S10-T09b)
   - `listCheckpoints` in `src/supervisor/snapshot/checkpoint.ts`: `listCheckpoints(repository: string): Promise<Outcome<Checkpoint[], "git_failed">>` (M3-S10-T09b)
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(repository: string, args: string[], options?: { env?: Record<string, string>; stdin?: Uint8Array }): Promise<Outcome<{ stdout: Uint8Array; stderr: string }, "git_failed">>` (M3-S10-T09)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }` (M3-S5-T01)
   - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord }` (M3-S5-T02)
   - `StatusSignal` in `src/supervisor/agent-status/signals.ts`: `type StatusSignal = { source: "event" | "record"; at: number } & StatusSignalKind // type: ready, turn-start, turn-end, prompt-open, prompt-answer, helper-start, helper-end, turn-error or not-readable, with the fields of each` (M3-S3-T07)
@@ -1076,13 +1084,13 @@ Expected: `4 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `checkpoint.restore` in `src/shared/api/checkpoints.ts`: `checkpoint.restore({ id: string; n: number; effect: string; branch?: boolean; tell?: boolean; anyway?: boolean }): RestoreResult`
 - Uses:
   - `readCheckpoint` in `src/supervisor/snapshot/checkpoint.ts`: `readCheckpoint(repository: string, n: number): Promise<Outcome<{ checkpoint: Checkpoint; indexTree: string; workTree: string; omitted: OmittedItem[] }, "no_checkpoint" | "git_failed">>` (M3-S10-T09b)
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
-  - `findOmittedItems` in `src/supervisor/snapshot/omitted-items.ts`: `findOmittedItems(repository: string): Promise<Outcome<{ omitted: OmittedItem[]; leaveOut: string[] }, "git_failed">>` (M3-S10-T10)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(repository: string, args: string[], options?: { env?: Record<string, string>; stdin?: Uint8Array }): Promise<Outcome<{ stdout: Uint8Array; stderr: string }, "git_failed">>` (M3-S10-T09)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
+  - `findOmittedItems` in `src/supervisor/snapshot/omitted-items.ts`: `findOmittedItems(repository: string, options?: SafeGitOptions & { limitBytes?: number }): Promise<Outcome<{ omitted: OmittedItem[]; leaveOut: string[] }, "git_failed">>` (M3-S10-T10)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
   - `Commit` in `src/shared/api/repository.ts`: `type Commit = { id: string; subject: string; at: number }` (M3-S9-T02b)
   - `RestoreResult` in `src/shared/checkpoint.ts`: `type RestoreResult = { undo: Checkpoint; moved: boolean; stayed: string[]; failed: string[] }` (M3-S10-T11)
-  - `OmittedItem` in `src/shared/checkpoint.ts`: `type OmittedItem = { path: string; type: "nested_repository" | "unreadable_file" | "unreadable_directory" | "large_file" | "other"; size?: number; cause: string }` (M3-S10-T09b)
+  - `OmittedItem` in `src/shared/effect.ts`: `type OmittedItem = { path: string; type: string; size?: number; cause: string }` (M3-S2-T09)
   - `Checkpoint` in `src/shared/checkpoint.ts`: `type Checkpoint = { n: number; why: CheckpointCause; at: number; id: string; head: string; branch: string; prompt?: string; label?: string }` (M3-S10-T09b)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
@@ -1178,7 +1186,7 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] Each command has the option `--json`.
 
-**Out of scope.** The checkpoints in the window with their rules (M4-S8).
+**Out of scope.** The checkpoints in the window with their rules. This handler of `checkpoint.restore` is the thin form: M4-S8 changes it.
 
 ### M3-S10-T14 Search the conversation and read the changes in the supervisor
 
@@ -1198,8 +1206,8 @@ Expected: `3 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `repo.diff` in `src/shared/api/agent-view.ts`: `repo.diff({ id: string; path?: string }): { base: string; version: string; files: ChangedFile[]; text?: string; cut: boolean }`
   - `command.run` in `src/shared/api/agent-view.ts`: `command.run({ id: string; workspaceId: string; terminal?: string; wait?: boolean }): { terminal?: TerminalInfo; output?: string; omittedLines?: number; exitCode?: number }`
 - Uses:
-  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
-  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(repository: string, args: string[], options?: { env?: Record<string, string>; stdin?: Uint8Array }): Promise<Outcome<{ stdout: Uint8Array; stderr: string }, "git_failed">>` (M3-S10-T09)
+  - `buildTrees` in `src/supervisor/snapshot/build-trees.ts`: `buildTrees(repository: string, options?: SafeGitOptions & { leaveOut?: string[] }): Promise<Outcome<Trees, "git_failed">>` (M3-S10-T09)
+  - `runSafeGit` in `src/supervisor/snapshot/safe-git.ts`: `runSafeGit(args: string[], options: { cwd: string; stdin?: Uint8Array; exitCodes?: readonly number[]; env?: Record<string, string>; timeoutMs?: number | null; lfsProgram?: string }): Promise<Outcome<GitOutput, "git_failed">>` (M3-S10-T09)
   - `ChangedFile` in `src/shared/api/repository.ts`: `type ChangedFile = { path: string; oldPath?: string; status: string; additions: number; deletions: number; binary: boolean; hash: string }` (M3-S9-T02b)
   - `LINK_CATALOG` in `src/shared/link/catalog.ts`: `const LINK_CATALOG // one entry for each row of the method tables of docs/specs/interfaces/link-messages.md: { params, result, sender, limitMs, class }` (M2-S5-T02)
   - `LinkHandlers` in `src/shared/link/session.ts`: `type LinkHandlers = Map<string, (params: unknown) => Promise<Outcome<unknown>>>` (M2-S5-T03)
@@ -1237,7 +1245,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] No function changes the index of the agent.
 
-**Out of scope.** The list and the diff of one file in the window (M4-S7), which replace the body of `workingDiff`.
+**Out of scope.** The list and the diff of one file in the window. These handlers of `repo.diff` and `search` are the thin form: M4-S7 and M4-S10 change them.
 
 ### M3-S10-T14b Read an agent from the command line
 
@@ -1296,7 +1304,7 @@ Expected: `2 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 **Done when**
 - [ ] A workspace that did not answer never counts as a workspace without a hit.
 
-**Out of scope.** The kept text of removed workspaces, the ranking and phrases (M4-S10).
+**Out of scope.** These handlers of `search` and `repo.diff` are the thin form: M4-S10 and M4-S7 change them. The kept text of removed workspaces, the ranking and phrases (M4-S10).
 
 ### M3-S10-T15 Run a saved command in a shell of its own
 

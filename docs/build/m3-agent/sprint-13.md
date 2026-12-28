@@ -191,7 +191,7 @@ bun test tests/e2e/ssh.test.ts
 bun run check
 ```
 
-Expected: `14 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
+Expected: `15 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `tests/e2e/ssh.test.ts` starts and stops its own server with `MINDHEAD_E2E_SSHD_DIR` and `MINDHEAD_E2E_SSHD_PORT`, so that it passes alone and beside the SSH test target.
@@ -442,7 +442,7 @@ bun test src/controller/git-flow/fetch-workspace.test.ts src/controller/git-flow
 bun run check
 ```
 
-Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+Expected: `3 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] `grep -rln 'upload-pack\|receive-pack' src/controller` shows only files that call `transfer`.
@@ -604,7 +604,7 @@ bun test tests/e2e/ssh.test.ts
 bun run check
 ```
 
-Expected: `14 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
+Expected: `15 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The text of the command is made in `sshHint` only.
@@ -618,15 +618,15 @@ Expected: `14 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/hosts/lost-host.ts`; change `src/controller/hosts/lost-host.test.ts`
 - Gives:
   - `lostHostEffect` in `src/controller/hosts/lost-host.ts`: `lostHostEffect(deps: LifecycleDeps, hostId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "not_offline">>`
-  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: Caller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>`
+  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>`
 - Uses:
-  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, by: Caller, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved">>` (M3-S12-T08)
+  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, by: ActionCaller, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved">>` (M3-S12-T08)
   - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
-  - `Caller` in `src/controller/caller.ts`: `type Caller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
+  - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
   - `RemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `type RemovalEffect = { items: EffectItem[]; losses: OmittedItem[]; failure?: string }` (M3-S12-T03)
   - `stableEffect` in `src/controller/server-interface/effects.ts`: `stableEffect(effect: RemovalEffect): RemovalEffect // each item has an empty name` (M3-S12-T04)
   - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(effect: { items: EffectItem[]; losses: OmittedItem[]; failure?: string }): string` (M3-S2-T09)
-  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: Caller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
+  - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `workspace.savedWork` in `src/shared/records/projects.ts`: `workspace record, new field savedWork?: SavedWork & { valid: boolean }` (M3-S11-T09b)
   - `readRef` in `src/controller/git/workspace-refs.ts`: `readRef(clock: Clock, mirror: string, ref: string): Promise<Outcome<Found<string>, GitRefusal>>` (M1-S5-T10)
   - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
@@ -650,9 +650,9 @@ Expected: `14 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 | --- | --- | --- |
 | `HST-61: a host that is online or connecting is refused` | `src/controller/hosts/lost-host.test.ts` | The two functions give `not_offline` for the two states, and no record changes. |
 | `HST-62: a confirmation of an agent is refused` | same | The kinds `agent`, `orchestrator` and `automatic` give `person_only`, and no record changes. |
-| `HST-64 HST-65: each workspace gets a removal record with its data` | same | A host with two workspaces, one with a snapshot. The store has two removal records with `hostLost: true` and no workspace record of the host. The first one has `savedWorkRef`, and each `confirmedLoss` is equal to the `cause` of the effect. |
+| `HST-64 HST-65: each workspace gets a removal record with its data` | same | A host with two workspaces, one with a snapshot. The store has two removal records with `hostLost: true` and no workspace record of the host. The first one has `saved`, and each `confirmedLoss` is equal to the `cause` of the effect. |
 | `SNP-59: the references in the mirror stay` | same | `git for-each-ref refs/mindhead/` prints the same lines as before, and one new `snapshot` for the workspace that had only `head`. After `git gc --prune=now`, `git cat-file -t <commit>` prints `commit`. |
-| `SNP-60: a workspace without a commit in the mirror says so` | same | Its removal record has no `savedWorkRef`, and `confirmedLoss` is `Saved: none. All work is lost.` |
+| `SNP-60: a workspace without a commit in the mirror says so` | same | Its removal record has no `saved`, and `confirmedLoss` is `Saved: none. All work is lost.` |
 | `HST-61: a new workspace makes the confirmation invalid` | same | Add a workspace record after the effect was read. The result is `effect_changed`, and no record changes. |
 
 **Acceptance**
@@ -676,7 +676,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Implements: none
 - Secondary: HST-61, HST-64
 - Read: docs/specs/interfaces/server-interface.md section 4 table 18, the row `host.lost`
-- Files: change `src/shared/api/hosts.ts`; change `src/controller/hosts/calls.ts`; create `src/controller/hosts/calls.test.ts`
+- Files: change `src/shared/api/hosts.ts`; change `src/controller/hosts/calls.ts`; change `src/controller/hosts/calls.test.ts`
 - Gives:
   - `host.lost` in `src/shared/api/hosts.ts`: `host.lost({ id: string; effect: string; loss: true }): { removed: Removal[] }`
 - Uses:
@@ -685,7 +685,7 @@ Expected: `9 pass`, `0 fail`; exit code 0.
   - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; lifecycle: LifecycleDeps; hosts: HostService; effects: Effects; stop(): Promise<void> }` (M0-S4-T01)
   - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<{ items: EffectItem[]; losses: OmittedItem[]; failure?: string }, ErrorCode>>): void; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
   - `lostHostEffect` in `src/controller/hosts/lost-host.ts`: `lostHostEffect(deps: LifecycleDeps, hostId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "not_offline">>` (M3-S13-T10)
-  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: Caller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
+  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
   - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
   - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
 
@@ -711,7 +711,7 @@ bun test src/controller/hosts/calls.test.ts
 bun run check
 ```
 
-Expected: `2 pass`, `0 fail`; exit code 0.
+Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Done when**
 - [ ] The handler does not read the state of the host itself.
@@ -776,7 +776,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/hosts/lost-host.ts`; change `src/controller/hosts/lost-host.test.ts`; create `tests/e2e/lost-host.test.ts`
 - Gives: none
 - Uses:
-  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: Caller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
+  - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
   - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T09)
   - `endStart` in `src/controller/lifecycle/start.ts`: `endStart(workspaceId: string, cause: "stop_command" | "removal_command"): Promise<void>` (M2-S8-T03)
   - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> }` (M2-S7-T02)
