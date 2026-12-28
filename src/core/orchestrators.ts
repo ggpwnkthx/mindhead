@@ -946,7 +946,7 @@ export class Orchestrators {
           if (barred) throw new Barred(barred);
           made = await this.app.workspaces.create({
             projectId: project.id, hostId, harness: task.harness, model, name: task.name, base: task.from ?? head,
-            prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, vms: lead.vms, egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
+            prompt: briefing(task), skills: task.skills, publicSkills: task.publicSkills, nested: lead.nested, vms: lead.vms ?? "off", egress: lead.egress, limits: lead.limits, image: lead.image, parentId: lead.id,
           });
           this.put(task.id, { attempts: this.madeIn(task.id, startedAt, made) }, startedIn(made));
           // Dropped in the meantime, or even started over? Then it isn't needed.

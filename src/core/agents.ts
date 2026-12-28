@@ -372,7 +372,7 @@ export class AgentApi {
       base,
       prompt: `${prompt}\n\n(Another agent gave you this task. Commit your work, then run: mindhead report "<what you did and how you checked it>". If you need a decision, run: mindhead ask "<question>".)`,
       nested: caller.nested,
-      vms: caller.vms,
+      vms: caller.vms ?? "off",
       egress: caller.egress,
       limits: caller.limits,
       image: caller.image,
