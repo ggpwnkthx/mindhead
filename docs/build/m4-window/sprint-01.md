@@ -577,6 +577,8 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Read: docs/specs/interfaces/server-interface.md section 4 "Types of the parameters and the results" with tables 15 and 16
 - Files: create `src/shared/api/types.ts`; change `src/shared/api/method.ts`; change `src/shared/api/method.test.ts`; create `src/shared/api/types.test.ts`
 - Gives:
+  - `Workspace` in `src/shared/api/types.ts`: `type Workspace = z.infer<typeof workspaceSchema>`
+  - `Host` in `src/shared/api/types.ts`: `type Host = z.infer<typeof hostSchema>`
   - `API_TYPES` in `src/shared/api/types.ts`: `const API_TYPES: ReadonlyMap<string, z.ZodType>`
   - `methodEntry` in `src/shared/api/method.ts`: `methodEntry(name: string): Found<MethodDefinition>`
 - Uses:
