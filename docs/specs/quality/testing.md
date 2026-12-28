@@ -1,4 +1,4 @@
-# The tests and the status page
+# Tests
 
 Domain: Quality
 Identifier: TST
@@ -65,6 +65,18 @@ No specification includes the behavior of an assessment.
 | volume | A file system that the engine manages and keeps when a container stops. |
 | window | The Mindhead user interface in a browser tab. |
 | workspace | The containers, the volumes and the network of one agent. |
+| skill | A separate set of instructions and files for a specific operation. |
+| gate | The container of a workspace that runs the proxy and controls network access. |
+| store | The database in which the controller keeps its records. |
+| namespace | A Linux function that separates a set of kernel resources from other processes. |
+| capability | A Linux permission for a privileged operation. |
+| loopback address | The address of the local network interface in a network namespace. |
+| model | The software that selects actions from instructions and observations. |
+| conversation | The history that a harness keeps and can continue after a new start. |
+| repository | The git repository of the workspace, in `/workspace`. |
+| removal | The sequence that deletes the containers, the volumes, the network and the record of a workspace. |
+| saved work | A snapshot that is in the mirror. |
+| login | A credential for an account, or a set of credential files for a project. |
 
 ## 4. Concepts
 
@@ -83,7 +95,7 @@ Such tests are slow, but only they show what the kernel and the engine refuse.
 ### Isolation of a test run
 
 A developer can have a Mindhead installation with projects, accounts and keys.
-A test must not read or change that installation.
+A test that reads or changes that installation can cause damage.
 The environment variable `MINDHEAD_HOME` moves the configuration, the state and the data of Mindhead into one directory.
 
 Git also reads settings from the home directory.
@@ -93,7 +105,7 @@ A temporary home directory prevents this.
 The test configuration switches off the public catalog of models and the default skill repositories.
 It also gives a package registry address on the local machine where no service answers.
 
-A test of the store writes often, and a disk makes each durable write slow.
+A test of the store writes frequently, and a disk makes each durable write slow.
 On Linux, the directory `/dev/shm` keeps files in memory, so the tests can use it when it has space.
 
 ### Real components and stand-ins
@@ -104,7 +116,7 @@ Processes, git repositories and network sockets are cheap, so tests can use them
 Some things are slow, public or not available, and a test then uses a stand-in.
 Examples are:
 
-- a small HTTP server that behaves like a git hosting service, with one repository and one token
+- a small HTTP server that behaves like a public git service, with one repository and one token
 - an object in the place of the client store of the window, which holds the state that a test sets
 - a page model that has elements and events, but no layout and no styles.
 
@@ -135,10 +147,10 @@ The important properties are limits:
 - A network mode of a workspace sets its destinations. The gate refuses private addresses and the metadata address of cloud hosts.
 - An agent controls its repository. Git hooks and some git settings can make git start a program.
 - A publication is a push of the work of an agent. A person approves it, and the approval covers only the commits of the request.
-- A removal must leave no container, volume or network on the host.
+- A complete removal leaves no container, volume or network on the host.
 
 The controller reads the repository of a workspace.
-Thus a hook or a setting from an agent must not start a program on the controller machine.
+Thus a hook or a setting from an agent is dangerous if it can start a program on the controller machine.
 
 ### The assessment
 
@@ -146,12 +158,12 @@ A public skill is text and programs from a stranger.
 A project can have an assessment of it before an agent gets it.
 
 The assessment runs a harness with a model in temporary containers that have a gate.
-These containers have no volume and no folder of the host.
+These containers have no volume and no directory of the host.
 The harness gets the question, the skill and the login of its model service, but nothing of the project.
 The gate permits only the model service.
 When the model answers or does not answer in time, the controller removes the containers and the network.
 
-Thus the assessment tests must examine these containers from inside and from the engine.
+Thus a full view of these containers needs an examination from inside and from the engine.
 
 ### Browser tests
 
@@ -180,7 +192,7 @@ After each step, the suite records:
 - the element that has the keyboard focus.
 
 The names that screen readers give to the same element differ.
-Thus a failed check only shows a line that a person must read.
+Thus a failed check only shows a line for a person to read.
 A transcript shows what went to the voice.
 It does not show how it sounded or if a person understood it.
 A person who listens is still the only proof of that.
@@ -205,7 +217,7 @@ An automatic run does the checks for each change, so that the result does not de
 ### Downloads of the image builds
 
 Mindhead builds its images on the host that uses them.
-A build downloads software, and changed software in a download would run inside each workspace.
+A build downloads software, and changed software in a download then runs inside each workspace.
 The downloads are of these types:
 
 - an operating system image, which the engine gets by its tag and checks against the digests of the registry
@@ -219,7 +231,7 @@ The project does not control those downloads.
 ### The status page
 
 Tests cannot cover all platforms, services and models.
-A person who decides to use Mindhead must know the limits of the tests.
+A person who decides to use Mindhead needs to know the limits of the tests.
 The status page tells what the product does not do, what the project tested, and what it did not try.
 A result without a date says little, because the product and the services change.
 
@@ -344,7 +356,7 @@ A result without a date says little, because the product and the services change
 | TST-12 | In the lifecycle tests, read the capability sets of a process and write to a system file. Sets are empty, writes fail. |
 | TST-13 | In the lifecycle tests, read the user map of a nested container. User 0 maps to an unprivileged user. |
 | TST-14 | In the lifecycle tests, connect to listed, unlisted and private addresses in each network mode. Only permitted connections succeed. |
-| TST-15 | Let the scripted agent add hooks and git settings that create a marker file. After publication, no marker file exists. |
+| TST-15 | Let the scripted agent add hooks and git settings that create a marker file. After publication, there is no marker file. |
 | TST-16 | Let an agent ask for publication. The remote repository has no branch before the approval, and has it after. |
 | TST-17 | Remove all workspaces of the suite. List containers, volumes and networks. None belongs to those workspaces. |
 | TST-18 | From inside an assessment, list files and variables and try other hosts. The test finds only the permitted items. |

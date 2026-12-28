@@ -7,14 +7,14 @@ Each specification is complete without the source code.
 A specification does not refer to a file of the project.
 If a requirement needs a concept, the specification gives a description of that concept.
 
-## Specifications in this folder
+## Specifications in this directory
 
-A folder contains the specifications of one domain.
+A directory contains the specifications of one domain.
 
 | Domain | Specification | Prefix | Subject |
 | --- | --- | --- | --- |
 | Isolation | [Containers](isolation/containers.md) | ISO | The containers of a workspace and the audit |
-| Isolation | [Nested engine](isolation/nested-engine.md) | NST | The container engine that a workspace has for its own use |
+| Isolation | [Nested engine](isolation/nested-engine.md) | NST | The engine that a workspace has for its own use |
 | Isolation | [Network access](isolation/network-access.md) | EGR | The destinations that a workspace can connect to |
 | Hosts | [Transport](hosts/transport.md) | TRN | Commands to a host and the frame protocol |
 | Hosts | [Engine results](hosts/engine-results.md) | ENG | The results of engine commands |
@@ -29,14 +29,15 @@ A folder contains the specifications of one domain.
 | Window | [Client state](window/client-state.md) | CLS | The state in the window and its connections |
 | Window | [Chat](window/chat.md) | CHT | The chat view |
 | Window | [Preview](window/preview.md) | PRV | The preview and its bridge |
-| Quality | [Tests](quality/testing.md) | TST | The tests and the status statement of the project |
+| Quality | [Tests](quality/testing.md) | TST | The tests and the status page of the project |
 
 The [glossary](glossary.md) gives one definition for each technical name.
 The [open items](open-items.md) list the decisions that the specifications need.
 
 ## Structure of a specification
 
-Each file has these sections, in this sequence:
+Each file has these sections, in this sequence.
+The title is the name of the specification in the table above.
 
 ```markdown
 # <Subject>
@@ -90,7 +91,7 @@ Identifier: <PREFIX>
 
 - Give each requirement an identifier: `<PREFIX>-<number>`, for example `ISO-7`.
   The `Identifier` line of the file gives the prefix.
-  Do not change the number of a requirement. If you remove a requirement, do not use its number again.
+  Do not change the number of a requirement. If you remove a requirement, do not use its number again. Write in section 5 that the number is out of use.
 - Write each requirement as a list item, with the identifier in bold, then a space and no colon: `- **ISO-7** The controller must ...`.
 - Write one requirement in one sentence. Each requirement must be something that a test can show.
 - Use "must" for a requirement. Use "must not" for a prohibition.

@@ -55,6 +55,10 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | model | The software that selects actions from instructions and observations. |
 | skill | A separate set of instructions and files for a specific operation. |
 | supervisor | The main Mindhead program in the main container. It operates the terminals, starts the agent and answers the controller. |
+| terminal | The text interface that gives input to a program and shows its output. |
+| engine | Podman or Docker on a host. |
+| link | The data connection between the controller and one supervisor. |
+| removal record | The record that tells who removed a workspace, when, and where its saved work is. |
 
 ## 4. Concepts
 
@@ -143,7 +147,6 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 
 ## 5. Requirements
 
-
 ### Goals and tasks
 
 - **SUP-1** The controller must keep each active goal outside the conversation.
@@ -209,7 +212,7 @@ The final task record distinguishes acceptance from a local merge that succeeds.
 | SUP-8 | Drop a task. Create a replacement with the same name. The controller accepts the name. |
 | SUP-9 | Complete a replacement with the same name as a dropped dependency. The dependent task still waits. Change the link to the replacement. The dependency no longer blocks the start. |
 | SUP-10 | Give two independent tasks two free places and sufficient attempts. Both turns overlap without a further request. |
-| SUP-11 | Pause workspace creation at its first operation. Read the store. The attempt record already exists. |
+| SUP-11 | Pause workspace creation at its first operation. Read the store. The attempt record is already there. |
 | SUP-12 | Interrupt a start before workspace creation. Repeat after creation. Restart the controller in each case. It recovers the workspace or queues the task without duplicate agents. |
 | SUP-13 | Pause a retry at the first removal operation. The store already identifies the workspace for removal. |
 | SUP-14 | Interrupt a workspace removal for a retry. Restart the controller. Removal finishes before the replacement starts. |

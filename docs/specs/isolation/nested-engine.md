@@ -41,15 +41,18 @@ For destination rules, see EGR-12 to EGR-32 of Network access.
 | AppArmor and SELinux | Two access control systems of Linux. |
 | harness | The program that connects a model to its tools, for example Claude Code or Codex. |
 | mount | A file system at a path in a container. |
+| home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
+| code volume | The volume of a workspace that contains its repository. The main container has it at `/workspace`. |
+| destination | A host name or an address, together with a port. |
 
 ## 4. Concepts
 
 ### Service boundary
 
-The host engine starts a separate engine container for one workspace.
+The engine of the host starts a separate engine container for one workspace.
 Inside this container, `tini` starts a rootless service with the command `podman system service --time=0 tcp://127.0.0.1:2375`.
 The service stays available between requests.
-It controls nested containers without access to the socket of the host engine.
+It controls nested containers without access to the socket of the engine of the host.
 
 The main container and the engine container share network interfaces and ports through one network namespace.
 Docker and Podman clients use their environment variables to reach the service on the shared loopback address.
@@ -134,7 +137,7 @@ Both profiles refuse the operations below for these containers.
 
 ### Service and access
 
-- **NST-1** The controller must run the nested engine in a separate container under user and group `59000:59000`.
+- **NST-1** The controller must run the nested engine in a container that is separate from the main container.
 - **NST-2** The controller must put the engine container in the network namespace of the main container.
 - **NST-3** The nested engine must listen only on the loopback address `127.0.0.1` at port `2375`.
 - **NST-4** The nested engine must use `--time=0` to set the idle timeout to off.
@@ -142,17 +145,19 @@ Both profiles refuse the operations below for these containers.
 - **NST-6** Before the controller does the audit again, it must get confirmation from the supervisor that the nested engine answers.
 - **NST-7** The controller must not mount the socket of the engine of the host in the engine container.
 - **NST-8** The controller must not mount the home volume of the agent in the engine container.
-- **NST-9** The controller must mount the same code volume at `/workspace` in the main container and the engine container.
+- **NST-9** The controller must mount the code volume of the main container at `/workspace` in the engine container.
 - **NST-10** The controller must mount a separate volume for the workspace at `/storage` in the engine container.
 - **NST-11** The nested engine must use `/storage/home` as its home directory.
 - **NST-12** The controller must set the process limit of the engine container to the greater of 2048 and the workspace limit.
+
+ISO-1 and ISO-12 of Containers give the user, the group and the code volume of the main container.
 
 ### User and group privileges
 
 - **NST-13** The nested engine must map root in a default nested container to user `59000` in the engine container.
 - **NST-14** The engine image must use the same subordinate identifiers for users and groups.
-- **NST-15** If the host engine uses a user namespace, the controller must select subordinate identifiers `1–58999` and `59001–65535`.
-- **NST-16** If the host engine uses no user namespace, the controller must select 65536 subordinate identifiers from `2000000000`.
+- **NST-15** If the engine of the host uses a user namespace, the controller must select subordinate identifiers `1–58999` and `59001–65535`.
+- **NST-16** If the engine of the host uses no user namespace, the controller must select 65536 subordinate identifiers from `2000000000`.
 - **NST-17** The image builder must clear the `setuid` and `setgid` bits on regular files in the root file system.
 - **NST-18** The image builder must give `newuidmap` only the file capability `cap_setuid+ep`.
 - **NST-19** The image builder must give `newgidmap` only the file capability `cap_setgid+ep`.
@@ -171,10 +176,12 @@ Both profiles refuse the operations below for these containers.
 
 ### System calls
 
-- **NST-29** The controller must send the Mindhead engine profile through standard input for the engine container.
+- **NST-29** The controller must apply the Mindhead engine profile to the engine container.
 - **NST-30** The Mindhead engine profile must have the default action `SCMP_ACT_ERRNO`.
 - **NST-31** The Mindhead engine profile must add unconditional permission only for the 14 system calls in the table.
 - **NST-32** The Mindhead engine profile must block `bpf` and `keyctl` with the capabilities of the engine container.
+
+TRN-6 of Transport tells how the profile of NST-29 gets to the engine.
 
 | Function | System call |
 | --- | --- |
@@ -198,7 +205,7 @@ Both profiles refuse the operations below for these containers.
 ### Service and storage
 
 - **NST-1 to NST-5** Start a workspace with a nested engine.
-  Inspect both containers.
+  Examine both containers.
   Expect a separate engine container with `59000:59000` and the same network namespace as the main container.
   Expect `--time=0` and a service listener only at `127.0.0.1:2375`.
   Check both variables in NST-5 in the main container.
@@ -209,9 +216,11 @@ Both profiles refuse the operations below for these containers.
   Expect both clients to reach the service.
 - **NST-6** Delay the response to the supervisor during startup.
   Expect no second audit until the supervisor confirms a response.
-- **NST-7 to NST-11** Inspect the mounts in two workspaces with nested engines.
+- **NST-7 to NST-11** Examine the mounts in two workspaces with nested engines.
   Expect a distinct volume at `/storage` for each workspace.
-  Expect neither the host engine socket nor the home volume of the agent in either engine container.
+  Expect no socket of the engine of the host in the two engine containers.
+  Expect no home volume of the agent there.
+
   Read `HOME` in each service process.
   Expect `/storage/home`.
   Create a file in `/workspace` in each main container.
@@ -224,15 +233,15 @@ Both profiles refuse the operations below for these containers.
 - **NST-13** Create a file as root in a default nested container on the code volume.
   Read its owner in the engine container.
   Expect user `59000`.
-- **NST-14 to NST-16** Build the image with and without a host engine user namespace.
-  Inspect the subordinate identifiers of the service account in each image.
+- **NST-14 to NST-16** Build the image with and without a user namespace for the engine of the host.
+  Examine the subordinate identifiers of the service account in each image.
   Expect identical user and group ranges in each case.
   Expect `1–58999` and `59001–65535` with the namespace and `2000000000–2000065535` without it.
 - **NST-17 to NST-19** Examine the permission bits of all regular files in the image.
   Expect no `setuid` or `setgid` bits.
   Read the file capabilities of both map programs with `getcap`.
   Expect only `cap_setuid+ep` for `newuidmap` and only `cap_setgid+ep` for `newgidmap`.
-- **NST-20 to NST-24** Inspect a new engine container.
+- **NST-20 to NST-24** Examine a new engine container.
   Expect only `SETUID` and `SETGID` in the bounding set and no `no-new-privileges` flag.
   Expect only `/dev/net/tun` and `/dev/fuse` as host devices.
 
@@ -246,8 +255,8 @@ Both profiles refuse the operations below for these containers.
 
 ### System calls
 
-- **NST-29 to NST-32** Capture standard input at engine container creation.
-  Expect a seccomp profile with default action `SCMP_ACT_ERRNO`.
+- **NST-29 to NST-32** Record the seccomp profile at engine container creation.
+  Expect a profile with default action `SCMP_ACT_ERRNO`.
   Compare its unconditional permissions with those of the workspace profile.
   Expect exactly the 14 additional calls in NST-31.
 

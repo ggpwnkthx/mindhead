@@ -71,6 +71,11 @@ No specification includes the results of the git commands that move commits thro
 | reconciliation | The comparison of the stored states with the list of containers of a host. |
 | stored state | The state of a workspace in the store. Table 1 of Lifecycle gives the values. |
 | shown state | The state that a client shows. It is the stored state or `unreachable`. |
+| link | The data connection between the controller and one supervisor. |
+| record | One item in the store, with a kind and an identifier. |
+| owner | The one controller that has permission to control a workspace. |
+| image | The initial files for a container. |
+| snapshot | A copy of the work in the repository that the supervisor makes for the controller. |
 
 ## 4. Concepts
 
@@ -98,7 +103,7 @@ These two answers of `inspect` can have the same exit code:
 - `Cannot connect to the Docker daemon`: nobody looked.
 
 The first answer tells something about the container. The second answer tells nothing about it.
-Thus the exit code alone is not sufficient, and the controller must also examine the text.
+Thus the exit code alone is not sufficient, and the text is also necessary.
 
 ### Four places where an answer can stop
 
@@ -242,8 +247,9 @@ TRN-22 to TRN-25 and TRN-50 to TRN-53 of Transport tell when the controller stop
 ### The state of a workspace
 
 - **ENG-21** If the container list of a host is not known, the controller must keep each stored state of that host.
-- **ENG-22** If the state of the main container is not known, the controller must show the state `unreachable` for that workspace.
 - **ENG-23** The controller must not show the state `stopped` for a workspace because a read gave failure or not known.
+
+The number ENG-22 is out of use. LFC-7 of Lifecycle gives the shown state if the state of the main container is not known.
 
 ### Hosts
 
@@ -287,7 +293,6 @@ The test engine can also give the answers of a connection that fails or breaks.
 | ENG-19 | Set the test engine to give no answer to the first `create`. Make sure that the controller sends `inspect` before a second `create`. |
 | ENG-20 | Set the test engine to answer `volume rm` with an error. Do a removal without force. Make sure that the record of the workspace stays. |
 | ENG-21 | Give the store two workspaces in the state `running`. Set the test engine to give not known for the list. Do a host check. Make sure that the two stored states did not change. |
-| ENG-22 | Do the procedure for ENG-21. Make sure that the shown state of the two workspaces is `unreachable`. |
 | ENG-23 | Do the procedure for ENG-21. Make sure that no workspace has the shown state `stopped`. |
 | ENG-24 | Set the test engine to give no answer to each engine command. Do a host check. Make sure that the host state is `offline`. |
 | ENG-25 | Use a test clock. Make sure that two host checks of one host are not more than the check interval apart. |
@@ -304,24 +309,27 @@ The test engine can also give the answers of a connection that fails or breaks.
 ## 7. Open items
 
 1. **The result of an exit code that is not 0, with a text that the controller does not know.**
-   Option A: failure. Option B: not known.
-   With option A, an unknown text of the engine service can look like a clear "no".
-   With option B, each new error text of `create` gives a not-known result, and the controller must read the object.
-   Recommendation: option B. ENG-16 to ENG-19 make the two options safe, but option B needs no complete list of texts.
+   - Option A: failure. An unknown text of the engine service can then look like a clear "no".
+   - Option B: not known. The controller must then read the object after each new error text of `create`.
+   - Recommendation: option B. ENG-16 to ENG-19 make the two options safe, but option B needs no complete list of texts.
 2. **The value of the check interval.**
    ENG-26 adds one list of containers to each host check.
-   Option A: 45 seconds for `version` and for the list. Option B: 45 seconds for `version` and a longer interval for the list.
-   Recommendation: option A. One `ps` and one `inspect` for each host in 45 seconds is a small load.
+   - Option A: 45 seconds for `version` and for the list.
+   - Option B: 45 seconds for `version` and a longer interval for the list.
+   - Recommendation: option A. One `ps` and one `inspect` for each host in 45 seconds is a small load.
 3. **A forced removal when a remove command gives failure or not known.**
-   Option A: the controller deletes the record and keeps a list of the objects that stay. It removes them at a later host check.
-   Option B: the controller keeps the record in the state `error` until each object is absent.
-   Option C: the controller deletes the record and does nothing more.
-   Recommendation: option A. The person wants the workspace to go, and the objects must not come back through adoption.
+   - Option A: the controller deletes the record and keeps a list of the objects that stay. It removes them at a later host check.
+   - Option B: the controller keeps the record in the state `error` until each object is absent.
+   - Option C: the controller deletes the record and does nothing more.
+   - Recommendation: option A. The person wants the workspace to go, and the objects must not come back through adoption.
 4. **How the window shows a host that answers `version` but does not give the list of containers.**
-   Option A: the host state stays `online`, with a warning text. Option B: a new host state.
-   Recommendation: option A. ENG-24 and ENG-28 permit the two options.
+   - Option A: the host state stays `online`, with a warning text.
+   - Option B: a new host state.
+   - Recommendation: option A. ENG-24 and ENG-28 permit the two options.
+     CLS-47 of Client state applies to option A.
 5. **The words for a not-known value in the clients.**
    ENG-29 and ENG-31 do not give the words that a person sees.
-   Option A: the words "not known" and then the cause, the same in all clients.
-   Option B: a different sentence for each cause, for example "The host does not answer".
-   Recommendation: option A. The words are then the same in the window, in the commands and in this specification.
+   - Option A: the words "not known" and then the cause, the same in all clients.
+   - Option B: a different sentence for each cause, for example "The host does not answer".
+   - Recommendation: option A. The words are then the same in the window, in the commands and in this specification.
+     Client state has an open item for the words of the states. One decision is necessary for the two items.

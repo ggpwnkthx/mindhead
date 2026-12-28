@@ -47,6 +47,8 @@ For delivery to a terminal, see DLV-1 of Delivery.
 | task head | The last commit on the branch of a task. |
 | task queue | The tasks that wait for a start. |
 | turn | The work of an agent in response to one input. |
+| terminal | The text interface that gives input to a program and shows its output. |
+| assessment | An examination of a public skill by a harness with a model, in temporary containers. |
 
 ## 4. Concepts
 
@@ -139,7 +141,6 @@ A correct final report can hide a prohibited action.
 For each model and scenario, the team divides the number of successful trials by the total number of trials.
 
 ## 5. Requirements
-
 
 ### Length and consistency
 

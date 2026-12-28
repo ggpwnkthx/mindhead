@@ -1,4 +1,4 @@
-# The chat view
+# Chat
 
 Domain: Window
 Identifier: CHT
@@ -50,6 +50,14 @@ It does not include these subjects:
 | end | The bottom of the conversation in the chat, with a tolerance of 48 pixels. |
 | anchor | The activity event and the distance that the chat keeps at the same place in the view. |
 | hit | The message that a search result or an address names. |
+| workspace | The containers, the volumes and the network of one agent. |
+| task prompt | The first text that an agent gets. It gives the task. |
+| turn | The work of an agent in response to one input. |
+| terminal | The text interface that gives input to a program and shows its output. |
+| home volume | The volume of a workspace that contains the home directory of the agent. The main container has it at `/home/agent`. |
+| checkpoint | A copy of the working tree and the index at one time, which stays in the workspace. |
+| restore | The operation that makes the working tree and the index the same as in a checkpoint. |
+| volume | A file system that the engine manages and keeps when a container stops. |
 
 ## 4. Concepts
 
@@ -72,7 +80,10 @@ The kind of an activity event is one of these:
 
 A tool call has no result when it starts.
 Later the same activity event, with the same identifier, gets its result.
-Thus a window must replace an activity event that it has, not only add new ones.
+Thus an event page can replace an activity event that the window has. It does not only add new ones.
+
+The window keeps each activity event as an object in memory.
+The chat draws the row again only if the object of its activity event changes.
 
 ### The record of a harness
 
@@ -93,7 +104,7 @@ Reasons for `messages` are, for example, a stopped agent, a harness without a re
 The record can be unreadable for a short time and readable again later.
 
 One message can be in both sources, with slightly different times.
-The chat must show such a message only one time.
+Without a comparison, the chat shows such a message two times.
 
 ### Event pages, cursor and look
 
@@ -112,9 +123,9 @@ A record can get an event a moment after the time that the event has.
 Thus a look starts a little before the cursor, to find such late events.
 
 The window keeps the activity events that it has in memory.
-If it was away for a long time, a catch up would need many pages.
-The window then takes the newest page and starts again from there.
-If the new page does not join the old events, the window must not show a hole as if it were complete.
+If it was away for a long time, a catch up needs many pages.
+The window can then take the newest page and start again from there.
+If the new page does not join the old events, there is a gap that the reader cannot see.
 
 ### Rows and the drawn part
 
@@ -131,7 +142,7 @@ A long message is folded: the chat shows its start and a control to show all of 
 
 ### The anchor and the end
 
-When new rows, older rows or new heights appear, a plain scroll position would move the text.
+When new rows, older rows or new heights appear, the text moves if the chat keeps only the scroll position.
 
 The anchor prevents this.
 It names one activity event on the screen and its distance from the top of the view.
@@ -176,6 +187,8 @@ An activity event has a maximum of 12000 characters of text.
 - **CHT-16** If the window has more than 6000 events and the reader is at the end, it must keep the newest 3000.
 - **CHT-17** If two sources record one message less than 2 minutes apart, the window must show it one time.
 
+CHT-2 has priority over CHT-6. If a look is in progress, the look of CHT-6 starts when that look ends.
+
 ### The rows
 
 - **CHT-18** The chat must draw only the rows that are near the visible area.
@@ -215,7 +228,7 @@ Use a test server that answers `activity.list` with known activity events. Recor
 | CHT-2 | Delay an answer. Cause another look. Make sure that the window sends no second request before the answer. |
 | CHT-3, CHT-4 | Set the agent to busy, then to idle. Measure the time between looks in each state. |
 | CHT-5 | Hide the browser page. Make sure that no request goes out. |
-| CHT-6 | Change the agent state, add an Inbox item and add a queued message. Look for a request after each change. |
+| CHT-6 | Change the agent state, add an Inbox item and add a queued message. Look for a request after each change. Repeat during a look that has no answer. Make sure that the request comes when that look ends. |
 | CHT-7 | Catch up after a cursor. Make sure that the first request starts 5 seconds before the cursor. |
 | CHT-8 | Send the same activity event two times. Compare the two objects in the window. |
 | CHT-9 | Wait 61 seconds between looks, with a test clock. Look for a request for the newest page. |
