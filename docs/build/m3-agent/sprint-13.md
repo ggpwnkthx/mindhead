@@ -102,8 +102,8 @@ Expected: `3 pass`, `0 fail`; one line that starts with `podman@ssh://`; exit co
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>`
   - `FakeSsh` in `src/testing/fake-ssh.ts`: `type FakeSsh = { directory: string; lines(): string[][]; setAction(a: { kind: "answer"; stdout: string; exitCode: number } | { kind: "refuse"; stderr: string } | { kind: "hang" } | { kind: "ask"; question: string }, times?: number): void; remove(): Promise<void> }`
 - Uses:
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput>>` (M1-S1-T01)
-  - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = { kind: "local"; env?: Record<string, string>; withoutEnv?: readonly string[] } | { kind: "shell"; prefix: readonly string[]; env?: Record<string, string>; withoutEnv?: readonly string[] }` (M1-S5-T01)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
+  - `HostRoute` in `src/controller/transport/host-command.ts`: `type HostRoute = ({ kind: "local" } | { kind: "shell"; prefix: readonly string[] }) & { env?: Readonly<Record<string, string>>; withoutEnv?: readonly string[] }` (M1-S5-T01)
   - `quoteCommand` in `src/controller/transport/quote.ts`: `quoteCommand(argv: readonly string[]): string` (M1-S1-T04)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
 
@@ -155,13 +155,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Uses:
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
   - `routeCommand` in `src/controller/transport/host-command.ts`: `routeCommand(route: HostRoute, argv: readonly string[]): Outcome<string[], string>` (M3-S13-T02)
-  - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps): HostService` (M1-S2-T08)
-  - `HostAccess` in `src/controller/hosts/examination.ts`: `type HostAccess = { route: HostRoute; programs: EnginePrograms; clock: Clock }` (M1-S2-T05)
-  - `HostRecord` in `src/controller/hosts/host-records.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: EngineKind; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M1-S2-T01)
+  - `createHostService` in `src/controller/hosts/host-service.ts`: `createHostService(deps: HostServiceDeps & { reconcile: ReconcileHost; problems: Problems; countRunning: (hostId: string) => number }): HostService` (M1-S2-T14)
+  - `HostAccess` in `src/controller/hosts/examination.ts`: `type HostAccess = { route: HostRoute; programs: EnginePrograms; clock: Clock; ids: IdSource }` (M1-S2-T06)
+  - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M0-S3-T02)
   - `openStream` in `src/controller/containers/host-engine.ts`: `HostEngine.openStream(args: string[]): Outcome<ByteProcess>` (M2-S5-T07)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `parseTestTargets` in `src/testing/e2e-target.ts`: `parseTestTargets(text: string | undefined): Outcome<TestTarget[], "not_valid">` (M1-S1-T12)
-  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: ControllerSettings; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
   - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
   - `readEngine` in `src/controller/engine-results/engine.ts`: `readEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
@@ -209,9 +209,9 @@ Expected: `15 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `sshArguments` in `src/controller/transport/ssh-arguments.ts`: `sshArguments(ssh: SshSettings, controlPath: string, mode: "batch" | "login"): string[]` (M3-S13-T02)
   - `routeCommand` in `src/controller/transport/host-command.ts`: `routeCommand(route: HostRoute, argv: readonly string[]): Outcome<string[], string>` (M3-S13-T02)
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
-  - `checkNewHost` in `src/controller/hosts/host-values.ts`: `checkNewHost(input: NewHost, records: HostRecords): Outcome<HostRecord, HostRefusal>` (M1-S2-T07)
+  - `checkNewHost` in `src/controller/hosts/host-values.ts`: `checkNewHost(input: NewHost, others: readonly HostRecord[], canRead: (path: string) => boolean): Outcome<{ name: string; ssh: { target: string; port?: number; identityFile?: string } }, HostRefusal>` (M1-S2-T07)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput>>` (M1-S1-T01)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
 
 **Goal.** A target cannot become an option of `ssh`, and only the person accepts a host key.
 
@@ -253,7 +253,7 @@ Expected: `6 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
   - `openControlDirectory` in `src/controller/transport/control-directory.ts`: `openControlDirectory(path: string, userId: number): Outcome<string, "symbolic_link" | "wrong_owner" | "wrong_mode" | "not_a_directory" | "no_permission">`
 - Uses:
   - `routeCommand` in `src/controller/transport/host-command.ts`: `routeCommand(route: HostRoute, argv: readonly string[]): Outcome<string[], string>` (M3-S13-T02)
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput>>` (M1-S1-T01)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
 
@@ -307,8 +307,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `routeCommand` in `src/controller/transport/host-command.ts`: `routeCommand(route: HostRoute, argv: readonly string[]): Outcome<string[], string>` (M3-S13-T02)
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
-  - `ByteProcess` in `src/controller/containers/host-engine.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(run: (bytes: Uint8Array) => void): void; onEnd(run: (cause: string) => void): void; kill(): void }` (M2-S5-T07)
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput>>` (M1-S1-T01)
+  - `ByteProcess` in `src/controller/transport/host-command.ts`: `type ByteProcess = { write(bytes: Uint8Array): void; onBytes(run: (bytes: Uint8Array) => void): void; onEnd(run: (cause: string) => void): void; kill(): void }` (M2-S5-T06b)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
 
 **Goal.** Commands use slot 0, links use the slots from 1 on, and each combination of target, port, identity file and slot has its own control socket.
 
@@ -357,11 +357,11 @@ Expected: `4 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `SshRoute` in `src/controller/transport/ssh-route.ts`: `type SshRoute = { kind: "ssh"; ssh: SshSettings; directory: string; sessions: SessionNumbers; env?: Record<string, string>; withoutEnv?: readonly string[] }` (M3-S13-T05)
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput>>` (M1-S1-T01)
-  - `HostCommand` in `src/controller/transport/host-command.ts`: `type HostCommand = { argv: readonly string[]; stdin?: Uint8Array; timeLimitMs: number | null; signal?: AbortSignal; killDelayMs?: number; idleLimitMs?: number; onOutput?: (stream: "stdout" | "stderr", bytes: Uint8Array) => void }` (M1-S1-T03)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
+  - `HostCommand` in `src/controller/transport/host-command.ts`: `type HostCommand = { argv: readonly string[]; stdin?: Uint8Array; timeLimitMs: number | null; signal?: AbortSignal; killDelayMs?: number; idleLimitMs?: number; onOutput?: (chunk: Uint8Array, stream: "stdout" | "stderr") => void }` (M1-S1-T03)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
-  - `examineHost` in `src/controller/hosts/examination.ts`: `examineHost(access: HostAccess, records: HostRecords, hostId: string): Promise<Outcome<HostFacts, ExaminationRefusal>>` (M1-S2-T05)
+  - `examineHost` in `src/controller/hosts/examination.ts`: `examineHost(access: HostAccess, records: HostRecords, hostId: string): Promise<Outcome<HostFacts, ExaminationFailure>>` (M1-S2-T05)
   - `sshAccess` in `src/controller/hosts/host-service.ts`: `sshAccess(host: HostRecord, options: { directory: string; clock: Clock; env?: Record<string, string> }): HostAccess` (M3-S13-T02b)
 
 **Goal.** A maximum of 7 collected commands runs on slot 0 of a host, and a command that waits has a known end.
@@ -410,7 +410,7 @@ Expected: `5 pass`, `0 fail`; exit code 0.
   - `WaitQueue` in `src/controller/transport/wait-queue.ts`: `class WaitQueue { constructor(limit: number, waitLimitMs: number, clock: Clock); run<T>(work: () => Promise<Outcome<T>>, signal?: AbortSignal): Promise<Outcome<T>> }` (M3-S13-T06)
   - `SshRoute` in `src/controller/transport/ssh-route.ts`: `type SshRoute = { kind: "ssh"; ssh: SshSettings; directory: string; sessions: SessionNumbers; collected: WaitQueue; env?: Record<string, string>; withoutEnv?: readonly string[] }` (M3-S13-T06)
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
-  - `openHostEngine` in `src/controller/containers/host-engine.ts`: `openHostEngine(host: HostRecord, facts: EngineFacts): HostEngine` (M2-S1-T01)
+  - `openHostEngine` in `src/controller/containers/host-engine.ts`: `openHostEngine(access: EngineAccess, facts: HostEngineFacts): HostEngine` (M2-S1-T01)
   - `fetchFromWorkspace` in `src/controller/git-flow/fetch-workspace.ts`: `fetchFromWorkspace(deps: LifecycleDeps, workspaceId: string, call: { directory: string; refs: { from: string; to: string }[] }): Promise<Outcome<true, "no_ref" | "bad_object" | "git_failed">>` (M3-S11-T02b)
   - `pushToWorkspace` in `src/controller/git-flow/engine-push.ts`: `pushToWorkspace(deps: LifecycleDeps, workspaceId: string, refs: { commit: string; target: string }[]): Promise<Outcome<true, "refused">>` (M2-S7-T08)
   - `copyLfsObjects` in `src/controller/git-flow/collect-lfs.ts`: `copyLfsObjects(deps: LifecycleDeps, workspaceId: string, directory: string, objects: LfsData[]): Promise<Outcome<true, "absent_object" | "bad_hash">>` (M3-S11-T08b)
@@ -467,7 +467,7 @@ Expected: `3 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
   - `parseSshTarget` in `src/controller/transport/ssh-arguments.ts`: `parseSshTarget(text: string): Outcome<string, "bad_target">` (M3-S13-T03)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `makeSshRoute` in `src/controller/transport/ssh-route.ts`: `makeSshRoute(ssh: SshSettings, options: { directory: string; clock: Clock; env?: Record<string, string> }): SshRoute` (M3-S13-T02)
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput>>` (M1-S1-T01)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
 
 **Goal.** One function opens the shared connections of a host in the terminal of the present process.
 
@@ -510,16 +510,16 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives:
   - `mindhead host login` in `src/cli/commands/host.ts`: `mindhead host login <host> [--workspaces <n>]`
 - Uses:
-  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
+  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06b)
   - `loginSlots` in `src/controller/hosts/host-login.ts`: `loginSlots(workspaces: number): number[]` (M3-S13-T08)
   - `openSlots` in `src/controller/hosts/host-login.ts`: `openSlots(ssh: SshSettings, slots: number[], directory: string, env?: Record<string, string>): Promise<Outcome<number, "login_failed" | "directory_not_safe">>` (M3-S13-T08)
-  - `selectHost` in `src/cli/select.ts`: `selectHost(name: string, hosts: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `selectHost` in `src/cli/select.ts`: `selectHost(name: string, hosts: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
   - `resolveDirectories` in `src/controller/installation/directories.ts`: `resolveDirectories(env: Record<string, string | undefined>, homeDir: string, tmpDir: string, userId: number): MindheadDirectories` (M0-S1-T12)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
 
 **Goal.** `mindhead host login <host>` opens the shared connections in the terminal of the person, and later commands use them without a question.
 
@@ -567,12 +567,12 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `openSlots` in `src/controller/hosts/host-login.ts`: `openSlots(ssh: SshSettings, slots: number[], directory: string, env?: Record<string, string>): Promise<Outcome<number, "login_failed" | "directory_not_safe">>` (M3-S13-T08)
   - `sshHint` in `src/controller/hosts/host-service.ts`: `sshHint(target: string, externalText: string): string | undefined` (M1-S2-T08)
-  - `HostRecord` in `src/controller/hosts/host-records.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: EngineKind; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M1-S2-T01)
-  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; mark?: Known<string>; containers: Known<ContainerData[]>; lastGoodCheck?: number }` (M1-S2-T09)
-  - `checkHost` in `src/controller/hosts/host-check.ts`: `checkHost(access: HostAccess, engine: EngineAccess, status: HostStatus, reconcile: ReconcileHost, hostId: string): Promise<HostStatus>` (M1-S2-T09)
+  - `HostRecord` in `src/shared/records/hosts.ts`: `type HostRecord = { id: string; name: string; ssh?: { target: string; port?: number; identityFile?: string }; engine?: "podman" | "docker"; logins: boolean; maxWorkspaces: number; mark?: string; lastGoodCheck?: number }` (M0-S3-T02)
+  - `HostStatus` in `src/controller/hosts/host-state.ts`: `type HostStatus = { state: HostState; cause?: string; hint?: string; facts?: HostFacts; containers: Known<ContainerData[]>; lastGoodCheck?: number; load?: HostLoad }` (M1-S2-T11)
+  - `checkHost` in `src/controller/hosts/host-check.ts`: `checkHost(deps: CheckDeps, hostId: string, engine: EngineAccess, status: HostStatus): Promise<HostStatus>` (M1-S2-T09)
   - `host.probe` in `src/shared/api/hosts.ts`: `host.probe({ id: string; deep?: boolean }): { checks: Check[]; facts?: HostFacts }` (M3-S2-T06)
   - `mindhead host login` in `src/cli/commands/host.ts`: `mindhead host login <host> [--workspaces <n>]` (M3-S13-T08b)
-  - `mindhead status` in `src/cli/commands/status.ts`: `mindhead status [--json]` (M3-S2-T05)
+  - `mindhead status` in `src/cli/commands/status.ts`: `mindhead status [--json]` (M3-S2-T02)
   - `quoteCommand` in `src/controller/transport/quote.ts`: `quoteCommand(argv: readonly string[]): string` (M1-S1-T04)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -621,17 +621,17 @@ Expected: `15 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>`
 - Uses:
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, by: ActionCaller, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved">>` (M3-S12-T08)
-  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; directories: MindheadDirectories; locks: WorkspaceLocks; engine(hostId: string): HostEngine; link(workspaceId: string): WorkspaceLink; hostState(hostId: string): HostState }` (M2-S7-T01)
+  - `LifecycleDeps` in `src/controller/lifecycle/start.ts`: `type LifecycleDeps = { store: Store; clock: Clock; ids: IdSource; logger: Logger; problems: Problems; projects: ProjectRecords; refresher: Refresher; dirs: MindheadDirectories; hostOf(hostId: string): Outcome<LifecycleHost, string>; steps: StartStep[]; links: WorkspaceLinks; locks: WorkspaceLocks }` (M2-S7-T02)
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
   - `RemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `type RemovalEffect = { items: EffectItem[]; losses: OmittedItem[]; failure?: string }` (M3-S12-T03)
   - `stableEffect` in `src/controller/server-interface/effects.ts`: `stableEffect(effect: RemovalEffect): RemovalEffect // each item has an empty name` (M3-S12-T04)
-  - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(effect: { items: EffectItem[]; losses: OmittedItem[]; failure?: string }): string` (M3-S2-T09)
+  - `effectIdentifier` in `src/shared/effect.ts`: `effectIdentifier(content: EffectContent): string` (M3-S2-T09)
   - `makeRemovalRecord` in `src/controller/snapshot/removal-record.ts`: `makeRemovalRecord(workspace: WorkspaceRecord, input: { by: ActionCaller; reason?: string; at: number; savedWork: SavedWork | null; confirmedLoss?: string; hostLost: boolean; mirror: string }): RemovalRecord` (M3-S11-T11)
   - `workspace.savedWork` in `src/shared/records/projects.ts`: `workspace record, new field savedWork?: SavedWork & { valid: boolean }` (M3-S11-T09b)
-  - `readRef` in `src/controller/git/workspace-refs.ts`: `readRef(clock: Clock, mirror: string, ref: string): Promise<Outcome<Found<string>, GitRefusal>>` (M1-S5-T10)
-  - `runGit` in `src/controller/git/run-git.ts`: `runGit(clock: Clock, call: { directory?: string; args: readonly string[]; stdin?: Uint8Array; signal?: AbortSignal; transfer?: boolean }): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
+  - `readRef` in `src/controller/git-flow/workspace-refs.ts`: `readRef(clock: Clock, mirror: string, ref: string): Promise<Outcome<Found<string>, GitRefusal>>` (M1-S5-T10)
+  - `runGit` in `src/controller/git-flow/run-git.ts`: `runGit(clock: Clock, call: GitCall): Promise<Outcome<CommandOutput, GitRefusal>>` (M1-S5-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
 
 **Goal.** The confirmation of a lost host replaces its workspaces by removal records with the saved work and the loss, and only for the list that the person saw.
 
@@ -682,12 +682,12 @@ Expected: `9 pass`, `0 fail`; exit code 0.
 - Uses:
   - `defineMethod` in `src/shared/api/method.ts`: `defineMethod(definition: MethodDefinition): MethodDefinition` (M3-S1-T03)
   - `hostHandlers` in `src/controller/hosts/calls.ts`: `hostHandlers(controller: Controller): Map<string, Handler>` (M3-S2-T06)
-  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; lifecycle: LifecycleDeps; hosts: HostService; effects: Effects; stop(): Promise<void> }` (M0-S4-T01)
-  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<{ items: EffectItem[]; losses: OmittedItem[]; failure?: string }, ErrorCode>>): void; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
+  - `Controller` in `src/controller/components/start-controller.ts`: `type Controller = { directories: MindheadDirectories; store: Store; logger: Logger; registry: SecretRegistry; problems: Problems; hosts: HostService; projects: ProjectService; refresher: Refresher; lifecycle: LifecycleDeps; clock: Clock; ids: IdSource; stop(): Promise<void> }` (M3-S1-T02)
+  - `Effects` in `src/controller/server-interface/effects.ts`: `class Effects { register(method: string, read: (params: unknown) => Promise<Outcome<EffectContent, ErrorCode>>): void; get(method: string, params: unknown): Promise<Outcome<Effect, ErrorCode>>; check(method: string, params: unknown, effect: string): Promise<Outcome<true, ErrorCode>> }` (M3-S2-T09)
   - `lostHostEffect` in `src/controller/hosts/lost-host.ts`: `lostHostEffect(deps: LifecycleDeps, hostId: string): Promise<Outcome<{ effect: RemovalEffect; id: string }, "not_found" | "not_offline">>` (M3-S13-T10)
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
 
 **Goal.** A client confirms a lost host after it saw the effect.
 
@@ -726,15 +726,15 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 - Gives:
   - `mindhead host lost` in `src/cli/commands/host.ts`: `mindhead host lost <host>`
 - Uses:
-  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06)
+  - `HOST_COMMANDS` in `src/cli/commands/host.ts`: `const HOST_COMMANDS: CommandSpec[]` (M3-S2-T06b)
   - `host.lost` in `src/shared/api/hosts.ts`: `host.lost({ id: string; effect: string; loss: true }): { removed: Removal[] }` (M3-S13-T10b)
-  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09)
-  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string, string>): CommandResult` (M3-S2-T09)
-  - `selectHost` in `src/cli/select.ts`: `selectHost(name: string, hosts: { id: string; name: string }[]): Outcome<{ id: string; name: string }, "absent" | "ambiguous">` (M3-S2-T05)
+  - `confirmEffect` in `src/cli/confirm.ts`: `confirmEffect(client: ApiClient, method: string, params: object, context: CliContext): Promise<Outcome<string, "refused" | "waits" | ErrorCode>>` (M3-S2-T09b)
+  - `confirmResult` in `src/cli/confirm.ts`: `confirmResult(outcome: Outcome<string, "refused" | "waits" | ErrorCode>): CommandResult` (M3-S2-T09b)
+  - `selectHost` in `src/cli/select.ts`: `selectHost(name: string, hosts: readonly NamedObject[]): Outcome<NamedObject, "absent" | "ambiguous">` (M3-S2-T05)
   - `connectToServer` in `src/cli/server-connection.ts`: `connectToServer(context: CliContext): Promise<Outcome<ApiClient, "server-does-not-answer" | "server-not-started" | "contact-file-not-readable">>` (M3-S2-T03)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
   - `mindhead removed` in `src/cli/commands/removed.ts`: `mindhead removed` (M3-S11-T12c)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
 **Goal.** `mindhead host lost <host>` shows each workspace with its last saved commit and its possible loss, and then asks the person.
@@ -777,15 +777,15 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
-  - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T09)
-  - `endStart` in `src/controller/lifecycle/start.ts`: `endStart(workspaceId: string, cause: "stop_command" | "removal_command"): Promise<void>` (M2-S8-T03)
-  - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> }` (M2-S7-T02)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
+  - `onHostOnline` in `src/controller/lifecycle/host-events.ts`: `onHostOnline(deps: LifecycleDeps, hostId: string): Promise<void>` (M2-S8-T06b)
+  - `endStart` in `src/controller/lifecycle/start.ts`: `endStart(deps: LifecycleDeps, workspaceId: string, cause: "stop_command" | "removal_command"): Promise<void>` (M2-S8-T03)
+  - `WorkspaceLocks` in `src/controller/lifecycle/workspace-lock.ts`: `class WorkspaceLocks { run<T>(workspaceId: string, sequence: string, work: (signal: AbortSignal) => Promise<T>): Promise<T>; busy(workspaceId: string): Found<string>; abort(workspaceId: string, cause: string): Promise<void> }` (M2-S7-T02)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
   - `mindhead host lost` in `src/cli/commands/host.ts`: `mindhead host lost <host>` (M3-S13-T11)
-  - `mindhead ls` in `src/cli/commands/status.ts`: `mindhead ls [--json]` (M3-S2-T05)
+  - `mindhead ls` in `src/cli/commands/workspaces.ts`: `mindhead ls [--archived] [--json]` (M3-S2-T08b)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
   - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
 
@@ -833,11 +833,11 @@ Expected: `10 pass`, `0 fail`; `1 pass`, `0 fail`; exit code 0.
   - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
   - `scripts/e2e/sshd-stop.sh`: `sh scripts/e2e/sshd-stop.sh // ends the server of the same directory and deletes the directory` (M3-S13-T01)
   - `mindhead host` in `src/cli/commands/host.ts`: `mindhead host add <SSH target> [--name <name>] [--port <n>] [--identity <file>] [--engine <engine>] [--logins on|off]` (M3-S2-T06)
-  - `mindhead new` in `src/cli/commands/workspaces.ts`: `mindhead new "<task>" [--project <name>] [--host <name>] [--harness <name>] [--model <name>] [--name <name>] [--base <branch>]` (M3-S2-T08)
+  - `mindhead new` in `src/cli/commands/workspaces.ts`: `mindhead new "<task>" [--project <name>] [--host <name>] [--harness <name>] [--model <name>] [--name <name>] [--base <branch>]` (M3-S2-T08b)
   - `mindhead rm` in `src/cli/commands/remove.ts`: `mindhead rm <workspace> [--force]` (M3-S2-T11)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** Each end-to-end test passes with the remote host in the place of the local one, and Mindhead leaves no program outside the engine there.
@@ -886,7 +886,7 @@ Expected: `1 pass`, `0 fail`; `0 fail`; `0 fail` and `exit 0`; exit code 0; exit
   - `mindhead host` in `src/cli/commands/host.ts`: `mindhead host add <SSH target> [--name <name>] [--port <n>] [--identity <file>] [--engine <engine>] [--logins on|off]` (M3-S2-T06)
   - `mindhead host login` in `src/cli/commands/host.ts`: `mindhead host login <host> [--workspaces <n>]` (M3-S13-T08b)
   - `mindhead host lost` in `src/cli/commands/host.ts`: `mindhead host lost <host>` (M3-S13-T11)
-  - `mindhead ls` in `src/cli/commands/status.ts`: `mindhead ls [--json]` (M3-S2-T05)
+  - `mindhead ls` in `src/cli/commands/workspaces.ts`: `mindhead ls [--archived] [--json]` (M3-S2-T08b)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
 
 **Goal.** The exit demonstration of M3 passes on the SSH test target, and one script shows the parts of this sprint.

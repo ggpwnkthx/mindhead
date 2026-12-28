@@ -40,12 +40,12 @@ Expected: exit code 0; `50`.
 - Files: create `src/controller/lifecycle/removal/removal-order.test.ts`; change `src/controller/lifecycle/removal/remove-workspace.ts`
 - Gives: none
 - Uses:
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
-  - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(script: string): Promise<ControllerChild>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `runControllerChild` in `src/testing/lifecycle-bench.ts`: `runControllerChild(directory: string, words: string[]): { waitFor(line: string): Promise<void>; kill(): Promise<void> }` (M2-S7-T01b)
   - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
   - `continueRemoval` in `src/controller/lifecycle/removal/continue-removal.ts`: `continueRemoval(deps: SnapshotDeps, workspaceId: string): Promise<Outcome<true, WorkspaceRemovalRefusal>>` (M3-S12-T07)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `forgetWorkspacesOfLostHost` in `src/controller/hosts/lost-host.ts`: `forgetWorkspacesOfLostHost(deps: LifecycleDeps, hostId: string, command: { by: ActionCaller; effect: string }, operationId: string): Promise<Outcome<Removal[], "not_offline" | "person_only" | "not_found" | "not_saved" | "effect_changed">>` (M3-S13-T10)
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
@@ -95,10 +95,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/lifecycle/removal/removal-refusals.test.ts`; change `src/controller/lifecycle/removal/delete-objects.ts`
 - Gives: none
 - Uses:
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `readRemovalEffect` in `src/controller/lifecycle/removal/removal-effect.ts`: `readRemovalEffect(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<{ effect: RemovalEffect; id: string; snapshot: RemovalFacts["snapshot"]; saved: SavedWork | null }, "not_found" | "not_owner">>` (M3-S12-T03)
-  - `takeOver` in `src/controller/store/takeover.ts`: `takeOver(deps: LifecycleDeps, command: { workspaceId: string; by: "person"; expected: { controllerId: string; revision: number } | "absent" }): Promise<Outcome<{ earlierOwner: string | null }, TakeoverRefusal>>` (M2-S9-T06)
+  - `takeOver` in `src/controller/store/takeover.ts`: `takeOver(deps: LifecycleDeps, command: TakeoverCommand): Promise<Outcome<{ earlierOwner: string | null }, "owner_changed" | "not_adopted" | "no_workspace">>` (M2-S9-T06)
   - `deleteRemoval` in `src/controller/snapshot/saved-work-list.ts`: `deleteRemoval(deps: LifecycleDeps, workspaceId: string, options: { work: boolean; loss: boolean }, caller: ActionCaller): Promise<Outcome<true, "person_only" | "not_found" | "loss_not_confirmed" | "not_saved" | "git_refused">>` (M3-S11-T12)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
@@ -193,13 +193,13 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Files: change `src/supervisor/snapshot/snapshot-request.ts`; create `src/supervisor/snapshot/slow-snapshot.test.ts`; create `src/controller/snapshot/silent-snapshot.test.ts`
 - Gives: none
 - Uses:
-  - `SnapshotProgress` in `src/supervisor/snapshot-progress.ts`: `class SnapshotProgress { constructor(clock: Clock, send: (data: SnapshotProgressData) => void); examined(bytes: number): void; saved(bytes: number): void; finish(result: SnapshotResult): void }` (M2-S6-T13)
+  - `SnapshotProgress` in `src/supervisor/snapshot-progress.ts`: `class SnapshotProgress { constructor(clock: Clock, events: StateEvents, operation: string); examined(bytes: number): void; saved(bytes: number): void; finish(result: SnapshotResult): void }` (M2-S6-T13)
   - `takeSnapshot` in `src/supervisor/snapshot/snapshot.ts`: `takeSnapshot(repo: string, options?: SnapshotOptions): Promise<SnapshotReport>` (M3-S11-T01)
   - `saveRunningWork` in `src/controller/snapshot/save-work.ts`: `saveRunningWork(deps: SnapshotDeps, workspaceId: string, operationId: string): Promise<Outcome<SavedWork, "no_repository" | "snapshot_failed" | "copy_failed">>` (M3-S11-T02c)
   - `removeWorkspace` in `src/controller/lifecycle/removal/remove-workspace.ts`: `removeWorkspace(deps: SnapshotDeps, workspaceId: string, command: RemovalCommand, operationId: string): Promise<Outcome<Removal, WorkspaceRemovalRefusal>>` (M3-S12-T01b)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
   - `makeSnapshotDeps` in `src/controller/snapshot/save-work.ts`: `makeSnapshotDeps(deps: LifecycleDeps): SnapshotDeps` (M3-S11-T02c)
@@ -344,10 +344,10 @@ Expected: `5 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `WaitQueue` in `src/controller/transport/wait-queue.ts`: `class WaitQueue { constructor(limit: number, waitLimitMs: number, clock: Clock); run<T>(work: () => Promise<Outcome<T>>, signal?: AbortSignal): Promise<Outcome<T>> }` (M3-S13-T06)
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, HostRefusal>>` (M1-S1-T01)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
   - `findOpenPullRequest` in `src/controller/git-flow/pull-request.ts`: `findOpenPullRequest(controller: Controller, host: GitHost, branch: string): Promise<Outcome<Found<PullRequest>, "refused" | "auth">>` (M3-S10-T01)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
-  - `readNewestVersion` in `src/controller/harnesses/registry.ts`: `readNewestVersion(registry: string, name: string, clock: Clock): Promise<Outcome<NewestVersion, string>>` (M3-S6-T03)
+  - `readNewestVersion` in `src/controller/harnesses/registry-query.ts`: `readNewestVersion(registry: string, packageName: string, clock: Clock): Promise<Outcome<PackageVersion, RegistryRefusal>>` (M3-S6-T03)
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
   - `TestClock` in `src/testing/test-clock.ts`: `class TestClock implements Clock { constructor(start: number); advance(ms: number): void }` (M0-S1-T08)
@@ -396,7 +396,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Uses:
   - `writeLoginValues` in `src/controller/logins/credential-files.ts`: `writeLoginValues(id: string, values: LoginValues): Promise<Outcome<true, "unreadable">>` (M3-S7-T02)
   - `setSecret` in `src/controller/projects/secrets.ts`: `setSecret(scope: SecretScope, name: string, value: Secret, actor: Actor): Promise<Outcome<true, string>>` (M3-S8-T06)
-  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource }): Promise<Outcome<Controller, string>>` (M0-S4-T01)
+  - `startController` in `src/controller/components/start-controller.ts`: `startController(options: { env: Record<string, string | undefined>; clock: Clock; ids: IdSource; programs?: EnginePrograms; agent?: AgentCommands; faults?: StoreFaults; openLink?: OpenLink; builtInHarnesses?: BuiltInHarness[] }): Promise<Outcome<Controller, string>>` (M3-S3-T01)
   - `ActionCaller` in `src/controller/caller.ts`: `type ActionCaller = { kind: "person" } | { kind: "agent"; workspaceId: string } | { kind: "orchestrator"; workspaceId: string } | { kind: "automatic"; name: string }` (M3-S11-T11)
 
 **Goal.** One test helper finds a known login, key or secret in a directory or in a stream, and shows that the store and its copies have none.
@@ -487,8 +487,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
-  - `publishScriptedHarness` in `src/testing/registry-server.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: { publishedAt?: number | null; integrity?: string | null }): Promise<void>` (M3-S6-T02)
-  - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(harness: string, hostId: string): Promise<Outcome<{ version: string; image: string; note?: HostVersionNote }, "installation_failed" | "no_version">>` (M3-S6-T11)
+  - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
+  - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(deps: SelectionDeps, harness: KnownHarness, hostId: string): Promise<Outcome<SelectedVersion, "installation_failed" | "no_version" | "pin_failed">>` (M3-S6-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -532,12 +532,12 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `isStatusTested` in `src/controller/lifecycle/agent-start.ts`: `isStatusTested(version: Found<HarnessVersion>, harness: KnownHarness): boolean`
 - Uses:
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
-  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T03)
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T02c)
   - `BUILT_IN_HARNESSES` in `src/controller/harnesses/definitions.ts`: `const BUILT_IN_HARNESSES: BuiltInHarness[]` (M3-S3-T01)
   - `runHarnessTests` in `src/controller/harnesses/harness-tests.ts`: `runHarnessTests(version: HarnessVersion, steps: Record<HarnessTestName, HarnessTestStep>, host: HostView): Promise<Outcome<HarnessTestResult[]>>` (M3-S6-T06)
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
-  - `publishScriptedHarness` in `src/testing/registry-server.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: { publishedAt?: number | null; integrity?: string | null }): Promise<void>` (M3-S6-T02)
+  - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -587,12 +587,12 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Uses:
   - `KeepRules` in `src/controller/images/prune.ts`: `type KeepRules = { currentNames: ReadonlySet<string>; lastGood: ReadonlyMap<string, string>; keptVersions: ReadonlyMap<string, readonly string[]> }` (M1-S4-T02)
   - `pruneImages` in `src/controller/images/prune.ts`: `pruneImages(engine: EngineAccess, keep: KeepRules): Promise<Outcome<PruneResult, EngineRefusal>>` (M1-S4-T02)
-  - `versionsToKeep` in `src/controller/harnesses/version-selection.ts`: `versionsToKeep(harness: string, hostId: string): string[]` (M3-S6-T11)
-  - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(harness: string, hostId: string): Promise<Outcome<{ version: string; image: string; note?: HostVersionNote }, "installation_failed" | "no_version">>` (M3-S6-T11)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
+  - `versionsToKeep` in `src/controller/harnesses/version-selection.ts`: `versionsToKeep(store: Store, harnessId: string): string[]` (M3-S6-T11)
+  - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(deps: SelectionDeps, harness: KnownHarness, hostId: string): Promise<Outcome<SelectedVersion, "installation_failed" | "no_version" | "pin_failed">>` (M3-S6-T11)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
-  - `publishScriptedHarness` in `src/testing/registry-server.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: { publishedAt?: number | null; integrity?: string | null }): Promise<void>` (M3-S6-T02)
+  - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** A removal of old images keeps the last two versions of each harness and the image that started the last workspace.
@@ -635,7 +635,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: create `src/controller/git-flow/workspace-source.test.ts`; create `tests/e2e/publication-hooks.test.ts`
 - Gives: none
 - Uses:
-  - `takeCommits` in `src/controller/git/workspace-refs.ts`: `takeCommits(clock: Clock, mirror: string, workspaceId: string, source: CommitSource, branch: string): Promise<Outcome<{ commit: string }, GitRefusal>>` (M1-S5-T10)
+  - `takeCommits` in `src/controller/git-flow/workspace-refs.ts`: `takeCommits(clock: Clock, mirror: string, workspaceId: string, source: CommitSource, branch: string): Promise<Outcome<{ commit: string }, GitRefusal>>` (M1-S5-T10)
   - `hostileCommands` in `src/testing/marker-programs.ts`: `hostileCommands(marker: string): { name: string; command: string }[]` (M3-S9-T03)
   - `startGitHostServer` in `src/testing/git-host-server.ts`: `startGitHostServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitHostServer>` (M3-S10-T01)
   - `makeGitRepository` in `src/testing/git-repository.ts`: `makeGitRepository(files: Record<string, string>): Promise<Outcome<{ path: string; head: string }, "git_failed">>` (M0-S1-T09)
@@ -734,9 +734,9 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - Files: change `src/cli/output.ts`; change `src/cli/commands/messages.ts`; change `src/cli/commands/read.ts`; create `src/cli/commands/terminal-text.test.ts`; create `src/controller/transport/lost-input.test.ts`
 - Gives: none
 - Uses:
-  - `messageResult` in `src/cli/output.ts`: `messageResult(delivery: Delivery): CommandResult` (M3-S2-T04)
-  - `MESSAGE_COMMANDS` in `src/cli/commands/messages.ts`: `const MESSAGE_COMMANDS: CommandSpec[]` (M3-S5-T01)
-  - `typeIntoTerminal` in `src/controller/transport/terminal-input.ts`: `typeIntoTerminal(link: WorkspaceLink, input: TerminalInput): Promise<Outcome<{ written: "all" | "part" | "none"; submitted: boolean }, "refused">>` (M2-S6-T07)
+  - `messageResult` in `src/cli/output.ts`: `messageResult(delivery: Delivery, workspace?: string): CommandResult` (M3-S5-T14)
+  - `MESSAGE_COMMANDS` in `src/cli/commands/messages.ts`: `const MESSAGE_COMMANDS: CommandSpec[]` (M3-S5-T01c)
+  - `typeIntoTerminal` in `src/controller/transport/terminal-input.ts`: `typeIntoTerminal(link: WorkspaceLink, input: { terminal: string; generation: number; text: string; submit: boolean }): Promise<Outcome<InputResult, "refused">>` (M2-S6-T07b)
   - `quoteOutside` in `src/cli/quote.ts`: `quoteOutside(text: string, source: string): string` (M3-S2-T12)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
@@ -782,14 +782,14 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/lifecycle/agent-start.ts`; create `src/controller/harnesses/told.test.ts`; create `src/supervisor/delivery/unknown-state.test.ts`; create `tests/e2e/typed-prompt.test.ts`
 - Gives: none
 - Uses:
-  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T03)
-  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T03)
+  - `startAgent` in `src/controller/harnesses/start-agent.ts`: `startAgent(controller: Controller, workspace: WorkspaceRecord, options?: { resume?: boolean; prompt?: string; model?: string; operation?: string }): Promise<Outcome<{ runId: string }, "harness-not-available" | "start-refused">>` (M3-S3-T09)
+  - `buildStartCommand` in `src/controller/harnesses/start-command.ts`: `buildStartCommand(harness: KnownHarness, input: { prompt?: string; resume: boolean; model?: string }): { argv: string[]; env: Record<string, string>; typed?: string }` (M3-S3-T02c)
   - `Deliveries` in `src/supervisor/delivery/deliver.ts`: `class Deliveries { constructor(deps: DeliveryDeps); tell(request: TellRequest): Promise<TellAnswer> }` (M3-S5-T01)
-  - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord }` (M3-S5-T02)
+  - `DeliveryDeps` in `src/supervisor/delivery/deliver.ts`: `type DeliveryDeps = { state(): MachineState; terminalId(): string | undefined; write(bytes: Uint8Array): Promise<Outcome<true, "terminal-closed">>; record: DeliveryRecord; field(): FieldContent; drafts: TerminalDrafts; clock: Clock; taskPrompt(): string | undefined }` (M3-S5-T06b)
   - `startTestSupervisor` in `src/testing/test-supervisor.ts`: `startTestSupervisor(script: SupervisorScript): Promise<TestSupervisor>` (M2-S5-T04)
   - `defaultScript` in `src/testing/test-supervisor.ts`: `defaultScript(change?: Partial<SupervisorScript>): SupervisorScript` (M2-S5-T04)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
@@ -840,7 +840,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
-  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, HostRefusal>>` (M1-S1-T01)
+  - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
 
 **Goal.** A test gets a second host with its own engine through a real SSH connection, and shows that only this host uses `ssh`.
@@ -889,7 +889,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `addSecondHost` in `src/testing/second-host.ts`: `addSecondHost(target: E2eTarget, options?: { logins?: boolean }): Promise<Outcome<SecondHost, "no_second_engine" | "add_failed">>` (M3-S16-T12)
   - `SecondHost` in `src/testing/second-host.ts`: `type SecondHost = { name: string; sshTarget: string; port: number; engine: "podman" | "docker"; ssh(command: string): Promise<{ exitCode: number; stdout: string; stderr: string }>; disconnect(): Promise<void>; stop(): Promise<void> }` (M3-S16-T12)
   - `loginSlots` in `src/controller/hosts/host-login.ts`: `loginSlots(workspaces: number): number[]` (M3-S13-T08)
-  - `startAccountServer` in `src/testing/account-server.ts`: `startAccountServer(): Promise<AccountServer>` (M3-S7-T04)
+  - `startAccountServer` in `src/testing/account-server.ts`: `startAccountServer(options?: { port?: number; mode?: AccountMode }): Promise<AccountServer>` (M3-S7-T04)
   - `writeLoginValues` in `src/controller/logins/credential-files.ts`: `writeLoginValues(id: string, values: LoginValues): Promise<Outcome<true, "unreadable">>` (M3-S7-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -939,10 +939,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `findKnownTexts` in `src/testing/known-texts.ts`: `findKnownTexts(source: string | ReadableStream<Uint8Array>, texts: KnownTexts): Promise<Outcome<string[], "not_readable">>` (M3-S16-T07)
   - `makeKnownTexts` in `src/testing/known-texts.ts`: `makeKnownTexts(): KnownTexts` (M3-S16-T07)
   - `KnownTexts` in `src/testing/known-texts.ts`: `type KnownTexts = { login: string; key: string; secret: string }` (M3-S16-T07)
-  - `startAccountServer` in `src/testing/account-server.ts`: `startAccountServer(): Promise<AccountServer>` (M3-S7-T04)
-  - `runRenewal` in `src/controller/logins/renew-login.ts`: `runRenewal(loginId: string, host: HostView): Promise<Outcome<LoginValues, "refused" | "bad_file" | "no_refresh_token">>` (M3-S8-T01)
-  - `selectRenewalHost` in `src/controller/logins/renewal-host.ts`: `selectRenewalHost(hosts: HostView[]): Outcome<HostView, "no_eligible_host">` (M3-S8-T05)
-  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(): Promise<GitServer>` (M1-S5-T02)
+  - `startAccountServer` in `src/testing/account-server.ts`: `startAccountServer(options?: { port?: number; mode?: AccountMode }): Promise<AccountServer>` (M3-S7-T04)
+  - `runRenewal` in `src/controller/logins/renew-login.ts`: `runRenewal(controller: Controller, login: StoredLogin, hostId: string): Promise<{ room?: string; result: Outcome<RenewedAccount, "refused" | "bad_file" | "no_refresh_token" | RoomRefusal> }>` (M3-S8-T01)
+  - `selectRenewalHost` in `src/controller/logins/renewal-host.ts`: `selectRenewalHost(hosts: readonly { id: string; name: string; state: string; logins: boolean }[]): Outcome<string, "no_eligible_host">` (M3-S8-T05)
+  - `startGitServer` in `src/testing/git-server.ts`: `startGitServer(root: string, options?: { login?: { user: string; token: string } }): Promise<GitServer>` (M3-S9-T04)
   - `setSecret` in `src/controller/projects/secrets.ts`: `setSecret(scope: SecretScope, name: string, value: Secret, actor: Actor): Promise<Outcome<true, string>>` (M3-S8-T06)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
@@ -993,8 +993,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
   - `startContainerRegistry` in `src/testing/container-registry.ts`: `startContainerRegistry(): Promise<ContainerRegistry>` (M1-S3-T07)
   - `requestCustomImage` in `src/controller/images/custom-image.ts`: `requestCustomImage(engine: EngineAccess, name: string, clock: Clock, signal?: AbortSignal): Promise<Outcome<StoredCustomImage, EngineRefusal | "no_digest">>` (M1-S4-T04)
   - `startRegistryServer` in `src/testing/registry-server.ts`: `startRegistryServer(options?: { port?: number }): Promise<RegistryServer>` (M3-S6-T02)
-  - `publishScriptedHarness` in `src/testing/registry-server.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: { publishedAt?: number | null; integrity?: string | null }): Promise<void>` (M3-S6-T02)
-  - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(harness: string, hostId: string): Promise<Outcome<{ version: string; image: string; note?: HostVersionNote }, "installation_failed" | "no_version">>` (M3-S6-T11)
+  - `publishScriptedHarness` in `src/testing/scripted-package.ts`: `publishScriptedHarness(server: RegistryServer, version: string, options?: PublishOptions & { replace?: { from: string; to: string }; cutPrompt?: true }): Promise<void>` (M3-S6-T02)
+  - `selectVersion` in `src/controller/harnesses/version-selection.ts`: `selectVersion(deps: SelectionDeps, harness: KnownHarness, hostId: string): Promise<Outcome<SelectedVersion, "installation_failed" | "no_version" | "pin_failed">>` (M3-S6-T11)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)

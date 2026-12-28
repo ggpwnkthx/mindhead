@@ -52,7 +52,7 @@ Expected: exit code 0; a version of 27.1 or newer; a list with `name=seccomp` an
   - `engineIsOldEnough` in `src/controller/hosts/examination.ts`: `engineIsOldEnough(facts: EngineFacts): Known<boolean>` (M1-S2-T05)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
 
 **Goal.** The host examination gives the correct facts for rootful Docker, and no workspace starts on a Docker version below 27.1.
@@ -145,9 +145,9 @@ Expected: `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/containers/container-spec.ts`; change `src/controller/containers/main-container.ts`; change `src/controller/containers/volumes.ts`; change `images/workspace/Containerfile`; create `src/controller/containers/docker-options.test.ts`; create `tests/e2e/docker-containers.test.ts`
 - Gives: none
 - Uses:
-  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec): Outcome<string[], string>` (M2-S1-T02)
-  - `mainContainerSpec` in `src/controller/containers/main-container.ts`: `mainContainerSpec(input: { name: string; image: string }): ContainerSpec` (M2-S1-T03)
-  - `makeTestWorkspace` in `src/testing/workspace-target.ts`: `makeTestWorkspace(target: E2eTarget, change?: { add?: string[]; remove?: string[] }): Promise<TestWorkspace>` (M2-S1-T02)
+  - `renderCreateArgs` in `src/controller/containers/container-spec.ts`: `renderCreateArgs(spec: ContainerSpec, facts: HostEngineFacts): Outcome<string[], SpecReason | "fact_not_known">` (M2-S10-T05)
+  - `mainContainerSpec` in `src/controller/containers/main-container.ts`: `mainContainerSpec(input: MainContainerInput): ContainerSpec` (M2-S1-T03)
+  - `makeTestWorkspace` in `src/testing/workspace-target.ts`: `makeTestWorkspace(target: E2eTarget, change?: TestChange): Promise<TestWorkspace>` (M2-S1-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** The containers and volumes of a workspace on Docker have the settings of ISO-1 to ISO-20.
@@ -194,12 +194,12 @@ Expected: `0 fail`; `1 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/containers/audit-report.ts`; change `src/controller/containers/profile-identity.ts`; change `src/testing/engine-reports.ts`; create `src/controller/containers/docker-report.test.ts`; change `tests/e2e/docker-containers.test.ts`
 - Gives: none
 - Uses:
-  - `auditReport` in `src/controller/containers/audit-report.ts`: `auditReport(role: ContainerRole, report: EngineReport): AuditCheck[]` (M2-S2-T01)
+  - `auditReport` in `src/controller/containers/audit-report.ts`: `auditReport(role: ContainerRole, report: EngineReport, mainContainer?: { id: string; name: string }): AuditCheck[]` (M2-S10-T07)
   - `parseReport` in `src/controller/containers/audit-report.ts`: `parseReport(raw: unknown): Outcome<EngineReport, "bad_report">` (M2-S2-T01)
-  - `readAuditReport` in `src/controller/containers/audit-report.ts`: `readAuditReport(engine: HostEngine, name: string): Promise<Outcome<EngineReport, "absent" | "bad_report">>` (M2-S2-T01)
-  - `checkProfileIdentity` in `src/controller/containers/profile-identity.ts`: `checkProfileIdentity(engine: HostEngine, role: ContainerRole, report: EngineReport): Promise<AuditCheck>` (M2-S2-T04)
+  - `readAuditReport` in `src/controller/containers/audit-report.ts`: `readAuditReport(engine: HostEngine, name: string): Promise<Outcome<{ report: EngineReport; raw: unknown }, "absent" | "bad_report">>` (M2-S2-T01)
+  - `checkProfileIdentity` in `src/controller/containers/profile-identity.ts`: `checkProfileIdentity(engine: HostEngine, role: ContainerRole, report: unknown): Promise<Outcome<true, "no_evidence" | "different_profile">>` (M2-S1-T12)
   - `goodReport` in `src/testing/engine-reports.ts`: `goodReport(role: ContainerRole, engine: "podman" | "docker"): Record<string, unknown>` (M2-S2-T01)
-  - `makeTestWorkspace` in `src/testing/workspace-target.ts`: `makeTestWorkspace(target: E2eTarget, change?: { add?: string[]; remove?: string[] }): Promise<TestWorkspace>` (M2-S1-T02)
+  - `makeTestWorkspace` in `src/testing/workspace-target.ts`: `makeTestWorkspace(target: E2eTarget, change?: TestChange): Promise<TestWorkspace>` (M2-S1-T02)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** The audit reads the report of a real Docker into the same facts as the report of Podman, and refuses each setting that differs from the request.
@@ -244,9 +244,9 @@ Expected: `0 fail`; `3 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/network-access/workspace-network.ts`; change `src/controller/network-access/gate-container.ts`; create `src/controller/network-access/docker-network.test.ts`; create `tests/e2e/docker-network.test.ts`
 - Gives: none
 - Uses:
-  - `networkCreateArgs` in `src/controller/network-access/workspace-network.ts`: `networkCreateArgs(facts: EngineFacts, input: { name: string; subnet: string; internal: boolean; labels: Record<string, string> }): string[]` (M2-S3-T01)
-  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<{ address: string; attach(containerName: string): Promise<void>; log(): Promise<string>; cleanup(): Promise<void> }>` (M2-S3-T01)
-  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
+  - `networkCreateArgs` in `src/controller/network-access/workspace-network.ts`: `networkCreateArgs(facts: HostEngineFacts, input: { name: string; subnet: string; internal: boolean; labels: Record<string, string> }): Outcome<string[], "bad_version">` (M2-S3-T01b)
+  - `startTestDestination` in `src/testing/test-destination.ts`: `startTestDestination(target: E2eTarget): Promise<TestDestination>` (M2-S3-T01)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** A workspace on Docker has no route and no name resolution around the gate.
@@ -294,10 +294,10 @@ Expected: `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Files: change `src/controller/network-access/network-reuse.ts`; change `src/controller/network-access/network-reuse.test.ts`; change `tests/e2e/docker-network.test.ts`
 - Gives: none
 - Uses:
-  - `checkNetwork` in `src/controller/network-access/network-reuse.ts`: `checkNetwork(facts: EngineFacts, report: unknown, expected: { labels: Record<string, string>; internal: boolean }): Outcome<{ subnet: string }, "property_differs">` (M2-S4-T04)
+  - `checkNetwork` in `src/controller/network-access/network-reuse.ts`: `checkNetwork(facts: HostEngineFacts, report: unknown, expected: { name: string; labels: Record<string, string>; internal: boolean }): Outcome<{ subnet: string }, "property_differs">` (M2-S4-T04)
   - `createWorkspaceNetwork` in `src/controller/network-access/workspace-network.ts`: `createWorkspaceNetwork(engine: HostEngine, ids: IdSource, input: { name: string; internal: boolean; labels: Record<string, string> }): Promise<Outcome<{ name: string; subnet: string }, "no_free_subnet" | "refused">>` (M2-S3-T01)
-  - `networkCreateArgs` in `src/controller/network-access/workspace-network.ts`: `networkCreateArgs(facts: EngineFacts, input: { name: string; subnet: string; internal: boolean; labels: Record<string, string> }): string[]` (M2-S3-T01)
-  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { facts; read(args: string[]): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>; change(args: string[], stdin?: Uint8Array): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>; inspect(kind: ObjectKind, name: string): Promise<Outcome<Found<unknown>, EngineRefusal>> }` (M2-S1-T01)
+  - `networkCreateArgs` in `src/controller/network-access/workspace-network.ts`: `networkCreateArgs(facts: HostEngineFacts, input: { name: string; subnet: string; internal: boolean; labels: Record<string, string> }): Outcome<string[], "bad_version">` (M2-S3-T01b)
+  - `HostEngine` in `src/controller/containers/host-engine.ts`: `interface HostEngine { openStream(args: string[]): ByteProcess } (and the members of M2-S1-T01)` (M2-S5-T06b)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** A Docker network with the correct name and labels but without the option `isolated` is not used again.
@@ -340,12 +340,12 @@ Expected: `5 pass`, `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `classifyAnswer` in `src/controller/engine-results/classify.ts`: `classifyAnswer(output: { exitCode: number; stderr: string }): EngineAnswer` (M1-S1-T06)
-  - `listContainers` in `src/controller/engine-results/container-list.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], EngineRefusal>>` (M1-S1-T09)
+  - `listContainers` in `src/controller/engine-results/container-list.ts`: `listContainers(engine: EngineAccess): Promise<Outcome<ContainerData[], never>>` (M1-S1-T09)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
-  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: { script?: SupervisorScript; hosts?: number; steps?: StartStep[]; faults?: StoreFaults }): Promise<LifecycleBench>` (M2-S7-T01)
-  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { deps: LifecycleDeps; clock: TestClock; engine: FakeEngine; supervisor(workspaceId: string): TestSupervisor; addWorkspace(state: StoredState): Promise<string>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void>; cleanup(): Promise<void> }` (M2-S7-T01)
-  - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, list: Outcome<ContainerReport[]>): Promise<void>` (M2-S8-T04)
-  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, command: { by: "person" | "agent" | "controller" }): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
+  - `makeLifecycleBench` in `src/testing/lifecycle-bench.ts`: `makeLifecycleBench(options?: BenchOptions): Promise<LifecycleBench>` (M2-S7-T01b)
+  - `LifecycleBench` in `src/testing/lifecycle-bench.ts`: `type LifecycleBench = { hostId: string; projectId: string; setSupervisor(s: SupervisorScript): void; supervisor(id: string): TestSupervisor; received(): Promise<LinkCall[]>; commands(): { at: number; argv: string[] }[]; restartController(): Promise<void> } (and the members of M2-S7-T01)` (M2-S7-T01b)
+  - `reconcileHost` in `src/controller/lifecycle/reconcile.ts`: `reconcileHost(deps: LifecycleDeps, hostId: string, containers: readonly ContainerData[], continueRemoval: ContinueRemoval): Promise<void>` (M2-S8-T05)
+  - `startWorkspace` in `src/controller/lifecycle/start.ts`: `startWorkspace(deps: LifecycleDeps, workspaceId: string, kind: StartKind): Promise<Outcome<{ state: "running" }, string>>` (M2-S7-T01)
 
 **Goal.** A workspace on Docker starts, stops, restarts and is found again, and a Docker service that stops is never "no containers".
 
@@ -389,10 +389,10 @@ Expected: `0 fail`; `4 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `engineContainerOptions` in `src/controller/nested-engine/engine-container.ts`: `engineContainerOptions(input: { workspaceId: string; projectId: string; image: string; processLimit: number; engine: "podman" | "docker"; appArmor: Outcome<boolean> }): Outcome<string[], "not_known">` (M2-S10-T04)
-  - `subordinateRanges` in `src/controller/nested-engine/subordinate-ids.ts`: `subordinateRanges(userNamespace: Outcome<boolean>): Outcome<{ first: number; count: number }[], "not_known">` (M2-S10-T03)
+  - `subordinateRanges` in `src/controller/nested-engine/subordinate-ids.ts`: `subordinateRanges(facts: HostFacts): Outcome<SubordinateRange[], "not_known">` (M2-S10-T03)
   - `subordinateFile` in `src/controller/nested-engine/subordinate-ids.ts`: `subordinateFile(ranges: { first: number; count: number }[]): string` (M2-S10-T03)
-  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<string>` (M3-S3-T03)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
 
@@ -436,8 +436,8 @@ Expected: `0 fail`; `2 pass`, `0 fail`; exit code 0.
 - Gives: none
 - Uses:
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
-  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: ControllerSettings; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
-  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
+  - `E2eTarget` in `src/testing/e2e-target.ts`: `type E2eTarget = { name: string; engine: EngineAccess; home: string; settings: Record<string, unknown>; runId: string; cleanup(): Promise<void> }` (M1-S1-T12)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
 
 **Goal.** The end-to-end tests of the agent start, status, delivery, harness versions and logins pass on Docker.
 
@@ -484,8 +484,8 @@ Expected: `0 fail`; `0 fail` and the same number of `pass` as the first command;
   - `mindhead rm` in `src/cli/commands/remove.ts`: `mindhead rm <workspace> [--force]` (M3-S2-T11)
   - `mindhead project rm` in `src/cli/commands/project.ts`: `mindhead project rm <project> [--agents]` (M3-S12-T09c)
   - `runWithAnswer` in `src/testing/run-with-answer.ts`: `runWithAnswer(argv: string[], answers: string[], options?: { env?: Record<string, string>; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; output: string }, "not_found">>` (M3-S11-T12)
-  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: { address?: string; port?: number; encryptedRoute?: boolean }): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
-  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
+  - `serveController` in `src/server/serve.ts`: `serveController(controller: Controller, options: ServeOptions): Promise<Outcome<RunningServer, "address-in-use" | "address-not-permitted" | "file-not-writable">>` (M3-S1-T02)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
 
 **Goal.** The end-to-end tests of the git flow, the checkpoints, the snapshot and the removal pass on Docker, and no object stays.
@@ -576,10 +576,10 @@ Expected: `0 fail` and `exit 0`; exit code 0; `5 pass`, `0 fail`; exit code 0.
   - `mayStartOn` in `src/controller/hosts/start-permission.ts`: `mayStartOn(host: HostRecord, status: HostStatus): Outcome<StartWarning[], StartRefusal>` (M1-S2-T12)
   - `makeFakeEngine` in `src/testing/fake-engine/fake-engine.ts`: `makeFakeEngine(kind: "podman" | "docker"): Promise<FakeEngine>` (M1-S1-T05)
   - `parseTestTargets` in `src/testing/e2e-target.ts`: `parseTestTargets(text: string | undefined): Outcome<TestTarget[], "not_valid">` (M1-S1-T12)
-  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<ScriptedWorkspace>` (M3-S3-T03)
-  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number): Promise<string>` (M3-S3-T03)
+  - `startScriptedWorkspace` in `src/testing/scripted-workspace.ts`: `startScriptedWorkspace(target: E2eTarget, options: { prompt: string; name?: string }): Promise<Outcome<ScriptedWorkspace, "start_failed">>` (M3-S3-T03)
+  - `waitForMarker` in `src/testing/scripted-workspace.ts`: `waitForMarker(workspace: ScriptedWorkspace, n: number, timeoutMs?: number): Promise<Outcome<true, "not_seen">>` (M3-S3-T03)
   - `mindhead rm` in `src/cli/commands/remove.ts`: `mindhead rm <workspace> [--force]` (M3-S2-T11)
-  - `mindhead status` in `src/cli/commands/status.ts`: `mindhead status [--json]` (M3-S2-T05)
+  - `mindhead status` in `src/cli/commands/status.ts`: `mindhead status [--json]` (M3-S2-T02)
 
 **Goal.** `sh scripts/demo/m3.sh` passes with each of the three test targets, and one script shows the limits of a workspace on Docker.
 
