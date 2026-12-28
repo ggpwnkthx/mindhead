@@ -11,7 +11,7 @@ New dependencies: none
 ## Goal
 
 Show the parts of earlier requirements that the sprints M4-S1 to M4-S10 could not take: client state, needs list, review, preview and search.
-This sprint implements no new requirement. `docs/build/review/carried-open.md` lists the rows that it takes.
+This sprint implements no new requirement. `python3 docs/build/tools/plan.py carried` lists the rows that it takes (`-> M4-S13`).
 
 ## Prerequisites
 

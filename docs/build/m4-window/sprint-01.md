@@ -994,7 +994,7 @@ Expected: `11 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `API-49: the limits of the account and schedule rows hold` | `src/shared/api/tables.test.ts` | `usage.bias` refuses the preference `most`. `schedule.put` refuses the action `stop`. `login.save` without `name` fails. |
-| `API-49: each secret parameter has its mark` | same | The set of `<method>.<parameter>` of all `secretParams` is exactly the list of step 4 and `backup.create.passphrase`. |
+| `API-49: each secret parameter has its mark` | same | The set of all texts `method.name + "." + parameter`, for each parameter in `secretParams` of each method, is exactly the list of step 4 and `backup.create.passphrase`. |
 | `API-49: the list has all methods` | same | The size of `ALL_METHODS` is the number of rows of tables 17 to 26 plus `login.code`. |
 
 **Acceptance**

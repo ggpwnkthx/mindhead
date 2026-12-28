@@ -893,7 +893,7 @@ Expected: `10 pass`, `0 fail`; `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SNP-26: the answer is enough to read the files` | `src/controller/snapshot/removal-record.test.ts` | A bare repository has the reference `refs/mindhead/w1/snapshot` with the file `f`. With only the values of `removalAnswer`, `git -C <mirror> show <saved>snapshot:f` prints the file. |
+| `SNP-26: the answer is enough to read the files` | `src/controller/snapshot/removal-record.test.ts` | A bare repository has the reference `refs/mindhead/w1/snapshot` with the file `f`. With only the values of `removalAnswer`, `git -C <mirror> show` of the text `saved + "snapshot:f"` prints the file. |
 | `SNP-27: the record keeps the reference and the omitted items` | same | Save a record with `omitted` `[{ path: "big", type: "large_file", size: 1000000001, cause: "limit" }]` through `removeWorkspaceRecords`. Close the store and open it again. `saved` is `refs/mindhead/w1/` and `omitted` is the same list. |
 | `SNP-28: a removal without saved work says so` | same | With `savedWork: null` and `confirmedLoss: "The snapshot failed: no space"`, the record has no field `saved`. The answer has no field `saved` and `lossConfirmed: true`. |
 | `SNP-27: the store has the workspace or the removal record` | same | Call `removeWorkspaceRecords` with `failAtWrite` 1, 2 and so on up to the count of writes. After each `failure`, the workspace record is there and the removal record is absent. |

@@ -4,18 +4,18 @@ This file decides the technology that the specifications leave open.
 A sprint file and a task card must obey it. They do not decide these subjects again.
 Each decision has one line of reason.
 To change a decision, a person edits this file first. A task card never does.
-`docs/build/names.md` has the one path and the one name of each thing that more than one sprint uses. It is a part of these conventions.
+`docs/build/names.md` has the one path and the one name of each thing that cards of three or more later sprints use. It is a part of these conventions.
 `docs/build/spec-gaps.md` lists what the plan had to add because the specifications lack it.
 
 ## 1. The build tree
 
 The plan builds a new implementation in an empty source tree.
 
-- The build tree is a new git repository, or a new branch from which a person removed all source code.
+- The build tree is a new git repository, or a new branch without other files.
 - The build tree contains `docs/specs/` and `docs/build/` unchanged, and nothing else, before M0-S1-T01.
 - All paths in the plan are relative to the root of the build tree.
-- No task reads, copies or refers to an older implementation of Mindhead.
-  Reason: the specifications are complete without source code, and old code would bring its faults.
+- The only sources of a task are the specifications, this plan and the files that earlier tasks made.
+  Reason: each behavior then has one origin that a person can examine.
 
 ## 2. Stack
 
@@ -116,7 +116,7 @@ Reason: design rule 7. The supervisor and the window run on other machines and m
 | Constant value of a specification | `UPPER_SNAKE_CASE` with the unit in the name, and the requirement in a comment | `WRITE_TIME_LIMIT_MS // STO-28` |
 | Test name | the requirement identifiers, a colon, then what the test asserts | `"ENG-12 ENG-13: a list that fails is unknown"` |
 | Words in code | the technical names of `docs/specs/glossary.md` | `gate`, `mirror`, `supervisor`, not `proxy`, `cache`, `daemon` |
-| Commit message | `<task-id>: <card title>` | `M2-S1-T03: Create the main container` |
+| Commit message | `<task-id>: <card title>` | `M2-S1-T03: Start the supervisor place under tini without new privileges` |
 | Record kind in `src/shared/records/<group>.ts` | `<kind>Kind` with the type `<Kind>Record` | `hostKind: RecordKind<HostRecord>` |
 | Schema and type of a row of table 16 of `interfaces/server-interface.md`, in `src/shared/api/types.ts` | `<row>Schema` and `<Row>` | `workspaceSchema`, `Workspace` |
 | Definition of a server method in `src/shared/api/<group>.ts` | the method name in `camelCase` | `hostAdd = defineMethod({ name: "host.add", ... })` |
@@ -440,7 +440,7 @@ A position that this list does not have is refused by the CLI, and a revision th
 
 A card never changes `docs/specs/`. Where a card must add something that the specifications lack (a field, a message, a method, a limit value, a setting, a default),
 the card keeps it, with the words "addition to the specification" in the step, and `docs/build/spec-gaps.md` has one row for it.
-A hardening pass or a later card that finds one more adds the row.
+A writer, or a person whose answer to a question makes one more, adds the row.
 
 ### 10.6 The source is the reference during the build
 

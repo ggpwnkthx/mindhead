@@ -121,7 +121,7 @@ Text:
 - Plain technical English. Short sentences. Start a new line after a sentence when the line is longer than 120 characters. A table row and a list entry stay in one line.
 - Use the technical names of `docs/specs/glossary.md`. Use the same name for the same thing in each card.
 - Refer to a requirement by its identifier and to a specification by its path. Do not copy requirement text.
-- Do not refer to source code of an older implementation, and do not tell the reader to copy from one.
+- Do not refer to source code that no card of the plan makes.
 - Do not name a product, a model or a maker of the tool that will execute the plan. Write "the executor".
 - Do not decide technology. `conventions.md` has the decisions. If one is missing, ask the person who owns `conventions.md`.
 

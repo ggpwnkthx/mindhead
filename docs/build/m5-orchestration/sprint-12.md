@@ -11,7 +11,7 @@ New dependencies: none
 ## Goal
 
 Complete the window for the functions of M5, and show the parts of earlier requirements that the full sprints of M5 could not take.
-This sprint implements no new requirement. `docs/build/review/carried-open.md` lists the rows that it takes.
+This sprint implements no new requirement. `python3 docs/build/tools/plan.py carried` lists the rows that it takes (`-> M5-S12`).
 
 ## Prerequisites
 

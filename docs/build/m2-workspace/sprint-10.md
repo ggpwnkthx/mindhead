@@ -53,6 +53,8 @@ Expected: exit code 0; `0 requirements without a test`; a number above 0; `devic
   - `createImageBuilder` in `src/controller/images/image-builder.ts`: `createImageBuilder(): ImageBuilder` (M1-S3-T04)
   - `imageName` in `src/controller/images/image-name.ts`: `imageName(definition: ImageDefinition): string` (M1-S3-T03)
   - `forEachTarget` in `src/testing/e2e-target.ts`: `forEachTarget(subject: string, body: (target: E2eTarget) => void): void` (M1-S1-T12)
+  - `targetBuildSettings` in `src/testing/target-images.ts`: `targetBuildSettings(target: E2eTarget): BuildSettings` (M1-S3-T11)
+  - `changeEngine` in `src/controller/engine-results/engine.ts`: `changeEngine(engine: EngineAccess, call: EngineCall): Promise<Outcome<Found<CommandOutput>, EngineRefusal>>` (M1-S1-T07)
   - `baseImageDefinition` in `src/controller/images/base-image.ts`: `baseImageDefinition(settings: BuildSettings, pins: Pins): ImageDefinition` (M1-S3-T08)
 
 **Goal.** The engine image starts a rootless Podman service that answers on the loopback address only.
@@ -65,6 +67,7 @@ Expected: exit code 0; `0 requirements without a test`; a number above 0; `devic
 5. Copy it to `/opt/mindhead/engine/start.sh`. Set the entry point `["/usr/bin/tini", "--", "/opt/mindhead/engine/start.sh"]` and the user `59000:59000`.
 6. In `engine-image.ts`, export `engineImageDefinition` with the type `engine` and the argument `OS_IMAGE`. It adds the certificates in the same way as `baseImageDefinition`. Add the two files to `image-files.ts`.
 7. In the end-to-end test, start the image with the constant `TRIAL_OPTIONS` of the test file: user 59000, `--cap-drop=ALL`, `--cap-add=SETUID,SETGID`, the devices `/dev/fuse` and `/dev/net/tun`, `--security-opt` with `seccomp=unconfined`, `label=disable` and `unmask=ALL`, `--read-only`, a volume at `/storage`, and `tmpfs` at `/run` and `/tmp`. M2-S10-T06 replaces `seccomp=unconfined`.
+8. Build it with `ensure({ hostId: target.name, engine: target.engine, definition })`, where the definition is `engineImageDefinition(targetBuildSettings(target))`. Start and read the container with `changeEngine`. Each of the two has the name `engine-<runId>`. Ask `/_ping` each 500 ms until it gives `OK`, at most 30000 ms. The service is the process whose `cmdline` contains `system` and `service`.
 
 **Tests**
 

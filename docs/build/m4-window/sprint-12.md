@@ -11,7 +11,7 @@ New dependencies: none
 ## Goal
 
 Show in the window what the sprints M0-S2 to M3-S13 gave to "each client" or to "the window" for hosts, images, projects, harness versions, secrets, issues and removal, and add the Environment view of an agent.
-This sprint implements no new requirement. `docs/build/review/carried-open.md` lists the rows that it takes.
+This sprint implements no new requirement. `python3 docs/build/tools/plan.py carried` lists the rows that it takes (`-> M4-S12`).
 
 ## Prerequisites
 

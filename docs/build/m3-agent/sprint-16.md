@@ -11,7 +11,7 @@ New dependencies: none
 ## Goal
 
 Show the parts of earlier requirements that the full sprints M3-S5 to M3-S13 could not take.
-This sprint implements no new requirement. `docs/build/review/carried-open.md` lists the rows that it takes.
+This sprint implements no new requirement. `python3 docs/build/tools/plan.py carried` lists the rows that it takes (`-> M3-S16`).
 
 ## Prerequisites
 
@@ -847,25 +847,28 @@ Expected: `4 pass`, `0 fail`; exit code 0.
   - `runCli` in `src/testing/run-cli.ts`: `runCli(args: string[], options?: { home?: string; stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }>` (M3-S2-T01)
   - `runProgram` in `src/testing/run-program.ts`: `runProgram(argv: string[], options?: { env?: Record<string, string>; stdin?: string; cwd?: string; timeoutMs?: number }): Promise<Outcome<{ exitCode: number; stdout: string; stderr: string }, "not_found">>` (M0-S1-T09)
   - `runHostCommand` in `src/controller/transport/host-command.ts`: `runHostCommand(route: HostRoute, command: HostCommand, clock: Clock): Promise<Outcome<CommandOutput, never>>` (M1-S1-T01)
+  - `scripts/e2e/sshd-start.sh`: `sh scripts/e2e/sshd-start.sh // prints podman@ssh://<user>@127.0.0.1:<port>; MINDHEAD_E2E_SSHD_DIR and MINDHEAD_E2E_SSHD_PORT (2222); <directory>/bin/ssh calls the real ssh with -F <directory>/ssh_config` (M3-S13-T01)
+  - `serveTarget` in `src/testing/served-target.ts`: `serveTarget(target: E2eTarget, options?: { env?: Record<string, string> }): Promise<ServedTarget>` (M3-S9-T01b)
   - `makeFakeSsh` in `src/testing/fake-ssh.ts`: `makeFakeSsh(): Promise<FakeSsh>` (M3-S13-T02)
 
 **Goal.** A test gets a second host with its own engine through a real SSH connection, and shows that only this host uses `ssh`.
 
 **Steps**
-1. In `second-host.ts`, export the two names. Start a second test SSH server with "scripts/e2e/sshd-start.sh", with its own `MINDHEAD_E2E_SSHD_DIR` and a free `MINDHEAD_E2E_SSHD_PORT`. The engine is the one that the target does not use, because two hosts with one engine are one host (HST-52).
-2. Add the host with `mindhead host add <target> --port <port> --identity <file> --name second --engine <engine> --logins <on or off>`. The default of `logins` is `off`. If the engine gives no answer through SSH, return `no_second_engine` with the cause.
-3. `ssh` runs a command there with the client configuration of the server. `disconnect` ends the server and its connections and keeps the record. `stop` removes the host and deletes the directory. A test calls `stop` in `afterEach`.
-4. In the tests, a result `no_second_engine` is a failure with its cause. Never leave the test out without a message.
-5. For TRN-4, put the program of `makeFakeSsh` first into `PATH`, and call `runHostCommand` for the local route and for a route with SSH settings.
+1. In `second-host.ts`, export the two names. Start a second test SSH server with "scripts/e2e/sshd-start.sh", with its own `MINDHEAD_E2E_SSHD_DIR` and a free `MINDHEAD_E2E_SSHD_PORT`. `<user>@127.0.0.1` of its printed line is `sshTarget`. The engine is the one that the target does not use, because two hosts with one engine are one host (HST-52).
+2. Put `bin` of its directory first into `process.env.PATH`, and let `stop` put the old value back. For an SSH target, first add the lines of the known hosts file of the first server to the one of the second server. `<file>` of step 3 is the value of `IdentityFile` in `ssh_config` of the directory.
+3. Add the host with `mindhead host add <target> --port <port> --identity <file> --name second --engine <engine> --logins <on or off>`. The default of `logins` is `off`. If the engine gives no answer through SSH, return `no_second_engine` with the cause. A `host add` with another exit code than 0 gives `add_failed` with its standard error.
+4. `ssh` runs a command there with the client configuration of the server. `disconnect` ends the server and its connections and keeps the record. `stop` removes the host and deletes the directory. A test calls `stop` in `afterEach`.
+5. The end-to-end test calls `serveTarget` in `beforeEach`: `mindhead` needs a server. In the tests, a result `no_second_engine` is a failure with its cause. Never leave the test out without a message.
+6. For TRN-4, put the program of `makeFakeSsh` first into `PATH`, and call `runHostCommand` for the local route and for a route with SSH settings.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `TRN-4: the local host starts no ssh` | `src/controller/transport/route-choice.test.ts` | One command to each of the two hosts: the log of the program `ssh` has 1 entry, and it has the target of the remote host. |
-| `HST-6: a second host with the same target and port is refused` | `tests/e2e/two-hosts.test.ts` | After `addSecondHost`, `runCli(["host", "add", <the same target>, "--port", <the same port>, "--name", "third", "--logins", "off"], { home: target.home })` has `exitCode` 1, and `status` has no `third`. |
+| `HST-6: a second host with the same target and port is refused` | `tests/e2e/two-hosts.test.ts` | After `addSecondHost` gave `second`, `runCli(["host", "add", second.sshTarget, "--port", String(second.port), "--name", "third", "--logins", "off"], { home: target.home })` has `exitCode` 1, and `status` has no `third`. |
 | `HST-8: a host without a connection stays with its cause` | same | With a port where no server listens, `host add` has `exitCode` 0. `mindhead host <name>` prints `offline` and a line that contains `no connection`. |
-| `HST-8: a host that lost its connection stays in the list` | same | After `disconnect` and three host checks, `status` has the row of `second` with `offline`. |
+| `HST-8: a host that lost its connection stays in the list` | same | After `disconnect`, read `status` each 2000 ms for at most 180000 ms (the host check runs each 45000 ms): the row of `second` gets `offline`, and the row stays there. |
 
 **Acceptance**
 

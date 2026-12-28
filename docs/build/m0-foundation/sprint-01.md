@@ -348,7 +348,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `secret.ts`, export `class Secret` with a private field for the text and a private constructor.
-2. Export `parseSecret(text: string | undefined | null): Outcome<Secret, "empty">`. It returns `failure("empty", ...)` for `undefined`, `null` and a text of length 0, and `success` for each other text. It does not trim.
+2. Export `parseSecret(text: string | undefined | null): Outcome<Secret, "empty">`. It returns `failure("empty", "The secret text is empty.")` for `undefined`, `null` and a text of length 0, and `success` for each other text. It does not trim.
 3. Give `Secret` the methods `reveal(): string`, `equals(other: Secret): boolean` with `timingSafeEqual` of `node:crypto` on buffers of equal length (unequal lengths give `false`), `toString()` that returns `"[secret]"` and `toJSON()` that returns `"[secret]"`.
 4. In `outside-text.ts`, export `type OutsideSource = "agent" | "repository" | "skill" | "web_page" | "service"` and `class OutsideText` with a private constructor and the fields `raw: string` and `source: OutsideSource`.
 5. Export `outsideText(raw: string, source: OutsideSource): OutsideText` and `stripControlCharacters(text: OutsideText): string`, which removes each character below U+0020 except newline and tab, and U+007F.
@@ -445,7 +445,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. In `run-program.ts`, export `runProgram`. It starts `argv` with `Bun.spawn`, writes `stdin` if it is given, and reads the two outputs as text.
-2. `runProgram` gives `success` when the process ends (also with an exit code that is not 0), `failure("not_found", ...)` when the program does not exist, and `unknown("timeout", ...)` after `timeoutMs` (default 30000), after it ends the process.
+2. `runProgram` gives `success` when the process ends (also with an exit code that is not 0), `failure("not_found", "The program <name> does not exist.")` when the program does not exist, and `unknown("timeout", "<name> did not end in <timeoutMs> ms.")` after `timeoutMs` (default 30000), after it ends the process.
 3. In `git-repository.ts`, export `makeGitRepository`. It makes a directory below `os.tmpdir()`, runs `git init -b main`, sets `user.name` and `user.email` in the repository, writes the files and makes one commit.
 4. In `free-port.ts`, export `listenOnFreePort` with `Bun.listen` on `127.0.0.1` and port 0, and `isPublicAddress`, which is `false` only for the hosts `127.0.0.1`, `::1` and `localhost`.
 5. In `test-configuration.ts`, export `const testConfiguration` with `modelCatalog: "off"`, `defaultSkillRepos: false` and `build: { registry: "http://127.0.0.1:9/" }`. These are the setting names of table 2 of `docs/specs/controller/projects.md`.
@@ -597,8 +597,8 @@ Expected: `10 pass`, `0 fail`; exit code 0 with `0 findings`.
 3. If `env.MINDHEAD_HOME` has a value, `config`, `state` and `data` are `config`, `state` and `data` below that path (INS-8).
 4. Else use table 1 (INS-9): `$XDG_CONFIG_HOME/mindhead` or `<homeDir>/.config/mindhead`; `$XDG_STATE_HOME/mindhead` or `<homeDir>/.local/state/mindhead`; `$XDG_DATA_HOME/mindhead` or `<homeDir>/.local/share/mindhead`. An empty variable counts as absent.
 5. `controlSockets` is `$XDG_RUNTIME_DIR/mindhead`, or `<tmpDir>/mindhead-<userId>` if the variable is absent or empty. `MINDHEAD_HOME` does not change it.
-6. Export `makeDirectories`. It makes each of the four directories and each absent parent, and sets the mode `0700` on each directory that it makes (INS-7). A path that exists and is not a directory gives `failure("not_a_directory", ...)`. A refusal of the system (`EACCES`, `EPERM`) gives `failure("no_permission", ...)`.
-7. Export `pathInside`. It joins and normalizes, and gives `failure("outside", ...)` if the result is not below `base` (INS-10).
+6. Export `makeDirectories`. It makes each of the four directories and each absent parent, and sets the mode `0700` on each directory that it makes (INS-7). A path that exists and is not a directory gives `failure("not_a_directory", "<path> is not a directory.")`. A refusal of the system (`EACCES`, `EPERM`) gives `failure("no_permission", "No permission to make <path>.")`.
+7. Export `pathInside`. It joins and normalizes, and gives `failure("outside", "The path is outside <base>.")` if the result is not below `base` (INS-10).
 
 **Tests**
 

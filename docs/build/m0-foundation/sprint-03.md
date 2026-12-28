@@ -404,8 +404,8 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DAT-9: the records of runs and removals keep their contents` | `src/controller/data-model/workspace-records.test.ts` | One record of each of the four kinds with all optional fields set. After a new open each equals its input. |
-| `DAT-9: a removal record refers to nothing` | same | `refs` of the removal and of the failed start is `[]`, and `refs` of the agent run is `[{ kind: "workspace", parts: [<its workspaceId>] }]`. |
+| `DAT-9: the records of runs and removals keep their contents` | `src/controller/data-model/workspace-records.test.ts` | One record of each of the four kinds with `workspaceId` (or `id`) `aaaaaaaaaa` and all optional fields set. After a new open each equals its input. |
+| `DAT-9: a removal record refers to nothing` | same | `refs` of the removal and of the failed start is `[]`, and `refs` of the agent run is `[{ kind: "workspace", parts: ["aaaaaaaaaa"] }]`. |
 
 **Acceptance**
 
@@ -648,8 +648,8 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `DAT-9: the records of the search, the notes and the test runs keep their contents` | `src/controller/data-model/kept-records.test.ts` | One record of each of the six kinds with all optional fields set. After a new open each equals its input. |
-| `DAT-9: a kept text refers to nothing` | same | `refs` of the kept text and of the own words is `[]`. `refs` of the review note is `[{ kind: "workspace", parts: [<its workspaceId>] }]`. |
+| `DAT-9: the records of the search, the notes and the test runs keep their contents` | `src/controller/data-model/kept-records.test.ts` | One record of each of the six kinds with `workspaceId` `aaaaaaaaaa` and all optional fields set. After a new open each equals its input. |
+| `DAT-9: a kept text refers to nothing` | same | `refs` of the kept text and of the own words is `[]`. `refs` of the review note is `[{ kind: "workspace", parts: ["aaaaaaaaaa"] }]`. |
 
 **Acceptance**
 

@@ -853,7 +853,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `CMP-19: each end answers a request of the other end` | `src/controller/transport/supervisor-requests.test.ts` | A `WorkspaceLink` over the socket of a real `startSupervisor`, and a `catalog` at the two ends with schemas for `agent.status`. `ping` and `requestController(supervisor, "agent.status", {})` are open at the same time. They give `pong` and the value of `handle`. |
-| `TRN-36: other supervisor requests are refused` | same | The test supervisor sends `workspace.remove`, `ping`, `agent.` and `agent.nothing`. `answers()` has four responses with `ok: false` and `not permitted: <method>`, and `handle` has 0 calls. |
+| `TRN-36: other supervisor requests are refused` | same | The test supervisor sends `workspace.remove`, `ping`, `agent.` and `agent.nothing`. `answers()` has four responses with `ok: false`. Their texts are `not permitted: ` and then the name that the test sent, and `handle` has 0 calls. |
 | `TRN-36: a workspace cannot name a different workspace` | same | `agent.status` with `{ workspaceId: "b" }` on the link of `a`: `handle` gets `a` as its first argument. |
 | `CMP-19: the handler with the longest prefix answers` | same | For one controller object, `agent.` and `agent.publish` have their own handlers. `requestHandlerOf` gives `agent.publish` to the second and `agent.status` to the first. `device.open`, and each method for a different object, gives `not_ready`. A second `agent.` throws. |
 
@@ -1122,7 +1122,7 @@ Expected: `3 pass`, `0 fail`; `4 pass`, `0 fail` on the target `podman@local`; e
 | --- | --- | --- |
 | `ISO-35 LNK-2: each request reads the kernel status again` | `src/supervisor/kernel-part.test.ts` | `read` gives a text with `Seccomp: 2` and then one with `Seccomp: 0`: two requests give `seccomp` `2` and `0`. A `read` that throws, and an empty text, give an answer with `ok: false`. |
 | `ISO-35 LNK-3: the audit gets the data of the catalog or fails` | `src/controller/containers/kernel-report.test.ts` | Four test supervisors: the default report gives `success` with `seccomp` `2`. A report without `capBnd` gives `unknown` `bad_answer`, `{ error: "x" }` gives `failure` `refused`, and `{ silent: true }` gives `unknown` `timeout` after `advance(10000)`. |
-| `ISO-35 LNK-2 LNK-3: a weaker supervisor process fails the audit` | `tests/e2e/isolation.test.ts` | With `remove: ["--cap-drop"]`, `supervisor.report` on `link` gives a `capBnd` that is not `0000000000000000`, and the message of `result` contains `kernel-capabilities`. Without a change, `result` is `success`, and the four values equal `/proc/<process number of the supervisor>/status`. |
+| `ISO-35 LNK-2 LNK-3: a weaker supervisor process fails the audit` | `tests/e2e/isolation.test.ts` | With `remove: ["--cap-drop"]`, `supervisor.report` on `link` gives a `capBnd` that is not `0000000000000000`, and the message of `result` contains `kernel-capabilities`. Without a change, `result` is `success`, and the four values equal the lines `CapEff`, `CapBnd`, `NoNewPrivs` and `Seccomp` of `/proc/<pid>/status` of the supervisor. |
 
 **Acceptance**
 

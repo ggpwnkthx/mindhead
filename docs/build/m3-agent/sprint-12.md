@@ -365,7 +365,7 @@ Expected: `3 pass`, `0 fail`; `5 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SNP-23: a file from after the first snapshot is in the saved work` | `tests/e2e/removal.test.ts` | The agent runs `$ (i=0; while :; do i=$((i+1)); echo $i > n; sleep 0.1; done) >/dev/null 2>&1 &`. `removeWorkspace` gets the dependencies of T01b. Read `n` of the first snapshot with `git show` in `fetchRefs` of the test. After the removal, the number in `<saved>snapshot:n` is larger. |
+| `SNP-23: a file from after the first snapshot is in the saved work` | `tests/e2e/removal.test.ts` | The agent runs `$ (i=0; while :; do i=$((i+1)); echo $i > n; sleep 0.1; done) >/dev/null 2>&1 &`. `removeWorkspace` gets the dependencies of T01b. Read `n` of the first snapshot with `git show` in `fetchRefs` of the test. After the removal, the number that `git show` of `saved + "snapshot:n"` prints is larger. |
 | `SNP-23: a new loss during the removal gives the state error` | `src/controller/lifecycle/removal/final-snapshot.test.ts` | The second report has one omitted item. The result is `effect_changed`, the stored state is `error`, and `commands()` has no `volume rm`. |
 | `SNP-23: a final snapshot that fails gives the state error` | same | The second report is `failed`. The result is `snapshot_failed`, the stored state is `error`, and `commands()` has no `volume rm`. |
 | `SNP-23: a stopped workspace with valid saved work needs no second run` | same | A `stopped` bench workspace. After the effect is read, `commands()` has no more `start`. |
@@ -428,7 +428,7 @@ Expected: `3 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 | `LFC-43: a removal during a restart goes through stopping and stopped` | same | With the mark `started` and a held start of the kind `restart_by_person`, the states in the store are `stopping`, `stopped`, `removing` in this sequence. |
 | `LFC-25 LFC-43: without a confirmation the workspace stays stopped` | same | The snapshot is `failed`. The result is `loss_not_confirmed`, the stored state is `stopped`, and the store has no failed start. |
 | `LFC-5: a start and a removal do not mix their engine commands` | same | Call `startWorkspace` with `other_start` and `removeWorkspace` in the same moment, 20 times with a different first call. In `commands()`, no command of the start comes after the first command of the removal. |
-| `LFC-43: the saved work has the file from before the restart` | `tests/e2e/removal.test.ts` | The agent writes `f`. Call the restart, and `removeWorkspace` when the state is `creating`. `git show <saved>snapshot:f` prints the text. |
+| `LFC-43: the saved work has the file from before the restart` | `tests/e2e/removal.test.ts` | The agent writes `f`. Call the restart, and `removeWorkspace` when the state is `creating`. `git show` of `saved + "snapshot:f"` in the mirror prints the text. |
 
 **Acceptance**
 
@@ -535,7 +535,7 @@ Expected: `4 pass`, `0 fail`; `8 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SNP-27: a removal writes the reference and the omitted items` | `tests/e2e/removal-record.test.ts` | The workspace has a new file `n` and an unreadable file `u`. `saved` is `refs/mindhead/<id>/`, `git show <saved>snapshot:n` prints the text, and `omitted` has one item with the path `u`. |
+| `SNP-27: a removal writes the reference and the omitted items` | `tests/e2e/removal-record.test.ts` | The workspace has a new file `n` and an unreadable file `u`. `saved` is `refs/mindhead/<id>/`, `git show` of `saved + "snapshot:n"` prints the text, and `omitted` has one item with the path `u`. |
 | `SNP-28: a removal without saved work writes this fact` | same | The record has no field `saved`, `omitted` is `[]`, and `confirmedLoss` contains the failure text of the snapshot. `listRemovals` gives this entry with `bytes: 0`. |
 
 **Acceptance**

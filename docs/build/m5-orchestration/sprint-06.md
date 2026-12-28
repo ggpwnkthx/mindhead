@@ -343,10 +343,11 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 1. In `agent-provider.ts`, export `providerOf`. It gives the text before the first `/` of the model, else the first key of `accounts` of the definition, else its `id`.
 2. Export `presentAccount`. It gives the `account` of the record of `loginKind` for this provider, or its login identifier if it has none. Without a login record it gives `key`, because the provider is then used with a key (addition to the specification).
 3. Export `usageCredential`. It takes the name of `keyNameOf(controller.harnesses.list(), provider)` and gives the answer of `await controller.credentials.keys.get(<name>)`. Without a name or a key, it gives the `accessToken` of `await controller.credentials.values(provider)`, else `ABSENT`. A `failure` of a read stays a `failure`. It uses no other entry (USG-10).
-4. In `start-controller.ts`, add the option `providerInterfaces` with the default `PROVIDER_INTERFACES`. All options of the earlier form stay, also those that the signature in Gives does not show. Make the field `usageQuestions`, a `QuestionTimer`. Its `ask` calls `askProvider` with `presentAccount` and `usageCredential`, and its `save` calls `recordFigures`. Start and stop it with the controller.
-5. `providersInUse` gives each provider of `providerInterfaces` that `providerOf` gives for the harness and the model of a workspace record in the state `running`.
-6. In a function of `onCommit`, compare the `revision` of each record of `loginKind` with the earlier one, and call `signedIn` for each provider with a higher or a new one. No function of this card renews or writes a login (USG-12).
-7. In `calls.ts`, let `usage.refresh` call `controller.usageQuestions.askNow`, and give `problem: "Asked less than 30 seconds ago. Ask again in <n> seconds."` for each provider of its result, with `waitMs` rounded up to seconds. `usageObjects` now also uses the map `controller.usageQuestions.problems()`.
+4. In `start-controller.ts`, add the option `providerInterfaces` with the default `PROVIDER_INTERFACES`. All options of the earlier form stay, also those that the signature in Gives does not show. 
+5. Make the field `usageQuestions`, a `QuestionTimer`. Its `ask` calls `askProvider` with `presentAccount` and `usageCredential`, and its `save` calls `recordFigures`. If `usageCredential` gives `ABSENT`, `ask` gives `failure("no_credential", "There is no credential for <provider>.")` and sends nothing. A `failure` of `usageCredential` goes back unchanged. Start and stop it with the controller.
+6. `providersInUse` gives each provider of `providerInterfaces` that `providerOf` gives for the harness and the model of a workspace record in the state `running`.
+7. In a function of `onCommit`, compare the `revision` of each record of `loginKind` with the earlier one, and call `signedIn` for each provider with a higher or a new one. No function of this card renews or writes a login (USG-12).
+8. In `calls.ts`, let `usage.refresh` call `controller.usageQuestions.askNow`, and give `problem: "Asked less than 30 seconds ago. Ask again in <n> seconds."` for each provider of its result, with `waitMs` rounded up to seconds. `usageObjects` now also uses the map `controller.usageQuestions.problems()`.
 
 **Tests**
 
@@ -407,7 +408,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `USG-42: without the permission there is no question` | `src/controller/usage/interface-permission.test.ts` | A `QuestionTimer` with `plan-standin` in use, and a server of `startProviderServer` with `setUsage(<the fixture>)`. After 1800000 ms on the `TestClock`, `requests` is empty. After `setInterfacePermission(..., true, { kind: "person" })` and 300000 ms more, `requests` has 1 entry, and the stored figures have the source `provider_undocumented`. |
+| `USG-42: without the permission there is no question` | `src/controller/usage/interface-permission.test.ts` | A `QuestionTimer` with `plan-standin` in use, and a server of `startProviderServer` with `setUsage` of the parsed file `plan-interface.json`. After 1800000 ms on the `TestClock`, `requests` is empty. After `setInterfacePermission(..., true, { kind: "person" })` and 300000 ms more, `requests` has 1 entry, and the stored figures have the source `provider_undocumented`. |
 | `USG-42: an agent cannot give the permission` | same | The call with `{ kind: "agent", workspaceId: "w1" }` gives `failure` with `not_a_person`, and `interfacePermitted` gives `false`. |
 | `USG-42: the call changes only an undocumented interface` | same | `setInterfacePermission` for `openrouter` gives `failure` with `unknown_provider`, and the store has no record of `usageInterfaceKind`. |
 
@@ -918,7 +919,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 | Test name | File | Asserts |
 | --- | --- | --- |
 | `USG-34: a jump runs the timers in their sequence` | `src/testing/jump-clock.test.ts` | A `JumpClock` on a `TestClock` with `after(2000)` and `after(1000)`: `jump(1500)` runs only the second one, `jump(500)` the first one, and `now()` is higher by 2000. |
-| `USG-29 USG-34 USG-44: the scripted harness continues after a limit` | `tests/e2e/usage-limit.test.ts` | Before the jump, no terminal contains `The usage limit ended`. After it, `waitForText(<first>, "The usage limit ended")` gives `success`, and then the same for the second workspace. The time of the first text in `/home/agent/.scripted/record.jsonl` is lower than that of the second one. |
+| `USG-29 USG-34 USG-44: the scripted harness continues after a limit` | `tests/e2e/usage-limit.test.ts` | Before the jump, no terminal contains `The usage limit ended`. After it, `waitForText(first, "The usage limit ended")` for the first of the two workspaces gives `success`, and then the same for the second one. The time of the first text in `/home/agent/.scripted/record.jsonl` is lower than that of the second one. |
 | `USG-34: a target has one controller, and its cleanup ends it` | same | For a target of `openE2eTarget(target.name)`, two calls of `targetController` give the same object, and `runCli(["status"], { home })` has the exit code 0. After `restartTarget()`, a third call gives a different object, and `runCli(["status"], { home })` has the exit code 0 again. After `cleanup()`, a `fetch` of the address that `status` printed fails. |
 
 **Acceptance**

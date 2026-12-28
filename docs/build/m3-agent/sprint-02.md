@@ -78,7 +78,7 @@ Expected: exit code 0; `0 requirements without a test`; `true`.
 | `CLI-4: each command shows its syntax and options without the server` | `src/cli/command.test.ts` | For each entry of `COMMANDS`, `runCli([...path, "--help"])`, `-h` and `help` as the last word print `syntax` and each option name and give `exitCode` 0. The temporary home has no server contact file after it. |
 | `CLI-5: the version comes without the server` | same | `runCli(["--version"])` and `["-v"]` print the `version` of `package.json` and give `exitCode` 0. The home has no server contact file after it. |
 | `CLI-6: an unknown option is named and nothing is done` | same | `runCli(["status", "--froce"])` gives `exitCode` 1, an empty `stdout`, and `Unknown option: --froce` in `stderr`. |
-| `CLI-6: a surplus argument and a missing value are refused` | same | `parseCommand(["status", "x"])` gives `failure` with `usage` and the message `Too many arguments: x`. For a command of the test with the option `--name <text>`, `--name` without a value gives `The option --name needs a value.` |
+| `CLI-6: a surplus argument and a missing value are refused` | same | `parseCommand(["status", "x"])` gives `failure` with `usage` and the message `Too many arguments: x`. For a command of the test with an option `--name` that takes a text, `--name` without a value gives `The option --name needs a value.` |
 
 **Acceptance**
 

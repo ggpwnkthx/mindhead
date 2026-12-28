@@ -935,6 +935,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - Gives:
   - `agentsWithSkill` in `src/controller/skills/agents-with-skill.ts`: `agentsWithSkill(store: Store, wanted: { projectId?: string; revisions: string[] }): string[]`
 - Uses:
+  - `startAgentBench` in `src/testing/agent-bench.ts`: `startAgentBench(): Promise<AgentBench>` (M5-S1-T01)
   - `skillDeliveryKind` in `src/shared/records/skills.ts`: `const skillDeliveryKind: RecordKind<{ delivered: { name: string; revision: string; way: string }[]; exceptions: { name: string; cause: string }[] }> // key: [workspaceId]` (M5-S8-T04)
   - `skill.public.decide` in `src/shared/api/library.ts`: `skill.public.decide({ projectId: string; rev: string; approve?: boolean; reason?: string }): { decision?: SkillDecision; workspaces: string[] }` (M4-S1-T09b)
   - `removeRepository` in `src/controller/skills/repositories.ts`: `removeRepository(deps: RepositoryDeps, address: string, actor: ActionCaller): Promise<Outcome<true, "not_a_person" | "absent">>` (M5-S8-T07)
@@ -950,17 +951,17 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 **Goal.** When a person ends the permission for a public skill, the answer names each agent that already has it.
 
 **Steps**
-1. In `agents-with-skill.ts`, export `agentsWithSkill`: each workspace whose record of `skillDeliveryKind` has one of the revisions, in the project if it is given.
+1. In `agents-with-skill.ts`, export `agentsWithSkill`: each workspace whose record of `skillDeliveryKind` has one of the revisions, in the project if it is given. Each `workspaces` of this card has the workspace identifiers in the sequence of their text.
 2. In `calls.ts`, `skill.public.decide` with `approve: false` gives them as `workspaces`. `skill.repo.share` and `skill.repo.delete` add the field `workspaces: string[]` for the projects that lose the repository (addition to the specification). The agents continue.
 3. Keep the content revisions of the public skills of the removed repository in the list before `removeRepository` deletes its directory.
-4. In `calls.ts`, `skill.delete` gives as `workspaces` each workspace whose record of `skillDeliveryKind` has the name. In `giveSkill`, replace the fixed `no_approval` by the result of `skillPermission` for the project of the workspace.
+4. In `calls.ts`, `skill.delete` gives as `workspaces` each workspace whose record of `skillDeliveryKind` has the name. In `giveSkill`, call `skillPermission` for the project of the workspace in the place of the fixed `no_approval`: each `failure` of it gives `no_approval` with its message, and a `success` continues.
 5. In the end-to-end test, call `targetController`, and use `startGitServer` behind `startHttpsFront`, an orchestrator of the scripted harness that runs `mindhead spawn` with `--skill <owner/repo/demo>`, and `putAssessmentRecord`.
 
 **Tests**
 
 | Test name | File | Asserts |
 | --- | --- | --- |
-| `SKL-26: the end of a permission names the agents` | `src/controller/skills/agents-with-skill.test.ts` | `api-1` has the revision `r1`. `skill.public.decide` with `approve: false` gives `workspaces: ["<api-1>"]`, its task stays `started`, and `received()` of `linkSupervisor` has no new `skill.plan`. `skill.repo.delete` gives the same name. |
+| `SKL-26: the end of a permission names the agents` | `src/controller/skills/agents-with-skill.test.ts` | On `startAgentBench`, the record of `skillDeliveryKind` of `api-1` has the revision `r1`. `skill.public.decide` with `approve: false` gives as `workspaces` one entry, the workspace identifier of `api-1`. Its task stays `started`, and `received()` of `linkSupervisor` has no new `skill.plan`. `skill.repo.delete` gives the same entry. |
 | `SKL-19 SKL-25 SKL-64: a task with a public skill on a real engine` | `tests/e2e/task-skills.test.ts` | Without an approval, `listContainers` has no container of the task after 10 seconds. After `inbox.skill` with `approve: true`, the first turn `$ cat ~/.scripted/skills/demo/SKILL.md` prints the planned contents. |
 
 **Acceptance**

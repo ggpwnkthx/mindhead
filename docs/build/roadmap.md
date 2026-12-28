@@ -12,6 +12,7 @@ How to read a sprint entry:
 - A sprint has 8 to 15 numbered task cards. `docs/build/milestones.md` has the present numbers.
 - A sprint with `Requirements: none` implements no new requirement: it verifies again (M3-S14), or it takes rows of the Carried tables of earlier sprints. It can have 3 to 15 cards.
 - The sequence of the sprints is the sequence of this file. M6-S8b comes after M6-S8 and before M6-S9.
+- Before the first card of each sprint except M0-S1, one session prepares the sprint: it compares the cards with the source and corrects them (`prompts/prepare-sprint.md`).
 - `Deliveries` are statements that a test or a command shows. The sprint file must cover each of them.
 
 ## Summary

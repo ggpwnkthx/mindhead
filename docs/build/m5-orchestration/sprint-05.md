@@ -275,7 +275,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `GDE-13: only a dependency holds a task` | same | After the first two blocks, `docs` is `started` and `client` is `planned`, while `protocol` is `started`. |
 | `GDE-14: a defect goes back and new work is a new task` | same | The section has the two sentences of step 4. |
 | `GDE-40: task agents change the code except in a merge conflict` | same | The section has the three sentences of step 6. |
-| `GDE-46: change has an effect before the start and send after it` | same | `change client "<task>"` gives the record of `client` the new prompt. `change protocol "<task>"` gives `exitCode` 1, and `send protocol "<text>"` gives one `sendText` in `operations.calls`. |
+| `GDE-46: change has an effect before the start and send after it` | same | `change client "Use fetch."` gives the record of `client` the prompt `Use fetch.`. `change protocol "Use fetch."` gives `exitCode` 1, and `send protocol "Use port 3000."` gives one `sendText` in `operations.calls`. |
 
 **Acceptance**
 
@@ -564,7 +564,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 | `GDE-6: each special procedure has the correct skill` | `src/supervisor/guides/skills.test.ts` | The section `Special procedures` has in code marks the two names of `SPECIAL_SKILLS` and no other skill name. Each one has its file, with `name:` and a `description:` that is not empty. |
 | `GDE-39: the guide leaves the procedures to the skills` | same | `blocks("Special procedures")` is `[]`. No numbered item of the guide has `mindhead skill`, `mindhead devices` or `mindhead retry`. |
 | `GDE-39: each skill has its procedure with correct commands` | same | `parseGuideCommand` gives `success` for each line of `commands()` of the two skills, and each skill has at most 500 words. |
-| `GDE-4 AGC-10: the complete guide has each orchestrator command` | same | Each `command` of `AGENT_COMMANDS` for the orchestrator is in the guide as `mindhead <command>`. The guide has at most `MAX_GUIDE_WORDS` words. |
+| `GDE-4 AGC-10: the complete guide has each orchestrator command` | same | Each `command` of `AGENT_COMMANDS` for the orchestrator is in the guide as `"mindhead " + row.command`. The guide has at most `MAX_GUIDE_WORDS` words. |
 
 **Acceptance**
 

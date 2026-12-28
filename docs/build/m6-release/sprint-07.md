@@ -634,7 +634,7 @@ Expected: `7 pass`, `0 fail`; exit code 0.
 | `THR-32: the CLI shows the risk of the nested engine first` | `src/cli/risk-messages.test.ts` | `project set <p> --containers on` with an answer `failure` for `project.update` prints the text as the first line of standard error, before the message of the failure. `--containers off` prints no text.  |
 | `THR-35: a forward shows its port and who can connect` | same | `forward <w> 8000` prints the text with the `localPort` of the answer. |
 | `THR-37: a remote host shows who can read its workspaces` | same | `host add w@h.test --name h` with an answer `failure` for `host.add` prints the text with `h` before the message of the failure. |
-| `THR-38: a shared git login shows that agents can push` | same | `login share <git login> --project <p>` with an answer `failure` for `login.update` prints the text with `<p>` before the message of the failure. For a login of the group `models` it prints no text. |
+| `THR-38: a shared git login shows that agents can push` | same | For a login `tool` of the group `git`, `login share tool --project <p>` with an answer `failure` for `login.update` prints the text with `<p>` before the message of the failure. For a login of the group `models` it prints no text. |
 
 **Acceptance**
 

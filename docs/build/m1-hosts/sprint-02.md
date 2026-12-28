@@ -304,12 +304,13 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 
 **Steps**
 1. Export `HostFacts`, `HostAccess` and `ExaminationFailure`.
-2. Export `examineHost`. An absent host record gives `failure("absent", ...)`.
+2. Export `examineHost`. An absent host record gives `failure("absent", "There is no host <hostId>.")`.
 3. Do the two reads at the same time: `readSystemFacts(access.route, access.clock)` and `selectEngine(access.programs, record.engine)`. Use no answer of an earlier examination.
-4. If no engine answers, do not change the record. If each attempt has the cause `no_engine_program`, give `failure("no_engine_answers", "no engine program answers on this host", <one line "<engine>: <cause>" for each entry of engineCauses>)`. Else give the `unknown` of the stored engine, or of Podman. For a `failure` of this engine, give `unknown("error_text_not_known", ...)` with its text.
-5. If the system read is `unknown`, keep the engine facts and give each field of `SystemFacts` the value `notKnown(<message of the result>)`. The examination is then still a success, because the engine answered.
-6. After the first success, store the kind of the selected engine in `engine` of the host record with `records.update`. If the record has an engine, do not change it.
-7. Export `MINIMUM_ENGINE_VERSIONS = { podman: "4.9", docker: "27.1" }` with the comment `PRD-26, table 5 of Product definition` and `engineIsOldEnough`. Compare the two first numbers as numbers. A version that is not readable is not known.
+4. If no engine answers, do not change the record. If each attempt has the cause `no_engine_program`, give `failure("no_engine_answers", "no engine program answers on this host", <one line "<engine>: <cause>" for each entry of engineCauses>)`.
+5. Else give the `unknown` of the stored engine, or of Podman. For a `failure` of this engine, give `unknown("error_text_not_known", <its message>, <its externalText>)`.
+6. If the system read is `unknown`, keep the engine facts and give each field of `SystemFacts` the value `notKnown(<message of the result>)`. The examination is then still a success, because the engine answered.
+7. After the first success, store the kind of the selected engine in `engine` of the host record with `records.update`. If the record has an engine, do not change it.
+8. Export `MINIMUM_ENGINE_VERSIONS = { podman: "4.9", docker: "27.1" }` with the comment `PRD-26, table 5 of Product definition` and `engineIsOldEnough`. Compare the two first numbers as numbers. A version that is not readable is not known.
 
 **Tests**
 
