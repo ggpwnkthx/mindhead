@@ -154,6 +154,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
   };
   const room = (p: { provider?: string; way?: number; hostId?: string }): RoomInfo => ({ id: newId("room"), provider: p.provider, name: p.provider ?? "A service", way: p.way ?? 0, hostId: p.hostId ?? "local", state: "making", detail: "The demo has no rooms to sign in in" });
   const none = () => {};
+  const noSshKeys = (): never => { throw new Error("the demo has no SSH keys"); };
   /** What listens there. The atlas project is an API, so its ports aren't pages. */
   const behind = (p: { id: string }) => (demo.workspace(p.id).projectId === "p_atlas" ? dataPort : previewPort);
 
@@ -500,6 +501,15 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
 
     "secret.set": (p) => change((s) => void (s.secrets.some((x) => x.scope === p.scope && x.name === p.name) || s.secrets.push({ scope: p.scope, name: p.name }))),
     "secret.delete": (p) => change((s) => void (s.secrets = s.secrets.filter((x) => x.scope !== p.scope || x.name !== p.name))),
+
+    // The window has no page for these yet.
+    "sshKey.add": noSshKeys,
+    "sshKey.share": noSshKeys,
+    "sshKey.delete": noSshKeys,
+    "sshKey.host.look": noSshKeys,
+    "sshKey.host.put": noSshKeys,
+    "sshKey.host.delete": noSshKeys,
+    "sshKey.log": () => [],
 
     "service.put": (p) => ({ id: p.id ?? p.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: p.name }),
     "service.delete": none,

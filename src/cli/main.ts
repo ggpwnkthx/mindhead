@@ -26,6 +26,7 @@ import { wideLine } from "../shared/wide.ts";
 import { indexOf, WAIT_LABEL, waitOf, whyOf } from "../shared/waiting.ts";
 import { cacheText, entryOf, tokens, turnText } from "../shared/timers.ts";
 import { readSkill } from "./skills.ts";
+import { sshKey } from "./ssh-keys.ts";
 
 const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any machine you can SSH to
 
@@ -136,6 +137,17 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead logout <name>                    everywhere at once
   mindhead secret set <NAME> [--project p]  reads the value from the terminal or from stdin
   mindhead secret rm <NAME> [--project p]
+  mindhead ssh-key                          SSH keys that Mindhead made for agents: what for, which hosts, which projects
+  mindhead ssh-key new <name> [--note "..."]   make one and print its public half. The private half stays on this machine:
+                       agents can use the key, but not read it
+  mindhead ssh-key show <name>              its public half again
+  mindhead ssh-key host <key> <host> [--port n] [--user u]   a host it is for: agents know its host keys then, and can
+                       reach it with an allowlist. Asks the host for its keys and you whether they are right
+                       [--host-key "<line>"] [--yes]   takes them from here, or piped in; --yes doesn't ask
+  mindhead ssh-key host rm <key> <host> [--port n]
+  mindhead ssh-key share <key> --project p [--off]   for every agent of a project, at once; --off takes it back
+  mindhead ssh-key rm <name>                delete it, for everybody
+  mindhead ssh-key log [name]               who used it, and when
   mindhead skill                            skills: folders with a SKILL.md that tell agents how to do something,
                        for every project or for some; they are kept here and given to every harness
   mindhead skill add <folder | SKILL.md> [--name n] [--project p]   keep one, read from this machine
@@ -171,7 +183,7 @@ const { values: flags, positionals } = (() => {
         containers: { type: "string" }, vms: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
-        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, starts: { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
+        branch: { type: "string" }, force: { type: "boolean" }, quiet: { type: "boolean" }, "move-branch": { type: "boolean" }, queue: { type: "string" }, "no-pr": { type: "boolean" }, tab: { type: "boolean" }, agents: { type: "string" }, hosts: { type: "string" }, "at-once": { type: "string" }, starts: { type: "string" }, "public-skills": { type: "string" }, "assess-skills": { type: "string" }, pause: { type: "boolean" }, reset: { type: "boolean" }, resume: { type: "boolean" }, workspaces: { type: "string" }, workspace: { type: "string" }, device: { type: "boolean" }, files: { type: "string" }, logins: { type: "string" }, key: { type: "boolean" }, token: { type: "boolean" }, user: { type: "string" }, note: { type: "string" }, "host-key": { type: "string", multiple: true }, yes: { type: "boolean" }, off: { type: "boolean" }, for: { type: "string" }, ports: { type: "string" }, url: { type: "string" }, models: { type: "string" }, speaks: { type: "string" }, template: { type: "string" }, set: { type: "string", multiple: true },
       },
     });
   } catch (err) {
@@ -599,6 +611,7 @@ async function main(): Promise<void> {
       return console.log(`Signed out of ${l.name} on every host.${l.group === "other" ? "" : " The service itself may still list it; you can end it there."}`);
     }
     case "secret": return secret(args);
+    case "ssh-key": return sshKey(args, flags, { call, state, project, table });
     case "skill": return skill(args);
     case "harness":
       if (args[0] && args[0] !== "update") throw new Error("mindhead harness, or mindhead harness update [id]");

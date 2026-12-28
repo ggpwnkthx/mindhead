@@ -2,6 +2,7 @@
 
 import type { SignalKind, Vitals } from "./signals.ts";
 import type { PersonalSkill, SkillRefresh } from "./skills.ts";
+import type { SshKeyInfo } from "./ssh-keys.ts";
 import type { TestRunSummary } from "./tests.ts";
 
 export type VmMode = "off" | "emulated" | "kvm";
@@ -1254,6 +1255,8 @@ export interface AppState {
   rooms: RoomInfo[];
   /** Names only; values never leave the controller except into a workspace. */
   secrets: { name: string; scope: string }[];
+  /** Never the private halves. */
+  sshKeys: SshKeyInfo[];
   forwards: { workspaceId: string; port: number; localPort: number }[];
   /** Forwarded ports that are open a second time, with our script in the pages. See core/preview.ts. */
   previews: { workspaceId: string; port: number; url: string; origin: string }[];

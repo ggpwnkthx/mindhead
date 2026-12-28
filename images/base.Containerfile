@@ -9,7 +9,7 @@ RUN set -eu; \
     [ -s /usr/local/share/ca-certificates/mindhead-extra.crt ] || rm /usr/local/share/ca-certificates/mindhead-extra.crt; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      ca-certificates openssl curl git git-lfs openssh-client less file procps lsof \
+      ca-certificates openssl curl git git-lfs openssh-client rsync less file procps lsof \
       jq ripgrep fd-find patch diffutils unzip zip xz-utils zstd bzip2 \
       build-essential pkg-config python3 python3-pip python3-venv \
       tini podman-remote docker-compose-v2 gh; \

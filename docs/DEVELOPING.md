@@ -19,6 +19,13 @@ docker run -d --network host docker.io/chromedp/headless-shell
 MINDHEAD_E2E_REQUIRE_BROWSER=1 MINDHEAD_E2E_BROWSER=http://127.0.0.1:9222 bun test tests/e2e/preview.test.ts
 ```
 
+The test that logs in with a real `ssh` needs a server: an `sshd` on this machine, one that
+`MINDHEAD_TEST_SSHD` names, or one in a container. Without any it is skipped.
+
+```sh
+MINDHEAD_TEST_SSHD=docker bun test tests/unit/ssh-keys.test.ts
+```
+
 ### Listening with a screen reader
 
 [tests/screenreader](../tests/screenreader) walks the search with a real screen reader, with

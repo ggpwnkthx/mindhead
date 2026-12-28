@@ -290,6 +290,7 @@ export function demoState({ now = Date.now(), previewPort = 5173 }: DemoOptions 
     },
     rooms: [],
     secrets: [{ name: "OPENROUTER_API_KEY", scope: "all" }, { name: "STRIPE_TEST_KEY", scope: "p_shop" }],
+    sshKeys: [],
     // Opened by the window, see preview.ts.
     previews: [],
     forwards: [

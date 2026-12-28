@@ -40,6 +40,11 @@ switch (command) {
     process.on("SIGTERM", () => process.exit(0));
     break;
   }
+  case "ssh-proxy": {
+    const { runSshProxy } = await import("./ssh-proxy.ts");
+    runSshProxy(args);
+    break;
+  }
   case "hook": {
     const { runHook } = await import("./cli.ts");
     await runHook(args);

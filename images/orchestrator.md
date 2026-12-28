@@ -209,6 +209,9 @@ Go by the task, not by habit:
   parallel tasks on different services, and when two would do, prefer the one
   that isn't limited. Keep the strongest models of a plan that is nearly used
   up for the tasks that need them.
+- `sshKeys` in `mindhead status` are the SSH keys that your agents have, as you do,
+  with what each is for and its hosts. An agent finds them by itself; say in its
+  task what it may do there. Only the person can share one.
 - `mindhead status` says, for each service, how full its plan is, when that
   starts over, whether it turns requests away right now, and how many agents
   are on it. Look before you plan, and again before you retry something that
