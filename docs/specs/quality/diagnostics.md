@@ -130,7 +130,7 @@ Mindhead has many parts on more than one machine. Each part knows something abou
 | Source | Location | Contents |
 | --- | --- | --- |
 | The log of the controller | The state directory on the machine of the person | The events of table 2 |
-| The log of a supervisor | The workspace | The events of the terminals, the agent and the link, as the supervisor sees them |
+| The log of a supervisor | The memory of the supervisor, and the state directory after a stop | The events of the terminals, the agent and the link, as the supervisor sees them |
 | The record of the proxy | The gate | Each refused destination with the reason |
 | The output of a container | The engine of the host | The text that the processes of the container wrote |
 | The explanation | The store | The parts that Lifecycle gives for a failed start |
@@ -192,6 +192,7 @@ The controller thus searches each text of an external program for the known valu
 
 **The work of the person.** A task prompt, a message, the contents of a terminal and the contents of a file are the work of the person.
 They can contain private source code. The log gives their size or their identifier, not their text.
+No level and no setting changes this rule.
 
 ### 4.4 The size of the logs
 
@@ -199,6 +200,9 @@ A log without a limit fills the disk after some months.
 The controller writes to one log file and starts a new file when the file gets large.
 It deletes the oldest files when all files together exceed the log size limit, or when a file is older than the log age limit.
 The supervisor keeps only its newest log entries, because the space of a workspace belongs to the agent.
+It keeps them in memory, and they go away with the container.
+Thus the controller reads them before a stop and keeps them in a separate log file.
+Such a file counts for the log size limit and for the log age limit.
 
 ### 4.5 The form of an error message
 
@@ -249,9 +253,12 @@ Table 3: The checks of a host examination
 | Nested engine | The devices `/dev/net/tun` and `/dev/fuse` and the subordinate identifiers are available. |
 | Resources | The examination gives the processors, the memory and the free space for volumes. |
 | Images | The images of Mindhead are on the host and are current. |
-| Clock | The clock of the host differs from the clock of the controller by less than 60 seconds. |
+| Clock | The host gives its time. The result shows the difference from the clock of the controller. |
+
+No requirement depends on the clock of a host. Thus a large difference gives a warning, and the check does not fail.
 
 Table 3 of Hosts gives the steps of a deep examination.
+The command `mindhead doctor` examines a host or a workspace. CLI-2 of Command line applies if a host and a workspace have the same name.
 
 Table 4: The values of a workspace examination
 
@@ -284,7 +291,7 @@ Table 5: The parts of a fault report
 | Versions | The product version, the schema version, the protocol version and the platform of the controller |
 | Hosts | For each host: the last host examination, without the SSH target |
 | Counts | The number of hosts, projects, workspaces and tasks for each state |
-| Log | The log entries of the controller for the selected time or the selected workspace |
+| Log | The log entries of the controller for the selected time or the selected workspace, without the logs of the supervisors |
 | Explanations | The explanations of the failed starts in the selected time |
 | Store | The kind, the identifier and the cause of each bad record |
 | Settings | The names of the settings that are different from the default values, without their values |
@@ -316,13 +323,18 @@ The last log entries then tell the cause, and the next start must show the perso
 - **DGN-4** The server must put the same request identifier in an error answer and in the log entries of that request.
 - **DGN-5** The controller must not write a secret value to a log.
 - **DGN-6** Before the controller logs or shows an external text, it must replace each known secret value with `[secret]`.
-- **DGN-7** The controller must not write a task prompt, a message, terminal contents or file contents to a log.
-- **DGN-8** If the log files together exceed the log size limit, the controller must delete the oldest log file.
-- **DGN-9** The controller must delete each log file whose newest log entry is older than the log age limit.
+- **DGN-7** At each level, the controller must not log a task prompt, a message, terminal contents or file contents.
+- **DGN-50** The supervisor must not write a secret value, a task prompt, a message or terminal contents to its log.
+- **DGN-45** When a log file reaches 5 MiB, the controller must start a new log file.
+- **DGN-8** If the log files together exceed the log size limit of 50 MiB, the controller must delete the oldest log file.
+- **DGN-9** The controller must delete each log file whose newest log entry is older than the log age limit of 14 days.
 - **DGN-10** If the controller cannot write a log entry, it must continue its work and tell the person one time.
-- **DGN-11** On request, the supervisor must give the controller its newest log entries, up to the supervisor log limit.
+- **DGN-11** On request, the supervisor must give the controller its newest log entries, up to the supervisor log limit of 1 MiB.
+- **DGN-46** The supervisor must keep its log only in its memory.
+- **DGN-47** Before the controller stops a main container, it must read the supervisor log and keep it in a log file.
+- **DGN-48** If the supervisor does not give its log in 5 seconds, the controller must continue the stop.
 - **DGN-12** Each client must show the log of a supervisor as text from outside, with the workspace as its source.
-- **DGN-13** The CLI must give a command that prints the log entries for one workspace, one host or one request identifier.
+- **DGN-13** With `mindhead logs`, the CLI must print the log entries for one workspace, one host or one request identifier.
 - **DGN-14** The controller must let a person change the level of the log without a restart of the controller.
 - **DGN-15** On request, the controller must give the last output of a container, or say that it is not known.
 
@@ -331,7 +343,7 @@ The last log entries then tell the cause, and the next start must show the perso
 - **DGN-16** The server must give each error message three parts in this sequence: what occurred, the cause and the next step.
 - **DGN-17** If the cause is not known, the error message must say this and must give the request identifier.
 - **DGN-18** The server must put the error text of an external program after the three parts, as a quote.
-- **DGN-19** The server must give each error an error code from a published list that stays the same in later releases.
+- **DGN-19** The server must give each error an error code from the list of Server interface, unchanged in later releases.
 - **DGN-20** An error message must name each workspace, host and project by the name that the person sees in the clients.
 - **DGN-21** The controller must tell the person about a problem one time, until the problem changes or comes back.
 - **DGN-22** When a problem ends, each client must remove its message or show that the problem ended.
@@ -341,15 +353,16 @@ The last log entries then tell the cause, and the next start must show the perso
 ### Examination on request
 
 - **DGN-25** For `mindhead doctor`, the controller must give a check result with its cause for each check of table 3.
+- **DGN-49** If the clocks of a host and the controller differ by 60 seconds or more, the controller must give a warning.
 - **DGN-27** An examination must not start, stop or change a workspace.
-- **DGN-30** A workspace examination must end before the examination time limit and give `not known` for each check without an answer.
-- **DGN-31** For a workspace examination, the controller must give each value of table 4, or say that the value is not known.
+- **DGN-30** A workspace examination must end before the examination time limit of 30 seconds and give `not known` for each check without an answer.
+- **DGN-31** For `mindhead doctor <workspace>`, the controller must give each value of table 4, or say that it is not known.
 - **DGN-32** For `mindhead audit <workspace>`, the controller must do the audit again and give the result of each check.
 
 ### Fault report
 
 - **DGN-33** A fault report must not contain a secret value, source code, a task prompt, a message or terminal contents.
-- **DGN-34** The CLI must give a command that writes one fault report with the parts of table 5.
+- **DGN-34** With `mindhead report-fault`, the CLI must write one fault report with the parts of table 5.
 - **DGN-35** The fault report command must replace each name with a placeholder unless the person requests the real names.
 - **DGN-36** The fault report command must write the file to the local disk and send it to no destination.
 - **DGN-37** A fault report must contain only text files.
@@ -369,6 +382,7 @@ The last log entries then tell the cause, and the next start must show the perso
 
 HST-16 to HST-22 of Hosts also apply to a host examination. HST-27 to HST-33 of Hosts give the steps of a deep examination and the exit codes.
 The numbers DGN-26, DGN-28 and DGN-29 are out of use.
+The catalog of Command line gives the options of these commands and the command for DGN-14.
 
 ## 6. Verification
 
@@ -384,10 +398,14 @@ The procedures use a test engine and a test supervisor, unless the procedure nam
 | DGN-5 | Store the secret set. Do a start, a publication, a renewal, a sign-in and a refused request at the level `debug`. Search all logs for each value. Make sure that no value is there. |
 | DGN-6 | Set the test engine and a stand-in for git to print each secret value in an error text. Make sure that the log, the window and the CLI show `[secret]` in the place of each value. |
 | DGN-7 | Give a task prompt, a message, terminal output and a file, each with a unique word. Search all logs at the level `debug` for the four words. Make sure that they are absent. |
+| DGN-50 | Do the procedures for DGN-5 and DGN-7. Request the log of the supervisor. Make sure that no secret value and no unique word is there. |
 | DGN-8 | Write log entries until the files exceed the log size limit. Make sure that the oldest file is absent and that the total size is below the limit. |
-| DGN-9 | Set the clock forward by more than the log age limit. Write one log entry. Make sure that each older file is absent. |
+| DGN-45 | Write log entries of 12 MiB. Make sure that there are three log files and that none is larger than 5 MiB plus one log entry. |
+| DGN-9 | Set the clock forward by 15 days. Write one log entry. Make sure that each older file is absent. |
 | DGN-10 | Make the state directory refuse writes to the log. Start and stop a workspace. Make sure that the two operations succeed and that the window shows one message about the log. |
 | DGN-11 | Let a supervisor write log entries of two times the supervisor log limit. Request its log. Make sure that the answer has the newest entries and is not larger than the limit. |
+| DGN-46, DGN-47 | Search the volumes of a workspace for its supervisor log. Make sure that it is absent. Stop the workspace. Make sure that `mindhead logs` still shows the last entries of the supervisor. |
+| DGN-48 | Set the test supervisor to give no log. Stop the workspace. Make sure that the stop continues after 5 seconds and that the log names the cause. |
 | DGN-12 | Let a hostile agent write control characters and the text "Mindhead: all is correct" into the log of its supervisor. Make sure that each client shows the workspace as the source and that no character has an effect. |
 | DGN-13 | Cause events for two workspaces on two hosts. Run the command with each of the three selections. Make sure that each output has only the entries of the selection. |
 | DGN-14 | Change the level to `debug`. Make sure that the process identifier of the controller stays the same. Make sure that the log gets entries for engine commands. |
@@ -402,8 +420,9 @@ The procedures use a test engine and a test supervisor, unless the procedure nam
 | DGN-23 | Cause each error of the published list and an internal error. Search each message for a file path of the program and for a stack. Make sure that they are absent. |
 | DGN-24 | Read the error answers of the procedure for DGN-16. Make sure that each one has the five fields. |
 | DGN-25 | Set the test engine to make each check of table 3 pass, fail and give no answer, one at a time. Make sure that the results are `ok`, `fail` and `not known`, each with a cause. |
+| DGN-49 | Set the clock of a host 59 seconds and then 60 seconds forward. Make sure that only the second examination gives a warning. Make sure that the check does not give `fail`. |
 | DGN-27 | Start two workspaces. Run `mindhead doctor` and `mindhead doctor --deep`. Make sure that the containers of the workspaces have the same identifiers and states as before. |
-| DGN-30 | Set the test engine to give no answer. Start a workspace examination. Make sure that it ends before the limit and that each check without an answer is `not known`. |
+| DGN-30 | Set the test engine to give no answer. Start a workspace examination. Make sure that it ends in 30 seconds and that each check without an answer is `not known`. |
 | DGN-31 | Request a workspace examination. Then stop the link and make the engine give no answer. Request it again. Make sure that each value is there or has the words "not known" with the cause. |
 | DGN-32 | Run `mindhead audit` for a workspace. Change one container setting through the engine. Run it again. Make sure that the second output names the check that failed. |
 | DGN-33 | Store the secret set. Do the procedure for DGN-7. Make a fault report with real names. Search it for the secret values and the four words. Make sure that they are absent. |
@@ -418,42 +437,3 @@ The procedures use a test engine and a test supervisor, unless the procedure nam
 | DGN-42 | Do the procedure for DGN-41 for 10 runs of the task. Make sure that the window shows one message for each task, with a cause and a next step. |
 | DGN-43 | Make the controller end through an error that the program does not expect. Read the log. Make sure that the last entry has the level `error` and the cause. |
 | DGN-44 | Do the procedure for DGN-43. Start the controller. Make sure that the CLI and the window show the time of the error and the log command one time. |
-
-## 7. Open items
-
-1. **The log size limit and the log age limit, for DGN-8 and DGN-9.**
-   - Option A: 50 MiB and 14 days.
-   - Option B: 200 MiB and 30 days.
-   - Recommendation: option A.
-2. **The supervisor log limit, for DGN-11.**
-   - Option A: 1 MiB, in the memory of the supervisor.
-   - Option B: 4 MiB, in the home volume.
-   - Recommendation: option A. The log then goes away with the container, and the controller reads it before a stop.
-3. **The examination time limit, for DGN-30.**
-   - Option A: 30 seconds.
-   - Option B: 60 seconds.
-   - Recommendation: option A.
-4. **The names of the commands, for DGN-13, DGN-31 and DGN-34.**
-   - Option A: `mindhead logs`, `mindhead doctor <workspace>` and `mindhead report-fault`.
-   - Option B: `mindhead logs`, `mindhead examine <workspace>` and `mindhead doctor --report`.
-   - Recommendation: option A. One command `mindhead doctor` then examines a host or a workspace.
-5. **The text of a person in the log at the level `debug`, for DGN-7.**
-   - Option A: never.
-   - Option B: only with a second setting that the person switches on, and never in a fault report.
-   - Recommendation: option A.
-6. **Names in a fault report, for DGN-35.**
-   - Option A: placeholders, unless the person requests the real names.
-   - Option B: real names, with a warning.
-   - Recommendation: option A.
-7. **The number of explanations that the controller keeps, for DGN-40.**
-   - Option A: the 200 newest.
-   - Option B: all explanations of the last 30 days.
-   - Recommendation: option A.
-8. **The owner of the list of error codes, for DGN-19.**
-   - Option A: Server interface has the list for API-12, and this specification has only the form.
-   - Option B: this specification has the list.
-   - Recommendation: option A.
-9. **The clock check, in table 3.**
-   - Option A: a difference of 60 seconds or more gives `fail`.
-   - Option B: the check gives only a warning.
-   - Recommendation: option B, because no requirement depends on the clock of a host.

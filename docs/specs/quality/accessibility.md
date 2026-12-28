@@ -85,6 +85,8 @@ This specification does not include:
 
 WCAG has three levels: A, AA and AAA. Each level contains the levels before it.
 A criterion of WCAG says what a page must do, for example the minimum contrast between text and its background.
+The accessibility target of the window is WCAG 2.2, level AA. It contains level A.
+It also contains level AA of WCAG 2.1, except one criterion that is not in use any more.
 The requirements of this specification apply these criteria to the parts of Mindhead that WCAG does not name, for example a terminal.
 
 ### 4.2 The keyboard
@@ -151,6 +153,8 @@ The terminal view draws this grid as an image, because that is fast. A screen re
 Thus a person with a screen reader gets no information from the terminal, although the sign-in of a harness is there.
 
 A text copy solves this. It is a list of lines that the window makes from the terminal screen.
+The text copy is always there, and only a screen reader finds it.
+A person who needs a setting to read the terminal cannot find that setting without help.
 The person reads it with the usual commands of the screen reader.
 New output is a problem of its own. A program with a progress bar changes a line many times in one second.
 The window can wait until the output stops and then speak only the last lines.
@@ -163,6 +167,9 @@ But the chat does not have each prompt of a harness, thus it does not replace th
 A person can enlarge the text in the browser, with the zoom or with a text size setting.
 If a height is fixed, large text is cut. If the page does not wrap, the person must scroll in two directions for each line.
 A table, a diff, code, a terminal and an image are necessarily wide. All other parts can wrap.
+WCAG gives no minimum size for text, but small text is difficult to read for many persons.
+The window thus has a smallest text size and a text size setting of its own.
+This setting is a view preference, which the browser keeps.
 
 Contrast is a ratio between 1:1 and 21:1.
 WCAG level AA needs 4.5:1 for usual text and 3:1 for large text, for signs and for the edges of controls.
@@ -183,12 +190,13 @@ A program can find some faults: an absent name, a wrong role, a low contrast.
 It finds only a part of them. It cannot tell if a name is useful or if the sequence of the focus makes sense.
 The screen reader suite operates the window with a real screen reader and records what it says.
 A person who uses a screen reader each day finds the other faults.
+This person examines the window one time in each year. A member of the project does the same tasks before each release.
 
 ## 5. Requirements
 
 ### The target
 
-- **ACC-1** Each page of the window must obey the accessibility target.
+- **ACC-1** Each page of the window must obey each criterion of level A and level AA of WCAG 2.2.
 
 ### The keyboard
 
@@ -226,7 +234,7 @@ A person who uses a screen reader each day finds the other faults.
 
 ### Announcements
 
-- **ACC-27** Without a command from the person, the window must make the approved announcements of table 1 and no others.
+- **ACC-27** Without a command from the person, the window must make the announcements of table 1 and no others.
 - **ACC-28** If several entries arrive in 5 seconds, the window must make one announcement with their number.
 - **ACC-29** The window must not announce timers, the text of the chat or, with ACC-34 off, terminal output.
 - **ACC-30** The message of an error must stay on the screen until the person closes it or the cause ends.
@@ -236,14 +244,21 @@ A person who uses a screen reader each day finds the other faults.
 
 - **ACC-32** The terminal view must have a text copy with each line of the terminal screen and of its history.
 - **ACC-33** When the terminal output stops for 1 second, the text copy must be the same as the terminal screen.
+- **ACC-51** The terminal view must have the text copy without a setting and without a command of the person.
+- **ACC-52** The text copy must not be visible on the screen.
 - **ACC-34** The terminal view must have a control that speaks new output, which is off until the person switches it on.
 - **ACC-35** With this control on, one announcement must contain at most the last 10 lines of the new output.
 - **ACC-36** The terminal view must tell a screen reader when input is not available.
+
+The terminal limit of PRF-14 of Performance and the limits of CLS-39 of Client state also apply with the text copy.
 
 ### Text, contrast, motion and touch
 
 - **ACC-37** At a zoom of 200 %, the window must show all text and controls without a cut or an overlap.
 - **ACC-38** At a width of 320 CSS pixels, the page must not scroll sideways, but its necessarily wide parts can.
+- **ACC-53** At the usual text size of the browser, the window must show no text smaller than 12 CSS pixels.
+- **ACC-54** The window must change all its text sizes together with the text size of the browser.
+- **ACC-55** The window must have a text size setting from 100 % to 200 %, in steps of 10 %.
 - **ACC-39** In each theme, usual text must have a contrast of at least 4.5:1.
 - **ACC-40** In each theme, large text, signs and the edges of controls must have a contrast of at least 3:1.
 - **ACC-41** If the system replaces the colors, the window must still show the focus, the selection and each status.
@@ -262,6 +277,11 @@ A person who uses a screen reader each day finds the other faults.
 - **ACC-48** A browser test must do each task of table 2 with the keyboard only.
 - **ACC-49** The screen reader suite must do each task of table 2.
 - **ACC-50** Before each release, a person must do the tasks of table 2 with a screen reader and record the result.
+- **ACC-56** One time in each year, a daily user of a screen reader must do the tasks of table 2.
+- **ACC-57** The project must record the result, the date and the screen reader of the examination of ACC-56.
+
+A member of the project can do the examination of ACC-50.
+TST-54, TST-56 and TST-57 of Tests tell when the screen reader suite starts and when its result stops a release.
 
 ## 6. Verification
 
@@ -283,7 +303,7 @@ Do the procedures in demo mode, in the browsers that Tests names.
 
 | Requirement | Procedure |
 | --- | --- |
-| ACC-1 | Compare each page with each criterion of the accessibility target. Record the result for each criterion. |
+| ACC-1 | Compare each page with each criterion of level A and level AA of WCAG 2.2. Record the result for each criterion. |
 | ACC-2 | List the functions of each page. Disconnect the pointer and use each one. |
 | ACC-3 | Move a card, select lines, change the width of a part and mark an image without a drag. |
 | ACC-4 | Go into a table, a tree and a set of tabs. Press the arrow keys and count the Tab stops. |
@@ -310,9 +330,12 @@ Do the procedures in demo mode, in the browsers that Tests names.
 | ACC-31 | Switch off each of the two announcements and cause the occurrence. |
 | ACC-32, ACC-33 | Print 500 numbered lines. After 1 second, compare the text copy with the terminal screen and its history. |
 | ACC-34, ACC-35 | Print 100 lines with the control off, then on. Count the lines in the transcript. |
+| ACC-51, ACC-52 | Open the terminal view with a new browser profile. Read the text copy with a screen reader. Compare the pictures of the screen with and without the text copy. |
 | ACC-36 | Disconnect the terminal when it has the focus. Look for the text in the transcript. |
 | ACC-37 | Set the zoom to 200 % at a width of 1280 pixels. Open each page and look for text that is cut. |
 | ACC-38 | Set the width to 320 CSS pixels. Measure the width of each page and of each part that scrolls. |
+| ACC-53 | Measure the size of each text on each page with a program, at the usual text size of the browser. |
+| ACC-54, ACC-55 | Set the browser text size to 200 %, then the setting of the window to 200 %. Compare each text size with the size before. Look for text that is cut. |
 | ACC-39, ACC-40 | Measure the contrast of each color pair on each page, in each theme. |
 | ACC-41 | Switch on the forced colors of the browser. Look for the focus, the selection and each status. |
 | ACC-42 | Switch on reduced motion. Open each page and record the movements. |
@@ -322,32 +345,4 @@ Do the procedures in demo mode, in the browsers that Tests names.
 | ACC-47 | Remove the name of one control and decrease one contrast. Make sure that the test fails for each fault. |
 | ACC-48, ACC-49 | Start the tests. Compare the tasks that they do with table 2. |
 | ACC-50 | Read the record of the last release. Look for each task, the screen reader, the browser and the person. |
-
-## 7. Open items
-
-1. **The accessibility target, for ACC-1.**
-   - Option A: WCAG 2.2, level AA.
-   - Option B: WCAG 2.1, level AA. Some laws name this version, but it has no criteria for the size of a control or for covered focus.
-   - Option C: WCAG 2.2, level AAA. It needs a contrast of 7:1, which changes most colors of the window.
-   - Recommendation: option A. It contains level AA of WCAG 2.1, except one criterion that is not in use any more.
-2. **The method for the terminal, for ACC-32.**
-   - Option A: the text copy is always there, and only a screen reader finds it.
-   - Option B: the text copy is there only after the person switches on a setting for screen readers.
-   - Option C: a button opens the text copy as a usual text page.
-   - Recommendation: option A, if the measurements of Performance permit it. If not, option B with a control that a screen reader finds first.
-3. **The smallest text.**
-   - Option A: no text is smaller than 12 CSS pixels, and all sizes change with the text size of the browser.
-   - Option B: the window has a text size setting of its own, from 100 % to 200 %.
-   - Recommendation: options A and B together. WCAG gives no minimum size, but small text is difficult to read for many persons.
-4. **The quantity of announcements, for ACC-27.**
-   - Option A: table 1, with the two switches of ACC-31.
-   - Option B: only errors and the loss of the state connection. The person looks for all other changes.
-   - Recommendation: option A. An agent that waits for an answer is the most important information of the window.
-5. **The examination by a person, for ACC-50.**
-   - Option A: a member of the project does it.
-   - Option B: a person who uses a screen reader each day does it, at least one time in each year.
-   - Recommendation: option A for each release, and option B also. The project must then find this person.
-6. **The screen reader suite in a release.**
-   - Option A: a failure of the suite stops the release.
-   - Option B: a failure does not stop the release, because the suite sometimes fails without a fault of the product.
-   - Recommendation: option A, with one repetition of a test that failed. Tests has a related open item about the start of this suite.
+| ACC-56, ACC-57 | Read the newest record. Make sure that it is less than one year old. Make sure that it has each task, the date and the screen reader. |

@@ -85,6 +85,8 @@ These specifications give that behavior:
 | test run | One execution of a test command in a workspace, with its result. |
 | sample data | The projects, workspaces, conversations and files that demo mode shows. All of them are fictional. |
 | screen reader | A program that speaks the contents of the screen or sends them to a braille display. |
+| digest | A value that identifies the exact contents of an image. |
+| release | A version of Mindhead that the project publishes for persons. |
 
 ## 4. Concepts
 
@@ -200,7 +202,9 @@ After each step, the suite records:
 - the element that has the keyboard focus.
 
 The names that screen readers give to the same element differ.
-Thus a failed check only shows a line for a person to read.
+Thus a failed check shows a line for a person to read, and the product can still be correct.
+A screen reader also fails sometimes for a cause outside the product.
+For these reasons, the automatic run repeats a failed test one time before it stops a release.
 A transcript shows what went to the voice.
 It does not show how it sounded or if a person understood it.
 A person who listens is still the only proof of that.
@@ -222,16 +226,37 @@ A platform is Linux or macOS on an x64 or arm64 processor.
 The build can fail although the tests pass.
 An automatic run does the checks for each change, so that the result does not depend on the memory of a person.
 
+The suites have different costs, thus they start at different times.
+
+Table 1: The start of each suite
+
+| Suite | Each change | Each change to the main branch of Mindhead | Before each release |
+| --- | --- | --- | --- |
+| Type check, unit suite and product build | Yes | Yes | Yes |
+| End-to-end suites | No | Yes | Yes, on each `supported` host platform and engine |
+| Screen reader suite | No | No | Yes |
+
+A person can start each suite at all other times.
+INS-41 of Installation permits a release only from a revision for which the automatic run passed.
+
 ### Downloads of the image builds
 
 Mindhead builds its images on the host that uses them.
 A build downloads software, and changed software in a download then runs inside each workspace.
 The downloads are of these types:
 
-- an operating system image, which the engine gets by its tag and checks against the digests of the registry
+- an operating system image, which the project pins by its digest
 - operating system packages, which the package manager checks against signatures of the distribution
 - Node, Bun and npm, which the project pins to exact versions and SHA-512 hashes
-- harness packages from the npm registry, which npm checks against the integrity values of the registry.
+- harness packages from the package registry, each with an exact version and an integrity value that the controller recorded.
+
+A tag is a name, and its owner can put different contents behind it.
+A digest identifies the exact contents, so that two builds of one release start from the same files.
+A pinned image gets no security updates by itself. Each release thus examines if there is a newer digest.
+
+The controller finds new harness versions itself, thus a release cannot contain their integrity values.
+The controller records the value before the first download, and the harness tests then examine that download.
+Each later build on each host must get the same package.
 
 A person can also define a harness with its own install commands, or select their own image.
 The project does not control those downloads.
@@ -323,6 +348,16 @@ A result without a date says little, because the product and the services change
   - the type check
   - the unit suite
   - the product build.
+- **TST-52** For each change to the main branch of Mindhead, an automatic run must also do the end-to-end suites.
+- **TST-53** Before each release, an automatic run must do the end-to-end suites on each `supported` host platform and engine.
+- **TST-54** Before each release, an automatic run must do the screen reader suite with each browser engine of TST-44.
+- **TST-55** If an end-to-end test fails before a release, the project must not make that release.
+- **TST-56** If a screen reader test fails, the automatic run must do that test one more time.
+- **TST-57** If a screen reader test fails two times, the project must not make the release.
+- **TST-58** In an automatic run, the end-to-end suites must have the value `1` for `MINDHEAD_E2E_REQUIRE_BROWSER`.
+
+PRF-35 of Performance gives the measurements of the automatic run.
+ACC-50 and ACC-56 of Accessibility give the tests that a person does.
 
 ### The downloads of the image builds
 
@@ -334,7 +369,15 @@ A result without a date says little, because the product and the services change
   - npm.
 - **TST-31** If a Node, Bun or npm download does not match its pinned SHA-512 hash, the build must stop.
 - **TST-47** If an operating system package has no correct signature, the image build must stop.
-- **TST-48** If a harness package does not match the integrity value of its registry, the image build must stop.
+- **TST-59** The project must pin the default operating system image by its digest.
+- **TST-60** If the default operating system image does not match its pinned digest, the image build must stop.
+- **TST-61** Before each release, the project must examine if the default operating system image has a newer digest.
+- **TST-62** The project must pin a newer digest only after the end-to-end suites pass with it.
+- **TST-63** Before the first download of a harness version, the controller must record its exact version and its registry integrity value.
+- **TST-48** If a harness package does not match its recorded integrity value, the image build must stop.
+- **TST-64** If the package registry gives no integrity value for a harness package, the controller must not use that version.
+
+HRN-19 of Harnesses gives the tests that a new harness version must pass before an agent uses it.
 
 ### The status page
 
@@ -380,25 +423,16 @@ A result without a date says little, because the product and the services change
 | TST-27 | Read a transcript. It has steps in the search and in the search of one conversation. |
 | TST-28, TST-29 | Add one error of each type that the options find, and start the type check. Each error fails the check. |
 | TST-46 | Push a change with a type error, a failed test or a broken build. The automatic run shows a failure. |
+| TST-52, TST-58 | Put a change with an end-to-end fault on the main branch. The automatic run fails. Remove the browser and repeat. It fails again. |
+| TST-53, TST-54 | Read the record of the last release. It has a result for each `supported` platform and engine, and for each browser engine. |
+| TST-55 | Make one end-to-end test fail and start the release procedure. No release appears. |
+| TST-56, TST-57 | Make a screen reader test fail one time, then two times. The release continues in the first case and stops in the second. |
 | TST-51 | List each download in the image definitions. Each has a hash, a signature or a registry integrity value. |
 | TST-30 | Build the base image two times at different dates. The versions of Node, Bun and npm are the same. |
-| TST-31, TST-47, TST-48 | Build from a package server that changes one byte of a download. The build stops and makes no image. |
+| TST-31, TST-47, TST-60 | Build from a server that changes one byte of a download. The build stops and makes no image. |
+| TST-59 | Read the image definitions. The default operating system image has a digest. Two builds at different dates start from the same image. |
+| TST-61, TST-62 | Read the record of the last release. It names the newest digest, the pinned digest and the result of the end-to-end suites. |
+| TST-48, TST-63 | Approve a harness version. Change the package and the integrity value on a test package registry. Build on a second host. The build stops. |
+| TST-64 | Remove the integrity value from the answer of the test package registry. No agent gets that version, and no build starts for it. |
 | TST-32, TST-33, TST-34, TST-35, TST-49 | Read the status page. It has these lists and statements, and each test result has a date. |
 | TST-50 | Try each function that the status page calls absent. The product does not have it. |
-
-## 7. Open items
-
-1. TST-46 does not include the end-to-end suites or the screen reader suite. When must an automatic run start them?
-
-   - A: never. A person starts them.
-   - B: the end-to-end suite before each release, and the screen reader suite when a person starts it.
-   - C: both suites for each change.
-
-   Recommendation: B. These suites are slow and need special machines.
-
-2. The operating system image has a tag, not a fixed digest. Must the project pin the digest?
-
-   - A: use the tag, so that a new build gets the security updates of the distribution.
-   - B: pin the digest, and change it in each release.
-
-   Recommendation: A, and the status page tells this.
