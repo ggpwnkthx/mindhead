@@ -33,6 +33,8 @@ export interface Hello {
   confirms: boolean;
   /** It can hand devices of the controller's machine on to its programs. */
   devices: boolean;
+  /** It serves the SSH keys it is given to its programs, and has the controller sign. */
+  sshKeys: boolean;
   /** What Claude Code in there last told about its plan, unchecked: Usage takes only the numbers. */
   limits?: unknown;
   /** The last start of its agent whose task was typed, by its terminal. An older supervisor doesn't say. */
@@ -58,6 +60,8 @@ export interface LinkEvents {
   request(command: string, params: any): Promise<unknown>;
   /** A program in there connects to a device on this machine. */
   device(port: number): Duplex;
+  /** A program in there uses an SSH key, and needs this signed. */
+  sign?(params: { key?: unknown; data?: unknown }): { signature: string };
 }
 
 export interface TerminalClient {
@@ -230,6 +234,7 @@ export class Link {
       {
         onRequest: (method, params) => {
           if (method === "device.open") return this.device(peer, params);
+          if (method === "ssh.sign" && this.events.sign) return this.events.sign(params);
           if (!method.startsWith("agent.")) throw new Error(`unknown request ${method}`);
           return this.events.request(method.slice("agent.".length), params);
         },
@@ -269,6 +274,7 @@ export class Link {
           kernel: untrusted.kernel(raw.kernel),
           confirms: raw.confirms === true,
           devices: raw.devices === true,
+          sshKeys: raw.sshKeys === true,
           limits: raw.limits,
           toldTask: typeof raw.toldTask === "string" ? raw.toldTask.slice(0, 100) : undefined,
         };

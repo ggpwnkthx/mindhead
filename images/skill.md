@@ -59,6 +59,19 @@ while time.time() < end: print(s.read(4096).decode("utf8", "replace"), end="")
   encryption, or erase what you can't put back, unless you were asked to: it
   can't be undone.
 
+# SSH keys
+
+`mindhead ssh-keys` lists the SSH keys that the person shared with this project,
+what each is for, and its hosts. `ssh`, `scp`, `sftp`, `rsync` and `git` over SSH
+use them by themselves: `ssh <host>` is enough, with the user and port filled in.
+
+- You can use a key, not read it. The private half is on the person's machine,
+  which signs for you and keeps a record of each use.
+- The part that Mindhead writes in `~/.ssh/config` and `~/.ssh/known_hosts` is
+  written anew when something changes. Your own lines go below it and stay.
+- If a host's key doesn't match, stop and ask. Don't turn the check off.
+- Do on those hosts what your task needs and nothing else.
+
 # Containers
 
 If `$DOCKER_HOST` is set, `docker`, `podman` and `docker compose` work. The

@@ -468,6 +468,9 @@ export class Workspaces {
         await this.wait(engine, config, signal, { step: "engine", container: n.engine }, () => this.mustPass(id, ["workspace", "engine", ...(open ? [] : (["egress"] as const))]));
       }
 
+      // Whatever is started in there from here on may connect to something.
+      await unless(signal, this.app.sshKeys.give(id).catch(() => {}));
+
       if (first && project.setup) {
         // From here on there is something to look at.
         begin("setup");
@@ -485,6 +488,7 @@ export class Workspaces {
       signal.throwIfAborted();
       over("up");
       this.update(id, { state: "running", detail: undefined, progress: undefined });
+      void this.app.sshKeys.catchUp(id);
     } catch (err) {
       // It didn't fail, and whoever called it off is next in the queue.
       if (signal.aborted) { over("called-off"); throw signal.reason; }
@@ -566,8 +570,9 @@ export class Workspaces {
 
   private async createGate(engine: Engine, config: WorkspaceConfig, h: Harness, core: string, labels: Record<string, string>, ip: string): Promise<void> {
     const n = names(config.id);
-    const policy: EgressPolicy = config.egress.mode === "allowlist" ? { mode: "allowlist", allow: this.reach(config) } : { mode: "public", allow: [] };
+    const policy = this.policy(config);
     this.app.store.settings.put({ id: `gate:${config.id}`, value: shortHash(JSON.stringify(policy.allow)) });
+    this.app.sshKeys.gated(config);
     await createGate(engine, { name: n.gate, network: n.network, ip, image: core, labels, policy });
   }
 
@@ -633,6 +638,7 @@ export class Workspaces {
         if (live?.state === "running" || live?.state === "unreachable") {
           void this.app.logins.give(id).catch(() => {});
           void this.app.skills.give(id).catch(() => {});
+          void this.app.sshKeys.catchUp(id);
         }
         // The host or its engine was restarted. The agent's process is gone,
         // and a nested engine still holds the network of the old container.
@@ -668,6 +674,7 @@ export class Workspaces {
       told: (task) => this.taskTyped(id, task),
       request: (command, params) => this.app.agents.handle(id, command, params),
       device: (port) => this.app.devices.open(id, port),
+      sign: (params) => this.app.sshKeys.sign(id, params),
     });
     this.live.get(id)!.link = link;
     return link;
@@ -917,14 +924,21 @@ export class Workspaces {
 
   /** Everything a workspace with an allowlist can reach. */
   private reach(config: WorkspaceConfig): string[] {
-    return [...new Set([...config.egress.allow, ...fitted(config).h.domains, ...this.app.logins.hostsFor(config), ...loadConfig().allow])];
+    return [...new Set([...config.egress.allow, ...fitted(config).h.domains, ...this.app.logins.hostsFor(config), ...this.app.sshKeys.rules(config), ...loadConfig().allow])];
+  }
+
+  /** What its gate lets through. On the public internet only an SSH key's host can be on a port that is closed otherwise. */
+  private policy(config: WorkspaceConfig): EgressPolicy {
+    if (config.egress.mode === "allowlist") return { mode: "allowlist", allow: this.reach(config) };
+    const closed = (rule: string) => { const [, host, port] = /^(.*):(\d+)$/.exec(rule)!; return !allowed({ mode: "public", allow: [] }, host!, Number(port)); };
+    return { mode: "public", allow: [...new Set(this.app.sshKeys.rules(config).filter(closed))] };
   }
 
   /** A key or a login came or went, and with it what an agent needs to reach. */
   async regate(id: string): Promise<void> {
     const config = this.app.store.workspaces.get(id);
-    if (config?.egress.mode !== "allowlist" || this.live.get(id)?.state !== "running" || this.app.store.settings.get(`gate:${id}`)?.value === shortHash(JSON.stringify(this.reach(config)))) return;
-    await this.setAllow(id, config.egress.allow);
+    if (!config || config.egress.mode === "open" || this.live.get(id)?.state !== "running" || this.app.store.settings.get(`gate:${id}`)?.value === shortHash(JSON.stringify(this.policy(config).allow))) return;
+    await this.newGate(id);
   }
 
   /** What the gate turned away, newest first. */
@@ -941,7 +955,7 @@ export class Workspaces {
         seen.set(`${entry.host}:${entry.port}`, { at: String(entry.at), host: String(entry.host), port: Number(entry.port), why: String(entry.why) });
       } catch { /* not one of ours */ }
     }
-    const policy = { mode: "allowlist" as const, allow: this.reach(config) };
+    const policy = this.policy(config);
     return [...seen.values()].reverse().filter((b) => b.why !== NOT_LISTED || !allowed(policy, b.host, b.port));
   }
 
@@ -949,8 +963,13 @@ export class Workspaces {
   async setAllow(id: string, allow: string[]): Promise<void> {
     const config = this.config(id);
     if (config.egress.mode !== "allowlist") throw new Error("this workspace's network isn't an allowlist");
-    const next = this.app.store.workspaces.put({ ...config, egress: { mode: "allowlist", allow } });
+    this.app.store.workspaces.put({ ...config, egress: { mode: "allowlist", allow } });
     this.app.changed();
+    await this.newGate(id);
+  }
+
+  private async newGate(id: string): Promise<void> {
+    const config = this.config(id);
     // A stopped one gets its new gate when it starts.
     if (this.live.get(id)?.state !== "running") return;
     await this.exclusive(id, async () => {
@@ -960,7 +979,7 @@ export class Workspaces {
       if (!subnet) return;
       this.live.get(id)!.turnedAway = await this.blocked(id).catch(() => []);
       await engine.remove(n.gate);
-      await this.createGate(engine, next, harnessOf(config.harness), await ensureCore(engine), { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: config.projectId }, addressIn(subnet, 2));
+      await this.createGate(engine, this.config(id), harnessOf(config.harness), await ensureCore(engine), { [LABEL.managed]: "1", [LABEL.workspace]: id, [LABEL.project]: config.projectId }, addressIn(subnet, 2));
     });
   }
 
@@ -1518,6 +1537,7 @@ export class Workspaces {
       this.app.store.said.delete(id);
       this.app.store.settings.delete(`published:${id}`);
       this.app.store.settings.delete(`gate:${id}`);
+      this.app.store.settings.delete(`gate-ssh:${id}`);
       this.app.store.notes.deleteWhere((note) => note.workspaceId === id);
       this.app.store.inbox.deleteWhere((item: InboxItem) => item.workspaceId === id || item.to === id);
       this.live.delete(id);

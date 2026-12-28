@@ -136,6 +136,7 @@ export class AgentApi {
       }
       case "publish": return this.publish(caller, p);
       case "devices": return this.app.devices.of(caller.id);
+      case "ssh-keys": return this.app.sshKeys.of(caller);
       case "sync": return this.app.workspaces.sync(caller.id);
       case "skill.find":
       case "skill.show":
@@ -326,6 +327,7 @@ export class AgentApi {
   private status(caller: WorkspaceConfig) {
     const project = this.app.project(caller.projectId);
     const parent = caller.parentId ? this.app.store.workspaces.get(caller.parentId) : undefined;
+    const sshKeys = this.app.sshKeys.of(caller);
     return {
       workspace: caller.name,
       project: project.name,
@@ -338,6 +340,7 @@ export class AgentApi {
       network: caller.egress.mode === "open" ? "open" : caller.egress.mode === "public" ? "public internet only, through the proxy in the environment" : { onlyThroughProxyTo: caller.egress.allow, plus: "what the harness and the common package registries need" },
       publish: { ask: "somebody has to approve it", allow: "allowed", deny: "not allowed" }[project.publish],
       limits: caller.limits,
+      ...(sshKeys.length ? { sshKeys } : {}),
     };
   }
 

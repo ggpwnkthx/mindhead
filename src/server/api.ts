@@ -143,6 +143,18 @@ export function createApi(app: Controller) {
     "secret.set": (p: { scope: string; name: string; value: string }) => { app.secrets.set(p.scope, p.name, p.value); void app.logins.keysChanged(); },
     "secret.delete": (p: { scope: string; name: string }) => { app.secrets.delete(p.scope, p.name); void app.logins.keysChanged(); },
 
+    "sshKey.add": (p: { name: string; note?: string }) => app.sshKeys.add(p),
+    /** For all agents of a project, or not any more. `without`: running ones that don't have it all the same, and why. */
+    "sshKey.share": (p: { name: string; projectId: string; on: boolean }) => app.sshKeys.share(p),
+    "sshKey.delete": (p: { name: string }) => app.sshKeys.delete(p.name),
+    /** A host's own keys, asked for on the network or out of `hostKeys` (lines as in known_hosts). A person compares their fingerprints before "sshKey.host.put" keeps them. */
+    "sshKey.host.look": (p: { host: string; port?: number; hostKeys?: string[] }) => app.sshKeys.lookAtHost(p),
+    /** In place of what was there for this host and port. `hostKeys`: "<type> <key>" for each one the person agreed to. */
+    "sshKey.host.put": (p: { name: string; host: string; port?: number; user?: string; hostKeys: string[] }) => app.sshKeys.putHost(p),
+    "sshKey.host.delete": (p: { name: string; host: string; port?: number }) => app.sshKeys.deleteHost(p),
+    /** The last uses, newest first: of one key, or of all. */
+    "sshKey.log": (p: { name?: string }) => app.sshKeys.log(p.name),
+
     "service.put": (p: { id?: string; name: string; speaks: Protocol; url: string; models: string[]; key?: string }) => app.logins.putService(p),
     "service.delete": (p: { id: string }) => app.logins.deleteService(p.id),
 

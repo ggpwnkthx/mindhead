@@ -21,6 +21,7 @@ export const paths = {
   sshControl: () => dir(env.XDG_RUNTIME_DIR ? join(env.XDG_RUNTIME_DIR, "mindhead-ssh") : join(tmpdir(), `mindhead-ssh-${process.getuid?.() ?? 0}`)),
   configFile: () => join(paths.config(), "config.json"),
   secretsFile: () => join(paths.config(), "secrets.json"),
+  sshKeysFile: () => join(paths.config(), "ssh-keys.json"),
   loginsFile: () => join(paths.config(), "logins.json"),
   harnessesFile: () => join(paths.config(), "harnesses.json"),
   providersFile: () => join(paths.config(), "providers.json"),

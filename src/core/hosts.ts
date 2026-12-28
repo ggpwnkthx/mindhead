@@ -83,6 +83,7 @@ export class Hosts {
       this.app.store.hosts.put({ ...now, logins: patch.logins });
       this.app.changed();
       this.app.logins.resend(id);
+      this.app.sshKeys.resend(id);
       return this.all().find((h) => h.id === id)!;
     }
     const used = this.app.store.workspaces.all().some((w) => w.hostId === id);
