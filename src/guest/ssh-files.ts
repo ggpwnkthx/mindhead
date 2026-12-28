@@ -1,16 +1,18 @@
 /**
  * What makes `ssh`, and all that runs it, use the keys of a workspace by
- * themselves: the public halves in ~/.ssh, and a part of Mindhead's own in
- * ~/.ssh/config and ~/.ssh/known_hosts. The rest of those files is the
- * agent's, and stays as it is.
+ * themselves: the public halves in ~/.ssh/mindhead, which is Mindhead's alone,
+ * and a part of its own in ~/.ssh/config and ~/.ssh/known_hosts. All else in
+ * ~/.ssh is the agent's, and is neither written nor removed.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { GivenSshKey } from "../shared/ssh-keys.ts";
+import { type GivenSshKey, sshNames } from "../shared/ssh-keys.ts";
 
 const BEGIN = "# >>> mindhead: the SSH keys you were given. Mindhead writes this part anew";
 const END = "# <<< mindhead";
+/** In ~/.ssh: where the public halves are. */
+const OWN = "mindhead";
 const BLOCK = new RegExp(`^${BEGIN}\\n[\\s\\S]*?^${END}\\n?`, "gm");
 
 /** The text with these lines as Mindhead's part, at its top, where ssh looks first. Without lines there is none. */
@@ -19,82 +21,140 @@ export function withPart(text: string, lines: string[]): string {
   return lines.length ? `${[BEGIN, ...lines, END].join("\n")}\n${own}` : own;
 }
 
-interface Use { key: string; port: number; user?: string }
-
-/** `files`: where each key's public half is, by its name. */
+/** `files`: where each key's public half is, by its name. What the names are: see `SshName`. */
 export function configLines(keys: GivenSshKey[], files: Map<string, string>, opts: { socket: string; proxied: boolean }): string[] {
-  const hosts = new Map<string, Use[]>();
-  for (const k of keys) for (const h of k.hosts) hosts.set(h.host, [...(hosts.get(h.host) ?? []), { key: k.name, port: h.port, user: h.user }]);
-  if (!hosts.size) return [];
-  const block = (name: string, host: string, uses: Use[]) => {
-    const user = uses.find((u) => u.user)?.user;
-    return [
-      `Host ${name}`,
-      ...(name === host ? [] : [`  HostName ${host}`]),
-      `  Port ${uses[0]!.port}`,
-      ...(user ? [`  User ${user}`] : []),
-      ...[...new Set(uses.map((u) => u.key))].map((key) => `  IdentityFile ${files.get(key)}`),
-      "  IdentitiesOnly yes",
-      `  IdentityAgent ${opts.socket}`,
-      // A person said which keys the host has.
-      "  StrictHostKeyChecking yes",
-      "  UpdateHostKeys no",
-      ...(opts.proxied ? ["  ProxyCommand /opt/mindhead/bin/mindhead ssh-proxy %h %p"] : []),
-    ];
-  };
+  const names = sshNames(keys);
+  if (!names.length) return [];
   return [
-    ...[...hosts].flatMap(([host, uses]) => [
-      ...block(host, host, uses),
-      // A git host takes the first key it knows, even if that is for another repository. By these names there is one each.
-      ...(new Set(uses.map((u) => u.key)).size > 1 ? [...new Set(uses.map((u) => u.key))].flatMap((key) => block(`${host}-${key}`, host, uses.filter((u) => u.key === key))) : []),
-    ]),
+    ...names.flatMap((n) => {
+      const identities = n.keys.flatMap((key) => files.get(key) ?? []);
+      return [
+        `Host ${n.names.join(" ")}`,
+        ...(n.names[0] === n.host ? [] : [`  HostName ${n.host}`]),
+        `  Port ${n.port}`,
+        ...(n.user ? [`  User ${n.user}`] : []),
+        ...identities.map((file) => `  IdentityFile ${file}`),
+        // Without a public half to name, ssh has to try what the socket has.
+        ...(identities.length ? ["  IdentitiesOnly yes"] : []),
+        `  IdentityAgent ${opts.socket}`,
+        // A person said which keys the host has.
+        "  StrictHostKeyChecking yes",
+        "  UpdateHostKeys no",
+        ...(opts.proxied ? ["  ProxyCommand /opt/mindhead/bin/mindhead ssh-proxy %h %p"] : []),
+      ];
+    }),
     // What follows is the agent's, and not only for the last of these hosts.
     "Host *",
   ];
 }
 
+/** ssh looks a host up by its `HostName` and port, whatever name it was called by. */
 export function knownHostsLines(keys: GivenSshKey[]): string[] {
   return [...new Set(keys.flatMap((k) => k.hosts.flatMap((h) => h.hostKeys.map(({ type, key }) => `${h.port === 22 ? h.host : `[${h.host}]:${h.port}`} ${type} ${key}`))))];
 }
 
-/** Brings ~/.ssh in line with these keys. */
+/**
+ * Brings ~/.ssh in line with these keys. What can't be done is logged and left:
+ * the keys are on the agent's socket either way.
+ */
 export function arrange(home: string, keys: GivenSshKey[], opts: { socket: string; proxied: boolean }): void {
   const dir = join(home, ".ssh");
   if (!keys.length && !existsSync(dir)) return;
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const files = new Map<string, string>();
-  for (const k of keys) {
-    // A file that the agent has under this name is its own.
-    const file = [`${k.name}.pub`, `mindhead-${k.name}.pub`].map((name) => join(dir, name)).find((path) => !existsSync(path) || isOurs(path)) ?? join(dir, `mindhead-${k.name}.pub`);
-    write(file, `${k.publicKey}\n`);
-    files.set(k.name, file);
-  }
-  const wanted = new Set(files.values());
-  for (const name of readdirSync(dir)) if (name.endsWith(".pub") && !wanted.has(join(dir, name)) && isOurs(join(dir, name))) rmSync(join(dir, name), { force: true });
-  part(join(dir, "config"), configLines(keys, files, opts));
+  attempt(dir, () => mkdirSync(dir, { recursive: true, mode: 0o700 }));
+  const own = join(dir, OWN);
+  const config = join(dir, "config");
+  if (!kind(own)) attempt(dir, () => tidyEarlier(dir, keys, read(config) ?? ""));
+  const files = publicHalves(own, keys);
+  part(config, configLines(keys, files, opts));
   part(join(dir, "known_hosts"), knownHostsLines(keys));
 }
 
-const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
-
-const isOurs = (path: string) => /^ssh-ed25519 \S+ mindhead:[a-z0-9-]+\n?$/.test(read(path));
-
-function part(path: string, lines: string[]): void {
-  const before = read(path);
-  const now = withPart(before, lines);
-  if (now === before) return;
-  if (now) write(path, now);
-  else rmSync(path, { force: true });
+/** Writes them into Mindhead's directory and clears out the others. Gives back where each is. */
+function publicHalves(own: string, keys: GivenSshKey[]): Map<string, string> {
+  const files = new Map<string, string>();
+  attempt(own, () => {
+    if (!kind(own)) {
+      if (!keys.length) return;
+      mkdirSync(own, { mode: 0o700 });
+    }
+    // A link would lead to files that aren't Mindhead's.
+    if (kind(own) !== "directory") throw new Error("it isn't a directory");
+    for (const k of keys) {
+      const file = join(own, `${k.name}.pub`);
+      attempt(file, () => {
+        replace(file, `${k.publicKey}\n`, 0o600);
+        files.set(k.name, file);
+      });
+    }
+    for (const name of readdirSync(own)) if (name.endsWith(".pub") && !keys.some((k) => name === `${k.name}.pub`)) rmSync(join(own, name), { force: true });
+  });
+  return files;
 }
 
-/** By renaming a finished file into place, so that nobody reads half of one. A link stays a link. */
-function write(path: string, text: string): void {
-  let mode = 0o600;
+/**
+ * Before there was a directory for them, the public halves were ~/.ssh/<name>.pub
+ * or mindhead-<name>.pub, next to the agent's own files. One is only removed
+ * when it is surely Mindhead's: it is the very line of a key of that name, or
+ * it has the form of one and Mindhead's part of the config names it.
+ */
+function tidyEarlier(dir: string, keys: GivenSshKey[], config: string): void {
+  const named = new Set((config.match(BLOCK) ?? []).join("").split("\n").flatMap((l) => /^ {2}IdentityFile (.+)$/.exec(l)?.[1] ?? []));
+  for (const file of readdirSync(dir)) {
+    const path = join(dir, file);
+    if (!file.endsWith(".pub") || kind(path) !== "file") continue;
+    const names = [file.slice(0, -4), ...(file.startsWith("mindhead-") ? [file.slice(9, -4)] : [])];
+    attempt(path, () => {
+      const text = read(path);
+      if (names.some((name) => keys.some((k) => k.name === name && text === `${k.publicKey}\n`) || (named.has(path) && /^ssh-ed25519 [A-Za-z0-9+/=]+ (\S+)\n$/.exec(text ?? "")?.[1] === `mindhead:${name}`))) rmSync(path);
+    });
+  }
+}
+
+function attempt(path: string, what: () => unknown): void {
+  try { what(); }
+  catch (err) { console.warn(`ssh keys: ${path} is left as it is: ${(err as Error).message}`); }
+}
+
+/** What is there, a link not followed. */
+function kind(path: string): "file" | "directory" | "other" | undefined {
   try {
-    path = realpathSync(path);
-    mode = statSync(path).mode & 0o777;
-  } catch { /* it isn't there yet */ }
+    const s = lstatSync(path);
+    return s.isFile() ? "file" : s.isDirectory() ? "directory" : "other";
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    return "other";
+  }
+}
+
+/**
+ * Nothing if there is no such file. Any other failure is thrown: what can't be
+ * read isn't empty. Byte for byte, so that the agent's lines stay as they are.
+ */
+function read(path: string): string | undefined {
+  try { return readFileSync(path, "latin1"); }
+  catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+}
+
+/** Puts Mindhead's part into a file of the agent's. A link stays a link. */
+function part(path: string, lines: string[]): void {
+  attempt(path, () => {
+    const before = read(path);
+    const now = withPart(before ?? "", lines);
+    if (now === (before ?? "")) return;
+    const link = kind(path) === "other";
+    // Where a link leads nowhere this throws, and the link stays.
+    const target = link || before !== undefined ? realpathSync(path) : path;
+    if (!now && !link) return rmSync(target);
+    replace(target, now, before === undefined ? 0o600 : statSync(target).mode & 0o777);
+  });
+}
+
+/** By renaming a finished file into place, so that nobody reads half of one. */
+function replace(path: string, text: string, mode: number): void {
   const temp = join(dirname(path), `.mindhead-${process.pid}`);
-  writeFileSync(temp, text, { mode });
+  writeFileSync(temp, text, { mode, encoding: "latin1" });
   renameSync(temp, path);
 }

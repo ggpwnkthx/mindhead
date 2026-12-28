@@ -341,8 +341,21 @@ input, with `--yes`).
 
 In the workspace `ssh <host>` then uses the key, the port and the user by itself, and a host
 that shows another key is refused. An agent with an allowlist can reach that host on that
-port without further setup. With two keys for one host, each also has a name of its own,
-`<host>-<key>`, as in `git clone git@github.com-deploy-shop:you/shop.git`.
+port without further setup.
+
+A host name can stand for several places, each with its own port, user and keys. These are
+the names ssh knows, and `mindhead ssh-keys` says which to use wherever the plain host name
+won't do:
+
+- `<host>` is one of them: the one on port 22 if there is one, else the first named (by the
+  keys' names, then in the order the hosts were named), with its keys only.
+- `<host>-<key>` is where that key is for on that host, with that key alone, as in
+  `git clone git@github.com-deploy-shop:you/shop.git`. It is there with one key as with
+  several, so what you save under it goes on working. A key for several ports of one host
+  has this name for the one on port 22, else the first named. In the rare case that the
+  same text would mean two things (host `a-b` with key `c`, host `a` with key `b-c`),
+  neither has it.
+- `<host>+<key>+<port>`, such as `git.example+backup+2222`, always means just that.
 
 **Where the project's agents also have your login for that git host**
 (`mindhead login share`), git sends `git@host:...` addresses over HTTPS with the login, and
@@ -358,6 +371,8 @@ logins are kept off (`mindhead host set <name> --logins off`) get no keys.
 ### What the agent sees
 
 `mindhead ssh-keys` in a workspace lists the keys it has, what each is for and their hosts.
+Their public halves are in `~/.ssh/mindhead/`, and Mindhead marks its part of `~/.ssh/config`
+and `~/.ssh/known_hosts`; the agent's own files and lines stay as they are.
 `ssh`, `scp`, `sftp`, `rsync` and git over SSH use them without being told to.
 
 ## Anything else

@@ -64,6 +64,7 @@ while time.time() < end: print(s.read(4096).decode("utf8", "replace"), end="")
 `mindhead ssh-keys` lists the SSH keys that the person shared with this project,
 what each is for, and its hosts. `ssh`, `scp`, `sftp`, `rsync` and `git` over SSH
 use them by themselves: `ssh <host>` is enough, with the user and port filled in.
+Where `mindhead ssh-keys` says `as: ssh <name>`, use that name in place of the host.
 
 - You can use a key, not read it. The private half is on the person's machine,
   which signs for you and keeps a record of each use.

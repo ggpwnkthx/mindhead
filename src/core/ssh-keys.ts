@@ -12,7 +12,7 @@ import { createPrivateKey, generateKeyPairSync, sign } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { withoutControls } from "../shared/plain.ts";
-import { type GivenSshKey, type HeldSshKey, hostText, type SshHostKey, type SshKeyHost, type SshKeyInfo, type SshKeyUse } from "../shared/ssh-keys.ts";
+import { type GivenSshKey, type HeldSshKey, hostText, type SshHostKey, type SshKeyHost, type SshKeyInfo, type SshKeyUse, sshNameFor, sshNames } from "../shared/ssh-keys.ts";
 import { ED25519, fingerprint, publicBlob, signatureBlob, SshReader } from "../shared/ssh-wire.ts";
 import type { WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
@@ -108,7 +108,12 @@ export class SshKeys {
 
   /** What an agent hears about its own. */
   of(w: Pick<WorkspaceConfig, "projectId" | "hostId">): HeldSshKey[] {
-    return this.held(w).map((k) => ({ name: k.name, ...(k.note ? { for: k.note } : {}), hosts: k.hosts.map(hostText) }));
+    const held = this.held(w);
+    const names = sshNames(held);
+    return held.map((k) => {
+      const as = k.hosts.flatMap((h) => { const name = sshNameFor(names, k.name, h); return name ? [[hostText(h), name]] : []; });
+      return { name: k.name, ...(k.note ? { for: k.note } : {}), hosts: k.hosts.map(hostText), ...(as.length ? { as: Object.fromEntries(as) } : {}) };
+    });
   }
 
   /** Where its keys lead, as rules of an allowlist: each host on that port and no other. */
