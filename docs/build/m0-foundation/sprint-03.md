@@ -87,7 +87,7 @@ Expected: `10 pass`, `0 fail`; exit code 0.
 
 **Out of scope.** The narrower rules for template names, saved command names (TPL-1, TPL-2 in M5-S10) and secret names (PRJ-31 in M3-S8).
 
-### M0-S3-T02 Define the records about hosts and harnesses
+### M0-S3-T02 Define the host, project and workspace records
 
 - Size: medium
 - Depends on: M0-S3-T01
@@ -361,10 +361,10 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 - [ ] The functions read and write no store.
 - [ ] The conversion of characters is in one function.
 
-### M0-S3-T05 Define the records of agent runs and removals
+### M0-S3-T05 Define the records of runs, removals and devices
 
 - Size: medium
-- Depends on: M0-S3-T02b
+- Depends on: M0-S3-T02c
 - Implements: none
 - Secondary: DAT-9
 - Read: docs/specs/interfaces/data-model.md section 4 "Controller records" table 3, the rows "Agent run" to "Removal record"
@@ -477,7 +477,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - [ ] No key is one text that joins two values.
 - [ ] `state` of a pull request is a text: M3-S10 gives its values.
 
-### M0-S3-T06 Define the records of goals, tasks and attempts
+### M0-S3-T06 Define the task and message records
 
 - Size: medium
 - Depends on: M0-S3-T03
@@ -661,10 +661,10 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 - [ ] No key is one text that joins two values.
 - [ ] Each of the 16 rows of table 4 has a kind in `ALL_RECORD_KINDS`.
 
-### M0-S3-T07 Define the credential and usage records
+### M0-S3-T07 Define the credential, skill and settings records
 
 - Size: medium
-- Depends on: M0-S3-T02b
+- Depends on: M0-S3-T02c
 - Implements: DAT-17
 - Secondary: DAT-9
 - Read: docs/specs/interfaces/data-model.md section 4 "Controller records" table 5, the rows "Login" to "Usage interface"
@@ -902,7 +902,7 @@ Expected: `5 pass`, `0 fail`; `6 pass`, `0 fail`; exit code 0.
 - [ ] No function makes `0`, `""` or `[]` from a value that is not known.
 - [ ] No schema of a record has a field for its own revision number.
 
-### M0-S3-T09 Remove the records of a removed workspace
+### M0-S3-T09 Remove the records of a removed object
 
 - Size: medium
 - Depends on: M0-S3-T05b, M0-S3-T08
@@ -1027,7 +1027,7 @@ Expected: `6 pass`, `0 fail`; exit code 0.
 ### M0-S3-T10 Cut a task history at its limit
 
 - Size: medium
-- Depends on: M0-S3-T06
+- Depends on: M0-S3-T06c
 - Implements: DAT-42, DAT-43
 - Read: docs/specs/interfaces/data-model.md section 5 "Relations and authority"
 - Files: create `src/controller/data-model/task-history.ts`; create `src/controller/data-model/task-history.test.ts`; change `src/shared/records/tasks.ts`; change `src/controller/data-model/task-records.test.ts`
@@ -1234,7 +1234,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 
 **Out of scope.** The built-in definitions, the merge and the effects (M3-S3, M3-S6, M5-S7).
 
-### M0-S3-T14 Guard the writers of records and of the client storage
+### M0-S3-T14 Guard the writers and add the demonstration
 
 - Size: medium
 - Depends on: M0-S3-T12

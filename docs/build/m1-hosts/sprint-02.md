@@ -860,7 +860,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - [ ] The message has the name of the host, not its identifier.
 - [ ] Only one module of the tree keeps the list of problems.
 
-### M1-S2-T15 Report the programs of the machine
+### M1-S2-T15 Report the programs of the machine at the first start
 
 - Size: small
 - Depends on: M1-S2-T14

@@ -35,7 +35,7 @@ Expected: exit code 0; `function`.
 
 ## Tasks
 
-### M0-S2-T01 Define what a record kind is
+### M0-S2-T01 Save one record durably through a writer thread
 
 - Size: small
 - Depends on: none
@@ -79,7 +79,7 @@ Expected: `3 pass`, `0 fail`; exit code 0.
 - [ ] `zod` has an exact version in `dependencies` of `package.json`.
 - [ ] `record-kind.ts` imports only `zod`.
 
-### M0-S2-T01b Save one record durably through a writer thread
+### M0-S2-T01b Open the store and write through its thread
 
 - Size: medium
 - Depends on: M0-S2-T01

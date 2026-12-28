@@ -139,7 +139,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 ### M0-S4-T02 Rotate the log files and limit them
 
 - Size: small
-- Depends on: M0-S4-T01
+- Depends on: M0-S4-T01b
 - Implements: DGN-45, DGN-8, DGN-9
 - Read: docs/specs/quality/diagnostics.md section 4.4
 - Files: create `src/controller/diagnostics/log-files.ts`; create `src/controller/diagnostics/log-files.test.ts`; change `src/controller/diagnostics/logger.ts`
@@ -297,7 +297,7 @@ Expected: `4 pass`, `0 fail`; exit code 0.
 ### M0-S4-T05 Keep the explanations of failed starts
 
 - Size: small
-- Depends on: M0-S4-T01
+- Depends on: M0-S4-T01b
 - Implements: DGN-39, DGN-40
 - Read: docs/specs/quality/diagnostics.md section 5 "Failed start"
 - Files: create `src/controller/diagnostics/failed-starts.ts`; create `src/controller/diagnostics/failed-starts.test.ts`
@@ -348,7 +348,7 @@ Expected: `2 pass`, `0 fail`; exit code 0.
 ### M0-S4-T06 Build error messages with codes
 
 - Size: medium
-- Depends on: M0-S4-T01
+- Depends on: M0-S4-T01b
 - Implements: DGN-16, DGN-17, DGN-18, DGN-19, DGN-24
 - Read: docs/specs/quality/diagnostics.md section 4.5; docs/specs/interfaces/server-interface.md "Table 28: The error codes"
 - Files: create `src/shared/errors/error-codes.ts`; create `src/shared/errors/error-message.ts`; create `src/shared/errors/error-codes.snapshot.json`; create `src/shared/errors/error-message.test.ts`
