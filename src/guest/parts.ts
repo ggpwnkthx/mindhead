@@ -1,21 +1,24 @@
-import { applyEdits, findNodeAtLocation, getNodeValue, modify, parseTree, type Node, type ParseError } from "jsonc-parser";
+import { endOf as end, find, type Node, type Options, parse, type Path, remove, set, valueOf } from "./jsonc.ts";
 
 export interface Part { file: string; at: string; value: unknown; smallModel?: string }
-type Path = (string | number)[];
 // Keep only the displaced leaf, never a copy of a provider (which may hold keys).
 interface Change { path: Path; created: number; before?: string; model?: string }
 export interface KeptPart { file: string; at: string; changes?: Change[] }
 
-function tree(file: string, text: string) {
-  const errors: ParseError[] = [];
+/** OpenCode reads its settings with comments and commas after the last entry. The others are plain JSON. */
+function how(file: string): Options {
   const comments = file.endsWith("opencode.json");
-  const root = parseTree(text, errors, { allowTrailingComma: comments, disallowComments: !comments });
-  if (errors.length || root?.type !== "object") throw new Error(`Cannot parse ${file} as a JSON object. Fix it before starting.`);
+  return { comments, trailingCommas: comments };
+}
+
+function tree(file: string, text: string) {
+  let root: Node | undefined;
+  try { root = parse(text, how(file)); } catch { /* said below */ }
+  if (root?.type !== "object") throw new Error(`Cannot parse ${file} as a JSON object. Fix it before starting.`);
   return root;
 }
 
-const end = (node: Node) => node.offset + node.length;
-const locate = (root: Node, path: Path) => findNodeAtLocation(root, path);
+const locate = (root: Node, path: Path) => find(root, path);
 
 function modelIndex(array: Node | undefined, id: string) {
   return array?.children?.findIndex((child) => locate(child, ["id"])?.value === id) ?? -1;
@@ -41,9 +44,9 @@ function put(file: string, text: string, path: Path, value: unknown, changes?: C
   }
   const before = created ? undefined : text.slice(parent.offset, end(parent));
   changes?.push({ path, created, before, model });
-  if (changes && before && typeof value === "object") value = merged(getNodeValue(parent), value);
+  if (changes && before && typeof value === "object") value = merged(valueOf(parent), value);
   if (value === undefined) return created ? text : undo(file, text, { path, created: 1 });
-  return applyEdits(text, modify(text, path, value, { getInsertionIndex: () => 0 }));
+  return set(text, path, value, how(file));
 }
 
 function undo(file: string, text: string, { path, created, before, model }: Change) {
@@ -68,10 +71,10 @@ function undo(file: string, text: string, { path, created, before, model }: Chan
   if (node.parent?.type === "property") node = node.parent;
   if (node.parent?.children?.[0] !== node) {
     if (text[node.offset - 1] === ",") return text.slice(0, node.offset - 1) + text.slice(end(node));
-    return applyEdits(text, modify(text, path.slice(0, length), undefined, {}));
+    return remove(text, path.slice(0, length), how(file));
   }
   if (node.parent?.children?.length !== 1 && text[end(node)] !== ",") {
-    return applyEdits(text, modify(text, path.slice(0, length), undefined, {}));
+    return remove(text, path.slice(0, length), how(file));
   }
   return text.slice(0, node.offset) + text.slice(end(node)).replace(/^,/, "");
 }

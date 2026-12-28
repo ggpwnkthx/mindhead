@@ -3,16 +3,13 @@
  * the compiled binary like the program for the workspaces, see guest-bundle.ts.
  */
 
+import { bundle, once } from "./bundle.ts";
 import { embedded } from "./embedded.ts";
 
-let bundle: Promise<string> | undefined;
-
-export function previewScript(): Promise<string> {
-  return (bundle ??= embedded.preview !== undefined ? Promise.resolve(embedded.preview) : buildPreview());
-}
+export const previewScript: () => Promise<string> = once(() => (embedded.preview !== undefined ? Promise.resolve(embedded.preview) : buildPreview()));
 
 export async function buildPreview(): Promise<string> {
-  const built = await Bun.build({
+  const built = await bundle("The script for previewed pages", {
     entrypoints: [Bun.fileURLToPath(new URL("./preview/inject.ts", import.meta.url))],
     target: "browser",
     format: "iife",

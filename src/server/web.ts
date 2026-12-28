@@ -1,5 +1,6 @@
 /** The UI's files: built from source, or taken from the compiled binary. */
 
+import { bundle, once } from "../bundle.ts";
 import { embedded } from "../embedded.ts";
 
 export interface Asset {
@@ -8,7 +9,7 @@ export interface Asset {
 }
 
 export async function buildWeb(minify = true): Promise<Record<string, Asset>> {
-  const built = await Bun.build({
+  const built = await bundle("The window", {
     entrypoints: [Bun.fileURLToPath(new URL("../web/index.html", import.meta.url))],
     target: "browser",
     minify,
@@ -36,5 +37,8 @@ export function webAssets(dev: boolean): Promise<Record<string, Asset>> {
     return (cache ??= Promise.resolve(Object.fromEntries(Object.entries(embedded.web).map(([path, f]) => [path, { type: f.type, body: new Uint8Array(Buffer.from(f.base64, "base64")) }]))));
   }
   if (dev) return buildWeb(false);
-  return (cache ??= buildWeb());
+  return built();
 }
+
+/** Kept once it is made, and tried again if it couldn't be. */
+const built = once(() => buildWeb());

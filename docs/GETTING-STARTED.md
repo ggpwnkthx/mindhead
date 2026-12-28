@@ -16,6 +16,10 @@ bun run mindhead          # opens a window; --tab opens a browser tab instead
 The first time, it looks for Podman or Docker, asks for a project, and waits for
 a task.
 
+After you pull a newer version, run `bun install` again before you start it: a new
+version may need a package that the old one didn't. Without it nothing can be
+started, and the failed start says which package is missing.
+
 Or make one file out of it that needs neither Bun nor this folder:
 
 ```sh
