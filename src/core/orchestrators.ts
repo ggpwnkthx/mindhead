@@ -18,6 +18,8 @@ import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/his
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
 import type { Force } from "../shared/prompt.ts";
+import { WHY_MAX } from "../shared/origin.ts";
+import { withoutControls } from "../shared/plain.ts";
 import { fitsTask } from "../shared/waiting.ts";
 import { quoted } from "../shared/quote.ts";
 import { skillFolders, skillIds } from "../shared/skills.ts";
@@ -285,7 +287,7 @@ export class Orchestrators {
     return found;
   }
 
-  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; harness?: string; model?: string; host?: string; from?: string; expect?: number; skills?: string[]; publicSkills?: Picked[] }): Task {
+  plan(lead: WorkspaceConfig, p: { brief: string; name?: string; after?: string[]; because?: string[]; why?: string; harness?: string; model?: string; host?: string; from?: string; expect?: number; skills?: string[]; publicSkills?: Picked[] }): Task {
     const crew = crewOf(this.app.project(lead.projectId));
     const all = this.tasks(lead.projectId);
     if (all.filter(isOpen).length >= MAX_OPEN) throw new Error(`there are ${MAX_OPEN} unfinished tasks already`);
@@ -298,17 +300,27 @@ export class Orchestrators {
       if (!t) throw new Error(`it can't come after "${before}", which isn't a task; plan that one first`);
       if (t.state === "dropped") throw new Error(`it can't come after ${before}, which was dropped`);
     }
+    // What led to it is over, however it ended, and nothing waits for it.
+    const because = [...new Set(p.because ?? [])];
+    for (const earlier of because) {
+      if (earlier === name) throw new Error("it can't come from itself; --because names earlier tasks");
+      if (!all.some((x) => x.name === earlier)) throw new Error(`it can't come from "${earlier}", which isn't a task; see mindhead ls`);
+    }
+    if (p.why !== undefined && !because.length) throw new Error("a reason goes with the tasks that led to it; name them with --because");
+    const why = withoutControls((p.why ?? "").replace(/\s+/g, " ")).trim();
+    if (why.length > WHY_MAX) throw new Error(`the reason is too long: it has ${why.length} characters, and ${WHY_MAX} is the most`);
+    const origin = { because: because.length ? because : undefined, why: why || undefined };
     if (p.expect !== undefined && !(Number.isSafeInteger(p.expect) && p.expect > 0)) throw new Error("the expected duration has to be more than zero");
     const choice = this.choice(lead.projectId, crew, p);
     const skills = this.app.skills.wanted(p.skills ?? [], choice.harness);
     const publicSkills = this.app.publicSkills.beside(lead.projectId, skills, (p.publicSkills ?? []).map((x) => x.skill), choice.harness);
     const task: Task = {
-      id: newId(), projectId: lead.projectId, name, brief: p.brief, after: p.after ?? [], state: "waiting", at: Date.now(),
+      id: newId(), projectId: lead.projectId, name, brief: p.brief, after: p.after ?? [], ...origin, state: "waiting", at: Date.now(),
       ...choice, from: p.from, expect: p.expect, skills, publicSkills,
     };
     // The answer to the command says that it waits, so that it isn't said again when its turn comes.
     const held = this.held(task, crew);
-    const history = withEvent(undefined, { at: task.at, what: "planned", by: "orchestrator", detail: { harness: task.harness, model: task.model, hostId: task.hostId, after: task.after.length ? task.after : undefined, skills: skillsOf(task) } });
+    const history = withEvent(undefined, { at: task.at, what: "planned", by: "orchestrator", detail: { harness: task.harness, model: task.model, hostId: task.hostId, after: task.after.length ? task.after : undefined, ...origin, skills: skillsOf(task) } });
     const saved = this.app.store.tasks.put({ ...task, held, told: held ? `held:${held.until}` : undefined, history });
     this.app.publicSkills.keep(p.publicSkills ?? []);
     this.app.publicSkills.ask(lead);

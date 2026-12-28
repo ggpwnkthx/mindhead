@@ -151,6 +151,15 @@ test("the commands as the orchestrator types them", async () => {
     expect(asked).toEqual([{ command: "show", params: { name: "api", history: true } }, { command: "ls", params: { wide: true } }, { command: "status", params: { problems: true } }]);
     answers.status = { problems: ["One thing.", "Another."] };
     expect(await run("orchestrator", "status", "--problems")).toBe("One thing.\nAnother.");
+    // Where a new task came from is passed on, however the names are given.
+    answers.spawn = { task: "fix", stands: "starts right away" };
+    asked.length = 0;
+    expect(await run("orchestrator", "spawn", "--name", "fix", "--because", "api, ui", "--because", "docs", "--why", "totals were off", "Fix it")).toBe("Planned fix: it starts right away.");
+    expect(asked).toMatchObject([{ command: "spawn", params: { prompt: "Fix it", after: [], because: ["api", "ui", "docs"], why: "totals were off" } }]);
+    expect(await run("orchestrator", "spawn", "--why", "totals were off", "Fix it")).toBe("mindhead: --why goes with --because: name the tasks that led to this one");
+    expect(await run("", "spawn", "--because", "api", "Fix it")).toBe("mindhead: --because is for a project's orchestrator");
+    expect(await run("", "spawn", "--why", "x", "Fix it")).toBe("mindhead: --why is for a project's orchestrator");
+    expect(asked).toHaveLength(1);
     // Any other agent has no tasks.
     expect(await run("", "status", "--problems")).toBe("mindhead: --problems is for a project's orchestrator");
     expect(await run("", "ls", "--wide")).toBe("mindhead: --wide is for a project's orchestrator");

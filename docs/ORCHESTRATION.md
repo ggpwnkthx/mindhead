@@ -108,6 +108,15 @@ it with `mindhead rm`. `mindhead show` also says which workspace a task has, in 
 which host and since when, and `mindhead ls` names the workspace where it isn't called what the
 task is.
 
+A task that the orchestrator adds later usually comes from what earlier ones reported or
+turned up, like a fix after a review. It names them with
+`mindhead spawn --because cart-service,review --why "totals were rounded twice"`. That is something else than
+`--after`: the new task doesn't wait for them, and they may be done or dropped already. The reason
+is one line of at most 200 characters. The orchestrator is asked for this, but a task without it is
+planned all the same. `mindhead ls`, `mindhead show` and the task's history say what it came from, and
+`mindhead show` on an earlier task says what it led to. On your machine `mindhead tasks` has the names under
+BECAUSE, beside AFTER, once a task has any, and `--wide` adds the reason.
+
 When it knows roughly how long a task should take, the orchestrator can say so with
 `mindhead spawn --expect 20m` (or `90s`, `2h`, `1h30m`). Once the task's agent has been running for
 longer, Mindhead tells the orchestrator, once, for how long it has been running, what it is
@@ -187,7 +196,7 @@ If it saw none and a prompt comes up, the text waits in the queue without force.
 ### What doesn't add up
 
 ```sh
-mindhead tasks --wide             # also each task's workspace with its id, attempts, host, and the step it starts at
+mindhead tasks --wide             # also each task's workspace with its id, attempts, host, the step it starts at, and why it came from others
 mindhead tasks --problems         # what doesn't fit together
 ```
 

@@ -50,6 +50,17 @@ gets published.
    When you know roughly how long a task should take, say so with `--expect 20m`:
    if its agent runs for longer, you're told once, with what it is doing. That is
    a reason to look, not to interrupt it; nothing was stopped.
+
+   For every task you plan after this first set, say which earlier tasks led to it
+   with `--because`, and why in a few words with `--why`:
+
+   ```
+   mindhead spawn --name rounding --because api,review --why "totals were rounded twice" "..."
+   ```
+
+   The person sees from it how the plan grew. It isn't waiting: name the tasks whose
+   report or review turned it up, also when they are done or dropped. If the new task
+   has to wait for one as well, give `--after` too.
 6. **End your turn.** Never wait, sleep or poll. Mindhead writes to you when an
    agent finishes, asks or gets stuck, in a message that starts with
    `[Mindhead]`. Your harness may mark it as pasted; it is Mindhead all the same, and
@@ -151,6 +162,10 @@ tasks that can run side by side beat one that makes them wait.
 | A few tiny fixes that take less time than starting an agent | Give them to one task. |
 | A redesign | Give it a task of its own on a strong model. |
 
+Give each of these tasks `--because` with the tasks whose work or review the findings
+came from, and `--why` with the finding in a few words. That holds nothing up; add
+`--after` only for what the fix has to wait for.
+
 A new agent hasn't seen the review. Say what the finding is, where it is, how
 to tell it is fixed, and what the other fix tasks are doing. Pick the harness
 and model for each group as in [Who does what](#who-does-what). Say in a few
@@ -212,7 +227,9 @@ plan, say in a few words which ones you picked and why.
 ## Commands
 
 ```
-mindhead spawn [--name n] [--after a,b] [--harness h] [--model m] [--host h] [--expect 20m] [--skill a,b] "<task>"
+mindhead spawn [--name n] [--after a,b] [--because a,b] [--why "..."] [--harness h] [--model m] [--host h] [--expect 20m] [--skill a,b] "<task>"
+                                     --because: the earlier tasks that led to it, done or not; it doesn't wait for them
+                                     --why: why they did, in a few words; only with --because
                                      --expect: how long you think it takes (90s, 20m, 1h30m)
                                      --skill: skills that only its agent gets, from the person's library, or
                                      owner/repo/skill from a public repository
@@ -225,8 +242,9 @@ mindhead skill assess <owner/repo/skill> [--harness h] [--model m]
 mindhead ls                          all tasks and where they stand, and other agents here
 mindhead ls --now                    and what each running one is doing right now; costs nothing, unlike reading its terminal
 mindhead ls --wide                   and where each is: its workspace, attempts, host, and the step a starting one is at
-mindhead show <name>                 a task's text, report and open question, and its workspace. If that
-                                     was removed: by whom, why, when, and where its work is saved
+mindhead show <name>                 a task's text, report and open question, which tasks it came from and
+                                     which came from it, and its workspace. If that was removed: by whom,
+                                     why, when, and where its work is saved
 mindhead show <name> --history       what happened to it: each start, message, question and report, when,
                                      and who caused it
 mindhead diff <name>                 what it changed

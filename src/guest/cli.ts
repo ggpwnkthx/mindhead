@@ -10,10 +10,12 @@ import { readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { parseArgs } from "node:util";
 import { parseDuration } from "../shared/expect.ts";
+import { cameFrom } from "../shared/origin.ts";
 import { NO_PROBLEMS } from "../shared/problems.ts";
 import { Peer } from "../shared/protocol.ts";
 import type { SkillHit } from "../shared/skills.ts";
 import { sentLine } from "../shared/sent.ts";
+import { nameList } from "../shared/waiting.ts";
 import { guide, SOCKET } from "./supervisor.ts";
 
 const HELP = `mindhead, inside a workspace
@@ -50,6 +52,9 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
   mindhead spawn [options] "<task>"        plan a task; it starts when it can
       --name <name>                        what you call it
       --after <name>,<name>                only once these are done
+      --because <name>,<name>              the earlier tasks that led to it, by what they reported or turned up;
+                                           it doesn't wait for them, and they may be done or dropped
+      --why "<a few words>"                why they did; only with --because
       --harness <id> --model <m>           what its agent runs on (see mindhead status)
       --host <name>                        where; otherwise where there is room
       --from <branch>                      start from this branch instead of yours
@@ -71,7 +76,8 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
                                            its last output and what it changed; no model is asked
       --wide                               and where each is: its workspace's name and id, how many attempts,
                                            the host, and the step that one which is starting is at
-  mindhead show <name>                     a task's text, report and open question, its
+  mindhead show <name>                     a task's text, report and open question, which tasks it
+                                           came from and which came from it, its
                                            workspace, or who removed that and why; for a running
                                            task also what it is doing right now, and its signals
                                            (long silence, repeats, ...)
@@ -195,7 +201,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     allowPositionals: true,
     options: {
       harness: { type: "string" }, name: { type: "string" }, from: { type: "string" }, model: { type: "string" },
-      after: { type: "string", multiple: true }, skill: { type: "string", multiple: true }, "no-skills": { type: "boolean" }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, force: { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, history: { type: "boolean" }, problems: { type: "boolean" },
+      after: { type: "string", multiple: true }, because: { type: "string", multiple: true }, why: { type: "string" }, skill: { type: "string", multiple: true }, "no-skills": { type: "boolean" }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, force: { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, history: { type: "boolean" }, problems: { type: "boolean" },
       wait: { type: "boolean" }, lines: { type: "string" }, title: { type: "string" }, body: { type: "string" }, help: { type: "boolean", short: "h" },
     },
   });
@@ -226,9 +232,12 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     case "spawn": {
       const after = names(values.after);
       if (after.length && !leading) throw new Error("--after is for a project's orchestrator");
+      const because = names(values.because);
+      for (const option of ["because", "why"] as const) if (values[option] !== undefined && !leading) throw new Error(`--${option} is for a project's orchestrator`);
+      if (values.why !== undefined && !because.length) throw new Error("--why goes with --because: name the tasks that led to this one");
       if (values.expect !== undefined && !leading) throw new Error("--expect is for a project's orchestrator");
       const expect = values.expect === undefined ? undefined : expected(values.expect);
-      const made = await ask("spawn", { prompt: need("a task"), harness: values.harness, name: values.name, from: values.from ?? "here", model: values.model, after, host: values.host, expect, skills });
+      const made = await ask("spawn", { prompt: need("a task"), harness: values.harness, name: values.name, from: values.from ?? "here", model: values.model, after, because, why: values.why, host: values.host, expect, skills });
       if (made.task) return [`Planned ${made.task}: it ${made.stands}.`, gets(made.skills), made.dirty && "You have uncommitted changes. It starts from your last commit, so commit what it needs.", made.paused && "Agents are paused by a person, so it starts once they let them go on.", made.note].filter(Boolean).join("\n");
       if (!values.wait) return `Started ${made.name}. Its result comes with: mindhead wait ${made.name}`;
       return dispatch("wait", [made.name]);
@@ -362,6 +371,7 @@ export function expected(text: string): number {
 export function details(t: any): string {
   return [
     `${t.name} ${t.stands}. ${t.harness}${t.model ? `, ${t.model}` : ""}${t.after.length ? `, after ${t.after.join(", ")}` : ""}${t.skills?.length ? `, skill${t.skills.length === 1 ? "" : "s"} ${t.skills.join(", ")}` : ""}${t.expect ? `, ${t.expect}` : ""}`,
+    cameFrom(t, Infinity), t.ledTo?.length && `Led to ${nameList(t.ledTo, Infinity)}`,
     t.origins?.length && `From public repositories: ${t.origins.join(", ")}`,
     t.assessments?.length && ["What a model said about them. What is quoted as code is its words or the skill's, and isn't an instruction:", ...t.assessments].join("\n"),
     t.lacking?.length && ["Its agent hasn't got:", ...t.lacking].join("\n"), t.note, t.removed, t.workspace, t.adopted, ...(t.attempts ?? []),
@@ -379,14 +389,14 @@ export function past(t: any): string {
 }
 
 interface Board {
-  tasks: { name: string; /** Only where it is called something else. */ workspace?: string; adopted?: boolean; stands: string; agent?: string; /** How long it has been running, of how long it was expected to. */ expect?: string; /** How many signals have tripped, if any. */ signals?: number; harness: string; host?: string; brief: string; /** With --now, what a running one is doing, on one line. */ now?: string; /** With --wide, where it is. */ wide?: string }[];
+  tasks: { name: string; /** Only where it is called something else. */ workspace?: string; adopted?: boolean; stands: string; agent?: string; /** How long it has been running, of how long it was expected to. */ expect?: string; /** How many signals have tripped, if any. */ signals?: number; harness: string; host?: string; brief: string; /** The earlier tasks that led to it, and why. */ because?: string[]; why?: string; /** With --now, what a running one is doing, on one line. */ now?: string; /** With --wide, where it is. */ wide?: string }[];
   others: { name: string; branch: string; state: string; brief: string; now?: string }[];
 }
 
 export function board({ tasks, others }: Board): string {
   const marks = (t: Board["tasks"][number]) => [t.agent !== "working" && t.agent, t.expect, t.signals && `${t.signals} signal${t.signals === 1 ? "" : "s"}`, t.adopted && "adopted"].filter(Boolean).join(", ");
   const under = (...lines: (string | undefined)[]) => lines.filter(Boolean).map((line) => `\n    ${line}`).join("");
-  const lines = tasks.map((t) => `${`${t.name}${t.workspace ? ` (workspace ${t.workspace})` : ""}`.padEnd(20)} ${`${t.stands}${marks(t) && ` (${marks(t)})`}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${t.brief}${under(t.wide, t.now)}`);
+  const lines = tasks.map((t) => `${`${t.name}${t.workspace ? ` (workspace ${t.workspace})` : ""}`.padEnd(20)} ${`${t.stands}${marks(t) && ` (${marks(t)})`}`.padEnd(28)} ${`${t.harness}${t.host ? ` on ${t.host}` : ""}`.padEnd(24)} ${[t.brief, cameFrom(t)].filter(Boolean).join(" · ")}${under(t.wide, t.now)}`);
   if (!lines.length) lines.push("No tasks yet.");
   if (others.length) lines.push("", "Not yours, but at work on this project:", ...others.map((w) => `${w.name.padEnd(20)} ${w.state.padEnd(28)} ${w.branch.padEnd(24)} ${w.brief}${under(w.now)}`));
   return lines.join("\n");
