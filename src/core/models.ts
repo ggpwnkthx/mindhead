@@ -27,6 +27,16 @@ export const oneAtATime = (harnessId: string): boolean => harnessId in ONE_AT_A_
 /** Can this harness be pointed to it? */
 export const reaches = (harnessId: string, p: Provider): boolean => !!p.keys && !!ONE_AT_A_TIME[harnessId]?.(p);
 
+/** What a service goes by in front of a model, in this harness. */
+export const calledIn = (harnessId: string, p: Provider): string => (harnessId === "opencode" || harnessId === "pi" ? p.called?.[harnessId] : undefined) ?? p.id;
+
+/**
+ * Is this one of a service's many models to offer in this harness? Claude Code is only
+ * offered what the service's documentation stands behind. OpenRouter's does that for
+ * Anthropic's models; another one goes through by its name, and may not work well.
+ */
+export const offers = (harnessId: string, p: Provider, id: string): boolean => (harnessId === "claude" ? !!p.claude && !p.claude.model && (!!p.claude.any || id.startsWith("anthropic/")) : harnessId === "opencode" || harnessId === "pi");
+
 /** "minimax/MiniMax-M4" and just "minimax" are MiniMax's. */
 export function split(model: string | undefined): { provider?: Provider; name?: string } {
   if (!model) return {};

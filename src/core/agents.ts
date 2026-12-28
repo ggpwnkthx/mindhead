@@ -31,6 +31,7 @@ import { allowedOf, modelsFor, usualModel } from "./allowed.ts";
 import type { Controller } from "./controller.ts";
 import { canAnswer, harness } from "./harnesses.ts";
 import { quote } from "./messenger.ts";
+import { findModels } from "./model-search.ts";
 import { split } from "./models.ts";
 import { newId, slug } from "./names.ts";
 import { skillsOf } from "./orchestrators.ts";
@@ -140,6 +141,7 @@ export class AgentApi {
       case "skill.show":
       case "assess":
       case "skills": throw new Error("only the project's orchestrator picks skills, and you aren't it. You have those that a person or the orchestrator gave you");
+      case "models":
       case "show":
       case "accept":
       case "retry": throw new Error(`"mindhead ${command}" is for a project's orchestrator, and you aren't it`);
@@ -166,6 +168,7 @@ export class AgentApi {
         });
         return { task: made.name, skills: skillsOf(made), stands: orchestrators.canStart(made) ? "starts right away" : orchestrators.stands(made), dirty: !made.from && workspaces.get(caller.id).changes?.dirty === true, paused: orchestrators.isPaused(caller), note: joined(PublicSkills.lost((picked ?? []).map((x) => x.skill), made), orchestrators.advice(made, !!(p.model || p.harness))) };
       }
+      case "models": return findModels(this.app, projectId, text(p.query, "what to look for", 300), optional(p.harness, "the harness"));
       case "skill.find": return findSkills(this.app, projectId, text(p.query, "what to look for", 300));
       case "skill.show": return showSkill(this.app, projectId, text(p.name, "the skill name", SKILL_ID_MAX));
       case "skills": return [...this.app.skills.library(), ...this.app.publicSkills.listed(projectId)];
@@ -287,9 +290,9 @@ export class AgentApi {
     const model = usualModel(this.app, project, crew, id, at.hostId);
     const allowed = allowedOf(crew, id);
     // One that a person allowed by its name isn't in the list that the logins give.
-    const models = allowed ? allowed.map((m) => list.find((x) => x.id === m) ?? { id: m, name: m, of: split(m).provider?.name ?? "" }) : list;
+    const models = allowed ? allowed.map((m) => list.find((x) => x.id === m) ?? { id: m, name: m, of: split(m).provider?.name ?? "", note: this.app.logins.told(id, m) }) : list;
     const usage = this.harnessUsage(crew, project, id);
-    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(many && !allowed ? { more: many } : {}), ...(Object.keys(usage).length ? { usage } : {}) };
+    return { id, name: h.name, ...(h.about ? { about: h.about } : {}), ...(id === crew.harnesses[0] ? { default: true } : {}), ...(works || model ? {} : { signedIn: false }), ...(paid ? { paid } : {}), ...(model ? { model } : {}), ...(models.length ? { models: Object.fromEntries(models.map((m) => [m.id, m.note ?? `${m.of ? `At ${m.of}. ` : ""}Mindhead knows nothing more about it.`])) } : {}), ...(many && !allowed ? { more: many, toFindOne: `mindhead models "<words>" --harness ${id}` } : {}), ...(Object.keys(usage).length ? { usage } : {}) };
   }
 
   /** What is known about the services that would serve this harness: a line for each, with how many agents are at work on it. */

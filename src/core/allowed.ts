@@ -34,8 +34,8 @@ export function modelsFor(app: Controller, project: ProjectConfig, crew: Crew, h
   const allowed = allowedOf(crew, harness);
   if (allowed) return allowed;
   const { list, many } = app.logins.models({ harness, projectId: project.id, hostId });
-  const named = (many ?? []).map((text) => /named ([\w-]+)\//.exec(text)?.[1]).filter((prefix): prefix is string => !!prefix);
-  return [...list.map((m) => m.id), ...named.map((prefix) => `${prefix}/<maker>/<model>`)];
+  const named = (many ?? []).map((text) => /named (\S+\/<model>)$/.exec(text)?.[1]).filter((name): name is string => !!name);
+  return [...list.map((m) => m.id), ...named];
 }
 
 /** The model a task gets when it asks for none: the one the person picked for the harness, the project's own, or what the logins leave. With a list of allowed models it has to be one of them, or the first one is taken. */

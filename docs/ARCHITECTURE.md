@@ -169,7 +169,10 @@ each model, by service, with a pattern for its successors. A public catalog adds
 that age. Its words are only used where Mindhead has none, cut to one plain line and quoted
 as the catalog's, because they end up in an orchestrator's prompt. The notes on harnesses
 are in [harnesses.ts](../src/core/harnesses.ts). Nothing of a person's goes in, so an
-orchestrator on any project reads the same.
+orchestrator on any project reads the same. Of a service with more than 60 models all are kept,
+but `models()` in [logins.ts](../src/core/logins.ts) only counts them, since that goes out with
+every state and into every `mindhead status`. The window asks for them with `models.catalog`, and
+an orchestrator searches them ([model-search.ts](../src/core/model-search.ts)).
 
 **Conversations are searched where they are.** What was said to an agent is small and is what a
 person looks for ("what did I tell it?"), so the controller keeps its own copy: the task, every
