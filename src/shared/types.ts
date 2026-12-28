@@ -888,6 +888,13 @@ export interface Task {
   brief: string;
   /** Tasks that have to be done first. */
   after: string[];
+  /**
+   * Earlier tasks that led to this one, by name: what they reported or turned up is why it exists.
+   * Not waiting: they are usually done already, and nothing is held up by them. See shared/origin.ts.
+   */
+  because?: string[];
+  /** Why they led to it, in a few words. Only with `because`. */
+  why?: string;
   harness: string;
   model?: string;
   /** Asked for; otherwise it goes where there is room. */
@@ -960,7 +967,7 @@ export interface Task {
  * said and `reason` the first line of one; both come out of workspaces.
  */
 export interface TaskEventDetails {
-  planned: { harness: string; model?: string; hostId?: string; after?: string[]; skills?: string[] };
+  planned: { harness: string; model?: string; hostId?: string; after?: string[]; because?: string[]; why?: string; skills?: string[] };
   /** Each start has one, and only one. Without a workspace: it failed before there was one. `reclaimed`: Mindhead ended during it, and the next one found its workspace. */
   started: { workspaceId?: string; workspaceName?: string; hostId: string; harness: string; model?: string; reclaimed?: true };
   /** One bring-up of its workspace, written down when that is over, with every step it reached: since when, and for how long. If it failed or was called off, that was in the last one. */

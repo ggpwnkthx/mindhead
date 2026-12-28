@@ -155,7 +155,8 @@ tasks are in the database, so a restart loses none.
 **The model plans, the controller runs.** Order, room, hosts and limits are plain
 code. A task that comes after others starts from the orchestrator's branch, and
 they only count as done once their commits are in it, which the controller checks
-in its own mirror.
+in its own mirror. What a task came from (`because` and `why`, worded by
+[shared/origin.ts](../src/shared/origin.ts)) is only kept and shown: nothing waits for it.
 
 **The fan-in is said, not hoped for.** What an agent does reaches its orchestrator once, as a
 message. A model that ends its turn at the wrong moment would never be woken again, so

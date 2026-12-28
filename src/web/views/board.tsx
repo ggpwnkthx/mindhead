@@ -5,6 +5,7 @@
 
 import { ArrowRight, Check, Columns3, Ellipsis, FileDiff, IdCard, MessageCircleQuestionMark, Plus, ShieldQuestionMark, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { cameFrom } from "../../shared/origin.ts";
 import { signalLines, signalsOf } from "../../shared/signals.ts";
 import type { Task, Workspace } from "../../shared/types.ts";
 import { waitingFor } from "../../shared/skills.ts";
@@ -257,8 +258,11 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
   const queued = w ? app.queued[w.id] : undefined;
   const line = cut(lineOf(app, c));
   const who = waitsFor(app, c);
+  const from = task ? cameFrom(task) : "";
+  const shortFrom = task ? cameFrom({ because: task.because }, 1) : "";
   const adopted = task && wordsOn(task, app).adopted;
   const planned = c.column === "planned";
+  const origin = from && <p className="board-who">{cut(from, 4000)}</p>;
   const details = <>
     {cut([harness, model, host].filter(Boolean).join(" · "))}
     <RightNow w={w} />
@@ -289,6 +293,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
         {!!queued?.items.length && <Count n={queued.items.length} label={`${queued.items.length} queued`} hollow={queued.paused} tip={`${plural(queued.items.length, "message")} ${queued.paused ? "waiting, on hold" : "waiting to be sent"}`} />}
       </div>
       {who && <p className="board-who">{who}</p>}
+      {shortFrom && <p className="board-origin">{cut(shortFrom, 100)}</p>}
       <div className="board-meta">
         {!!changes?.files && <Counts add={changes.additions} del={changes.deletions} />}
         <time>{ago(w ? w.archivedAt ?? w.agent.since : task!.endedAt ?? task!.at)}</time>
@@ -296,10 +301,12 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       </div>
       {(!planned || w) && <details className="board-more">
         <summary>Details</summary>
+        {!open && origin}
         {planned && task && <TaskText task={task} />}
         {details}
       </details>}
       {!w && open && task && <div className="board-more">
+        {origin}
         <TaskText task={task} />
         {planned && details}
       </div>}

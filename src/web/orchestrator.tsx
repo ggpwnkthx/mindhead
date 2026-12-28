@@ -5,6 +5,8 @@ import { useState } from "react";
 import { crewOf, type Commit, type Crew, type Task, type Workspace } from "../shared/types.ts";
 import { assessedBy, verdictWords } from "../shared/assessments.ts";
 import { expectLine } from "../shared/expect.ts";
+import { cameFrom } from "../shared/origin.ts";
+import { cut } from "../shared/quote.ts";
 import { awaited, skillIds, skillOrigin } from "../shared/skills.ts";
 import { signalLines, signalsOf } from "../shared/signals.ts";
 import { waitOf, whyOf } from "../shared/waiting.ts";
@@ -87,6 +89,7 @@ function TaskRow({ task: t, all }: { task: Task; all: Task[] }) {
   const status = w && statusOf(w, seen[w.id]);
   const { note, removal, adopted, starts } = wordsOn(t, app);
   const wait = t.state === "waiting" ? waitOf(t, app) : undefined;
+  const from = cameFrom(t);
   const asked = awaited(t, app.inbox);
   const assessed = (t.publicSkills ?? []).flatMap((s) => app.assessments.filter((a) => a.id === s.rev).map((a) => ({ s, a })));
   const line = wait ? whyOf(wait)
@@ -110,6 +113,7 @@ function TaskRow({ task: t, all }: { task: Task; all: Task[] }) {
       {open && (
         <div className="task-more">
           <p className="muted">{[`${harness}${t.model ? ` (${t.model})` : ""}`, w && `on ${app.hosts.find((h) => h.id === w.hostId)?.name}`, t.after.length > 0 && `after ${t.after.join(", ")}`, expectLine(t)].filter(Boolean).join(", ")}</p>
+          {from && <p className="muted">{cut(from, 4000)}</p>}
           {skillIds(t).length > 0 && <p className="muted">Skills for this task: {[...(t.skills ?? []), ...(t.publicSkills ?? []).map(skillOrigin)].join(", ")}</p>}
           {assessed.map(({ s, a }) => <p key={s.rev} className={a.verdict === "nothing" ? "muted" : "warn"}>{s.id} was assessed: {verdictWords(a)}, by {assessedBy(a, app.harnesses.find((h) => h.id === a.harness)?.name ?? a.harness)}.</p>)}
           {asked.length > 0 && <p>It waits for you to approve {asked.join(" and ")}. <a href={`#${pathOf({ page: "inbox", item: app.inbox.find((i) => i.skill && i.answeredAt === undefined && i.skill.projectId === t.projectId && i.skill.id === asked[0])?.id })}`}>Look at it</a></p>}
