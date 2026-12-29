@@ -1276,6 +1276,12 @@ export class Workspaces {
     return this.restarting.has(id);
   }
 
+  /** Is nothing else going on with it that a restart would get in the way of? */
+  canRestart(id: string): boolean {
+    const live = this.live.get(id);
+    return !!live && !this.isRestarting(id) && !live.going && !this.relaunching.has(id) && !this.launching.has(id) && !live.rising && ["running", "stopped", "error"].includes(live.state);
+  }
+
   cancelRestart(id: string): Workspace {
     this.app.store.workspaces.put({ ...this.config(id), restartPending: undefined });
     this.app.changed();
@@ -1291,7 +1297,8 @@ export class Workspaces {
       if (!w) return;
       const restartError = err instanceof Error ? err.message : String(err);
       this.app.store.workspaces.put({ ...w, restartPending: undefined, restartError });
-      if (pending.by === "orchestrator" && w.parentId) this.app.messenger.tell(w.parentId, `Couldn't restart ${w.name}:\n${quote(restartError)}`);
+      // One that it asked for by a task is told with that task.
+      if (pending.by === "orchestrator" && w.parentId && !this.app.orchestrators.awaitsRestart(id)) this.app.messenger.tell(w.parentId, `Couldn't restart ${w.name}:\n${quote(restartError)}`);
       this.app.changed();
     });
   }
@@ -1305,8 +1312,7 @@ export class Workspaces {
   async restartWith(id: string, request: RestartRequest, skillCopies?: PersonalSkill[]): Promise<{ workspace: Workspace; queued: boolean }> {
     const w = this.config(id);
     const live = this.live.get(id)!;
-    if (this.isRestarting(id) || live.going || this.relaunching.has(id) || this.launching.has(id) || live.rising || !["running", "stopped", "error"].includes(live.state))
-      throw new Error(`${w.name} isn't ready to restart. Try again in a moment`);
+    if (!this.canRestart(id)) throw new Error(`${w.name} isn't ready to restart. Try again in a moment`);
     const { by, skills, force } = request;
     let { publicSkills } = request;
     if (force !== undefined && typeof force !== "boolean") throw new Error("force must be true or false");
@@ -1398,13 +1404,16 @@ export class Workspaces {
       // Optional keys missing from a stored snapshot must clear their new values too.
       this.app.store.workspaces.put({ ...now, ...beforeRestart(old), restarting: undefined, restartBefore: undefined, switched: old.switched || old.model !== now.model });
       if (stopped) this.app.orchestrators.syncSettings(id, settings(old));
+      let message = `${reason}. It's back as it was, with its old settings and conversation.`;
       try {
         await run(false);
         goOn();
       } catch (again) {
-        throw new Error(`${reason}. Its old settings are back, but it couldn't start again: ${again}`);
+        message = `${reason}. Its old settings are back, but it couldn't start again: ${again}`;
       }
-      throw new Error(`${reason}. It's back as it was, with its old settings and conversation.`);
+      // Whoever asked for it before it was started isn't the one who hears this error.
+      if (stopped) this.app.store.workspaces.put({ ...this.config(id), restartError: message });
+      throw new Error(message);
     } finally {
       this.restarting.delete(id);
       this.app.changed();

@@ -958,6 +958,12 @@ export interface Task {
   /** Those of them that its agent hasn't got, each with the reason, as the orchestrator was last told. Dropped when the task starts over. */
   lacking?: Record<string, string>;
   /**
+   * A restart that the orchestrator asked for, until it knows what became of it.
+   * What is missing stays as it is. `held`: a public skill keeps it back, and the
+   * agent goes on meanwhile; otherwise its workspace has it. `error`: why it failed.
+   */
+  restart?: RestartSettings & { at: number; force?: boolean; held?: boolean; error?: string };
+  /**
    * waiting: for other tasks, or for room. running: its agent is at it.
    * review: it reported, and the orchestrator has to look. failed: its
    * workspace couldn't be made. done: taken over. dropped: not wanted.
@@ -1033,7 +1039,7 @@ export interface TaskEventDetails {
   /** `text`: its last words. */
   stopped: { how: "no-report" | "stuck" | "failed" | "exited"; text?: string };
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
-  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved"; signals?: SignalKind[]; reason?: string };
+  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved" | "restart"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
   restarted: { from: RestartSettings; to: RestartSettings };
   /** With what it is to start now. */

@@ -15,6 +15,7 @@
 import { catalogId } from "../shared/routing.ts";
 import type { Engine } from "../engine/engine.ts";
 import { LABEL } from "../engine/engine.ts";
+import { waitsWith } from "../shared/skills.ts";
 import { assessedBy, FINDING_WORDS, runsWords, verdictWords } from "../shared/assessments.ts";
 import { cut, quoted } from "../shared/quote.ts";
 import { withoutControls } from "../shared/plain.ts";
@@ -158,7 +159,7 @@ export class Assessments {
     if (crew.publicSkills !== "off" && !crew.assessSkills) throw new Error("this project doesn't have public skills assessed. Only the person can switch that on");
     if (!id.includes("/")) throw new Error(`only public skills are assessed, by their whole name, <owner>/<repo>/<name>. "${id}" would be one of the person's library`);
     // What a task waits with comes first, unless that is done: its repository may have moved on.
-    let skill = orchestrators.tasks(projectId).filter((t) => t.state === "waiting").flatMap((t) => t.publicSkills ?? []).find((s) => s.id === id && publicSkills.has(s) && (!this.of(s.rev) || this.again(s.rev)));
+    let skill = orchestrators.tasks(projectId).flatMap(waitsWith).find((s) => s.id === id && publicSkills.has(s) && (!this.of(s.rev) || this.again(s.rev)));
     if (!skill || crew.publicSkills === "off") {
       const picked = await publicSkills.pick(projectId, [id]);
       skill = picked[0]!.skill;
@@ -258,12 +259,12 @@ export class Assessments {
     for (const { id: projectId } of store.projects.all()) {
       const lead = orchestrators.of(projectId);
       if (!lead) continue;
-      const waiting = orchestrators.tasks(projectId).filter((t) => t.state === "waiting" && t.publicSkills?.some((s) => s.rev === p.id));
+      const waiting = orchestrators.tasks(projectId).filter((t) => waitsWith(t).some((s) => s.rev === p.id));
       // The same content can be in several repositories, so each task has its own name for it.
-      const skills = new Map(waiting.flatMap((t) => t.publicSkills!.filter((s) => s.rev === p.id)).map((s) => [s.id, s]));
+      const skills = new Map(waiting.flatMap((t) => waitsWith(t).filter((s) => s.rev === p.id)).map((s) => [s.id, s]));
       for (const a of p.askers ?? []) if (a.projectId === projectId) skills.set(a.skill.id, a.skill);
       if (this.on(projectId)) for (const skill of skills.values()) {
-        const mine = waiting.filter((t) => t.publicSkills!.some((s) => s.rev === p.id && s.id === skill.id));
+        const mine = waiting.filter((t) => waitsWith(t).some((s) => s.rev === p.id && s.id === skill.id));
         const waits = publicSkills.waitsFor(projectId, skill).for;
         const next = !mine.length ? "" : ` ${mine.map((t) => t.name).join(" and ")} ${waits === "approval" ? "waits for the person to approve it" : waits === "nothing" ? "can have it" : "can't have it"}.`;
         this.app.messenger.tell(lead.id, `The public skill ${skill.id} was assessed: ${this.outcome(result)}${next}`);

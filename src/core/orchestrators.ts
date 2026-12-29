@@ -17,13 +17,15 @@ import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempt
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
 import { atWork, longerThan, ranFor } from "../shared/expect.ts";
 import { leadBusy } from "../shared/lead.ts";
-import type { Force } from "../shared/prompt.ts";
+import { midTurn } from "../shared/organizing.ts";
+import { atPrompt, type Force } from "../shared/prompt.ts";
 import { WHY_MAX } from "../shared/origin.ts";
 import { withoutControls } from "../shared/plain.ts";
 import { fitsTask } from "../shared/waiting.ts";
 import { quoted } from "../shared/quote.ts";
-import { skillFolders, skillIds } from "../shared/skills.ts";
+import { skillFolders, skillIds, waitsWith } from "../shared/skills.ts";
 import { fillAtStart, type FillIn } from "../shared/snippets.ts";
+import { runsLine, type Restarted } from "../shared/restarted.ts";
 import { causesOf, signalSentence, signalsOf, tripped } from "../shared/signals.ts";
 import { lastWorkspace, removedNote, whoRemoved } from "../shared/removals.ts";
 import { biasHint, clockAt, fullest, isLimited, levelOf, share } from "../shared/usage.ts";
@@ -66,6 +68,10 @@ export class Orchestrators {
   private readonly stuck = new Set<string>();
   /** An orchestrator that sits still this long, with work that only it can go on with, has forgotten it. */
   forgottenMs = 60_000;
+  /** A command waits this long for a restart. A new image can take much longer, and harnesses cut commands off. */
+  restartMs = 60_000;
+  /** Tasks whose restart a command waits for right now, so that its outcome is the answer and no news. */
+  private readonly answering = new Set<string>();
   private timer?: Timer;
   private since = 0;
   private startedAt = 0;
@@ -517,6 +523,168 @@ export class Orchestrators {
     return this.app.store.tasks.get(task.id) ?? now;
   }
 
+  // ── A restart that keeps the work ──────────────────────────────────────
+
+  /** The same agent's work and workspace with other settings. No new attempt, and no start. What isn't named stays. */
+  async restart(lead: WorkspaceConfig, task: Task, p: { harness?: string; model?: string; skills?: string[]; publicSkills?: Picked[]; force?: boolean }): Promise<Restarted> {
+    const w = this.restartable(task);
+    if (this.answering.has(task.id) || this.app.workspaces.isRestarting(w.id)) throw new Error(`${task.name} is being restarted right now; try again in a moment`);
+    if (w.restartPending && w.restartPending.by !== "orchestrator") throw new Error(`the person has a restart of ${task.name} lined up already, which comes first`);
+    const crew = crewOf(this.app.project(lead.projectId));
+    const other = !!p.harness && p.harness !== w.harness;
+    const next = this.choice(lead.projectId, crew, { harness: p.harness ?? w.harness, model: p.model ?? (other ? undefined : w.model) });
+    const change = next.harness !== w.harness;
+    const model = change || p.model ? this.wouldStart({ ...next, projectId: lead.projectId, hostId: w.hostId }, crew) : undefined;
+    const given = this.skillsAgain({ ...task, skills: w.skills, publicSkills: w.publicSkills }, p.skills && { skills: p.skills, publicSkills: (p.publicSkills ?? []).map((x) => x.skill) }, next.harness);
+    const settings: RestartSettings = { harness: change ? next.harness : undefined, model, ...(p.skills ? { skills: given.skills ?? [], publicSkills: given.publicSkills ?? [] } : {}) };
+    const asked: Asked = { ...settings, at: Date.now(), force: p.force || undefined };
+    const answer = { runs: runsWith(w, asked), handover: change };
+    this.app.publicSkills.keep(p.publicSkills ?? []);
+    const before = this.app.store.tasks.get(task.id)?.restart;
+
+    const waits = this.waitsFor({ projectId: task.projectId, publicSkills: asked.publicSkills });
+    if (waits.length) {
+      // The last one counts.
+      if (w.restartPending) this.app.workspaces.cancelRestart(w.id);
+      this.put(task.id, { restart: { ...asked, held: true } });
+      this.app.publicSkills.ask(lead);
+      return { ...answer, how: "held", waits };
+    }
+
+    this.answering.add(task.id);
+    let timer: Timer | undefined;
+    try {
+      const goesOn = midTurn(this.app.workspaces.get(w.id));
+      // Before it begins: if Mindhead ends in between, the next one still says what became of it.
+      this.put(task.id, { restart: asked });
+      const job = this.with(task, () => this.hand(w.id, asked));
+      const late = new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), this.restartMs); });
+      const done = await Promise.race([job, late]);
+      if (!done) {
+        job.catch((err) => this.restartFailed(task.id, asked, err));
+        return { ...answer, how: "underway" };
+      }
+      if (done.queued) return { ...answer, how: "later" };
+      if (this.app.store.workspaces.get(w.id)?.restartBefore) return { ...answer, how: "stopped" };
+      this.restarted(task.id, change);
+      return { ...answer, how: "now", goesOn };
+    } catch (err) {
+      // One that was refused right away leaves an earlier one as it was.
+      const still = before?.held || this.app.store.workspaces.get(w.id)?.restartPending;
+      this.put(task.id, { restart: still ? before : undefined });
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      this.answering.delete(task.id);
+    }
+  }
+
+  /** Takes back one that hasn't begun. */
+  cancelRestart(lead: WorkspaceConfig, task: Task): void {
+    const w = this.restartable(task);
+    const { workspaces } = this.app;
+    if (this.answering.has(task.id) || workspaces.isRestarting(w.id)) throw new Error(`${task.name} is being restarted right now, which can't be taken back. Restart it again with the settings it had`);
+    const held = this.app.store.tasks.get(task.id)?.restart?.held;
+    if (!held) {
+      if (w.restartPending && w.restartPending.by !== "orchestrator") throw new Error(`the person lined up the restart of ${task.name}, so only they can take it back`);
+      if (w.restartBefore) throw new Error(`${task.name} isn't running and has its new settings already. Restart it again with those it had`);
+      if (!w.restartPending) throw new Error(`there is no restart of ${task.name} to take back`);
+      workspaces.cancelRestart(w.id);
+    }
+    this.put(task.id, { restart: undefined });
+    this.app.publicSkills.ask(lead);
+  }
+
+  /** The workspace of a task whose agent can be restarted, or why it can't. */
+  private restartable(task: Task): WorkspaceConfig {
+    if (task.state === "done" || task.state === "dropped") throw new Error(`${task.name} ${task.state === "done" ? "is done" : "was dropped"}; plan a new task instead`);
+    if (task.state === "waiting") throw new Error(this.isClearing(task) ? `${task.name} is being started over already` : `${task.name} hasn't started yet`);
+    if (task.state === "failed") throw new Error(`${task.name} couldn't be started, so there is no work to keep; "mindhead retry ${task.name}" starts it over`);
+    const w = this.worker(task);
+    if (w.archivedAt) throw new Error(`${this.called(task)}'s workspace is archived; it stays until the person brings it back or removes it`);
+    if (!hadAgent(w)) throw new Error(`${task.name} is still starting; try again in a moment`);
+    return w;
+  }
+
+  private hand(workspaceId: string, { harness, model, skills, publicSkills, force }: Asked) {
+    return this.app.workspaces.restartWith(workspaceId, { harness, model, skills, publicSkills, force, by: "orchestrator" });
+  }
+
+  private restartFailed(taskId: string, asked: Asked, err: unknown): void {
+    // Another one may have been asked for since.
+    if (this.app.store.tasks.get(taskId)?.restart?.at === asked.at) this.put(taskId, { restart: { ...asked, error: err instanceof Error ? err.message : String(err) } });
+  }
+
+  /** It has its new settings, so what was told of it before may be news again. A handover puts one that had reported back to work. */
+  private restarted(taskId: string, handover: boolean, ...events: NewTaskEvent[]): void {
+    const review = handover && this.app.store.tasks.get(taskId)?.state === "review";
+    this.put(taskId, { restart: undefined, told: undefined, ...(review ? { state: "running" as const } : {}) }, ...events);
+  }
+
+  /** Is the outcome of this workspace's restart told with its task? */
+  awaitsRestart(workspaceId: string): boolean {
+    return this.app.store.tasks.all().some((t) => t.workspaceId === workspaceId && !!t.restart);
+  }
+
+  /** Lets a restart go that was held back, once nothing keeps it, and tells once what became of one that a command no longer waits for. */
+  private followRestart(lead: WorkspaceConfig, task: Task, w: WorkspaceConfig): void {
+    const asked = task.restart;
+    if (!asked || this.answering.has(task.id)) return;
+    const { messenger, publicSkills, workspaces } = this.app;
+    const who = this.called(task);
+    const off = (text: string, why: string) => {
+      messenger.tell(lead.id, text);
+      this.put(task.id, { restart: undefined }, toldOf("restart", why));
+    };
+    const mine = (x: { by: string } | undefined) => x?.by === "orchestrator";
+    const pending = mine(w.restartPending);
+    if (asked.held || pending) {
+      const { harness, model } = runsWith(w, asked);
+      const why = w.archivedAt ? "a person archived its workspace"
+        : refused(crewOf(this.app.project(task.projectId)), harness, model) ?? publicSkills.refusal({ projectId: task.projectId, publicSkills: asked.publicSkills });
+      if (why) {
+        if (pending) workspaces.cancelRestart(w.id);
+        return off(`The restart of ${who} is called off: ${why}.${w.archivedAt ? "" : ` Its agent goes on with what it has. To restart it with something else: mindhead restart ${task.name}`}`, why);
+      }
+      // One that the person lined up comes first.
+      if (w.restartPending || publicSkills.barred({ projectId: task.projectId, publicSkills: asked.publicSkills })) return;
+      if (!workspaces.canRestart(w.id) || (!asked.force && atPrompt(workspaces.get(w.id).agent))) return;
+      const now: Asked = { ...asked, held: undefined, at: Date.now() };
+      this.put(task.id, { restart: now });
+      void this.hand(w.id, now).catch((err) => this.restartFailed(task.id, now, err));
+      return;
+    }
+    // Its workspace isn't running, and tries it when it is started.
+    if (mine(w.restartBefore)) return;
+    const done = w.restarts?.findLast((e) => mine(e) && e.at >= asked.at);
+    if (done) {
+      const { from, to } = done.detail;
+      const handover = from.harness !== to.harness;
+      const runs = runsLine({ harness: to.harness ?? w.harness, model: to.model, skills: skillsOf(to) });
+      messenger.tell(lead.id, `${who} was restarted, as you asked, and runs on ${runs}. ${handover ? "It began with a handover, since a conversation doesn't carry over to another harness." : `Its conversation goes on. If it has stopped and there is more to do, tell it with "mindhead send ${task.name}".`}`);
+      return this.restarted(task.id, handover, toldOf("restart", "it was restarted"));
+    }
+    const error = asked.error ?? w.restartError;
+    if (error) return off(`${who} couldn't be restarted:\n${quote(error, 1500)}\nTo try something else: mindhead restart ${task.name}`, error);
+    off(`The person called off the restart of ${who} that you asked for, or did their own instead. It runs on ${runsLine(runsWith(w, {}))}.`, "a person called it off");
+  }
+
+  /** What public skills that aren't ready wait for, as the ends of a sentence. */
+  private waitsFor(t: Pick<Task, "projectId" | "publicSkills">): string[] {
+    const unassessed = this.app.publicSkills.unassessed(t).map((s) => s.id);
+    const undecided = this.app.publicSkills.undecided(t).map((s) => s.id);
+    return [...(unassessed.length ? [`the assessment of ${unassessed.join(" and ")}`] : []), ...(undecided.length ? [`the person to approve ${undecided.join(" and ")}`] : [])];
+  }
+
+  /** Where the restart of a running task is, to go behind where that is. */
+  private restartStands(t: Task): string {
+    const w = this.app.store.workspaces.get(t.workspaceId ?? "");
+    if (!t.restart || !w || w.archivedAt) return "";
+    if (this.app.workspaces.isRestarting(w.id)) return ", and is being restarted";
+    if (t.restart.held) return `, and its restart waits for ${this.waitsFor({ projectId: t.projectId, publicSkills: t.restart.publicSkills }).join(" and ") || "a moment that suits its agent"}`;
+    return w.restartPending ? ", and restarts after this turn" : w.restartBefore ? ", and restarts once its workspace is started" : "";
+  }
+
   /** The person may have deleted one meanwhile, or the other harness takes none. Then it has to say what it wants instead. */
   private skillsAgain(task: Task, asked: { skills: string[]; publicSkills: PublicSkill[] } | undefined, harness: string): Pick<Task, "skills" | "publicSkills"> {
     const { publicSkills: wanted = [], skills: ids = [] } = asked ?? task;
@@ -536,9 +704,9 @@ export class Orchestrators {
   // ── Workspaces that a task leaves behind ───────────────────────────────
 
   /** What to put into a task that gives up a workspace. It is written down before anything is done about it, so that nothing takes that one for an agent without a task. */
-  private leaving(taskId: string, workspaceId: string | undefined): Pick<Task, "workspaceId" | "leaving"> {
+  private leaving(taskId: string, workspaceId: string | undefined): Pick<Task, "workspaceId" | "leaving" | "restart"> {
     const before = this.app.store.tasks.get(taskId)?.leaving;
-    return { workspaceId: undefined, leaving: workspaceId ? [...new Set([...(before ?? []), workspaceId])] : before };
+    return { workspaceId: undefined, restart: undefined, leaving: workspaceId ? [...new Set([...(before ?? []), workspaceId])] : before };
   }
 
   /** Is a workspace that it had before still there, and with it the name? An archived one is the person's to keep, and isn't waited for. */
@@ -693,6 +861,8 @@ export class Orchestrators {
     const who = this.called(task);
     const w = this.app.workspaces.get(config.id);
     if (this.app.workspaces.isRestarting(w.id)) return;
+    this.followRestart(lead, task, config);
+    if (this.app.workspaces.isRestarting(w.id)) return;
     const ran = this.clock(task, w);
     const once = (key: string, text: string, event: NewTaskEvent, patch: Partial<Task> = {}) => {
       if (task.told === key) return;
@@ -747,12 +917,12 @@ export class Orchestrators {
     if (u?.why && isLimited(u) && (w.agent.state === "waiting" || w.agent.state === "idle")) {
       const service = services().get(u.provider)?.name ?? u.provider;
       const crew = crewOf(this.app.project(lead.projectId));
-      return once(`limited:${w.agent.since}`, `${who} was turned away by ${service}${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ""}:\n${quote(u.why)}\n${this.withRoom(crew, task, (flags) => `Move it with "mindhead retry ${name} ${flags}".`)}`, toldOf("limited", u.why));
+      return once(`limited:${w.agent.since}`, `${who} was turned away by ${service}${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ""}:\n${quote(u.why)}\n${this.withRoom(crew, task, (flags) => `Move it with "mindhead restart ${name} ${flags}${atPrompt(w.agent) ? " --force" : ""}", which keeps its work.`)}`, toldOf("limited", u.why));
     }
     const stopped = (how: "no-report" | "stuck" | "failed" | "exited"): NewTaskEvent => ({ what: "stopped", by: "agent", detail: { how, text: w.agent.message ? beginning(w.agent.message) : undefined } });
     const said = w.agent.message ? ` Its last words:\n${quote(w.agent.message, 1500)}\n` : " ";
     // A turn that failed leaves no prompt behind: what is sent is typed into a free box.
-    if (w.agent.state === "waiting" && w.agent.failed && !w.agent.asks) return once(`failed:${w.agent.since}`, `${who}'s last turn failed.${said}"mindhead send ${name} \"...\"" tells it to go on. Or "mindhead retry ${name}" with another --harness or --model starts it over, without its work.`, stopped("failed"));
+    if (w.agent.state === "waiting" && w.agent.failed && !w.agent.asks) return once(`failed:${w.agent.since}`, `${who}'s last turn failed.${said}"mindhead send ${name} \"...\"" tells it to go on. Or "mindhead restart ${name}" with another --harness or --model goes on with its work on that.`, stopped("failed"));
     if (w.agent.state === "waiting") return once(`waiting:${w.agent.since}`, `${who} is stuck in its terminal.${said}Look with "mindhead read ${name}", and type to it with "mindhead send ${name} --force": what you send can be taken as the answer to what it asks there.`, stopped("stuck"));
     // A harness without a spinner is idle in the middle of a command, too. Then it hasn't stopped, and there may be more to say than that it has.
     if (w.agent.state === "idle" && w.vitals?.command && task.told === `idle:${w.agent.since}`) return this.signal(lead, task.id, w);
@@ -767,7 +937,7 @@ export class Orchestrators {
     // Unknown right after Mindhead was started, and then what it was told still counts.
     if (!now || (Object.keys(now).length === Object.keys(before).length && Object.entries(now).every(([id, why]) => before[id] === why))) return;
     const news = Object.entries(now).filter(([id, why]) => before[id] !== why).map(([id, why]) => `${id}: ${why}`);
-    if (news.length) this.app.messenger.tell(lead.id, `${this.called(task)}'s agent hasn't got ${news.length === 1 ? "a skill" : "skills"} that you gave it:\n${quote(news.join("\n"), 1500)}\nNothing was stopped, and it goes on without. If the task needs that, "mindhead retry ${task.name}" starts it over: --skill gives it others, --no-skills none.`);
+    if (news.length) this.app.messenger.tell(lead.id, `${this.called(task)}'s agent hasn't got ${news.length === 1 ? "a skill" : "skills"} that you gave it:\n${quote(news.join("\n"), 1500)}\nNothing was stopped, and it goes on without. If the task needs that, "mindhead restart ${task.name}" keeps its work: --skill gives it others, --no-skills none.`);
     this.put(task.id, { lacking: Object.keys(now).length ? now : undefined }, ...(news.length ? [toldOf("skills", news.join("; "))] : []));
   }
 
@@ -1039,9 +1209,10 @@ export class Orchestrators {
   /** A person approved a public skill. That one was refused is told with each task that waited for it, in `dispatch`. */
   approved(projectId: string, skill: PublicSkill): void {
     const lead = this.of(projectId);
-    const waiting = this.tasks(projectId).filter((t) => t.state === "waiting" && t.publicSkills?.some((s) => s.rev === skill.rev));
+    const waiting = this.tasks(projectId).filter((t) => waitsWith(t).some((s) => s.rev === skill.rev));
+    const names = waiting.map((t) => (t.state === "waiting" ? t.name : `the restart of ${t.name}`));
     for (const t of waiting) this.note(t.id, toldOf("skill-approved", skill.id));
-    if (lead) this.app.messenger.tell(lead.id, `The person approved the public skill ${skill.id} for this project. ${waiting.length ? `Nothing to do: ${waiting.map((t) => t.name).join(" and ")} ${waiting.length === 1 ? "goes" : "go"} on by ${waiting.length === 1 ? "itself" : "themselves"}.` : "You can give it to a task."}`);
+    if (lead) this.app.messenger.tell(lead.id, `The person approved the public skill ${skill.id} for this project. ${waiting.length ? `Nothing to do: ${names.join(" and ")} ${waiting.length === 1 ? "goes" : "go"} on by ${waiting.length === 1 ? "itself" : "themselves"}.` : "You can give it to a task."}`);
   }
 
   /** The host with the least to do for its size, among those that will do. */
@@ -1082,7 +1253,7 @@ export class Orchestrators {
    * same: what a person allows, and the default, are not Mindhead's to change.
    * So it does when the list of the key's service lacks the model.
    */
-  advice(task: Task, named: boolean): string | undefined {
+  advice(task: Task, named: boolean, move = planAgain(task.name)): string | undefined {
     const crew = crewOf(this.app.project(task.projectId));
     const model = this.wouldStart(task, crew);
     const service = model && this.app.logins.unlisted(task.projectId, model);
@@ -1096,7 +1267,7 @@ export class Orchestrators {
       ? `${who} is turning requests away${u.limitedUntil ? ` until ${clockAt(u.limitedUntil)}` : ", and says nothing about when that ends"}.`
       : `${who} is nearly used up: ${full.label} at ${Math.round(share(full)!)}%${full.resetsAt ? `, which starts over at ${clockAt(full.resetsAt)}` : ""}.`;
     const stays = named ? "" : ` You named no model, so it stays on the default, ${harness(task.harness).name}${model ? ` with ${model}` : ""}.`;
-    return `${state}${stays} ${this.withRoom(crew, task, planAgain(task.name))}${key ? `\n${key}` : ""}`;
+    return `${state}${stays} ${this.withRoom(crew, task, move)}${key ? `\n${key}` : ""}`;
   }
 
   /** What else has room, and how to get there; or what to do when nothing has. */
@@ -1171,17 +1342,23 @@ export class Orchestrators {
       if (this.isClearing(t)) return "waits for its last workspace to be removed";
       const states = new Map(this.tasks(t.projectId).map((x) => [x.name, x.state]));
       const before = t.after.filter((name) => states.get(name) !== "done");
-      const unassessed = this.app.publicSkills.unassessed(t).map((s) => s.id);
-      if (unassessed.length) before.push(`the assessment of ${unassessed.join(" and ")}`);
-      const undecided = this.app.publicSkills.undecided(t).map((s) => s.id);
-      if (undecided.length) before.push(`the person to approve ${undecided.join(" and ")}`);
+      before.push(...this.waitsFor(t));
       if (before.length) return `waits for ${before.join(" and ")}`;
       return t.held ? `waits for ${t.held.provider} until ${clockAt(t.held.until)}` : "waits for room";
     }
     if (t.state === "running" && this.archived(t)) return "was archived";
     if (t.state === "running" && this.app.store.inbox.all().some((i) => i.workspaceId === t.workspaceId && i.kind === "ask" && i.answeredAt === undefined && i.to !== "user")) return "has a question for you";
-    return { running: "is being worked on", review: "is yours to review", failed: "couldn't start", done: "is done", dropped: "was dropped" }[t.state];
+    if (t.state === "running" || t.state === "review") return `${t.state === "running" ? "is being worked on" : "is yours to review"}${this.restartStands(t)}`;
+    return { failed: "couldn't start", done: "is done", dropped: "was dropped" }[t.state];
   }
+}
+
+type Asked = NonNullable<Task["restart"]>;
+
+/** What an agent has after a restart with these settings, where what is missing stays. */
+function runsWith(w: WorkspaceConfig, s: RestartSettings): Restarted["runs"] {
+  const harness = s.harness ?? w.harness;
+  return { harness, model: harness !== w.harness || s.model !== undefined ? s.model : w.model, skills: skillsOf({ skills: s.skills ?? w.skills, publicSkills: s.publicSkills ?? w.publicSkills }) };
 }
 
 type Failure = Pick<Attempt, "step"> & { why: string };
