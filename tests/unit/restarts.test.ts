@@ -298,14 +298,34 @@ test("an agent that has no conversation yet hears its task again on the new sett
   expect(stored().restarts).toHaveLength(1);
   expect(stored().restartBefore).toBeUndefined();
   expect(ws().agentTerminal(id)).toBeDefined();
-  // And one whose task is known to have been typed is told that its conversation is lost.
-  app.store.workspaces.put({ ...stored(), agentStart: { at: 5, fresh: false, task: { terminal: "old", typed: true } } });
-  launches = [];
-  await api["workspace.restart"]({ id, model: "sonnet" });
-  expect(said(launches[1])).toContain("that conversation is lost");
-  expect(stored().model).toBe("sonnet");
-  expect(stored().restarts).toHaveLength(2);
 });
+
+// What says that there is a conversation, or leaves it open: then it isn't given up for the new settings.
+for (const [what, before] of Object.entries<Partial<WorkspaceConfig>>({
+  "has finished a turn": { agentStart: { at: 5, fresh: false } },
+  "has finished a turn of a task that was typed": { agentStart: { at: 5, fresh: false, task: { terminal: "old", typed: true } } },
+  "was typed its task, and is still in its first turn": { agentStart: { at: 5, fresh: true, task: { terminal: "old", typed: true } } },
+  "went on with a conversation, and hasn't finished a turn since": { agentStart: { at: 5, fresh: true, resumed: true } },
+  "was started before that was noted": { agentStart: undefined },
+  "never says that a turn is over": { harness: "opencode", agentStart: { at: 5, fresh: true } },
+})) {
+  test(`an agent that ${what} goes back to its old settings and conversation when its harness won't resume with the new ones`, async () => {
+    app.store.workspaces.put({ ...stored(), model: "sonnet", ...before });
+    // It would run without the conversation.
+    opens = (p) => (p.argv.includes("--continue") && stored().restartBefore ? { terminal: { running: false, exitCode: 1 }, agent: { state: "exited" } } : undefined);
+    // OpenCode keeps the model that a conversation has.
+    await expect(api["workspace.restart"]({ id, ...(before.harness ? { skills: [] } : { model: "opus" }) })).rejects.toThrow("back as it was");
+    expect(launches.map((l) => l.argv.includes("--continue"))).toEqual([true, true]);
+    if (!before.harness) expect(launches.map((l) => ["opus", "sonnet"].find((m) => l.argv.includes(m)))).toEqual(["opus", "sonnet"]);
+    expect(stored().model).toBe("sonnet");
+    expect(stored().agentStart).toMatchObject({ resumed: true });
+    without("restartBefore", "restarts");
+    expect(ws().agentTerminal(id)).toBeDefined();
+    // Nor does one come later, when the first one's watch would have run out.
+    await Bun.sleep(ws().resumeMs + 50);
+    expect(launches).toHaveLength(2);
+  });
+}
 
 // ── Another harness ──────────────────────────────────────────────────────
 

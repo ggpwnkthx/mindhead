@@ -1272,6 +1272,8 @@ export class Workspaces {
     if (barred) throw new Barred(barred);
     const terminalId = `agent-${newId()}`;
     const fresh = !opts.resume || !!this.config(id).agentStart?.fresh;
+    // Decided here, by what this start is for: by the time its harness ends, the restart may be on its way back or over.
+    const keep = this.isRestarting(id) && this.mayLoseConversation(this.config(id));
     this.app.store.workspaces.put({ ...this.config(id), agentStart: { at: Date.now(), fresh, resumed: opts.resume, ...this.taskOf(id, terminalId, type, opts) }, ...(opts.resume ? {} : { settled: this.app.logins.settled(config) }), switched: this.config(id).model !== config.model || undefined });
     // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
     const live = this.live.get(id)!;
@@ -1280,9 +1282,9 @@ export class Workspaces {
     const terminal = await link.call<TerminalInfo>("term.open", { id: terminalId, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt }).catch((err) => { clear(); throw err; });
     // Known from here on, whether or not the workspace's word of it has come: the next start has to find it running.
     if (live && !live.terminals.some((t) => t.id === terminal.id)) live.terminals = [...live.terminals, terminal];
-    // In a restart as well: an agent that has no conversation yet has nothing to lose, and no way back that would work better.
+    // In a restart as well, which waits for what this finds.
     if (opts.resume && h.resume.length) {
-      const done = this.freshIfNothingToResume(id, terminal.id).catch(() => {}).finally(() => {
+      const done = this.freshIfNothingToResume(id, terminal.id, keep).catch(() => {}).finally(() => {
         clear();
         if (this.resuming.get(id)?.terminal === terminal.id) this.resuming.delete(id);
       });
@@ -1494,7 +1496,7 @@ export class Workspaces {
         const agent = live.agent;
         if (agent.signedOut || agent.failed) throw new Error(agent.message || (agent.signedOut ? "not signed in" : "the harness ended right away"));
         if (agent.state === "exited" || !this.agentTerminal(id)) {
-          // One that was told to go on and had nothing to go on with is started once more, with its task: that is no failure of the new settings.
+          // One that was told to go on and is known to have had nothing to go on with is started once more, with its task: that is no failure of the new settings. For any other none is started, and it has failed.
           const watch = this.resuming.get(id);
           if (!watch) throw new Error(agent.message || "the harness ended right away");
           await watch.done;
@@ -1634,15 +1636,33 @@ export class Workspaces {
     return this.get(id);
   }
 
-  /** A harness that is told to continue but never had a conversation gives up at once. */
-  private async freshIfNothingToResume(id: string, terminalId: string): Promise<void> {
+  /**
+   * Would a start without its conversation lose one, as far as anybody knows? Only while it tries new settings, which
+   * can be taken back: a harness that won't go on with them has failed then. On the way back `restartBefore` is gone,
+   * and an agent without its conversation is better than none.
+   *
+   * It is asked of the settings from before the restart, since the start on the new ones writes its own `agentStart`.
+   * There is nothing to lose only if no turn of its ended (`fresh`), and nothing else speaks for a conversation:
+   * - a task that was typed got there, and one that was told to go on (`resumed`) and stayed had something to go on with;
+   * - a harness that is only watched from outside never says that a turn ended, so there `fresh` stays and says nothing.
+   * `begun()` is no answer: it is true of any agent that wasn't asked for a sign-in, also of one cut off right after its
+   * start. And one that `owesTask()` isn't resumed at all, but hears its task, so it never gets here.
+   */
+  private mayLoseConversation({ restartBefore }: WorkspaceConfig): boolean {
+    if (!restartBefore) return false;
+    const { harness, agentStart } = restartBefore.settings;
+    return !agentStart?.fresh || !!agentStart.resumed || !!agentStart.task?.typed || harnessOf(harness).status === "generic";
+  }
+
+  /** A harness that is told to continue but never had a conversation gives up at once. `keep`: it may have one, and a restart goes back to that instead. */
+  private async freshIfNothingToResume(id: string, terminalId: string, keep: boolean): Promise<void> {
     const deadline = Date.now() + this.resumeMs;
     while (Date.now() < deadline) {
       await this.app.nextChange(500);
       const terminal = this.live.get(id)?.terminals.find((t) => t.id === terminalId);
       if (!terminal) return;
       if (!terminal.running) {
-        if (this.resuming.get(id)?.terminal !== terminalId) return;
+        if (keep || this.resuming.get(id)?.terminal !== terminalId) return;
         // An orchestrator without a memory needs its goal again, and one that never had a turn its task. But what is known to have been typed isn't typed again: the agent is told that it lost its conversation.
         const { role, prompt, agentStart } = this.config(id);
         const lost = !!agentStart?.task?.typed;
