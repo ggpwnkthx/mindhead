@@ -12,7 +12,7 @@ import { ModelPick, modelName } from "./models.tsx";
 import { Waits } from "./needs.tsx";
 import { attempt, rpc, titleOf, useApp } from "./store.ts";
 import { Act, Button, Choice, Dialog, Notice, Row, Segmented } from "./ui.tsx";
-import { SkillPicker, skillPickId } from "./workspace-skills.tsx";
+import { sameSkillPick, SkillPicker, skillPickId } from "./workspace-skills.tsx";
 import "./restart.css";
 
 /** One that is being made or removed, or that can't be reached, has to get over that first. */
@@ -36,15 +36,12 @@ function usualModel(app: AppState, w: Workspace, harness: string, led: boolean):
 }
 
 const CUT = { value: "now" as const, label: "Now, and cut this turn short" };
-/** Two commits of one skill are two picks. */
-const skillPickCommit = (s: SkillPick) => typeof s === "string" ? s : `${s.id}@${s.commit}`;
-const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 export function RestartDialog({ w, onClose }: { w: Workspace; onClose(): void }) {
   const app = useApp();
   const whyId = useId();
   const { led, list } = harnessesFor(app, w);
   const strangers = w.role ? [] : w.publicSkills ?? [];
-  // A copy from a repository is asked for at the commit that it has, so that nobody gets another content unseen.
+  // Keep the saved commit in the picker so the person can see which copy the agent has.
   const had: SkillPick[] = w.role ? [] : [...(w.skills ?? []).map((id) => { const source = id.includes("/") && w.givenSkills?.find((g) => g.pick === id)?.source; return source ? { id, commit: source.commit } : id; }), ...strangers.map((s) => s.id)];
   const has = had.map(skillPickId);
   const [harness, setHarness] = useState(w.harness);
@@ -62,11 +59,15 @@ export function RestartDialog({ w, onClose }: { w: Workspace; onClose(): void })
   const model = models[harness] ?? (other ? usualModel(app, w, harness, led) : was);
   // A harness without a folder for them would be refused with any.
   const skills = h?.takesSkills ? picked : [];
-  const reskilled = !same(skills.map(skillPickCommit), had.map(skillPickCommit));
+  const reskilled = skills.length !== had.length || skills.some((s) => !had.some((p) => sameSkillPick(s, p)));
+  // The server can keep saved copies when skills are omitted. An explicit list resolves repository picks against the current index.
+  const available = app.skillRepos.flatMap((r) => r.skills).filter((s) => !s.why);
+  const unpickable = reskilled ? skills.flatMap((s) => typeof s === "string" || available.some((p) => sameSkillPick(s, p)) ? [] : [s.id]) : [];
+  const skillWhy = unpickable.length ? `To change skills, pick ${unpickable.join(", ")} at the current commit or drop the saved ${unpickable.length === 1 ? "copy" : "copies"}.` : undefined;
   const changed = other || model !== was || reskilled;
   const fits = canRestart(w);
   const ways = ["another harness", ...(h?.picks && h.switches ? ["another model"] : []), ...(h?.takesSkills && !w.role ? ["other skills"] : [])];
-  const why = !fits ? "It is busy. Try again in a moment." : changed ? undefined : `Nothing has changed yet. Pick ${ways.join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
+  const why = !fits ? "It is busy. Try again in a moment." : changed ? skillWhy : `Nothing has changed yet. Pick ${ways.join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
 
   const prompt = running && atPrompt(w.agent);
   const turn = midTurn(w);
@@ -81,7 +82,7 @@ export function RestartDialog({ w, onClose }: { w: Workspace; onClose(): void })
       ...(other ? { model: model || undefined } : model !== was ? { model } : {}),
       ...(now ? { force: true } : {}),
     };
-    const own = reskilled ? { skills: skills.filter((s) => !strangers.some((x) => x.id === skillPickId(s))), publicSkills: strangers.filter((s) => skills.some((x) => skillPickId(x) === s.id)) } : {};
+    const own = reskilled ? { skills: skills.filter((s) => !strangers.some((x) => x.id === s)), publicSkills: strangers.filter((s) => skills.includes(s.id)) } : {};
     const name = titleOf(w);
     const job = attempt(() => (w.role ? rpc("orchestrator.restart", { projectId: w.projectId, ...settings }) : rpc("workspace.restart", { id: w.id, ...settings, ...own })), (r) => (r.queued ? `${name} restarts after this turn` : r.workspace.state === "running" ? `Restarted ${name}` : `${name} has these settings once it's started`));
     // Lining it up takes no time. The restart itself does, and its page shows how that goes.
@@ -103,7 +104,10 @@ export function RestartDialog({ w, onClose }: { w: Workspace; onClose(): void })
           : <Row label="Model" note={`${h.name} keeps the model that a conversation has.`}>{modelWords(app, w, harness, w.model)}</Row>)}
         {!w.role && (!h?.takesSkills ? has.length > 0 && <Row label="Skills" note={`${h?.name ?? harness} takes no skills, so it goes on without ${has.join(", ")}.`}>None</Row>
           : <Row label="Skills" note={picked.map(skillPickId).join(", ") || "Only those shared with the project"}>
-            <SkillPicker label="Skills" also={had.map((pick) => ({ pick, note: strangers.some((s) => s.id === pick) ? "Public" : "It has it, but it can't be picked any more" }))} picked={picked} onPick={(s) => setPicked((old) => { const id = skillPickId(s); return old.some((x) => skillPickId(x) === id) ? old.filter((x) => skillPickId(x) !== id) : [...old, s]; })} />
+            <SkillPicker label="Skills" also={had.map((pick) => ({ pick, note: strangers.some((s) => s.id === pick) ? "Public" : "It can't be picked any more." }))} picked={picked} onPick={(s) => setPicked((old) => {
+              const without = old.filter((x) => skillPickId(x) !== skillPickId(s));
+              return old.some((x) => sameSkillPick(x, s)) ? without : [...without, s];
+            })} />
           </Row>)}
         {turn && <Row label="When" note={prompt ? <>It waits at a prompt in its terminal{line && <>: <q>{line}</q></>}. The turn can't end before that is answered, so it can only restart now, and the prompt goes with it.</> : undefined}>
           <Segmented<"after" | "now"> follow label="When" value={now ? "now" : "after"} onChange={(v) => setWhen(v)} options={prompt ? [CUT] : [{ value: "after", label: "After this turn" }, CUT]} />
