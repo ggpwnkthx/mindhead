@@ -5,6 +5,7 @@
  */
 
 import { eventId, page, readsSteps, type ActivityReason, type ActivityEvent, type ActivityPage, type ActivityQuery, type ToolCall } from "../shared/activity.ts";
+import { restartWords } from "../shared/history.ts";
 import type { Workspace } from "../shared/types.ts";
 import type { DemoBackend } from "./backend.ts";
 import { WORK } from "./code.ts";
@@ -207,7 +208,8 @@ export class DemoConversations {
     let events = this.pasts.get(id);
     if (!events) this.pasts.set(id, (events = past(w, this.began)));
     const live = w.agent.state === "working" && !partly(w) ? present(w, this.since.get(id) ?? this.began - 20 * SECOND, Date.now()) : [];
-    const all = [...events, ...live, ...(this.said.get(id) ?? []), ...this.inbox(w)];
+    const all = [...events, ...live, ...(this.said.get(id) ?? []), ...this.inbox(w),
+      ...(w.restarts ?? []).map((e): ActivityEvent => ({ at: e.at, id: eventId(e.at, "restart"), kind: "message", by: "mindhead", text: restartWords(e) }))];
     if (w.state === "running") for (const c of checkpoints(w)) {
       // One that was taken while the demo runs has a time of its own.
       const at = c.at > this.began ? c.at : Math.min(this.began, w.agent.since) - (60 - c.n) * SECOND;

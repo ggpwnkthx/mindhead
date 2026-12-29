@@ -11,6 +11,7 @@ import { filterOf } from "../inbox.ts";
 import { newAgent } from "../nav.ts";
 import { archived } from "../organize.ts";
 import { putAway, unarchiveAll } from "../organize.tsx";
+import { RestartNote } from "../restart.tsx";
 import { AGENT_FILTERS, type AgentFilter, pathOf, workspacePath } from "../route.ts";
 import { testLook } from "../status.ts";
 import { ago, attempt, fullTitle, go, plural, rpc, statusOf, summary, titleOf, useApp, useAtLeast, useClock, useNarrow, useSeen, useStored } from "../store.ts";
@@ -41,7 +42,7 @@ export function AgentsTable({ agents, hide = [], stored, picked, onPick, empty }
   const columns: Column<Workspace>[] = [
     { id: "name", label: "Name", cell: (w) => <span className="agent-name"><span>{titleOf(w)}</span>{w.pinnedAt && !w.archivedAt && <PinMark />}</span>, sort: by(titleOf), width: room ? "15%" : "20%", phone: "title" },
     ...(hide.includes("project") ? [] : [{ id: "project", label: "Project", cell: project, sort: by(project), width: room ? "10%" : "12%" }]),
-    { id: "doing", label: "Doing", sort: by(doing), cell: (w) => <span title={doing(w)}>{doing(w)}</span>, phone: "note" },
+    { id: "doing", label: "Doing", sort: by(doing), cell: (w) => w.restartPending ? <div className="agent-doing"><span title={doing(w)}>{doing(w)}</span><RestartNote w={w} /></div> : <span title={doing(w)}>{doing(w)}</span>, phone: "note" },
     ...(extra && !hide.includes("harness") ? [{ id: "harness", label: "Harness", cell: harness, sort: by(harness), width: "100px" }] : []),
     ...(room && !hide.includes("host") ? [{ id: "host", label: "Host", cell: host, sort: by(host), width: "105px" }] : []),
     { id: "changes", label: "Changes", cell: changes, sort: (a, b) => lines(b) - lines(a), width: "90px" },

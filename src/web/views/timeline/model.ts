@@ -87,6 +87,8 @@ export interface Turn {
   ms?: number;
 }
 
+/** The controller tells of a restart in a message, under a name of its own. */
+export const isRestart = (e: ActivityEvent) => e.kind === "message" && e.by === "mindhead" && e.id.endsWith(":restart");
 const isPrompt = (e: ActivityEvent) => e.kind === "person" || (e.kind === "message" && e.by === "agent");
 const isWork = ({ event }: Entry) => event.kind === "agent" || event.kind === "thinking" || event.kind === "tool";
 
@@ -119,7 +121,7 @@ export function groupTurns(events: readonly ActivityEvent[]): Turn[] {
     }
     const prompt = isPrompt(event);
     const trigger = (event.kind === "message" && event.by === "mindhead") || (event.kind === "answer" && event.by === "person")
-      ? event.text : undefined;
+      ? isRestart(event) ? event.text.replace(/^r/, "R") : event.text : undefined;
     const followsWork = (prompt || trigger) && turn && !turn.ended && turn.entries.some(isWork);
     // A second prompt can arrive within one harness turn. Its end marker
     // measures the whole turn, so time each part from its own start.

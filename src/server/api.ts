@@ -48,8 +48,13 @@ export function createApi(app: Controller) {
     "models.catalog": (p: { projectId: string; harness: string }): Promise<ServiceCatalog[]> => app.logins.catalog({ harness: p.harness, projectId: app.project(p.projectId).id, hostId: app.hosts.known(app.project(p.projectId).defaults.host) }),
     "workspace.usage": (p: { id: string }) => ws.usage(p.id),
     "workspace.others": (p: { id: string }) => ws.others(p.id),
-    "workspace.restart": ({ id, ...settings }: { id: string } & Omit<RestartRequest, "by">) => ws.restartWith(id, { ...settings, by: "person" }),
-    "workspace.restart.cancel": (p: { id: string }) => ws.cancelRestart(p.id),
+    /** A person's picks, as for a new agent. */
+    "workspace.restart": ({ id, skills, ...settings }: { id: string; skills?: SkillPick[] } & Omit<RestartRequest, "by" | "skills">) => ws.restartWith(id, { ...settings, skills: skills as string[] | undefined, by: "person" }),
+    "workspace.restart.cancel": (p: { id: string }) => {
+      // Why the last one failed goes with it: that was read.
+      app.store.workspaces.put({ ...ws.config(p.id), restartError: undefined });
+      return ws.cancelRestart(p.id);
+    },
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),
     "workspace.pin": (p: { id: string; pinned?: boolean }) => ws.pin(p.id, p.pinned),
@@ -135,6 +140,11 @@ export function createApi(app: Controller) {
     "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, { agents: p.agents, force: p.force })),
     /** A fresh one in place of one that works on nothing. Refuses by `leadBusy` in shared/lead.ts. */
     "orchestrator.reset": (p: { projectId: string }) => app.orchestrators.reset(p.projectId),
+    "orchestrator.restart": ({ projectId, model, harness, force }: { projectId: string } & Pick<RestartRequest, "model" | "harness" | "force">) => {
+      const lead = app.orchestrators.of(projectId);
+      if (!lead) throw new Error("this project has no orchestrator to restart");
+      return ws.restartWith(lead.id, { model, harness, force, by: "person" });
+    },
     "orchestrator.issues": (p: { projectId: string; numbers: number[]; force?: Force }) => app.orchestrators.issues(p.projectId, p.numbers, yes(p.force)),
     "task.drop": (p: { id: string }) => app.orchestrators.dropAsPerson(p.id),
 

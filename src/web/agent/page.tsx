@@ -10,6 +10,7 @@ import { openTab, useVisit } from "../nav.ts";
 import { type Order, useOrders } from "../orders.ts";
 import { putAway, unarchive } from "../organize.tsx";
 import { branchOf, branchStatus } from "../repo.ts";
+import { RestartBar } from "../restart.tsx";
 import { AGENT_TABS, type AgentTab, projectPath, type Route, saidIn, workspacePath } from "../route.ts";
 import { ConversationSearch, type Left, PassageTab, placeOf, useLeft, whyNot } from "../search.tsx";
 import { PhoneBar } from "../shell/nav.tsx";
@@ -146,6 +147,7 @@ export function AgentPage({ w, route }: { w: Workspace; route: Extract<Route, { 
       {!narrow && <Facts w={w} blocked={blocked.list.length} />}
       <RightNow w={w} waitingForAnswer={needsOf(app, w).some((need) => need.kind === "question")} />
       {running && <TaskSignals w={w} />}
+      <RestartBar w={w} again={() => menu.ask("restart", w)} />
       <AskBar w={w} talking={tab === "conversation"} />
       {!narrow && (
         <div className="agent-tabs">
