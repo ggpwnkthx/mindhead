@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync, writeSync } from "no
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Workspace } from "../../src/shared/types.ts";
+import { crewOf, type Workspace } from "../../src/shared/types.ts";
 import type { Controller as ControllerType } from "../../src/core/controller.ts";
 import { hunkRef } from "../../src/guest/hunks.ts";
 import { parseDiff } from "../../src/web/diff.ts";
@@ -45,6 +45,32 @@ writeFileSync(join(home, "config/harnesses.json"), JSON.stringify([{
   id: "script", name: "Script", bin: "script", prompt: { via: "arg" }, resume: ["--continue"], credentials: [".script/token"], secrets: ["SCRIPT_KEY"], domains: [], signIn: { screen: "Please sign in", how: "Type it." }, memory: ".script/MEMORY.md", skills: ".agents/skills",
   login: { ways: [{ label: "Code", command: ["script", "login"] }], ready: '"secret":"r', renew: { secret: "secret", token: "token", command: ["script", "renew"] }, account: ".script/token#id" },
   install: `cat > $PREFIX/bin/script <<'EOS'\n${AGENT}EOS\nchmod 755 $PREFIX/bin/script`,
+}, {
+  // Record the actual launch arguments, and let the test hold a turn open until it releases it.
+  id: "turns", name: "Turns", bin: "turns", prompt: { via: "arg" }, resume: ["--continue"], status: "codex",
+  modelFlag: "--model", switches: true, secrets: [], domains: [],
+  install: `cat > $PREFIX/bin/turns <<'EOS'
+#!/bin/bash
+[ "$1" = --version ] && { echo turns 1; exit; }
+echo "$*" >> ~/starts
+[ "$1" = --continue ] && shift
+if [ "$1" = --model ]; then
+  [ "$2" = broken ] && exit 1
+  shift 2
+fi
+[ -n "$1" ] && { echo "$1" > ~/prompt; echo saved > progress; }
+idle() { mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"Done"}'; }
+idle
+while IFS= read -r line; do
+  if [ "$line" = hold ]; then
+    while [ ! -e release ]; do echo working; sleep .2; done
+    mv release finished
+  fi
+  echo "heard $line"
+  idle
+done
+EOS
+chmod 755 $PREFIX/bin/turns`,
 }, {
   // Claude Code in name only, to see what it is started with.
   id: "claude", npm: "", bin: "claude", status: "generic", before: "", seed: {},
@@ -135,6 +161,8 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
 
     afterAll(async () => {
       for (const w of app.workspaces.all()) if (w.projectId === projectId) await app.workspaces.remove(w.id, { force: true, by: "person" }).catch(() => {});
+      // Let the activity listener forget removed workspaces before the database closes.
+      await app.nextChange(100);
       app.stop();
     }, 120_000);
 
@@ -799,6 +827,123 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       app.secrets.delete("all", "MINIMAX_API_KEY");
       expect(about()["claude minimax/MiniMax-M4"]).toBeUndefined();
     });
+
+    const inside = async (id: string, command: string) =>
+      (await app.hosts.engine(hostId).exec(["exec", `mindhead-${id}`, "sh", "-c", `cd /workspace && ${command}`])).stdout.trim();
+    const idle = (id: string) => until("agent idle", () => state(id).agent.state === "idle");
+    const starts = (id: string) => inside(id, "cat /home/agent/starts");
+
+    test("restart a task with a new model through the API and then from its orchestrator", async () => {
+      const { harnesses } = crewOf(app.project(projectId));
+      app.orchestrators.update(projectId, { harnesses: ["turns"] });
+      try {
+        const lead = (await app.orchestrators.begin(projectId, "$ mindhead spawn --name painter --harness turns --model red 'Paint the door'")).id;
+        const tasks = () => app.orchestrators.tasks(projectId);
+        await until("orchestrator starts", () => state(lead).state !== "creating", 900_000);
+        expect(state(lead).state).toBe("running");
+        await until("painter gets a workspace", () => tasks().some(t => t.name === "painter" && t.workspaceId)).catch(stuck);
+        const task = () => app.orchestrators.task(projectId, "painter");
+        const id = task().workspaceId!;
+        await until("painter starts", () => state(id).state !== "creating", 900_000);
+        expect(state(id).state).toBe("running");
+        await idle(id);
+        const volumes = async () => (await app.hosts.engine(hostId).inspect(`mindhead-${id}`)).Mounts
+          .filter((m: { Type: string }) => m.Type === "volume").map((m: { Name: string }) => m.Name).sort();
+        const before = await volumes();
+        expect(before).toContain(`mindhead-${id}-code`);
+        expect(before).toContain(`mindhead-${id}-home`);
+        expect(task().attempts).toHaveLength(1);
+        const first = await starts(id);
+        expect(first).toContain("--model red");
+        const result = await createApi(app)["workspace.restart"]({ id, model: "blue" });
+        expect(result.queued).toBe(false);
+        expect(await volumes()).toEqual(before);
+        expect(await starts(id)).toBe(first + "\n--continue --model blue");
+        expect(await inside(id, "cat progress")).toBe("saved");
+        expect(state(id).model).toBe("blue");
+        expect(tasks()).toHaveLength(1);
+        expect(task()).toMatchObject({ workspaceId: id, model: "blue" });
+        expect(task().attempts).toHaveLength(1);
+
+        await idle(id);
+        await app.workspaces.say(lead, "$ mindhead restart painter --model green; mindhead show painter --history; mindhead restart painter --host x 2>&1");
+        const output = async () => (await screen(lead)).replace(/\s+/g, " ");
+        await until("host refusal", async () => (await output()).includes("a workspace can't be moved to another host yet"))
+          .catch(async err => { throw new Error(`${err.message}\n${await screen(lead)}`); });
+        expect(await output()).toMatch(/restarted by the orchestrator: turns, blue, .*?→ turns, green/);
+        expect(await starts(id)).toBe(first + "\n--continue --model blue\n--continue --model green");
+        expect(state(id).model).toBe("green");
+        expect(task().attempts).toHaveLength(1);
+      } finally {
+        app.orchestrators.update(projectId, { harnesses });
+        await app.orchestrators.remove(projectId, { agents: true, force: true });
+      }
+    }, 900_000);
+
+    test("restart on another harness hands over the task and commits without resuming", async () => {
+      // The full subject must come from git log, not from the quoted task.
+      const promptBefore = 'Paint the door\n$ echo blue >> file.txt; git commit -qam "$(tail -1 file.txt) door"';
+      const id = await make("handoff", [], { prompt: promptBefore });
+      await ready(id, 1);
+      await idle(id);
+      const branch = state(id).branch;
+      const head = await inside(id, "git rev-parse HEAD");
+      expect(await inside(id, "git log -1 --format=%s")).toBe("blue door");
+      const { workspace } = await createApi(app)["workspace.restart"]({ id, harness: "turns" });
+      expect(workspace).toMatchObject({ id, branch, harness: "turns", state: "running" });
+      expect(await inside(id, "git branch --show-current")).toBe(branch);
+      expect(await inside(id, "git rev-parse HEAD")).toBe(head);
+      const prompt = await inside(id, "cat /home/agent/prompt");
+      expect(prompt).toContain("This is a handover");
+      expect(prompt).toContain(promptBefore);
+      expect(prompt).toContain("blue door");
+      expect(await starts(id)).toBe(prompt);
+    }, 900_000);
+
+    test("restart during a turn can be cancelled, deferred until idle, or forced", async () => {
+      const api = createApi(app);
+      const id = await make("busy-turn", [], { harness: "turns", model: "red", prompt: "Paint" });
+      const hold = async () => {
+        await idle(id);
+        await app.workspaces.say(id, "hold");
+        await until("working", async () => state(id).agent.state === "working" && (await screen(id)).includes("working"));
+      };
+      await hold();
+      const terminal = app.workspaces.agentTerminal(id);
+      expect((await api["workspace.restart"]({ id, model: "yellow" })).queued).toBe(true);
+      expect(state(id).restartPending?.model).toBe("yellow");
+      await api["workspace.restart.cancel"]({ id });
+      expect(state(id).restartPending).toBeUndefined();
+      await inside(id, "touch release");
+      await idle(id);
+      expect(app.workspaces.agentTerminal(id)).toBe(terminal);
+      expect(state(id).model).toBe("red");
+
+      await hold();
+      expect((await api["workspace.restart"]({ id, model: "blue" })).queued).toBe(true);
+      expect(app.workspaces.agentTerminal(id)).toBe(terminal);
+      expect(state(id).model).toBe("red");
+      await inside(id, "echo queued > release");
+      await until("restarted after turn", () => state(id).restarts?.length === 1);
+      expect(state(id).restartPending).toBeUndefined();
+      expect(await inside(id, "cat finished")).toBe("queued");
+      expect(await starts(id)).toBe("--model red Paint\n--continue --model blue");
+
+      await hold();
+      expect((await api["workspace.restart"]({ id, model: "green", force: true })).queued).toBe(false);
+      expect(state(id).model).toBe("green");
+      expect(await starts(id)).toBe("--model red Paint\n--continue --model blue\n--continue --model green");
+    }, 900_000);
+
+    test("restart rolls back when the new model exits immediately", async () => {
+      const id = await make("rollback", [], { harness: "turns", model: "red", prompt: "Paint" });
+      await idle(id);
+      await expect(createApi(app)["workspace.restart"]({ id, model: "broken" })).rejects.toThrow("back as it was");
+      expect(state(id)).toMatchObject({ state: "running", harness: "turns", model: "red" });
+      expect(await starts(id)).toBe("--model red Paint\n--continue --model broken\n--continue --model red");
+      await app.workspaces.say(id, "hello");
+      await until("old agent answers", async () => (await screen(id)).includes("heard hello"));
+    }, 900_000);
 
     test("a newer version of a harness: idle agents get it at the start, the others stay, and one that can't be installed does no harm", async () => {
       const has = async (id: string, line: string) => until(line, async () => (await screen(id)).includes(line), 40_000);
