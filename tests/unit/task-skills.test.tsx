@@ -213,6 +213,7 @@ test("--skill and --no-skills say where they belong", () => {
   expect(pickedSkills("spawn", ["a, b", "c"], false, true)).toEqual(["a", "b", "c"]);
   expect(pickedSkills("retry", ["owner/repo/name"], false, true)).toEqual(["owner/repo/name"]);
   expect([pickedSkills("retry", undefined, true, true), pickedSkills("retry", undefined, false, true)]).toEqual([[], undefined]);
+  expect([pickedSkills("restart", ["a"], false, true), pickedSkills("restart", undefined, true, true)]).toEqual([["a"], []]);
   expect(() => pickedSkills("spawn", ["a"], false, false)).toThrow("--skill is for a project's orchestrator");
   expect(() => pickedSkills("send", ["a"], false, true)).toThrow("fixed once its agent starts");
   expect(() => pickedSkills("spawn", undefined, true, true)).toThrow("is for mindhead retry");

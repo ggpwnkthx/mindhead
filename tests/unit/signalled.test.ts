@@ -154,7 +154,7 @@ test("an agent that stopped or is stuck in its terminal is told of as that, and 
 test("after a turn that failed the orchestrator is told to send without --force, and at a prompt with it", async () => {
   view = { ...view, agent: { state: "waiting", since: Date.now() - MINUTE, message: "Rate limit reached", failed: true } };
   await tick();
-  expect(told()).toEqual([`api's last turn failed. Its last words:\n${quote("Rate limit reached", 1500)}\n"mindhead send api \"...\"" tells it to go on. Or "mindhead retry api" with another --harness or --model starts it over, without its work.`]);
+  expect(told()).toEqual([`api's last turn failed. Its last words:\n${quote("Rate limit reached", 1500)}\n"mindhead send api \"...\"" tells it to go on. Or "mindhead restart api" with another --harness or --model goes on with its work on that.`]);
   expect(task().history!.at(-1)).toMatchObject({ what: "stopped", detail: { how: "failed", text: "Rate limit reached" } });
   app.store.messages.deleteWhere(() => true);
   view = { ...view, agent: { state: "waiting", since: Date.now() - 30_000, message: "Allow this?" } };

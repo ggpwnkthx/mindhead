@@ -17,6 +17,7 @@ import type { SkillHit } from "../shared/skills.ts";
 import type { HeldSshKey } from "../shared/ssh-keys.ts";
 import type { ModelHits } from "../shared/types.ts";
 import { dataFrom } from "../shared/quote.ts";
+import { restartLine } from "../shared/restarted.ts";
 import { sentLine } from "../shared/sent.ts";
 import { nameList } from "../shared/waiting.ts";
 import { guide, SOCKET } from "./supervisor.ts";
@@ -98,6 +99,11 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
   mindhead take <name>                     only bring its commits here, as refs/remotes/mindhead/<name>
   mindhead retry <name> [--harness] [--model] [--host]   throw its work away and start it over
       --skill <name>,<name> | --no-skills  with other skills or none; otherwise it keeps those it had
+  mindhead restart <name> [--harness] [--model] [--force]   restart its agent with other settings; keeps its
+                                           work and conversation, though another harness gets a handover
+                                           instead of the conversation. After its turn, or with --force at once
+      --skill <name>,<name> | --no-skills  with other skills or none; otherwise it keeps those it has
+      --cancel                             take back a restart that hasn't begun
   mindhead rm <name> ["<why>"]             drop the task
   mindhead inbox                           open questions of your agents
   mindhead answer <name> "<text>"          answer one
@@ -208,7 +214,7 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
     allowPositionals: true,
     options: {
       harness: { type: "string" }, name: { type: "string" }, from: { type: "string" }, model: { type: "string" },
-      after: { type: "string", multiple: true }, because: { type: "string", multiple: true }, why: { type: "string" }, skill: { type: "string", multiple: true }, "no-skills": { type: "boolean" }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, force: { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, history: { type: "boolean" }, problems: { type: "boolean" },
+      after: { type: "string", multiple: true }, because: { type: "string", multiple: true }, why: { type: "string" }, skill: { type: "string", multiple: true }, "no-skills": { type: "boolean" }, expect: { type: "string" }, host: { type: "string" }, branch: { type: "string" }, "no-merge": { type: "boolean" }, force: { type: "boolean" }, anyway: { type: "boolean" }, now: { type: "boolean" }, wide: { type: "boolean" }, history: { type: "boolean" }, problems: { type: "boolean" }, cancel: { type: "boolean" },
       wait: { type: "boolean" }, lines: { type: "string" }, title: { type: "string" }, body: { type: "string" }, help: { type: "boolean", short: "h" },
     },
   });
@@ -297,6 +303,14 @@ async function dispatch(command: string | undefined, args: string[]): Promise<st
       const again = await ask("retry", { name: need("a name"), harness: values.harness, model: values.model, host: values.host, skills });
       return [again.later ? `Its last workspace ${REMOVING} The task starts over by itself after that.` : `It ${again.stands}.`, gets(again.skills), again.note].filter(Boolean).join("\n");
     }
+    case "restart": {
+      const name = need("a name");
+      const { harness, model, host, force } = values;
+      if (!values.cancel) return restartLine(await ask("restart", { name, harness, model, host, force, skills }));
+      if (skills || [harness, model, host, force].some((v) => v !== undefined)) throw new Error("--cancel only takes a restart back, so it goes without other options");
+      await ask("restart", { name, cancel: true });
+      return `The restart of ${name} is taken back. It goes on with what it has.`;
+    }
     case "skill": {
       if (!leading) throw new Error("mindhead skill is for a project's orchestrator");
       if (first === "find") {
@@ -362,7 +376,7 @@ export function pickedSkills(command: string, given: string[] | undefined, none:
   if (!given && !none) return undefined;
   const option = given ? "--skill" : "--no-skills";
   if (!lead) throw new Error(`${option} is for a project's orchestrator: only it gives skills to the agents it starts`);
-  if (command !== "retry" && (command !== "spawn" || none)) throw new Error(command === "spawn" ? "--no-skills is for mindhead retry; a new task has none unless you name some" : `${option} goes with ${none ? "mindhead retry" : "mindhead spawn or mindhead retry"}: a task's skills are fixed once its agent starts`);
+  if (command !== "retry" && command !== "restart" && (command !== "spawn" || none)) throw new Error(command === "spawn" ? "--no-skills is for mindhead retry and mindhead restart; a new task has none unless you name some" : `${option} goes with ${none ? "" : "mindhead spawn, "}mindhead retry or mindhead restart: except by those two, a task's skills are fixed once its agent starts`);
   if (given && none) throw new Error("use either --skill or --no-skills");
   if (none) return [];
   const list = names(given);
