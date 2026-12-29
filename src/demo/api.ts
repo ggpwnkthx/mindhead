@@ -470,6 +470,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       });
       return begin({ projectId: p.projectId, hostId: lead.hostId });
     },
+    "orchestrator.restart": () => { throw new Error("Restart is unavailable in the demo"); },
     "orchestrator.issues": (p) => {
       const wanted = [...new Set(p.numbers)];
       if (!wanted.length) throw new Error("say which issues, by their numbers");

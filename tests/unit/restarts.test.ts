@@ -4,12 +4,14 @@ import { harness } from "../../src/core/harnesses.ts";
 import { handover } from "../../src/core/restarts.ts";
 import { createApi } from "../../src/server/api.ts";
 import { historyLines } from "../../src/shared/history.ts";
+import type { PersonalSkill } from "../../src/shared/skills.ts";
 import type { ProjectConfig, Task, WorkspaceConfig } from "../../src/shared/types.ts";
 
 const project: ProjectConfig = { id: "project", name: "shop", source: "/nowhere", defaultBranch: "main", defaults: { host: "local", harness: "claude", nested: false, egress: { mode: "open", allow: [] }, limits: { pids: 100 } }, publish: "ask" };
 const id = "wagent";
 const config: WorkspaceConfig = { id, name: "shop", projectId: project.id, hostId: "local", harness: "claude", branch: "mindhead/shop", base: "0".repeat(40), nested: false, egress: project.defaults.egress, limits: project.defaults.limits, image: "", createdAt: 1, launchedAt: 2, prompt: "Open a shop" };
 const task: Task = { id: "tshop", name: "shop", projectId: project.id, workspaceId: id, brief: "Build the counter", state: "running", after: [], harness: "claude", at: 1, startedAt: 2, attempts: [{ at: 2, workspaceId: id, harness: "claude" }] };
+const repoCopy = { pick: "team/tools/notes", id: "notes", rev: "repo-notes", files: { "SKILL.md": "ZmlsZQ==" }, exec: [], source: { repository: "team/tools", commit: "a".repeat(40), path: "notes" } } satisfies PersonalSkill;
 let app: Controller;
 let live: any;
 let calls: string[];
@@ -72,12 +74,48 @@ test("a new model resumes the conversation, unless the harness keeps the model",
 
 test("new skills arrive before the agent resumes, and an empty list removes them", async () => {
   app.store.skills.put({ id: "forms", projects: [], at: 1, rev: "a", description: "", files: {}, exec: [] });
-  await ws().restartWith(id, { by: "person", skills: ["forms"] });
+  app.skillRepos.pick = async (name, commit) => {
+    expect([name, commit]).toEqual([repoCopy.pick, undefined]);
+    return repoCopy;
+  };
+  await api["workspace.restart"]({ id, skills: ["forms", repoCopy.pick] });
   expect(calls.indexOf("skill.put")).toBeGreaterThan(-1);
   expect(calls.indexOf("skill.put")).toBeLessThan(calls.indexOf("term.open"));
   expect(launches[0]!.argv).toContain("--continue");
-  await ws().restartWith(id, { by: "person", skills: [] });
+  expect(stored().skills).toEqual(["forms", repoCopy.pick]);
+  expect(stored().skillCopies).toMatchObject([{ pick: "forms", rev: "a" }, repoCopy]);
+  expect(stored().publicSkills).toBeUndefined();
+  await api["workspace.restart"]({ id, model: "opus" });
+  expect(stored().skillCopies).toMatchObject([{ pick: "forms", rev: "a" }, repoCopy]);
+  await api["workspace.restart"]({ id, skills: [] });
   expect(stored().skills).toEqual([]);
+  expect(stored().skillCopies).toEqual([]);
+});
+
+test("a queued person restart keeps a pinned repository copy across a controller restart", async () => {
+  const pick = { id: repoCopy.pick, commit: repoCopy.source.commit };
+  app.skillRepos.pick = async (id, commit) => {
+    expect({ id, commit }).toEqual(pick);
+    return repoCopy;
+  };
+  live.agent.state = "working";
+  const { workspace, queued } = await api["workspace.restart"]({ id, model: "opus", skills: [pick] });
+  expect(queued).toBe(true);
+  expect(stored().skillCopies).toBeUndefined();
+  expect(workspace.restartPending?.skills).toEqual([repoCopy.pick]);
+  expect(workspace.restartPending).not.toHaveProperty("skillCopies");
+  expect(launches).toHaveLength(0);
+  app.store.close();
+  connect();
+  app.skillRepos.pick = async () => { throw new Error("repository taken away"); };
+  raw().update(id, { agent: live.agent });
+  await Bun.sleep(10);
+  expect(stored().restartPending).toBeUndefined();
+  expect(stored().restartError).toBeUndefined();
+  expect(stored().model).toBe("opus");
+  expect(stored().skillCopies).toEqual([repoCopy]);
+  expect(calls.indexOf("skill.put")).toBeGreaterThan(-1);
+  expect(calls.indexOf("skill.put")).toBeLessThan(calls.indexOf("term.open"));
 });
 
 test("a new harness hears the handover on the same attempt and branch", async () => {
@@ -132,19 +170,27 @@ test("at a prompt it takes force, which also interrupts a turn", async () => {
   expect(app.messenger.waiting()[id]).toBe(2);
 });
 
-test("a model turned away at once gives the conversation back to the old one", async () => {
-  await expect(api["workspace.restart"]({ id, model: "bad" })).rejects.toThrow(/model refused.*back as it was/);
+test("a model turned away at once gives the conversation and the picked skills back to the old one", async () => {
+  app.store.workspaces.put({ ...stored(), skills: [repoCopy.pick], skillCopies: [repoCopy] });
+  await expect(api["workspace.restart"]({ id, model: "bad", skills: [] })).rejects.toThrow(/model refused.*back as it was/);
   expect(stored().model).toBeUndefined();
+  expect(stored().skillCopies).toEqual([repoCopy]);
   expect(launches[1]!.argv).toContain("--continue");
   expect(stored().restarts).toBeUndefined();
 });
 
-test("a stopped workspace tries the change when it starts", async () => {
+test("a stopped workspace tries the harness and person skill copy when it starts", async () => {
   await ws().stop(id);
-  await api["workspace.restart"]({ id, harness: "codex" });
+  app.skillRepos.pick = async () => repoCopy;
+  await api["workspace.restart"]({ id, harness: "codex", skills: [repoCopy.pick] });
   expect(launches).toHaveLength(0);
+  expect(stored().skillCopies).toEqual([repoCopy]);
+  app.skillRepos.pick = async () => { throw new Error("repository taken away"); };
   await ws().start(id);
   expect(launches[0]!.prompt).toContain("handover");
+  expect(stored().skillCopies).toEqual([repoCopy]);
+  expect(calls.indexOf("skill.put")).toBeGreaterThan(-1);
+  expect(calls.indexOf("skill.put")).toBeLessThan(calls.indexOf("term.open"));
 });
 
 test("news waits while the orchestrator resumes. Its agents and count of starts stay put", async () => {
@@ -241,6 +287,11 @@ test("a public skill needs approval, stays when only library skills change and c
   app.store.projects.put({ ...project, orchestrator: { publicSkills: "allow", assessSkills: false } });
   await api["workspace.restart"]({ id, publicSkills: [skill] });
   expect(calls).toContain("skill.put");
+  app.store.skills.put({ id: "forms", projects: [], at: 1, rev: "a", description: "", files: {}, exec: [] });
+  await ws().restartWith(id, { by: "orchestrator", skills: ["forms"], publicSkills: [skill] });
+  expect(stored().skills).toEqual(["forms"]);
+  expect(stored().skillCopies).toBeUndefined();
+  expect(stored().publicSkills).toEqual([skill]);
   await api["workspace.restart"]({ id, skills: [] });
   expect(stored().publicSkills).toEqual([skill]);
   await api["workspace.restart"]({ id, publicSkills: [] });

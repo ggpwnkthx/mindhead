@@ -17,7 +17,7 @@ import { beforeRestart, settings, readHandover } from "./restarts.ts";
 import type { RestartEvent, RestartRequest } from "../shared/types.ts";
 import { type Back, inTurn, whyNotArchived } from "../shared/organizing.ts";
 import type { Vitals } from "../shared/signals.ts";
-import type { SkillPick } from "../shared/skills.ts";
+import type { PersonalSkill, SkillPick } from "../shared/skills.ts";
 import type { AuditReport, Blocked, ContainerUsage, EgressPolicy, EngineAnswer, SentHow, Harness, InboxItem, ProjectConfig, PublicSkill, Removal, RemovedWorkspace, Said, Step, TerminalInfo, Workspace, WorkspaceConfig } from "../shared/types.ts";
 import { TEST_COMMAND_LIMIT, TEST_HISTORY, testCommand, testRunSummary, testSummaryFrom, type TestList, type TestRun, type TestRunSummary } from "../shared/tests.ts";
 import { isBlank } from "../shared/plain.ts";
@@ -183,9 +183,14 @@ export class Workspaces {
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report" && i.kind !== "skill");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
-    const { skillCopies, restartBefore: _before, ...shown } = config;
+    const { skillCopies, restartBefore: _before, restartPending: pending, ...shown } = config;
+    let restartPending: Workspace["restartPending"];
+    if (pending) {
+      const { skillCopies: _copies, ...request } = pending;
+      restartPending = request;
+    }
     const givenSkills = skillCopies?.map(({ id, pick, rev, source }) => ({ id, pick, rev, source }));
-    return { ...shown, ...live, givenSkills, skillsFixed: this.app.skills.fixed(config) || undefined, skillsMissing: config.skills?.length || config.publicSkills?.length ? this.app.skills.undelivered(config.id) : undefined, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state }, sshKeysWhy: this.app.sshKeys.why(config, live.state, _link?.hello) };
+    return { ...shown, ...live, restartPending, givenSkills, skillsFixed: this.app.skills.fixed(config) || undefined, skillsMissing: config.skills?.length || config.publicSkills?.length ? this.app.skills.undelivered(config.id) : undefined, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state }, sshKeysWhy: this.app.sshKeys.why(config, live.state, _link?.hello) };
   }
 
   get(id: string): Workspace {
@@ -257,6 +262,12 @@ export class Workspaces {
 
   createAsPerson({ skills, ...p }: Omit<CreateParams, "skills" | "parentId" | "role"> & { skills?: SkillPick[] }): Promise<Workspace> {
     return this.create({ ...p, parentId: undefined, role: undefined }, skills);
+  }
+
+  /** Keep the picked files now, even if the agent will use them later. */
+  async restartAsPerson({ id, skills, ...settings }: { id: string; skills?: SkillPick[] } & Omit<RestartRequest, "by" | "skills">) {
+    const copies = skills === undefined ? undefined : await this.app.skills.atStart(skills, settings.harness ?? this.config(id).harness);
+    return this.restartWith(id, { ...settings, by: "person", skills: copies?.map((s) => s.pick) }, copies);
   }
 
   /** Decides everything and stores it; the building goes on in the background. */
@@ -1275,7 +1286,7 @@ export class Workspaces {
     const live = this.live.get(id);
     const pending = this.app.store.workspaces.get(id)?.restartPending;
     if (!pending || !live || live.rising || live.state !== "running" || inTurn(live.agent) || this.isRestarting(id)) return;
-    void this.restartWith(id, pending).catch(err => {
+    void this.restartWith(id, pending, pending.skillCopies).catch(err => {
       const w = this.app.store.workspaces.get(id);
       if (!w) return;
       const restartError = err instanceof Error ? err.message : String(err);
@@ -1291,7 +1302,7 @@ export class Workspaces {
     if (!model && !usualModel && !oneAtATime(before.harness)) throw new Error(`${name} keeps the model that a conversation has. Name another one`);
   }
 
-  async restartWith(id: string, request: RestartRequest): Promise<{ workspace: Workspace; queued: boolean }> {
+  async restartWith(id: string, request: RestartRequest, skillCopies?: PersonalSkill[]): Promise<{ workspace: Workspace; queued: boolean }> {
     const w = this.config(id);
     const live = this.live.get(id)!;
     if (this.isRestarting(id) || live.going || this.relaunching.has(id) || this.launching.has(id) || live.rising || !["running", "stopped", "error"].includes(live.state))
@@ -1305,7 +1316,7 @@ export class Workspaces {
     if (change && harness === "shell") throw new Error("A shell can't take a handover. Pick an agent");
     const model = change || request.model !== undefined ? this.app.logins.wanted({ ...w, harness, model: request.model }) : w.model;
     if (!change && model !== w.model) this.checkSwitch(w, model);
-    if (skills !== undefined) {
+    if (skills !== undefined && skillCopies === undefined) {
       if (!Array.isArray(skills)) throw new Error("Name the skills as a list");
       this.app.skills.wanted(skills, harness);
     }
@@ -1317,14 +1328,15 @@ export class Workspaces {
       if (kept.length !== publicSkills.length) throw new Error("Mindhead hasn't kept all those public skills");
       publicSkills = kept;
       const given = this.app.publicSkills.beside(w.projectId, skills ?? w.skills, publicSkills, harness);
-      if ((given?.length ?? 0) !== publicSkills.length) throw new Error("A library skill already has that public skill's folder");
+      if ((given?.length ?? 0) !== publicSkills.length || skillCopies?.some((copy) => kept.some((skill) => skill.name === copy.id)))
+        throw new Error("A library skill already has that public skill's folder");
     }
     if (!h.skills && ((skills ?? w.skills)?.length || (publicSkills ?? w.publicSkills)?.length)) throw new Error(`${h.name} has no skills folder`);
     const running = live.state === "running";
     if (running && !force && atPrompt(live.agent)) throw new Error(`${w.name} waits at a prompt in its terminal. Answer it first or restart with --force`);
     const cut = running && inTurn(live.agent);
     if (cut && !force) {
-      const restartPending = { by, at: Date.now(), skills, publicSkills, harness: request.harness, model: request.model };
+      const restartPending = { by, at: Date.now(), skills, skillCopies, publicSkills, harness: request.harness, model: request.model };
       this.app.store.workspaces.put({ ...w, restartPending, restartError: undefined });
       this.app.changed();
       return { workspace: this.get(id), queued: true };
@@ -1333,7 +1345,7 @@ export class Workspaces {
     const rebuild = change || (skills === undefined && publicSkills === undefined && request.model === undefined);
     const next = this.app.store.workspaces.put({
       ...w, restarting: running && rebuild || undefined, harness, model, switched: !change && (w.switched || model !== w.model),
-      skills: skills ?? w.skills, skillCopies: skills === undefined ? w.skillCopies : undefined,
+      skills: skills ?? w.skills, skillCopies: skills === undefined ? w.skillCopies : skillCopies,
       publicSkills: publicSkills ?? w.publicSkills,
       ...(change ? { agentStart: undefined, settled: undefined, version: undefined } : {}),
       restartPending: undefined, restartError: undefined, restartBefore: { settings: old, by },
