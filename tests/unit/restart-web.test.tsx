@@ -116,6 +116,67 @@ test("skills go as for a new agent: the library's by name, a repository's with t
   expect(calls).toEqual([["workspace.restart", { id: "w_search_claude", skills: ["release-notes", { id: repo.id, commit: repo.commit }, "stripe-testing"], publicSkills: [] }]]);
 });
 
+const oldCommit = "a".repeat(40);
+const olderCopy = (why?: string) => {
+  const current = demo.state().skillRepos.flatMap((r) => r.skills).find((s) => !s.why)!;
+  if (why) current.why = why;
+  Object.assign(w("w_search_claude"), {
+    skills: [current.id],
+    givenSkills: [{ id: current.name, pick: current.id, rev: "old", source: { repository: current.repository, commit: oldCommit, path: current.path } }],
+  });
+  return { current, saved: `${current.id} at ${oldCommit.slice(0, 10)}` };
+};
+
+test("the saved commit is checked and can be dropped even when the current commit is disabled", async () => {
+  const { current, saved } = olderCopy("The repository skill can't be picked.");
+  await open("w_search_claude");
+  await page.click(page.button("Skills (1)"));
+  const old = page.button(saved);
+  const next = page.button(current.id);
+  expect(old.getAttribute("aria-checked")).toBe("true");
+  expect(old.textContent).toContain(`The agent's saved copy. The repository has a newer copy at ${current.commit.slice(0, 10)}.`);
+  expect(next.getAttribute("aria-checked")).toBe("false");
+  expect(next.disabled).toBe(true);
+  expect(next.textContent).toContain(current.why!);
+  await page.click(old);
+  expect(page.button(saved).getAttribute("aria-checked")).toBe("false");
+  await page.press("Escape");
+  await page.click(main());
+  expect(calls).toEqual([["workspace.restart", { id: "w_search_claude", skills: [], publicSkills: [] }]]);
+});
+
+test("adding another skill requires replacing or dropping an older copy before sending the list", async () => {
+  const { current, saved } = olderCopy();
+  await open("w_search_claude");
+  await pick("Skills", "stripe-testing");
+  await page.press("Escape");
+  expect(main().getAttribute("aria-disabled")).toBe("true");
+  expect(page.get(`#${main().getAttribute("aria-describedby")}`).textContent).toBe(`To change skills, pick ${current.id} at the current commit or drop the saved copy.`);
+  await page.click(main());
+  expect([calls, closed]).toEqual([[], 0]);
+
+  await pick("Skills", current.id);
+  expect(page.button(saved).getAttribute("aria-checked")).toBe("false");
+  expect(page.button(current.id).getAttribute("aria-checked")).toBe("true");
+  await page.press("Escape");
+  await page.click(main());
+  expect(calls).toEqual([["workspace.restart", { id: "w_search_claude", skills: ["stripe-testing", { id: current.id, commit: current.commit }], publicSkills: [] }]]);
+});
+
+test("a model or harness change alone leaves the old repository copy out of the request", async () => {
+  olderCopy();
+  await open("w_search_claude");
+  await pick("Model", "Opus");
+  await page.click(main());
+  expect(calls).toEqual([["workspace.restart", { id: "w_search_claude", model: "opus" }]]);
+  expect(w("w_search_claude").givenSkills?.[0]?.source?.commit).toBe(oldCommit);
+
+  await open("w_search_claude");
+  await pick("Harness", "Codex");
+  await page.click(main());
+  expect(calls.at(-1)).toEqual(["workspace.restart", { id: "w_search_claude", harness: "codex", model: undefined }]);
+});
+
 test("a harness that takes no skills goes on without them, and says which", async () => {
   demo.state().harnesses.find((h) => h.id === "opencode")!.takesSkills = false;
   await open("w_checkout");
