@@ -62,6 +62,9 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
                        orchestrator picks, or else the cheapest it may use; or always the one you name
   mindhead orchestrate --pause | --resume
   mindhead orchestrate --issue 12,15 [--project p] [--force]   have it address open issues, up to 10 at once
+  mindhead orchestrate --restart [--model m] [--harness h] [--project p] [--force]
+                       go on with the same tasks, branch, work and count of starts. Its conversation goes on
+                       in the same harness. Another harness starts with a handover. See restart below
   mindhead orchestrate --reset [--project p]   a fresh one in its place, once it isn't working on anything; its work
                        is saved, its tasks and conversation go
   mindhead tasks [--project p] [--now]      what it has planned, and where that stands; --now as below.
@@ -165,7 +168,15 @@ const HELP = `mindhead ${VERSION}: coding agents in containers, here and on any 
   mindhead skill rm <name>
   mindhead harness                          what there is, in which version, and what each is good for
   mindhead harness update [id]              look for newer versions now, and not only at the next start
-  mindhead restart <workspace> [--force]    start it over in the newest version of its harness; the conversation goes on
+  mindhead restart <workspace> [--model m] [--harness h] [--skill a,b | --no-skills] [--force]
+                       go on in the same workspace, with its branch and work. With no settings, use the newest
+                       version of its harness. The conversation goes on in the same harness. Another harness
+                       starts a new conversation with a handover
+                       --skill takes library names or owner/repo/name. --no-skills clears the skills picked for it
+                       waits for the current turn to finish. --force cuts it short and allows other processes
+                       in the container to end if the container needs to be rebuilt
+  mindhead restart <workspace> --cancel    take back a restart that's waiting for its turn to finish
+                       retry starts a task's work over. orchestrate --reset starts a fresh orchestrator
   mindhead prune [host]                     remove outdated images, and what older versions left
 `;
 
@@ -180,6 +191,7 @@ const { values: flags, positionals } = (() => {
         port: { type: "string" }, listen: { type: "string" }, name: { type: "string" }, identity: { type: "string" }, engine: { type: "string" },
         host: { type: "string" }, harness: { type: "string" }, project: { type: "string" }, model: { type: "string" }, base: { type: "string" },
         skill: { type: "string", multiple: true },
+        "no-skills": { type: "boolean" }, cancel: { type: "boolean" }, restart: { type: "boolean" },
         containers: { type: "string" }, vms: { type: "string" }, network: { type: "string" }, allow: { type: "string" }, issue: { type: "string" }, setup: { type: "string" }, "test-command": { type: "string" },
         image: { type: "string" }, memory: { type: "string" }, cpus: { type: "string" }, publish: { type: "string" }, shell: { type: "boolean" },
         lines: { type: "string" }, into: { type: "string" }, all: { type: "boolean" }, title: { type: "string" }, body: { type: "string" },
@@ -244,10 +256,13 @@ const deliveryLine = (how: SentHow): string => how === "later" && flags.force ? 
 
 const state = () => call("state") as Promise<AppState>;
 
+function findWorkspace(workspaces: Workspace[], key: string): Workspace | undefined {
+  return workspaces.find((w) => w.name === key || w.id === key) ?? only(workspaces.filter((w) => w.name.startsWith(key)));
+}
+
 async function workspace(key: string | undefined): Promise<Workspace> {
   if (!key) throw new Error("which workspace?");
-  const { workspaces } = await state();
-  const found = workspaces.find((w) => w.name === key || w.id === key) ?? only(workspaces.filter((w) => w.name.startsWith(key)));
+  const found = findWorkspace((await state()).workspaces, key);
   if (!found) throw new Error(`there is no workspace "${key}"; see mindhead ls`);
   return found;
 }
@@ -327,6 +342,8 @@ async function main(): Promise<void> {
   const [command, ...args] = positionals;
   if (flags.version) return console.log(VERSION);
   if (flags.help || command === "help") return console.log(HELP);
+  if (flags.restart && command !== "orchestrate") throw new Error("--restart goes with mindhead orchestrate");
+  if ((flags.cancel || flags["no-skills"]) && command !== "restart") throw new Error(`${flags.cancel ? "--cancel" : "--no-skills"} goes with mindhead restart`);
 
   switch (command) {
     case undefined: {
@@ -536,13 +553,7 @@ async function main(): Promise<void> {
       return;
     }
     case "start": return void (await call("workspace.start", { id: (await workspace(args[0])).id }));
-    case "restart": {
-      const w = await workspace(args[0]);
-      const others = w.state === "running" && !flags.force ? await call("workspace.others", { id: w.id }) : [];
-      if (others.length) throw new Error(`this would end with it: ${others.join(", ")}. If that's fine, add --force`);
-      await call("workspace.renew", { id: w.id });
-      return settled(w.id);
-    }
+    case "restart": return restart(args);
     case "stop": return void (await call("workspace.stop", { id: (await workspace(args[0])).id }));
     case "pin":
     case "unpin": {
@@ -759,9 +770,76 @@ function assessing(value: string): Partial<Crew> {
   return { assessSkills: true, assessor: { harness: harness!, model: model.join("/") || undefined } };
 }
 
+const restartSettings = () => ({ harness: flags.harness, model: flags.model === "default" ? "" : flags.model, force: flags.force });
+
+const cannotMove = "a workspace can't be moved to another host yet";
+
+async function checkRestart(w: Workspace, onlySettings: boolean): Promise<void> {
+  if (w.archivedAt) throw new Error(`${w.name} is archived; bring it back first`);
+  const handover = flags.harness !== undefined && flags.harness !== w.harness;
+  if ((handover || !onlySettings) && w.state === "running" && !flags.force) {
+    const others = await call("workspace.others", { id: w.id });
+    if (others.length) throw new Error(`this would end with it: ${others.join(", ")}. If that's fine, add --force`);
+  }
+  if (handover) {
+    console.log("The workspace, branch and work stay. The conversation doesn't carry over to another harness. The new one starts with a handover.");
+  }
+}
+
+async function restarted({ workspace: w, queued }: ApiResult<"workspace.restart">, newest: boolean): Promise<void> {
+  if (queued) {
+    console.log(`${w.name} restarts after this turn. Take it back with: mindhead restart ${w.name} --cancel`);
+  } else if (w.state === "stopped" || w.state === "error") {
+    if (newest) {
+      await call("workspace.start", { id: w.id });
+      console.log(`Restarted ${w.name}. Look with: mindhead attach ${w.name}`);
+    } else {
+      console.log(`${w.name} will use these settings the next time it starts. Start it with: mindhead start ${w.name}`);
+    }
+  } else {
+    console.log(`Restarted ${w.name}. Look with: mindhead attach ${w.name}`);
+  }
+}
+
+async function restart([key, ...extra]: string[]): Promise<void> {
+  if (!key) throw new Error("which workspace?");
+  if (extra.length) throw new Error("mindhead restart takes one workspace");
+  if (flags.host !== undefined) {
+    const s = await state().catch(() => undefined);
+    const w = s && findWorkspace(s.workspaces, key);
+    const plain = w && !w.skillsFixed && s?.tasks?.every((t) => t.workspaceId !== w.id && !t.leaving?.includes(w.id));
+    throw new Error(w?.role || plain ? cannotMove : `${cannotMove}; "mindhead retry --host" starts it over there`);
+  }
+  const w = await workspace(key);
+  const settings = restartSettings();
+  if (flags.cancel) {
+    if (settings.harness !== undefined || settings.model !== undefined || flags.skill || flags["no-skills"] || flags.force)
+      throw new Error("--cancel takes no settings or --force");
+    await call("workspace.restart.cancel", { id: w.id });
+    return console.log(`Canceled the restart of ${w.name}.`);
+  }
+  if (flags.skill && flags["no-skills"]) throw new Error("use either --skill or --no-skills");
+  const picked = flags.skill?.flatMap((value) => value.split(",")).map((name) => name.trim()).filter(Boolean);
+  if (picked && !picked.length) throw new Error("--skill needs the name of a skill; see mindhead skill ls");
+  const skills = flags["no-skills"] ? [] : picked;
+  const newest = settings.model === undefined && settings.harness === undefined && skills === undefined;
+  await checkRestart(w, settings.model !== undefined || skills !== undefined);
+  return restarted(await call("workspace.restart", { id: w.id, ...settings, skills, publicSkills: skills === undefined ? undefined : [] }), newest);
+}
+
 async function orchestrate(goal: string): Promise<void> {
   const s = await state();
   const p = await project(s);
+  const lead = s.workspaces.find((w) => w.projectId === p.id && w.role === "orchestrator");
+  if (flags.restart) {
+    if (flags.reset || flags.pause || flags.resume || flags.issue !== undefined)
+      throw new Error("--restart doesn't go with --reset, --pause, --resume or --issue");
+    if (goal) throw new Error("--restart takes no goal; give it one in a command of its own");
+    if (flags.host !== undefined) throw new Error(cannotMove);
+    const settings = restartSettings();
+    if (lead) await checkRestart(lead, settings.model !== undefined);
+    return restarted(await call("orchestrator.restart", { projectId: p.id, ...settings }), settings.model === undefined && settings.harness === undefined);
+  }
   if (flags.pause || flags.resume) return void (await call("orchestrator.pause", { projectId: p.id, paused: !!flags.pause }));
   const list = (value: string) => value.split(",").map((x) => x.trim()).filter(Boolean);
   // Only the harnesses that are named change; "all" takes every limit off.
@@ -778,7 +856,6 @@ async function orchestrate(goal: string): Promise<void> {
     ...(flags["public-skills"] ? { publicSkills: flags["public-skills"] as Crew["publicSkills"] } : {}),
     ...(flags["assess-skills"] ? assessing(flags["assess-skills"]) : {}),
   };
-  const lead = s.workspaces.find((w) => w.projectId === p.id && w.role);
   const there = !!lead;
   if (flags.reset || flags.issue !== undefined) {
     const flag = flags.reset ? "--reset" : "--issue";

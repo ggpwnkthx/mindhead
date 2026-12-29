@@ -135,6 +135,11 @@ export function createApi(app: Controller) {
     "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, { agents: p.agents, force: p.force })),
     /** A fresh one in place of one that works on nothing. Refuses by `leadBusy` in shared/lead.ts. */
     "orchestrator.reset": (p: { projectId: string }) => app.orchestrators.reset(p.projectId),
+    "orchestrator.restart": async ({ projectId, model, harness, force }: { projectId: string; model?: string; harness?: string; force?: boolean }) => {
+      const lead = app.orchestrators.of(app.project(projectId).id);
+      if (!lead) throw new Error("this project has no orchestrator to restart");
+      return ws.restartWith(lead.id, { model, harness, force, by: "person" });
+    },
     "orchestrator.issues": (p: { projectId: string; numbers: number[]; force?: Force }) => app.orchestrators.issues(p.projectId, p.numbers, yes(p.force)),
     "task.drop": (p: { id: string }) => app.orchestrators.dropAsPerson(p.id),
 

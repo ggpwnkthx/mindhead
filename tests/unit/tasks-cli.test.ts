@@ -17,6 +17,9 @@ let how: SentHow = "sent";
 let gave: SentHow | undefined;
 let made: unknown[] = [];
 let back: Back = {};
+let restartCalls: [string, unknown][];
+let restartOthers: string[];
+let restartQueued: boolean;
 /** What was to be typed at once, into an agent at a prompt. */
 let atPrompt: [string, any][] | undefined;
 const server = Bun.serve({
@@ -29,6 +32,14 @@ const server = Bun.serve({
       return Response.json({});
     }
     if (pathname === "/api/workspace.create") { made.push(await req.json()); return Response.json({ result: state.workspaces.find((w) => w.state === "running") }); }
+    if (/^\/api\/(workspace\.(restart(\.cancel)?|others|start|renew)|orchestrator\.(restart|reset))$/.test(pathname)) {
+      const p = await req.json();
+      restartCalls.push([pathname.slice(5), p]);
+      const w = state.workspaces.find((w) => w.id === p.id || (w.projectId === p.projectId && w.role === "orchestrator"));
+      if (pathname === "/api/workspace.others") return Response.json({ result: restartOthers });
+      if (pathname.endsWith(".restart")) return Response.json({ result: { workspace: w, queued: restartQueued } });
+      return Response.json({ result: w });
+    }
     if (atPrompt && /agent\.say|queue\.send|orchestrator\.(begin|issues)/.test(pathname)) {
       const p = await req.json();
       atPrompt.push([pathname.slice(5), p]);
@@ -42,7 +53,12 @@ const server = Bun.serve({
 mkdirSync(join(home, "state"), { recursive: true });
 writeFileSync(join(home, "state/server.json"), JSON.stringify({ url: `http://127.0.0.1:${server.port}`, token: "t" }));
 afterAll(() => { server.stop(true); rmSync(home, { recursive: true, force: true }); });
-beforeEach(() => { state = demoState(); });
+beforeEach(() => {
+  state = demoState();
+  restartCalls = [];
+  restartOthers = [];
+  restartQueued = false;
+});
 
 async function ran(...args: string[]): Promise<{ out: string; err: string; code: number }> {
   const child = Bun.spawn([process.execPath, join(import.meta.dir, "../../src/cli/main.ts"), ...args], { env: { ...process.env, MINDHEAD_HOME: home }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -68,6 +84,70 @@ test("new --template leaves the branch to the controller, and only asks for the 
     { prompt: "Fix the cart on main. Write a test that fails first.", fillIn: [] },
     { prompt: "Explain {{branch}}", fillIn: false },
     { prompt: "Fix literal {{branch}} on {{branch}}. Write a test that fails first.\n\nAnd {{workspace}}", fillIn: [26] },
+  ]);
+});
+
+test("restart checks what else would end, and --force also reaches the restart API", async () => {
+  restartOthers = ["postgres", "a shell"];
+  const args = ["restart", "checkout-ui"];
+  expect(await ran(...args)).toEqual({ out: "", err: "mindhead: this would end with it: postgres, a shell. If that's fine, add --force", code: 1 });
+  expect(await run(...args, "--force")).toBe("Restarted checkout-ui. Look with: mindhead attach checkout-ui");
+  expect(restartCalls).toEqual([
+    ["workspace.others", { id: "w_checkout" }],
+    ["workspace.restart", { id: "w_checkout", force: true }],
+  ]);
+  state.workspaces.find((w) => w.id === "w_checkout")!.state = "stopped";
+  expect(await run(...args)).toStartWith("Restarted checkout-ui.");
+  expect(restartCalls.slice(2)).toEqual([
+    ["workspace.restart", { id: "w_checkout" }],
+    ["workspace.start", { id: "w_checkout" }],
+  ]);
+});
+
+test("restart parses settings and a queued restart gives the command to cancel it", async () => {
+  restartQueued = true;
+  const queued = await run("restart", "w_checkout", "--model", "gpt-5", "--harness", "codex", "--skill", "forms, owner/repo/name", "--skill", "lint");
+  expect(queued.split("\n")).toEqual([
+    "The workspace, branch and work stay. The conversation doesn't carry over to another harness. The new one starts with a handover.",
+    "checkout-ui restarts after this turn. Take it back with: mindhead restart checkout-ui --cancel",
+  ]);
+  expect(await run("restart", "checkout-ui", "--cancel")).toBe("Canceled the restart of checkout-ui.");
+  restartQueued = false;
+  expect(await run("restart", "checkout-ui", "--no-skills", "--model=default")).toStartWith("Restarted checkout-ui.");
+  expect(restartCalls).toEqual([
+    ["workspace.others", { id: "w_checkout" }],
+    ["workspace.restart", { id: "w_checkout", model: "gpt-5", harness: "codex", skills: ["forms", "owner/repo/name", "lint"], publicSkills: [] }],
+    ["workspace.restart.cancel", { id: "w_checkout" }],
+    ["workspace.restart", { id: "w_checkout", model: "", skills: [], publicSkills: [] }],
+  ]);
+});
+
+test("restart refuses host moves and conflicting skill or cancellation options", async () => {
+  const host = ["--host", "other"];
+  const cannotMove = "mindhead: a workspace can't be moved to another host yet";
+  expect((await ran("restart", "api-docs", ...host)).err).toBe(cannotMove);
+  for (const name of ["checkout-ui", "unknown"]) {
+    expect((await ran("restart", name, ...host)).err).toBe(`${cannotMove}; "mindhead retry --host" starts it over there`);
+  }
+  expect((await ran("restart", "checkout-ui", "--skill", "forms", "--no-skills")).err).toBe("mindhead: use either --skill or --no-skills");
+  expect((await ran("restart", "checkout-ui", "--skill", ",")).err).toContain("--skill needs the name of a skill");
+  expect((await ran("restart", "checkout-ui", "--cancel", "--model", "opus")).err).toBe("mindhead: --cancel takes no settings or --force");
+  expect(restartCalls).toEqual([]);
+});
+
+test("orchestrate --restart uses the selected project's orchestrator and never resets it", async () => {
+  const args = ["orchestrate", "--restart", "--project", "storefront"];
+  restartQueued = true;
+  expect(await run(...args, "--model", "sonnet")).toBe("storefront-lead restarts after this turn. Take it back with: mindhead restart storefront-lead --cancel");
+  restartQueued = false;
+  const switched = await run(...args, "--force", "--harness", "codex");
+  expect(switched).toContain("The new one starts with a handover.");
+  expect(switched).toEndWith("Restarted storefront-lead. Look with: mindhead attach storefront-lead");
+  expect((await ran(...args, "--reset")).err).toContain("--restart doesn't go with --reset");
+  expect((await ran(...args, "a new goal")).err).toContain("--restart takes no goal");
+  expect(restartCalls).toEqual([
+    ["orchestrator.restart", { projectId: "p_shop", model: "sonnet" }],
+    ["orchestrator.restart", { projectId: "p_shop", harness: "codex", force: true }],
   ]);
 });
 

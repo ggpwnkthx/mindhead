@@ -149,21 +149,47 @@ test("a stopped workspace tries the change when it starts", async () => {
 
 test("news waits while the orchestrator resumes. Its agents and count of starts stay put", async () => {
   app.store.workspaces.put({ ...config, role: "orchestrator" });
+  const crew = { countedFrom: 1, startLimit: 30 };
+  app.store.projects.put({ ...project, orchestrator: crew });
   app.store.tasks.put({ ...task, workspaceId: "other" });
   const before = app.store.tasks.all();
   const sent: string[] = [];
   ws().tell = async (_, text) => { sent.push(text); return { taken: true, at: Date.now() }; };
   const flush = () => (app.messenger as any).flush();
-  const job = api["workspace.restart"]({ id, model: "opus" });
+  const job = api["orchestrator.restart"]({ projectId: project.id, model: "opus" });
   app.messenger.tell(id, "agent finished");
   flush();
   expect(sent).toEqual([]);
-  await job;
+  const { workspace, queued } = await job;
+  expect(queued).toBe(false);
+  expect(workspace).toMatchObject({ id, role: "orchestrator", branch: config.branch, model: "opus", createdAt: config.createdAt });
   flush();
   expect(sent[0]).toContain("agent finished");
   expect(app.store.tasks.all()).toEqual(before);
+  expect(app.project(project.id).orchestrator).toEqual(crew);
   expect(launches[0]!.argv).toContain("--continue");
   expect(JSON.stringify((await api["activity.list"]({ id })).events)).toContain("restarted by a person");
+});
+
+test("orchestrator.restart requires that project's orchestrator, and force cuts its turn short", async () => {
+  await expect(api["orchestrator.restart"]({ projectId: project.id })).rejects.toThrow("this project has no orchestrator to restart");
+  app.store.workspaces.put({ ...config, role: "orchestrator" });
+  const other = { ...project, id: "other", name: "other" };
+  app.store.projects.put(other);
+  try {
+    await expect(api["orchestrator.restart"]({ projectId: other.id })).rejects.toThrow("this project has no orchestrator to restart");
+    live.agent.state = "working";
+    const change = { projectId: project.id, harness: "codex" };
+    expect((await api["orchestrator.restart"](change)).queued).toBe(true);
+    expect(launches).toHaveLength(0);
+    const { workspace, queued } = await api["orchestrator.restart"]({ ...change, force: true });
+    expect(queued).toBe(false);
+    expect(workspace).toMatchObject({ id, harness: "codex", branch: config.branch });
+    expect(workspace.restartPending).toBeUndefined();
+    expect(launches[0]!.prompt).toContain("handover");
+  } finally {
+    app.store.projects.delete(other.id);
+  }
 });
 
 test("when the image fails the old harness resumes on the same task", async () => {
