@@ -716,11 +716,12 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       expect(written.hits.map((h) => [h.by, h.kind, h.snippet.map((p) => p.text).join("")])).toEqual([["agent", "message", "The login redirect is fixed in Safari."]]);
       expect(written.skipped).toEqual([]);
 
-      // What it said at the end of a turn is kept by the controller, with the rest.
-      await app.workspaces.say(id, `$ mindhead hook codex '{"type":"agent-turn-complete","last-assistant-message":"All done, the zebra is crossing."}'`);
-      await until("the turn is kept", () => app.store.said.get(id)!.said.some((s) => s.by === "agent"));
-
       await app.workspaces.remove(id, { force: true, by: "person" });
+
+      // Only a hook from the configured harness can record the end of a turn.
+      const turns = await make("search-turns", [], { harness: "turns", prompt: "Check the login" });
+      await until("the turn is kept", () => app.store.said.get(turns)?.said.some((s) => s.by === "agent" && s.text === "Done") ?? false);
+      await app.workspaces.remove(turns, { force: true, by: "person" });
     }, 300_000);
 
     test("network: only what is listed, only public addresses", async () => {
@@ -940,7 +941,8 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await idle(id);
       await expect(createApi(app)["workspace.restart"]({ id, model: "broken" })).rejects.toThrow("back as it was");
       expect(state(id)).toMatchObject({ state: "running", harness: "turns", model: "red" });
-      expect(await starts(id)).toBe("--model red Paint\n--continue --model broken\n--continue --model red");
+      // An immediate exit can mean there was no conversation. Try once without --continue before rolling back.
+      expect(await starts(id)).toBe("--model red Paint\n--continue --model broken\n--model broken\n--continue --model red");
       await app.workspaces.say(id, "hello");
       await until("old agent answers", async () => (await screen(id)).includes("heard hello"));
     }, 900_000);
