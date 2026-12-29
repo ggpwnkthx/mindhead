@@ -210,6 +210,27 @@ it isn't running and shows what Mindhead kept: what was said to it, and its last
 each turn. Tests has its results, and an orchestrator's Tasks can be read. The other tabs
 need it started.
 
+## Restart with…
+
+"Restart with…" in the "…" menu of an agent or an orchestrator starts it again with other
+settings and keeps its work. The dialog has the harness and the model, and for an agent its
+skills. An agent of an orchestrator is offered the harnesses that the orchestrator may use.
+The dialog says what stays, and what else ends with a change of harness. What each choice
+keeps is in [WORKSPACES.md](WORKSPACES.md#restarting-with-new-settings). For only the newest
+version of the harness, use "Update" in the same menu.
+
+The button says what will happen: **Restart now**, **Restart after this turn**, or for a
+stopped workspace **Use at the next start**. In the middle of a turn, "When" lets you pick
+"After this turn" or "Now, and cut this turn short". At a prompt in the terminal there is
+only the second.
+
+A restart that waits shows as **Restarts after this turn** on the agent's page, with what
+changes and a **Take back** button. The table of agents, the board and Overview mark it too.
+If it then fails, the page says why, with "Restart with…" to try again and "Got it" to close it.
+
+The menu entry is greyed out while the workspace is being made or removed or can't be reached.
+An archived agent has none.
+
 ## The conversation
 
 ![An agent's chat: its answer with code and a table, a message, the steps it took since, and its question, with the box for the answer above the tabs](chat.png)

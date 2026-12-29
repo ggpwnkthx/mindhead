@@ -131,7 +131,8 @@ mindhead model flaky-timer minimax   # and "default" to go back
 ```
 
 The program starts over and picks up where it was, and an agent that was at work is told
-to go on. What another service has encrypted, like its reasoning, stays behind. The new
+to go on. `mindhead restart <workspace> --model` does the same, after the turn, and
+[`--harness`](WORKSPACES.md#restarting-with-new-settings) changes the harness. What another service has encrypted, like its reasoning, stays behind. The new
 service gets the conversation so far. The other harnesses switch in their own terminal.
 
 Claude Code and Codex work with one service at a time. In Claude Code, `/model` has the
