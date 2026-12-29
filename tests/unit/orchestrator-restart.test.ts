@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createApi } from "../../src/server/api.ts";
 import { Controller } from "../../src/core/controller.ts";
 import { harness } from "../../src/core/harnesses.ts";
 import { restartLine } from "../../src/shared/restarted.ts";
@@ -62,7 +63,7 @@ beforeEach(() => {
 let refuses = false;
 afterEach(() => {
   const { store } = app;
-  for (const c of [store.tasks, store.messages, store.inbox, store.workspaces, store.projects, store.queued, store.skills, store.keptSkills, store.skillRepos, store.skillDecisions]) for (const x of c.all()) c.delete(x.id);
+  for (const c of [store.tasks, store.messages, store.inbox, store.workspaces, store.projects, store.queued, store.skills, store.keptSkills, store.skillRepos, store.skillDecisions, store.assessing, store.assessments]) for (const x of c.all()) c.delete(x.id);
   store.close();
 });
 
@@ -218,7 +219,6 @@ test("a refused skill calls the restart off, which is told once, and taking it b
 
 test("a skill that is assessed first holds it back too, and what the person no longer allows calls it off", async () => {
   crew({ publicSkills: "allow", assessSkills: true });
-  app.assessments.want = () => {};
   expect((await restart({ skills: [skill.id], model: "opus" })).waits).toEqual([`the assessment of ${skill.id}`]);
   await look();
   crew({ allowedModels: { claude: ["sonnet"] } });
@@ -304,4 +304,172 @@ test("the command as the orchestrator types it", async () => {
     server.stop(true);
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+for (const stopped of [false, true]) test(`crew changes before a ${stopped ? "stopped" : "working"} agent restarts without a watcher tick`, async () => {
+  if (stopped) await app.workspaces.stop(config.id);
+  else live.agent.state = "working";
+  await restart({ model: "opus" });
+  crew({ allowedModels: { claude: ["sonnet"] } });
+  if (stopped) await app.workspaces.start(config.id);
+  else await turnEnds();
+  expect(stored().model).toBe("sonnet");
+  expect(launches).toHaveLength(stopped ? 1 : 0);
+  await look();
+  expect(told().filter(t => t.includes("isn't one of the models"))).toHaveLength(1);
+});
+
+test("dropping an archived task withdraws a restart released after approval", async () => {
+  live.agent.state = "working";
+  await restart({ skills: [skill.id] });
+  app.publicSkills.answer(inbox()[0]!.id, true);
+  await look();
+  expect(stored().restartPending).toBeTruthy();
+  app.store.workspaces.put({ ...stored(), archivedAt: 5 });
+  await app.orchestrators.drop(task(), "done");
+  expect([stored().restartPending, task().restart]).toEqual([undefined, undefined]);
+});
+
+test("a detached workspace cannot carry out its old request", async () => {
+  live.agent.state = "working";
+  await restart({ model: "opus" });
+  app.store.tasks.delete(planned.id);
+  await turnEnds();
+  expect(launches).toEqual([]);
+});
+
+test("dismissal keeps both the task's reason and a newer request", async () => {
+  const api = createApi(app);
+  live.agent.state = "working";
+  refuses = true;
+  await restart({ model: "opus" });
+  await turnEnds();
+  expect(task().restart?.error).toContain("model refused");
+  const id = config.id;
+  await api["workspace.restart.dismiss"]({ id });
+  expect(stored().restartError).toBeUndefined();
+  live.agent.state = "working";
+  await api["workspace.restart"]({ id, model: "sonnet" });
+  await api["workspace.restart.dismiss"]({ id });
+  expect(stored().restartPending).toBeTruthy();
+  app.store.workspaces.put({ ...stored(), restartError: "old" });
+  api["workspace.restart.cancel"]({ id });
+  expect(stored().restartError).toBe("old");
+  await look();
+  expect(told()).toEqual([expect.stringContaining("model refused")]);
+});
+
+test("a model change keeps personal copies and an explicit list explains their replacement", async () => {
+  const copy = { pick: skill.id, id: skill.name, rev: skill.rev, files: {}, exec: [] };
+  app.store.workspaces.put({ ...config, skills: [copy.pick], skillCopies: [copy] });
+  expect((await restart({ model: "opus" })).runs.skills).toEqual([copy.pick]);
+  expect(stored().skillCopies).toEqual([copy]);
+  expect((await restart({ skills: ["forms"] })).note).toContain("personal");
+  expect(stored().skillCopies).toBeUndefined();
+});
+
+test("a person's handover reopens review and tells the lead once", async () => {
+  app.store.tasks.put({ ...planned, state: "review" });
+  await app.workspaces.restartAsPerson({ id: config.id, harness: "codex" });
+  expect(task().state).toBe("running");
+  await look();
+  expect(told()).toEqual([expect.stringMatching(/person restarted ui.*codex/i)]);
+});
+
+test("a signed out agent gets advice that keeps the work", async () => {
+  live.agent.signedOut = true;
+  await look();
+  expect(told()[0]).toContain("mindhead restart ui --harness");
+});
+
+test("host cancellation distinguishes nothing, held and underway", async () => {
+  const cancel = () => createApi(app)["workspace.restart.cancel"]({ id: config.id });
+  expect(cancel).toThrow("no restart");
+  await restart({ skills: [skill.id] });
+  expect(cancel).toThrow("orchestrator");
+  await restart({ cancel: true });
+  const job = app.orchestrators.restart(lead, task(), { harness: "codex" });
+  expect(cancel).toThrow("under way");
+  await job;
+});
+
+test("a second request replaces the first and a person's replaces the second", async () => {
+  live.agent.state = "working";
+  await restart({ model: "opus" });
+  await restart({ skills: ["forms"] });
+  expect(stored().restartPending?.model).toBeUndefined();
+  expect(task().restart?.skills).toEqual(["forms"]);
+  await app.workspaces.restartAsPerson({ id: config.id, model: "opus" });
+  await turnEnds();
+  await look();
+  expect(stored().skills).toBeUndefined();
+  expect(told().filter(t => /person restarted ui.*opus/i.test(t))).toHaveLength(1);
+});
+
+for (const revoke of [true, false]) test(`after assessment the restart ${revoke ? "still checks the crew" : "goes ahead"}`, async () => {
+  live.agent.state = "working";
+  crew({ publicSkills: "allow", assessSkills: true });
+  expect((await restart({ skills: [skill.id] })).how).toBe("held");
+  (app.assessments as any).finish(app.store.assessing.get(skill.rev), { id: skill.rev, harness: "claude", verdict: "nothing", answered: true, findings: [], at: Date.now() });
+  await look();
+  expect(stored().restartPending?.publicSkills).toEqual([skill]);
+  if (revoke) crew({ publicSkills: "off" });
+  await turnEnds();
+  await look();
+  expect(launches).toHaveLength(revoke ? 0 : 1);
+  expect(stored().publicSkills).toEqual(revoke ? undefined : [skill]);
+  expect(told().filter(t => t.includes(revoke ? "switched off" : "was restarted"))).toHaveLength(1);
+});
+
+for (const action of ["accept", "retry"]) test(`${action} withdraws the pending restart even if removal fails`, async () => {
+  live.agent.state = "working";
+  await restart({ model: "opus" });
+  app.workspaces.remove = async () => { throw new Error("host offline"); };
+  app.workspaces.collect = async () => ({ ref: "main", head: config.base, dirty: false });
+  if (action === "accept") await app.orchestrators.accept(lead, task(), { merge: false });
+  else await app.orchestrators.retry(lead, task(), {});
+  expect([stored().restartPending, task().restart]).toEqual([undefined, undefined]);
+  await turnEnds();
+  expect(launches).toEqual([]);
+});
+
+test("a stopped workspace checks a newly requested library skill again at start", async () => {
+  await app.workspaces.stop(config.id);
+  await restart({ skills: ["forms"] });
+  app.store.skills.delete("forms");
+  await app.workspaces.start(config.id);
+  await look();
+  expect(stored().skills).toBeUndefined();
+  expect(told().filter(t => t.includes('no skill "forms"'))).toHaveLength(1);
+});
+
+test("an approved public skill needs assessment if the crew now requires it", async () => {
+  live.agent.state = "working";
+  await restart({ skills: [skill.id] });
+  app.publicSkills.answer(inbox()[0]!.id, true);
+  await look();
+  crew({ assessSkills: true });
+  await turnEnds();
+  await look();
+  expect(launches).toEqual([]);
+  expect(told().filter(t => t.includes("waits for its assessment"))).toHaveLength(1);
+});
+
+test("dropping a held restart removes the approval question too", async () => {
+  await restart({ skills: [skill.id] });
+  expect(inbox()).toHaveLength(1);
+  app.store.workspaces.put({ ...stored(), archivedAt: 5 });
+  await app.orchestrators.drop(task(), "done");
+  expect([task().restart, inbox()]).toEqual([undefined, []]);
+});
+
+test("taking it back in the window settles the task before a new request", async () => {
+  live.agent.state = "working";
+  await restart({ model: "opus" });
+  createApi(app)["workspace.restart.cancel"]({ id: config.id });
+  expect(task().restart).toBeUndefined();
+  await restart({ skills: ["forms"] });
+  await look();
+  expect(told()).toEqual([expect.stringContaining("The person called off")]);
+  expect(stored().restartPending?.skills).toEqual(["forms"]);
 });

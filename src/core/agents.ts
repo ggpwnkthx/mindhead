@@ -234,11 +234,12 @@ export class AgentApi {
         const { names, picked } = await this.picked(projectId, p.skills);
         const t = task();
         const [toHarness, toModel] = [optional(p.harness, "the harness"), optional(p.model, "the model")];
+        const copies = names && t.workspaceId && this.app.store.workspaces.get(t.workspaceId)?.skillCopies?.length;
         const next = await orchestrators.restart(caller, t, { harness: toHarness, model: toModel, skills: names, publicSkills: picked, force: p.force === true });
         const lost = picked && PublicSkills.lost(picked.map((x) => x.skill), { publicSkills: picked.map((x) => x.skill).filter((s) => next.runs.skills?.includes(s.id)) });
         // It gets what it asked for all the same, and hears if that service has no room.
         const advice = toHarness || toModel ? orchestrators.advice({ ...t, harness: next.runs.harness, model: next.runs.model }, true, (flags) => `For another: mindhead restart ${t.name} ${flags}`) : undefined;
-        return { ...next, name: t.name, note: joined(lost, advice) };
+        return { ...next, name: t.name, note: joined(lost, copies ? "The new skill list replaces all personal copies too." : undefined, advice) };
       }
       case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(({ later }) => ({ ...(later ? { later } : {}), left: orchestrators.left(projectId) }));
       case "wait": throw new Error("you don't have to wait: end your turn, and Mindhead tells you when something happens");

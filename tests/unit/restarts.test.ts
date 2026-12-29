@@ -309,8 +309,15 @@ test("an agent that has no conversation yet hears its task again on the new sett
 
 // ── Another harness ──────────────────────────────────────────────────────
 
-test("a new harness gets its own image, container and gate, and hears the handover on the same attempt and branch", async () => {
+function ownedTask() {
+  app.store.projects.put({ ...project, orchestrator: { harnesses: ["claude", "codex"] } });
+  app.store.workspaces.put({ ...config, id: "lead", role: "orchestrator" });
+  app.store.workspaces.put({ ...stored(), parentId: "lead" });
   app.store.tasks.put(task);
+}
+
+test("a new harness gets its own image, container and gate, and hears the handover on the same attempt and branch", async () => {
+  ownedTask();
   app.store.inbox.put({ id: "ask", workspaceId: id, kind: "ask", body: "Which?", to: "user", at: 1 });
   app.queue.keep(id, "one more", "person", "msg", false);
   const { workspace } = await ws().restartWith(id, { by: "orchestrator", harness: "codex" });
@@ -398,8 +405,7 @@ test("a restart for nothing but the newest version says so in the history", asyn
 });
 
 test("when the new start and the way back both fail, the workspace says why and counts as a failed start", async () => {
-  app.store.workspaces.put({ ...config, id: "lead", role: "orchestrator" });
-  app.store.workspaces.put({ ...stored(), parentId: "lead" });
+  ownedTask();
   const create = own.create!;
   own.create = async (spec) => {
     if (spec.role === "workspace") throw new Error("no space left on device");
@@ -433,8 +439,7 @@ test("when the new start and the way back both fail, the workspace says why and 
 });
 
 test("a queued failure stays on the workspace and goes to the orchestrator that asked", async () => {
-  app.store.workspaces.put({ ...config, id: "lead", role: "orchestrator" });
-  app.store.workspaces.put({ ...stored(), parentId: "lead" });
+  ownedTask();
   agentIs({ state: "working" });
   await ws().restartWith(id, { model: "bad", by: "orchestrator" });
   agentIs({ state: "idle" });
@@ -525,7 +530,7 @@ test("an archived workspace takes no new settings, in the words of the command l
 
 /** A restart for another harness that got as far as its new agent, when the Mindhead that did it stops looking. */
 async function leftWithNewAgent(): Promise<void> {
-  app.store.tasks.put(task);
+  ownedTask();
   opens = () => { app.nextChange = () => new Promise(() => {}); return undefined; };
   void ws().restartWith(id, { by: "orchestrator", harness: "codex" }).catch(() => {});
   await until(() => launches.length === 1 && ws().agentTerminal(id));
@@ -604,6 +609,7 @@ test("Mindhead ended in a restart that never got to end the old agent: only the 
 
 /** A restart for another harness, held where its new image is made. */
 function heldAtImage(): { job: Promise<string>; held: Promise<void> } {
+  ownedTask();
   const held = Promise.withResolvers<void>();
   const image = app.versions.image;
   app.versions.image = (async (...args: any[]) => {
@@ -636,7 +642,7 @@ test("a stop during a restart wins: the old settings, nothing is started again, 
 });
 
 test("a stop after the new agent came up ends the restart with the new settings, which its history and task say", async () => {
-  app.store.tasks.put(task);
+  ownedTask();
   ws().restartCheckMs = 5000;
   const job = ws().restartWith(id, { by: "orchestrator", harness: "codex" }).then(() => "it restarted", (err) => err.message as string);
   await until(() => launches.length === 1 && ws().agentTerminal(id));
@@ -814,6 +820,7 @@ test("orchestrator.restart requires that project's orchestrator, and force cuts 
 });
 
 test("a public skill needs approval, stays when only library skills change and can be taken away", async () => {
+  ownedTask();
   const skill = { id: "team/tools/notes", repository: "team/tools", commit: "a".repeat(40), rev: "rev-notes", path: "notes", name: "notes" };
   app.store.projects.put({ ...project, orchestrator: { publicSkills: "ask", assessSkills: false } });
   app.store.skillRepos.put({ id: skill.repository, commit: skill.commit, url: "", projects: [project.id], skills: [] });
@@ -899,4 +906,29 @@ test("git that can't be read is said so, and the new agent starts all the same",
   expect(launches[0]!.prompt).toContain("couldn't read it: fatal: bad revision");
   expect(launches[0]!.prompt).toContain(" M shop");
   expect(launches[0]!.prompt).not.toContain("(no commits)");
+});
+
+test("an explicit list can keep an old repository copy alongside a new library skill", async () => {
+  app.store.skills.put({ id: "forms", projects: [], at: 1, rev: "a", description: "", files: {}, exec: [] });
+  app.store.workspaces.put({ ...stored(), skills: [repoCopy.pick], skillCopies: [repoCopy] });
+  app.skillRepos.pick = async () => { throw new Error("index moved"); };
+  const pick = { id: repoCopy.pick, commit: repoCopy.source.commit };
+  await api["workspace.restart"]({ id, skills: [pick, "forms"] });
+  expect(stored().skillCopies).toMatchObject([repoCopy, { pick: "forms" }]);
+  await expect(api["workspace.restart"]({ id, skills: [{ ...pick, commit: "b".repeat(40) }] })).rejects.toThrow("index moved");
+});
+
+test("a queued restart stopped after its new agent started gives the task only one outcome", async () => {
+  ownedTask();
+  app.store.tasks.put({ ...task, restart: { at: Date.now(), harness: "codex" } });
+  ws().restartCheckMs = 5000;
+  agentIs({ state: "working" });
+  await ws().restartWith(id, { by: "orchestrator", harness: "codex" });
+  agentIs({ state: "idle" });
+  await until(() => launches.length === 1 && ws().agentTerminal(id));
+  await ws().stop(id);
+  await until(() => !ws().isRestarting(id));
+  await Bun.sleep(10);
+  expect(app.store.messages.all().filter(m => m.to === "lead")).toHaveLength(1);
+  expect(app.store.tasks.get(task.id)?.restart).toBeUndefined();
 });

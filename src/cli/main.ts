@@ -343,6 +343,7 @@ async function main(): Promise<void> {
   if (flags.version) return console.log(VERSION);
   if (flags.help || command === "help") return console.log(HELP);
   if (flags.restart && command !== "orchestrate") throw new Error("--restart goes with mindhead orchestrate");
+  if (flags.restart && (flags.skill || flags["no-skills"])) throw new Error("an orchestrator has no skills of its own to pick");
   if ((flags.cancel || flags["no-skills"]) && command !== "restart") throw new Error(`${flags.cancel ? "--cancel" : "--no-skills"} goes with mindhead restart`);
 
   switch (command) {

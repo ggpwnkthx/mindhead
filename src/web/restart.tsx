@@ -60,14 +60,10 @@ export function RestartDialog({ w, onClose }: { w: Workspace; onClose(): void })
   // A harness without a folder for them would be refused with any.
   const skills = h?.takesSkills ? picked : [];
   const reskilled = skills.length !== had.length || skills.some((s) => !had.some((p) => sameSkillPick(s, p)));
-  // The server can keep saved copies when skills are omitted. An explicit list resolves repository picks against the current index.
-  const available = app.skillRepos.flatMap((r) => r.skills).filter((s) => !s.why);
-  const unpickable = reskilled ? skills.flatMap((s) => typeof s === "string" || available.some((p) => sameSkillPick(s, p)) ? [] : [s.id]) : [];
-  const skillWhy = unpickable.length ? `To change skills, pick ${unpickable.join(", ")} at the current commit or drop the saved ${unpickable.length === 1 ? "copy" : "copies"}.` : undefined;
   const changed = other || model !== was || reskilled;
   const fits = canRestart(w);
   const ways = ["another harness", ...(h?.picks && h.switches ? ["another model"] : []), ...(h?.takesSkills && !w.role ? ["other skills"] : [])];
-  const why = !fits ? "It is busy. Try again in a moment." : changed ? skillWhy : `Nothing has changed yet. Pick ${ways.join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
+  const why = !fits ? "It is busy. Try again in a moment." : changed ? undefined : `Nothing has changed yet. Pick ${ways.join(", ").replace(/, ([^,]*)$/, " or $1")}.`;
 
   const prompt = running && atPrompt(w.agent);
   const turn = midTurn(w);
@@ -145,7 +141,7 @@ export function RestartBar({ w, again }: { w: Workspace; again(): void }) {
   if (w.restartPending) return <div className="restart-waits"><Waits look={{ tone: "next", label: "Lined up" }} title={TITLE} actions={<Act run={() => takeBack(w)}>Take back</Act>}>{restartChanges(app, w)}</Waits></div>;
   if (w.restartError) return <div className="restart-waits"><Waits tone="failed" look={{ tone: "failed", label: "Failed" }} title="It couldn't be restarted" actions={<>
     <Button onClick={again}>Restart with…</Button>
-    <Act run={() => attempt(() => rpc("workspace.restart.cancel", { id: w.id }))}>Got it</Act>
+    <Act run={() => attempt(() => rpc("workspace.restart.dismiss", { id: w.id }))}>Got it</Act>
   </>}>{plain(w.restartError, 4000)}</Waits></div>;
   return null;
 }

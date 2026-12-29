@@ -102,7 +102,7 @@ const LEAD_HELP = `mindhead, for the project's orchestrator ("mindhead guide" ex
   mindhead restart <name> [--harness] [--model] [--force]   restart its agent with other settings; keeps its
                                            work and conversation, though another harness gets a handover
                                            instead of the conversation. After its turn, or with --force at once
-      --skill <name>,<name> | --no-skills  with other skills or none; otherwise it keeps those it has
+      --skill <name>,<name> | --no-skills  replace all skills, including personal copies, or give none. Omit both to keep them
       --cancel                             take back a restart that hasn't begun
   mindhead rm <name> ["<why>"]             drop the task
   mindhead inbox                           open questions of your agents
