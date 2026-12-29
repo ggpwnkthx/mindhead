@@ -1,6 +1,6 @@
 /** Every method the UI and the CLI can call: POST /api/<name> with a JSON object. */
 
-import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, RestartRequest, Schedule, ServiceCatalog, TakenOut, UsageBias } from "../shared/types.ts";
+import type { Crew, EgressPolicy, HostConfig, ProjectConfig, Protocol, RepoStatus, ReviewNote, Schedule, ServiceCatalog, TakenOut, UsageBias } from "../shared/types.ts";
 import type { Controller } from "../core/controller.ts";
 import { Activity } from "../core/activity.ts";
 import { against } from "../core/against.ts";
@@ -48,7 +48,7 @@ export function createApi(app: Controller) {
     "models.catalog": (p: { projectId: string; harness: string }): Promise<ServiceCatalog[]> => app.logins.catalog({ harness: p.harness, projectId: app.project(p.projectId).id, hostId: app.hosts.known(app.project(p.projectId).defaults.host) }),
     "workspace.usage": (p: { id: string }) => ws.usage(p.id),
     "workspace.others": (p: { id: string }) => ws.others(p.id),
-    "workspace.restart": ({ id, ...settings }: { id: string } & Omit<RestartRequest, "by">) => ws.restartWith(id, { ...settings, by: "person" }),
+    "workspace.restart": (p: Parameters<typeof ws.restartAsPerson>[0]) => ws.restartAsPerson(p),
     "workspace.restart.cancel": (p: { id: string }) => ws.cancelRestart(p.id),
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),
@@ -135,6 +135,11 @@ export function createApi(app: Controller) {
     "orchestrator.remove": async (p: { projectId: string; agents?: boolean; force?: boolean }) => void (await app.orchestrators.remove(p.projectId, { agents: p.agents, force: p.force })),
     /** A fresh one in place of one that works on nothing. Refuses by `leadBusy` in shared/lead.ts. */
     "orchestrator.reset": (p: { projectId: string }) => app.orchestrators.reset(p.projectId),
+    "orchestrator.restart": async ({ projectId, model, harness, force }: { projectId: string; model?: string; harness?: string; force?: boolean }) => {
+      const lead = app.orchestrators.of(app.project(projectId).id);
+      if (!lead) throw new Error("this project has no orchestrator to restart");
+      return ws.restartWith(lead.id, { model, harness, force, by: "person" });
+    },
     "orchestrator.issues": (p: { projectId: string; numbers: number[]; force?: Force }) => app.orchestrators.issues(p.projectId, p.numbers, yes(p.force)),
     "task.drop": (p: { id: string }) => app.orchestrators.dropAsPerson(p.id),
 

@@ -639,11 +639,12 @@ export interface RestartSettings {
 }
 
 export type RestartRequest = RestartSettings & { by: "person" | "orchestrator" | "mindhead"; force?: boolean };
+type PendingRestart = RestartRequest & { at: number };
 export type RestartEvent = Extract<TaskEvent, { what: "restarted" }>;
 export type BeforeRestart = Pick<WorkspaceConfig, "model" | "harness" | "skills" | "publicSkills" | "skillCopies" | "agentStart" | "switched" | "settled" | "version">;
 
 export interface WorkspaceConfig {
-  restartPending?: RestartRequest & { at: number };
+  restartPending?: PendingRestart & { skillCopies?: PersonalSkill[] };
   restartError?: string;
   /** A stopped workspace tries the settings the next time it starts. */
   restartBefore?: { settings: BeforeRestart; by: RestartRequest["by"] };
@@ -728,7 +729,8 @@ export interface ListeningPort {
   by?: string;
 }
 
-export interface Workspace extends Omit<WorkspaceConfig, "skillCopies" | "restartBefore"> {
+export interface Workspace extends Omit<WorkspaceConfig, "skillCopies" | "restartBefore" | "restartPending"> {
+  restartPending?: PendingRestart;
   vmDown?: boolean;
   /** The copies a person picked, without their files. */
   givenSkills?: Pick<PersonalSkill, "id" | "pick" | "rev" | "source">[];
