@@ -88,6 +88,12 @@ Use the full repository skill id to take back a skill given from a repository.
 These checks added a new skill folder after launch and looked at discovery in
 the harness without sending prompts to a model.
 
+To be sure that an agent sees a skill, whatever its harness, restart it with the skills:
+`mindhead restart <workspace> --skill <name>,<name>`, or "Restart with…" in the window. The
+names replace the set picked for that agent, so name all you want it to have. The skills
+shared with the project stay. The harness is started again, so every harness with a skills
+folder sees them, and the [conversation goes on](WORKSPACES.md#restarting-with-new-settings).
+
 ## A skill for one task
 
 Only the orchestrator gets Mindhead's `find-skills` skill and these commands
@@ -118,12 +124,15 @@ mindhead spawn --name ui-tests --skill webapp-testing "Test the checkout page ..
 mindhead retry ui-tests                        # starts it over with the same skills
 mindhead retry ui-tests --skill review-changes # with this one instead
 mindhead retry ui-tests --no-skills            # with none
+mindhead restart ui-tests --skill review-changes   # keeps the work, with this one
+mindhead restart ui-tests --no-skills              # keeps the work, with none
 ```
 
 - **Only that agent gets it,** together with the skills shared with the project, and
   before its first turn. Its task names the skill.
 - **Fixed once the agent starts.** The orchestrator can't give a skill to an agent that
-  is running. Agents that start others can't give any.
+  is running. It can [restart](ORCHESTRATION.md#restarting-a-task) it with other skills, which keeps
+  the work, or `retry` the task, which starts it over. Agents that start others can't give any.
 - **Refused at planning:** a skill that isn't in the library, and a harness that has no
   skills folder.
 - **Your changes still reach it.** If you change a skill, the running agent has the new
@@ -178,8 +187,8 @@ It is in the project's settings, at its orchestrator, or
   your mind, open the project's settings: "Decided about public skills" lists each
   decision, to approve, to refuse, or to be asked again. Agents that have a skill keep it.
 - **The agent gets what you approved,** byte for byte. Mindhead keeps a copy from the moment
-  the task is planned, and doesn't look into the repository again. `mindhead retry` keeps that content;
-  with `--skill` the orchestrator takes what the repository has now.
+  the task is planned, and doesn't look into the repository again. `mindhead retry` and `mindhead restart`
+  keep that content; with `--skill` the orchestrator takes what the repository has now.
 - **The library wins.** An agent has one folder for a name. If the library gives it a skill with
   the same name, the public one is left out, and planning says so.
 - **Taking it away** stops new use: removing the repository, taking the project from it, or switching to

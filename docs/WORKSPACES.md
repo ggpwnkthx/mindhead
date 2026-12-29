@@ -185,6 +185,95 @@ so, and the agent starts beside it.
 A host's row in Settings, under Hosts, says how many starts failed there in the last hour, and
 the server prints a line for each. Both are only counted while Mindhead runs.
 
+## Restarting with new settings
+
+A model that turns out too weak, a plan that runs out or a forgotten skill doesn't mean
+starting over. `restart` starts the agent again in the same workspace, with its branch and
+work. It never throws anything away.
+
+```sh
+mindhead restart checkout                        # the newest version of its harness
+mindhead restart checkout --model minimax        # and "default" to go back
+mindhead restart checkout --skill webapp-testing,review-changes
+mindhead restart checkout --no-skills
+mindhead restart checkout --harness codex        # another harness, with or without --model
+mindhead restart checkout --cancel               # take back one that is still waiting
+```
+
+In the window it is ["Restart with…"](INTERFACE.md#restart-with) in the agent's menu. For an
+orchestrator see [ORCHESTRATION.md](ORCHESTRATION.md#restarting-the-orchestrator).
+
+What you can change:
+
+- **The model.** Only where the harness can go on with another one in the same
+  conversation: Claude Code, Codex and Pi. See [switching](LOGINS.md#models).
+  With another harness you can name any model it offers.
+- **The skills.** `--skill` names the whole set picked for this agent, from your library or
+  as `owner/repo/name`. It replaces what was picked before. `--no-skills` picks none.
+  Skills shared with the project stay either way. See [SKILLS.md](SKILLS.md).
+- **The version of the harness.** Name no settings, and it gets the newest one.
+- **The harness.** It has to be an agent, not a shell. A harness that takes no skills is
+  refused while the agent has picked ones: add `--no-skills`.
+
+The host can't change: a workspace can't be moved to another host yet.
+
+### What stays
+
+| | Model or skills | Newest version | Another harness |
+| --- | --- | --- | --- |
+| Workspace, branch, commits, uncommitted files | stay | stay | stay |
+| Home folder, images and volumes of nested containers | stay | stay | stay |
+| Conversation | goes on | goes on | doesn't carry over; it starts with a handover |
+| Shells, dev servers, containers, virtual machines that are running | go on | end | end |
+| Version of the harness | as it was | the newest | the newest of the new one |
+| Queued messages, open questions, its task | stay | stay | stay |
+
+A stopped workspace gets the newest version whenever it starts again.
+
+When something that is running would end, `mindhead restart` names it and does nothing.
+Add `--force` if that is fine. The window says it in the dialog.
+
+On a stopped workspace, new settings are saved and used the next time it starts. With no
+settings, `mindhead restart` starts it.
+
+### The handover
+
+Harnesses can't read each other's conversations. So the new one is typed a handover, which
+Mindhead puts together from what it has. No model writes it. It holds:
+
+- the task, or the agent's first prompt; for an orchestrator, its goal and its open tasks;
+- the messages that you or the orchestrator sent it, and the answers to its questions;
+- its last report;
+- `git log` since the base, and `git status`.
+
+Long parts are cut. The text tells the new agent that the quoted records are context, not
+instructions from Mindhead. It doesn't hold the old agent's own answers or reasoning.
+
+### In the middle of a turn
+
+The restart waits for the turn to end. Until then the agent goes on with what it has,
+`mindhead restart checkout --cancel` or "Take back" takes it back, and queued messages wait.
+`--force` restarts at once. With the same harness the agent is then told to go on with what
+it was doing.
+
+An agent that waits at a prompt in its terminal can't finish its turn. It is restarted only
+with `--force`, and the prompt goes with it. Without it, the command says so and changes
+nothing. Answer the prompt first if you want to keep it.
+
+### When the new start fails
+
+If the new harness isn't signed in, the model is turned away, it ends right away, or the
+workspace can't be made again, Mindhead puts the old settings back and starts it as it was,
+with its old conversation. You are told why: by the command, or on the agent's page for a
+restart that was waiting. If even that start fails, the message says so.
+
+### Where you see it
+
+Each restart is a line in the agent's [conversation](INTERFACE.md#the-conversation): who did
+it, and harness, model and skills before and after. For a task's agent it is in the task's
+history too. After a change of harness, Chat and Timeline still show the earlier steps of
+Claude Code, Codex, Pi and Copilot CLI while the workspace runs.
+
 ## Going back
 
 Mindhead keeps checkpoints of a workspace's code: the exact state of the files at a

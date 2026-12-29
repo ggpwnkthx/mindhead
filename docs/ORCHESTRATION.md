@@ -40,8 +40,31 @@ tests pass, the orchestrator can accept it and divide the remaining fixes before
 publishing. It plans those tasks before ending its turn, and accounts for every
 finding by putting it in a task or saying why it was left out.
 
-Choose **Start afresh** on the project's Overview, on the orchestrator's Tasks
-tab, or in its “…” menu. It also appears in the finished Inbox entry when every
+### Restarting the orchestrator
+
+To give the orchestrator another model or harness and keep what it has:
+
+```sh
+mindhead orchestrate --restart --model opus
+mindhead orchestrate --restart --harness codex
+mindhead orchestrate --restart                  # the newest version of its harness
+```
+
+Or choose **Restart with…** in its “…” menu. It keeps its task list, branch, unpublished
+work and count of starts. Its agents go on meanwhile, and news for it waits until it is up
+again. With the same harness its conversation goes on. Another harness starts with a
+[handover](WORKSPACES.md#the-handover) of the goal and the open tasks.
+
+It waits for the end of a turn, and `--force`, a prompt in the terminal and a failed start
+work as for [any agent](WORKSPACES.md#restarting-with-new-settings). `--restart` takes no goal,
+and doesn't go with `--reset`, `--pause`, `--resume` or `--issue`. To take back one that is
+waiting, use “Take back” in the window, or `mindhead restart <workspace> --cancel` with the
+orchestrator's workspace name.
+
+### Starting afresh
+
+`--restart` keeps. Starting afresh clears. Choose **Start afresh** on the project's Overview, on the orchestrator's Tasks
+tab, or in its “…” menu, or run `mindhead orchestrate --reset`. It also appears in the finished Inbox entry when every
 remaining task is done and there is nothing to publish. While the orchestrator
 is busy, its controls say what it is still doing or waiting for.
 
@@ -95,7 +118,42 @@ default are never switched for another one behind its back. A task on a service 
 limited until a known time waits for that, instead of starting an agent that would fail
 at once, and its list of tasks says which service and until when. When an agent is
 turned away by its service, Mindhead tells the orchestrator once, with what else has
-room and the `mindhead retry` that moves the task.
+room and the `mindhead restart` that moves the task and keeps its work.
+
+### Restarting a task
+
+The orchestrator has two ways to change what a task's agent works with:
+
+| | `mindhead retry <task>` | `mindhead restart <task>` |
+| --- | --- | --- |
+| The work so far | thrown away | kept |
+| Conversation | new | goes on, or a [handover](WORKSPACES.md#the-handover) for another harness |
+| Attempts and starts | a new one | the same task, no new attempt, counts as no start |
+| Host | can change with `--host` | stays |
+
+```sh
+mindhead restart api --harness codex
+mindhead restart ui --skill webapp-testing      # or --no-skills
+mindhead restart api --cancel                   # take back one that hasn't begun
+```
+
+With no options the agent gets the newest version of its harness. `--force` doesn't wait for
+the end of its turn. What the restart keeps is in
+[WORKSPACES.md](WORKSPACES.md#what-stays). Unlike yours, the orchestrator's restart doesn't
+stop to name what is running in the workspace: with another harness or a newer version, that
+ends.
+
+- **Only what the crew allows** can be chosen: harnesses, models and skills, as for `spawn`
+  and `retry`. If you take one away while the restart waits, it is called off.
+- **A public skill that waits** for your approval or its assessment holds the restart back,
+  not the agent, which goes on with what it has. If you refuse, the restart is called off.
+- **Your restart comes first.** While one of yours is waiting, the orchestrator can't line up
+  another for that task, and it can't take yours back.
+- **It is for a task that has work.** A task that is done, dropped, not started yet or
+  failed to start can't be restarted.
+
+The orchestrator is told what became of a restart that didn't happen at once. A task whose
+work was in review goes back to being worked on if the harness changed.
 
 With [`mindhead usage bias`](USAGE.md) you can tell all your orchestrators which
 services to prefer or spare. Each sees that in `mindhead status` only for services
@@ -172,8 +230,9 @@ and say in the plan why it chose a skill. Most tasks need none.
 The orchestrator can give skills from your [library](SKILLS.md#a-skill-for-one-task) to a single
 task: `mindhead spawn --skill webapp-testing`. `mindhead skill ls` shows it what there is. The task's
 agent has them before its first turn, and the project's other agents don't get them. They are fixed
-once the agent starts. `mindhead retry` starts a new one, which keeps them unless `--skill` names
-others or `--no-skills` drops them. If one can't be delivered, or you delete it, the orchestrator is told.
+once the agent starts, except by two commands. [`mindhead restart`](#restarting-a-task) with
+`--skill` or `--no-skills` changes them and keeps the work. `mindhead retry` starts a new agent,
+which keeps them unless `--skill` names others or `--no-skills` drops them. If one can't be delivered, or you delete it, the orchestrator is told.
 
 It can also give a skill from a public repository that you picked for the project:
 `mindhead spawn --skill anthropics/skills/webapp-testing`. Whether it may is a setting of the project,
