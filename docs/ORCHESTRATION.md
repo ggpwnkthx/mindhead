@@ -118,7 +118,9 @@ default are never switched for another one behind its back. A task on a service 
 limited until a known time waits for that, instead of starting an agent that would fail
 at once, and its list of tasks says which service and until when. When an agent is
 turned away by its service, Mindhead tells the orchestrator once, with what else has
-room and the `mindhead restart` that moves the task and keeps its work.
+room and the `mindhead restart` that moves the task and keeps its work, with `--force` if the
+agent waits at a prompt. It suggests `restart` too when an agent's last turn failed, or when it
+hasn't got a skill it was given.
 
 ### Restarting a task
 
@@ -152,8 +154,22 @@ ends.
 - **It is for a task that has work.** A task that is done, dropped, not started yet or
   failed to start can't be restarted.
 
-The orchestrator is told what became of a restart that didn't happen at once. A task whose
-work was in review goes back to being worked on if the harness changed.
+A command waits up to 60 seconds for the restart. A new image can take much longer, so after
+that it answers that the task is being restarted, and the orchestrator is told later how it
+went. The same goes for a restart that waits for the end of a turn, for a public skill or for a
+stopped workspace to be started. Until then Mindhead keeps the request with the task, also over
+a restart of Mindhead. Then it tells the orchestrator once: that it was restarted and on what,
+why it failed, why it was called off, or that you took it back or did your own instead. Its list
+of tasks says meanwhile that the task is being restarted, or what the restart waits for.
+
+- **The last request counts.** One that is refused right away leaves the earlier one waiting.
+- **A held one starts by itself** once its skills are ready. It still waits while the agent
+  sits at a prompt, unless `--force` was given.
+- **`--cancel` takes back** one that waits for the end of a turn or for a public skill. It
+  can't stop one that is under way. Nor can it undo settings saved for a stopped workspace:
+  restart it again with those it had.
+
+A task whose work was in review goes back to being worked on if the harness changed.
 
 With [`mindhead usage bias`](USAGE.md) you can tell all your orchestrators which
 services to prefer or spare. Each sees that in `mindhead status` only for services
