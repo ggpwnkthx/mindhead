@@ -48,8 +48,13 @@ export function createApi(app: Controller) {
     "models.catalog": (p: { projectId: string; harness: string }): Promise<ServiceCatalog[]> => app.logins.catalog({ harness: p.harness, projectId: app.project(p.projectId).id, hostId: app.hosts.known(app.project(p.projectId).defaults.host) }),
     "workspace.usage": (p: { id: string }) => ws.usage(p.id),
     "workspace.others": (p: { id: string }) => ws.others(p.id),
+    /** A person's picks, as for a new agent. */
     "workspace.restart": (p: Parameters<typeof ws.restartAsPerson>[0]) => ws.restartAsPerson(p),
-    "workspace.restart.cancel": (p: { id: string }) => ws.cancelRestart(p.id),
+    "workspace.restart.cancel": (p: { id: string }) => {
+      // Why the last one failed goes with it: that was read.
+      app.store.workspaces.put({ ...ws.config(p.id), restartError: undefined });
+      return ws.cancelRestart(p.id);
+    },
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),
     "workspace.pin": (p: { id: string; pinned?: boolean }) => ws.pin(p.id, p.pinned),

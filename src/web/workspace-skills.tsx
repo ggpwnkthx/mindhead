@@ -7,13 +7,15 @@ import { Act, Hint, List, ListRow, Menu, Pick, Section } from "./ui.tsx";
 
 export const skillPickId = (pick: SkillPick) => typeof pick === "string" ? pick : pick.id;
 
-export function SkillPicker({ label, picked, onPick }: { label: string; picked?: SkillPick[]; onPick(pick: SkillPick): void }) {
+/** `also`: what an agent has already, some of which may be neither in the library nor in a repository any more. */
+export function SkillPicker({ label, picked, also = [], onPick }: { label: string; picked?: SkillPick[]; also?: { pick: SkillPick; note: string }[]; onPick(pick: SkillPick): void }) {
   const app = useApp();
   const checked = (id: string) => picked?.some((s) => skillPickId(s) === id);
   return <Menu sticky={!!picked} search="Find a skill" empty="No skills. Add one in Settings > Skills"
     trigger={(p) => <Pick icon={BookOpen} {...p}>{label}{!!picked?.length && ` (${picked.length})`}</Pick>}
     items={[
       ...app.skills.filter((s) => !reservedSkill(s.id)).map((s) => ({ label: s.id, note: s.description, checked: checked(s.id), run: () => onPick(s.id) })),
+      ...also.filter(({ pick }) => ![...app.skills, ...app.skillRepos.flatMap((r) => r.skills)].some((s) => s.id === skillPickId(pick))).map(({ pick, note }) => ({ label: skillPickId(pick), note, checked: checked(skillPickId(pick)), run: () => onPick(pick) })),
       ...app.skillRepos.flatMap((r) => r.skills.map((s) => ({ label: s.id, note: s.why ?? `${s.description} · ${s.commit.slice(0, 10)}${s.exec.length ? " · has files that can run" : ""}`, disabled: !!s.why, checked: checked(s.id), run: () => onPick({ id: s.id, commit: s.commit }) }))),
     ]} />;
 }

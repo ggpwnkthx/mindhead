@@ -41,12 +41,14 @@ interface Props {
   onChange(harness: string, model: string): void;
   /** For an agent that is there already: what it has is what it has, whatever the project says. */
   there?: boolean;
+  /** In the dialog that restarts it: nothing in the menu leads away from there. */
+  restart?: boolean;
   /** For an orchestrator's agents: what they really start with is up to what they are allowed as well, and the server says it. */
   crew?: boolean;
 }
 
 /** The menu around any button. It stays away for a harness that can't be told. */
-export function ModelMenu({ projectId, harnesses, value, onChange, there, crew, trigger }: Props & { trigger(label: string, props: Parameters<Parameters<typeof Menu>[0]["trigger"]>[0]): ReactNode }) {
+export function ModelMenu({ projectId, harnesses, value, onChange, there, restart, crew, trigger }: Props & { trigger(label: string, props: Parameters<Parameters<typeof Menu>[0]["trigger"]>[0]): ReactNode }) {
   const app = useApp();
   const { target, open, close } = useCatalog();
   const [naming, setNaming] = useState<string>();
@@ -68,12 +70,12 @@ export function ModelMenu({ projectId, harnesses, value, onChange, there, crew, 
     const noDefault = there ? !!now && (!!usual || h.switches !== "any") : started(h.id) ? !!without : !!usual;
     const other = [...new Set([now, without])].flatMap((id) => (id && !list.some((m) => m.id === id) ? [byName(id)] : []));
     return [
-      ...(able.length > 1 ? [...(i ? ["line" as const] : []), { title: h.name }] : there ? [{ title: "Only this agent, which goes on in the same conversation" }] : []),
+      ...(able.length > 1 ? [...(i ? ["line" as const] : []), { title: h.name }] : there && !restart ? [{ title: "Only this agent, which goes on in the same conversation" }] : []),
       ...(noDefault ? [] : [{ label: "Default", note: `Whatever ${h.name} picks`, checked: !now, run: () => onChange(h.id, "") }]),
       ...[...other, ...list].map((m) => ({ label: m.name, note: noteOn(app, h, m), checked: m.id === now, run: () => onChange(h.id, m.id) })),
       ...(only?.length ? [] : [...catalogItems(h.id, browse, open), { label: "Another model", note: "By its name", always: true, close: true, run: () => setNaming(h.id) }]),
       // The way from the one agent to all that come after it.
-      ...(there ? ["line" as const, { label: "The model for new agents", note: `In the settings of ${project.name}`, run: () => go(settingPath(projectId, "model").slice(1)) }] : []),
+      ...(there && !restart ? ["line" as const, { label: "The model for new agents", note: `In the settings of ${project.name}`, run: () => go(settingPath(projectId, "model").slice(1)) }] : []),
     ];
   });
   return (

@@ -10,7 +10,7 @@
 
 import { router } from "./catalog.ts";
 import type { ApiMethod, ApiParams, ApiResult } from "../server/api.ts";
-import { crewOf, type Crew, type GitKind, type RoomInfo, type Workspace } from "../shared/types.ts";
+import { crewOf, type Crew, type GitKind, type RestartEvent, type RoomInfo, type Workspace } from "../shared/types.ts";
 import { FIXED_SKILLS, skillWhen, type SkillPick } from "../shared/skills.ts";
 import { fillAtStart, type FillIn } from "../shared/snippets.ts";
 import type { DemoBackend } from "./backend.ts";
@@ -20,6 +20,7 @@ import * as repo from "./repo.ts";
 import { DEMO_GUESSES, DEMO_TEST_TIME, demoTestResult, demoTests } from "./tests.ts";
 import { TEST_HISTORY, emptyTotals, testRunSummary, type TestRun } from "../shared/tests.ts";
 import { USAGE_ASK_GAP, type UsageRefresh } from "../shared/usage.ts";
+import { withEvent } from "../shared/history.ts";
 import { inTurn, whyNotArchived } from "../shared/organizing.ts";
 import { leadBusy } from "../shared/lead.ts";
 import { atPrompt, AtPrompt, type Force, promptLine } from "../shared/prompt.ts";
@@ -157,6 +158,39 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     return "sent" as const;
   };
   const room = (p: { provider?: string; way?: number; hostId?: string }): RoomInfo => ({ id: newId("room"), provider: p.provider, name: p.provider ?? "A service", way: p.way ?? 0, hostId: p.hostId ?? "local", state: "making", detail: "The demo has no rooms to sign in in" });
+  const restart = ({ id, force, ...wish }: ApiParams<"workspace.restart">): Awaited<ApiResult<"workspace.restart">> => {
+    const w = demo.workspace(id);
+    if (!["running", "stopped", "error"].includes(w.state)) throw new Error(`${w.name} isn't ready to restart. Try again in a moment`);
+    const running = w.state === "running";
+    const harness = wish.harness ?? w.harness;
+    const other = harness !== w.harness;
+    if (other && harness === "shell") throw new Error("A shell can't take a handover. Pick an agent");
+    if (!skillHarness(harness)?.takesSkills && ((wish.skills ?? w.skills)?.length || (wish.publicSkills ?? w.publicSkills)?.length)) throw new Error(`${skillHarness(harness)?.name ?? harness} has no skills folder`);
+    const given = wish.skills?.map(pickSkill);
+    if (running && !force && atPrompt(w.agent)) throw new Error(`${w.name} waits at a prompt in its terminal. Answer it first or restart with --force`);
+    const cut = running && inTurn(w.agent);
+    // No turn ends by itself in the demo, so it stays lined up until somebody takes it back or restarts it now.
+    if (cut && !force) return { workspace: edit(id, { restartPending: { ...wish, skills: given?.map((g) => g.pick), by: "person", at: Date.now() }, restartError: undefined }), queued: true };
+    const now = Date.now();
+    const settings = (x: Workspace) => ({ harness: x.harness, model: x.model, skills: x.skills, publicSkills: x.publicSkills });
+    const from = settings(w);
+    return change((s) => {
+      Object.assign(w, {
+        harness, model: other || wish.model !== undefined ? wish.model || undefined : w.model,
+        ...(given ? { skills: given.map((g) => g.pick), givenSkills: given } : {}), publicSkills: wish.publicSkills ?? w.publicSkills,
+        restartPending: undefined, restartError: undefined, ...(other ? { version: skillHarness(harness)?.version, previousHarnesses: [...new Set([...(w.previousHarnesses ?? []), w.harness])] } : {}),
+      });
+      const event: RestartEvent = { at: now, what: "restarted", by: "person", detail: { from, to: settings(w) } };
+      const task = s.tasks.find((t) => t.workspaceId === id);
+      if (task) Object.assign(task, settings(w), running ? { history: withEvent(task.history, event) } : {});
+      if (running) {
+        w.restarts = [...(w.restarts ?? []), event];
+        w.terminals = [terminal(id, "agent"), ...w.terminals.filter((t) => t.kind !== "agent" && !other)];
+        w.agent = cut || other ? { state: "working", since: now, turn: { at: now } } : { state: "idle", since: now };
+      }
+      return { workspace: w, queued: false };
+    });
+  };
   const none = () => {};
   /** What listens there. The atlas project is an API, so its ports aren't pages. */
   const behind = (p: { id: string }) => (demo.workspace(p.id).projectId === "p_atlas" ? dataPort : previewPort);
@@ -269,7 +303,8 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     },
     "workspace.others": () => ["dev-server"],
     "workspace.renew": none,
-    "workspace.restart": () => { throw new Error("Restart is unavailable in the demo"); }, "workspace.restart.cancel": p => demo.workspace(p.id),
+    "workspace.restart": restart,
+    "workspace.restart.cancel": (p) => edit(p.id, { restartPending: undefined, restartError: undefined }),
     "workspace.stop": (p) => void stop(p.id),
     "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
     "workspace.archive": (p) => {
@@ -457,6 +492,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "orchestrator.update": (p) => change(() => Object.assign(project(p.projectId), { orchestrator: { ...project(p.projectId).orchestrator, ...p.crew, ...(p.crew.assessor ? { assessor: p.crew.assessor.harness ? p.crew.assessor : undefined } : {}) } satisfies Partial<Crew> })),
     "orchestrator.pause": (p) => change(() => { const config = project(p.projectId); config.orchestrator = { ...crewOf(config), paused: p.paused ? "person" : undefined }; }),
     "orchestrator.remove": (p) => change((s) => void (s.workspaces = s.workspaces.filter((w) => w.projectId !== p.projectId || !(w.role || (p.agents && w.parentId))))),
+    "orchestrator.restart": ({ projectId, ...wish }) => { const lead = leadOf(projectId); if (!lead) throw new Error("this project has no orchestrator to restart"); return restart({ id: lead.id, ...wish }); },
     "orchestrator.reset": (p) => {
       const config = project(p.projectId);
       const lead = leadOf(p.projectId);
@@ -470,7 +506,6 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
       });
       return begin({ projectId: p.projectId, hostId: lead.hostId });
     },
-    "orchestrator.restart": () => { throw new Error("Restart is unavailable in the demo"); },
     "orchestrator.issues": (p) => {
       const wanted = [...new Set(p.numbers)];
       if (!wanted.length) throw new Error("say which issues, by their numbers");

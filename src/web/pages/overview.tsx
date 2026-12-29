@@ -6,11 +6,12 @@ import { plain } from "../../core/untrusted.ts";
 import { Counts } from "../changes.tsx";
 import { newAgent } from "../nav.ts";
 import { type AgentTile, countsOf, type Holdup, moreWords, type PlanBar, type ProjectCard, projectsOf, roomOf } from "../overview.ts";
+import { restartChanges } from "../restart.tsx";
 import { projectPath, workspacePath } from "../route.ts";
 import { StartBox } from "../start.tsx";
 import { failedStarts, hostLook, testLook, workspaceLook } from "../status.ts";
 import { ago, plural, titleOf, useApp, useClock, useSeen } from "../store.ts";
-import { Button, Header, Hint, Level, List, ListRow, Page, StatusBadge, StatusDot, StatusSign } from "../ui.tsx";
+import { Badge, Button, Header, Hint, Level, List, ListRow, Page, StatusBadge, StatusDot, StatusSign } from "../ui.tsx";
 import { SignalBadge } from "../ui/task-signals.tsx";
 import { PlanRoom } from "../usage.tsx";
 import { Welcome } from "./welcome.tsx";
@@ -82,6 +83,7 @@ function CardOf({ card: c }: { card: ProjectCard }) {
 
 /** One agent. All of it is the link to the agent, but for the way to the Inbox. */
 function Tile({ tile: { w, status, doing, signals, entry } }: { tile: AgentTile }) {
+  const app = useApp();
   const tests = w.tests && testLook(w.tests.state);
   return (
     <div className={`agent-tile ${w.role ? "plans" : ""}`}>
@@ -93,6 +95,7 @@ function Tile({ tile: { w, status, doing, signals, entry } }: { tile: AgentTile 
         </span>
         <span className="agent-tile-doing">
           <span>{doing}</span>
+          {w.restartPending && <Badge tip={restartChanges(app, w)}>Restarts after this turn</Badge>}
           {!!w.changes?.files && <Counts add={w.changes.additions} del={w.changes.deletions} />}
           {tests && <span className="agent-tile-tests">Tests <StatusDot look={tests} /></span>}
         </span>

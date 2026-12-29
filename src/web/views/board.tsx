@@ -15,6 +15,7 @@ import { Counts } from "../changes.tsx";
 import { ArchiveDialog, RemoveDialog, stop, StopDialog, UpdateDialog } from "../dialogs.tsx";
 import { archive, unarchive } from "../organize.tsx";
 import { wordsOn } from "../removal.ts";
+import { RestartDialog, RestartNote } from "../restart.tsx";
 import { pathOf, workspacePath } from "../route.ts";
 import { type AskKind, RenameDialog, workspaceMenu } from "../agent/menu.tsx";
 import { workspaceLook } from "../status.ts";
@@ -165,6 +166,7 @@ export function Board({ projectId }: { projectId: string }) {
       {menu && open && <MenuList at={menu.at} onClose={restore => { setMenu(undefined); if (restore) trigger.current?.focus(); }} items={menuOf(app, open, setDialog, act)} />}
       {dialog?.kind === "rename" && target && <RenameDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "update" && target && <UpdateDialog w={target} onClose={() => setDialog(undefined)} />}
+      {dialog?.kind === "restart" && target && <RestartDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "stop" && target && <StopDialog w={target} onClose={() => setDialog(undefined)} />}
       {dialog?.kind === "remove" && target && <RemoveDialog w={target} onClose={() => setDialog(undefined)} />}
       {archiving && <ArchiveDialog list={[archiving]} onClose={() => setDialog(undefined)} run={() => archive(archiving)} />}
@@ -283,6 +285,7 @@ function CardView({ entry, card: c, moved, showProject, dragged, onMenu, onDrag 
       </div>
       {showProject && <p className="board-project">{app.projects.find((p) => p.id === c.projectId)?.name}</p>}
       {line && <p className="board-line">{line}</p>}
+      {w && <RestartNote w={w} />}
       <div className="board-badges">
         <StatusBadge look={look}>{archived ? "Archived" : undefined}</StatusBadge>
         {c.accepting && <Badge>Acceptance pending</Badge>}
