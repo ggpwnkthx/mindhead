@@ -646,8 +646,12 @@ export type BeforeRestart = Pick<WorkspaceConfig, "model" | "harness" | "skills"
 export interface WorkspaceConfig {
   restartPending?: PendingRestart & { skillCopies?: PersonalSkill[] };
   restartError?: string;
-  /** A stopped workspace tries the settings the next time it starts. */
-  restartBefore?: { settings: BeforeRestart; by: RestartRequest["by"] };
+  /**
+   * It has new settings that haven't proved themselves, and these are the ones it had. `stopped`: it wasn't
+   * running when it got them, and tries them the next time it starts. `began`: since when a restart is at work
+   * on it. If Mindhead ends meanwhile, the next one finds this and settles it.
+   */
+  restartBefore?: { settings: BeforeRestart; by: RestartRequest["by"]; began?: number; stopped?: boolean };
   restarts?: RestartEvent[];
   previousHarnesses?: string[];
   id: string;
@@ -1041,7 +1045,8 @@ export interface TaskEventDetails {
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
   told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved" | "restart"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
-  restarted: { from: RestartSettings; to: RestartSettings };
+  /** `version`: of the harness, where it is known. A restart may be for nothing but a newer one. */
+  restarted: { from: RestartSettings & { version?: string }; to: RestartSettings & { version?: string } };
   /** With what it is to start now. */
   retried: { harness: string; model?: string; hostId?: string; skills?: string[] };
   dropped: { reason?: string };
