@@ -269,6 +269,7 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     },
     "workspace.others": () => ["dev-server"],
     "workspace.renew": none,
+    "workspace.restart": () => { throw new Error("Restart is unavailable in the demo"); }, "workspace.restart.cancel": p => demo.workspace(p.id),
     "workspace.stop": (p) => void stop(p.id),
     "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
     "workspace.archive": (p) => {

@@ -13,6 +13,8 @@
  * matters is in the volumes, and what was committed is in the mirror.
  */
 
+import { beforeRestart, settings, readHandover } from "./restarts.ts";
+import type { RestartEvent, RestartRequest } from "../shared/types.ts";
 import { type Back, inTurn, whyNotArchived } from "../shared/organizing.ts";
 import type { Vitals } from "../shared/signals.ts";
 import type { SkillPick } from "../shared/skills.ts";
@@ -29,7 +31,7 @@ import { deviceScan } from "../shared/devices.ts";
 import { auditContainer, auditKernel, type DeviceScan, type VmGrant } from "../engine/audit.ts";
 import { addressIn, createGate, proxyEnv } from "../engine/gate.ts";
 import { effectiveVms, vmStatus } from "../shared/vms.ts";
-import { ensureCore, ensureNestedEngine, ensureVm } from "../engine/images.ts";
+import { ensureCore, ensureNestedEngine, ensureRun, ensureVm } from "../engine/images.ts";
 import { type ContainerSpec, containerLevel, validGid, NESTED_API } from "../engine/spec.ts";
 import { cacheOf } from "./cache.ts";
 import type { Controller } from "./controller.ts";
@@ -181,7 +183,7 @@ export class Workspaces {
     // An agent that waits in `mindhead ask` looks idle from the outside.
     const question = this.app.store.inbox.all().find((i) => (i.by ?? i.workspaceId) === config.id && i.answeredAt === undefined && i.kind !== "report" && i.kind !== "skill");
     const agent = question && live.state === "running" ? { ...live.agent, state: "waiting" as const, message: question.kind === "ask" ? question.body : "Wants to publish its branch", since: question.at, asks: question.to === "user" ? ("person" as const) : ("agent" as const) } : live.agent;
-    const { skillCopies, ...shown } = config;
+    const { skillCopies, restartBefore: _before, ...shown } = config;
     const givenSkills = skillCopies?.map(({ id, pick, rev, source }) => ({ id, pick, rev, source }));
     return { ...shown, ...live, givenSkills, skillsFixed: this.app.skills.fixed(config) || undefined, skillsMissing: config.skills?.length || config.publicSkills?.length ? this.app.skills.undelivered(config.id) : undefined, tests: this.latestTests(config.id), agent: { ...agent, cache: cacheOf(config, agent) }, origin: this.app.origins.of(config), pr: pr && { number: pr.number, url: pr.url, state: pr.state }, sshKeysWhy: this.app.sshKeys.why(config, live.state, _link?.hello) };
   }
@@ -193,7 +195,7 @@ export class Workspaces {
   /** Is its agent between two turns? What it has asked with `mindhead` doesn't matter here. */
   listens(id: string): boolean {
     const live = this.live.get(id);
-    return live?.state === "running" && !!live.link && !live.unsure && live.agent.state === "idle" && !live.agent.signedOut;
+    return !this.isRestarting(id) && !this.app.store.workspaces.get(id)?.restartPending && live?.state === "running" && !!live.link && !live.unsure && live.agent.state === "idle" && !live.agent.signedOut;
   }
 
   config(id: string): WorkspaceConfig {
@@ -236,6 +238,7 @@ export class Workspaces {
     if (!live) return;
     if (patch.state && patch.state !== live.state) live.stateAt = Date.now();
     Object.assign(live, patch);
+    if ((patch.agent || patch.state) && live.state === "running" && this.app.store.workspaces.get(id)?.restartPending) queueMicrotask(() => this.afterTurn(id));
     this.app.changed();
   }
 
@@ -320,6 +323,7 @@ export class Workspaces {
     const config = this.config(id);
     if (config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     if (this.live.get(id)?.going) return Promise.reject(new Error(`${config.name} is being removed`));
+    if (config.restartBefore && !this.isRestarting(id)) return this.tryRestart(config, true, false, true);
     this.update(id, { state: "creating", detail: "Starting" });
     return this.raise(config);
   }
@@ -333,6 +337,7 @@ export class Workspaces {
       await this.exclusive(config.id, () => this.bringUp(config, signal));
     } finally {
       live.rising--;
+      if (!live.rising) this.afterTurn(config.id);
     }
   }
 
@@ -354,7 +359,7 @@ export class Workspaces {
     const live = this.live.get(id);
     const { launchedAt, agentStart, archivedAt, bringingUp } = this.config(id);
     if (!live || archivedAt || live.state === "removing") return false;
-    if (live.rising || live.state === "creating" || live.unsure) return true;
+    if (this.isRestarting(id) || live.rising || live.state === "creating" || live.unsure) return true;
     return !launchedAt && !agentStart && bringingUp !== false && live.state !== "error" && live.state !== "stopped";
   }
 
@@ -437,7 +442,11 @@ export class Workspaces {
       const n = names(id);
       if (config.nested && !engine.facts.nesting.ok) throw new Error(`nested containers can't work on this host: ${engine.facts.nesting.reason}`);
 
-      const { tag: image, version } = await unless(signal, this.app.versions.image(engine, config.hostId, h, { image: config.image || undefined, onLine: say }));
+      // When the new version itself failed, don't ask for it again on the way back.
+      const options = { image: config.image || undefined, onLine: say };
+      const { tag: image, version } = this.isRestarting(id) && !config.restartBefore
+        ? { tag: await unless(signal, ensureRun(engine, h, { ...options, epoch: this.app.epoch(h.id), version: config.version })), version: config.version }
+        : await unless(signal, this.app.versions.image(engine, config.hostId, h, options));
       this.app.store.workspaces.put({ ...this.config(id), version });
       const core = await unless(signal, ensureCore(engine, say));
       const nestedImage = config.nested ? await unless(signal, ensureNestedEngine(engine, say)) : undefined;
@@ -515,9 +524,7 @@ export class Workspaces {
       signal.throwIfAborted();
       void this.app.snippets.onStart(id).catch(() => {});
       begin("agent");
-      // A task that was typed is known to have got there, so only one that went in with the command is given again.
-      if (first || (began && !h.resume.length && !this.config(id).agentStart?.task)) await unless(signal, this.launch(id, { prompt: this.config(id).prompt, signal }));
-      else await unless(signal, this.resume(id, h, signal));
+      await this.startAgent(config, h, first, began, signal);
       if (!config.launchedAt) this.app.store.workspaces.put({ ...this.config(id), launchedAt: Date.now(), bringingUp: undefined });
       signal.throwIfAborted();
       over("up");
@@ -534,7 +541,7 @@ export class Workspaces {
       over(signal.aborted || taken ? "called-off" : "failed");
       if (signal.aborted) throw signal.reason;
       this.givenUp(id);
-      if (!taken) this.notedFailure(config, step, message);
+      if (!taken && !this.isRestarting(id)) this.notedFailure(config, step, message);
       this.update(id, { state: "error", detail: message });
       throw err;
     }
@@ -571,7 +578,7 @@ export class Workspaces {
 
   private mainSpec(config: WorkspaceConfig, project: ProjectConfig, h: Harness, image: string, labels: Record<string, string>, repoVolume: string, gateIp: string | undefined, ip: string): ContainerSpec {
     const n = names(config.id);
-    const { prompt: _prompt, asked: _asked, kvm: _kvm, skillCopies, ...rest } = config;
+    const { prompt: _prompt, asked: _asked, kvm: _kvm, skillCopies, restartBefore: _before, restarts: _history, restartPending: _pending, ...rest } = config;
     // A label can recover library choices for a task. A person's copy needs the files kept with it.
     if (skillCopies?.length) rest.skills = rest.skills?.filter((id) => !skillCopies.some((s) => s.pick === id));
     return {
@@ -877,7 +884,7 @@ export class Workspaces {
       // There is only one of these for a project.
       const role = workspace.role === "orchestrator" && !this.app.orchestrators.of(project.id) ? workspace.role : undefined;
       // Its label was written before its agent started, but it did.
-      this.app.store.workspaces.put({ ...workspace, kvm: workspace.vms === "kvm" ? recoveredGrant(grant) : undefined, harness, model, role, hostId, skills: skillList(workspace.skills), skillCopies: undefined, publicSkills: this.app.publicSkills.found(project.id, workspace.publicSkills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
+      this.app.store.workspaces.put({ ...workspace, restartBefore: undefined, restartPending: undefined, restartError: undefined, restarts: undefined, previousHarnesses: undefined, kvm: workspace.vms === "kvm" ? recoveredGrant(grant) : undefined, harness, model, role, hostId, skills: skillList(workspace.skills), skillCopies: undefined, publicSkills: this.app.publicSkills.found(project.id, workspace.publicSkills), projectId: project.id, launchedAt: workspace.createdAt, bringingUp: undefined });
       this.live.set(id, { ...fresh("unreachable", "Found on the host"), found: true });
     } catch {
       // Not one we can make sense of; leave it alone.
@@ -1102,6 +1109,15 @@ export class Workspaces {
 
   // ── Terminals and the agent ────────────────────────────────────────────
 
+  private async startAgent(config: WorkspaceConfig, h: Harness, first: boolean, began: boolean, signal: AbortSignal): Promise<void> {
+    const { id } = config;
+    // A task that was typed is known to have got there, so only one that went in with the command is given again.
+    if (config.restartBefore && config.restartBefore.settings.harness !== h.id) {
+      await unless(signal, this.launch(id, { handover: true, signal }));
+    } else if (first || (began && !h.resume.length && !this.config(id).agentStart?.task)) await unless(signal, this.launch(id, { prompt: this.config(id).prompt, signal }));
+    else await unless(signal, this.resume(id, h, signal));
+  }
+
   /** Even without a session to resume, the home folder needs changes made while stopped. */
   private async resume(id: string, h: Harness, signal?: AbortSignal): Promise<void> {
     if (h.resume.length || this.owesTask(id)) await this.launch(id, { resume: true, signal });
@@ -1135,7 +1151,7 @@ export class Workspaces {
    * saw none would otherwise open two terminals, and one's prompt wouldn't hold
    * what goes to the other.
    */
-  launch(id: string, opts: { prompt?: string; resume?: boolean; /** Its conversation is gone, and what it was typed then isn't typed again. */ lost?: boolean; /** Of the start that this belongs to. */ signal?: AbortSignal } = {}): Promise<TerminalInfo> {
+  launch(id: string, opts: { handover?: boolean; prompt?: string; resume?: boolean; /** Its conversation is gone, and what it was typed then isn't typed again. */ lost?: boolean; /** Of the start that this belongs to. */ signal?: AbortSignal } = {}): Promise<TerminalInfo> {
     const ahead = this.launching.get(id);
     const job: Promise<TerminalInfo> = (async () => {
       await ahead?.catch(() => {});
@@ -1145,9 +1161,9 @@ export class Workspaces {
     return job;
   }
 
-  private async launchNow(id: string, opts: { prompt?: string; resume?: boolean; lost?: boolean; signal?: AbortSignal }): Promise<TerminalInfo> {
+  private async launchNow(id: string, opts: { handover?: boolean; prompt?: string; resume?: boolean; lost?: boolean; signal?: AbortSignal }): Promise<TerminalInfo> {
     const config = this.config(id);
-    if (opts.resume && this.owesTask(id)) opts = { prompt: config.prompt, signal: opts.signal };
+    if (opts.resume && this.owesTask(id)) opts = { prompt: config.prompt, handover: config.agentStart?.task?.handover, signal: opts.signal };
     const wanted = () => {
       opts.signal?.throwIfAborted();
       if (this.live.get(id)?.going) throw new Error(`${this.config(id).name} is being removed`);
@@ -1158,6 +1174,8 @@ export class Workspaces {
     const running = this.live.get(id)?.terminals.filter((t) => t.kind === "agent") ?? [];
     if (running.some((t) => t.running)) throw new Error("the agent is running already");
     for (const old of running) await link.call("term.close", { id: old.id }).catch(() => {});
+    // Like the first task, a handover that was never typed is still owed.
+    if (opts.handover) opts.prompt = await readHandover(this.app, config, names(id).main);
     const prompt = config.role && !opts.resume ? opening(this.app.project(config.projectId), opts.prompt, this.app.orchestrators.hasChoice(config.projectId), opts.lost) : opts.prompt ?? (opts.lost ? LOST : undefined);
     const { argv, type } = launchArgv(h, { prompt, model, switched: config.switched, resume: opts.resume, unattended: !!(config.role || config.parentId) });
     const command = h.before ? ["bash", "-c", `${h.before}\nexec "$@"`, h.id, ...argv] : argv;
@@ -1167,8 +1185,16 @@ export class Workspaces {
     // A named provider order would otherwise be lost without the model settings.
     if (part) await this.app.logins.give(id);
     else await this.app.logins.give(id).catch(older);
-    // Skills reports delivery problems on the affected cards, not as a failed start.
-    await this.app.skills.give(id).catch(() => {});
+    if (this.isRestarting(id) && config.restartBefore) {
+      // Approval can change while the image is built or a stopped workspace waits.
+      const added = config.publicSkills?.filter(s => !config.restartBefore!.settings.publicSkills?.some(old => old.rev === s.rev && old.id === s.id));
+      const barred = this.app.publicSkills.barred({ projectId: config.projectId, publicSkills: added });
+      if (barred) throw new Barred(barred);
+      await this.app.skills.give(id);
+      const missing = this.app.skills.undelivered(id);
+      if (missing && Object.keys(missing).length) throw new Error(Object.entries(missing).map(([name, why]) => name + ": " + why).join(", "));
+    } else await this.app.skills.give(id).catch(() => {});
+
     // Nothing may come between this and the terminal. That it was started is known from here on, so that its work is saved.
     wanted();
     // Its first agent doesn't start with a public skill that was taken away since the workspace was stored.
@@ -1180,23 +1206,25 @@ export class Workspaces {
     // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
     const live = this.live.get(id)!;
     const clear = () => { if (live.unsure !== terminalId) return; live.unsure = undefined; this.app.changed(); };
-    if (opts.resume && h.resume.length && fresh) live.unsure = terminalId;
+    if (!this.isRestarting(id) && opts.resume && h.resume.length && fresh) live.unsure = terminalId;
     const terminal = await link.call<TerminalInfo>("term.open", { id: terminalId, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt }).catch((err) => { clear(); throw err; });
     // Known from here on, whether or not the workspace's word of it has come: the next start has to find it running.
     if (live && !live.terminals.some((t) => t.id === terminal.id)) live.terminals = [...live.terminals, terminal];
-    if (opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id).finally(clear);
+    if (!this.isRestarting(id) && opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id).finally(clear);
     return terminal;
   }
 
   /** What to remember of the task at a start of the agent. Only of its own one, which is the one that can be given again, and only if the supervisor says when it was typed. That it was typed once is still true at a start without it. */
-  private taskOf(id: string, terminal: string, type: string | undefined, { prompt, resume }: { prompt?: string; resume?: boolean }): Pick<NonNullable<WorkspaceConfig["agentStart"]>, "task"> {
+  private taskOf(id: string, terminal: string, type: string | undefined, { prompt, resume, handover }: { prompt?: string; resume?: boolean; handover?: boolean }): Pick<NonNullable<WorkspaceConfig["agentStart"]>, "task"> {
     const { prompt: own, agentStart } = this.config(id);
+    if (type && handover) return { task: { terminal, typed: false, handover: true } };
     if (type && prompt === own) return this.link(id).hello?.toldTask === undefined ? {} : { task: { terminal, typed: false } };
     return (resume || prompt !== own) && agentStart?.task ? { task: agentStart.task } : {};
   }
 
   /** Starts its agent over, with the login it has now. What it was doing broke off when the old one was refused. */
   relaunch(id: string): Promise<void> {
+    if (this.isRestarting(id)) return Promise.resolve();
     return this.relaunching.get(id) ?? this.once(id, () => this.startOver(id, "You are signed in again. Go on with what you were doing.", true));
   }
 
@@ -1209,7 +1237,7 @@ export class Workspaces {
   }
 
   /** One that never got to work hears its task again. The others go on, and are told so if they were at something. */
-  private async startOver(id: string, goOn: string, always = false): Promise<void> {
+  private async startOver(id: string, goOn?: string, always = false): Promise<void> {
     const begun = this.begun(id);
     const at = this.live.get(id)?.agent.state;
     const { prompt } = this.config(id);
@@ -1218,7 +1246,7 @@ export class Workspaces {
     // One that is only about to hear its task has nothing to go on with.
     const owed = this.owesTask(id);
     await this.launch(id, begun ? { resume: true } : { prompt });
-    if (begun && !owed && (always || at === "working" || at === "waiting")) this.app.messenger.tell(id, goOn);
+    if (goOn && begun && !owed && (always || at === "working" || at === "waiting")) this.app.messenger.tell(id, goOn);
   }
 
   /** Not if it asked for a sign-in right after its start with its task: then it never got to that. But a task that is known to have been typed did get there, whatever the harness showed after it: that one isn't given again by itself. */
@@ -1229,15 +1257,156 @@ export class Workspaces {
     return agentStart ? !(agentStart.fresh && !agentStart.resumed && agent?.signedOut && agent.since - agentStart.at < 60_000) : !!launchedAt;
   }
 
+  private readonly restarting = new Set<string>();
+  // A refusal or an exit in the first five seconds belongs to the start.
+  restartCheckMs = 5000;
+
+  isRestarting(id: string): boolean {
+    return this.restarting.has(id);
+  }
+
+  cancelRestart(id: string): Workspace {
+    this.app.store.workspaces.put({ ...this.config(id), restartPending: undefined });
+    this.app.changed();
+    return this.get(id);
+  }
+
+  private afterTurn(id: string): void {
+    const live = this.live.get(id);
+    const pending = this.app.store.workspaces.get(id)?.restartPending;
+    if (!pending || !live || live.rising || live.state !== "running" || inTurn(live.agent) || this.isRestarting(id)) return;
+    void this.restartWith(id, pending).catch(err => {
+      const w = this.app.store.workspaces.get(id);
+      if (!w) return;
+      const restartError = err instanceof Error ? err.message : String(err);
+      this.app.store.workspaces.put({ ...w, restartPending: undefined, restartError });
+      if (pending.by === "orchestrator" && w.parentId) this.app.messenger.tell(w.parentId, `Couldn't restart ${w.name}:\n${quote(restartError)}`);
+      this.app.changed();
+    });
+  }
+
+  private checkSwitch(before: WorkspaceConfig, model?: string): void {
+    const { name, usualModel, switches } = harnessOf(before.harness);
+    if (!switches && this.begun(before.id)) throw new Error(`${name} keeps the model that a conversation has. Switch it in its terminal`);
+    if (!model && !usualModel && !oneAtATime(before.harness)) throw new Error(`${name} keeps the model that a conversation has. Name another one`);
+  }
+
+  async restartWith(id: string, request: RestartRequest): Promise<{ workspace: Workspace; queued: boolean }> {
+    const w = this.config(id);
+    const live = this.live.get(id)!;
+    if (this.isRestarting(id) || live.going || this.relaunching.has(id) || this.launching.has(id) || live.rising || !["running", "stopped", "error"].includes(live.state))
+      throw new Error(`${w.name} isn't ready to restart. Try again in a moment`);
+    const { by, skills, force } = request;
+    let { publicSkills } = request;
+    if (force !== undefined && typeof force !== "boolean") throw new Error("force must be true or false");
+    const harness = request.harness ?? w.harness;
+    const h = harnessOf(harness);
+    const change = harness !== w.harness;
+    if (change && harness === "shell") throw new Error("A shell can't take a handover. Pick an agent");
+    const model = change || request.model !== undefined ? this.app.logins.wanted({ ...w, harness, model: request.model }) : w.model;
+    if (!change && model !== w.model) this.checkSwitch(w, model);
+    if (skills !== undefined) {
+      if (!Array.isArray(skills)) throw new Error("Name the skills as a list");
+      this.app.skills.wanted(skills, harness);
+    }
+    if (publicSkills !== undefined) {
+      if (!Array.isArray(publicSkills)) throw new Error("Name the public skills as a list");
+      const barred = this.app.publicSkills.barred({ projectId: w.projectId, publicSkills });
+      if (barred) throw new Error(barred);
+      const kept = this.app.publicSkills.found(w.projectId, publicSkills) ?? [];
+      if (kept.length !== publicSkills.length) throw new Error("Mindhead hasn't kept all those public skills");
+      publicSkills = kept;
+      const given = this.app.publicSkills.beside(w.projectId, skills ?? w.skills, publicSkills, harness);
+      if ((given?.length ?? 0) !== publicSkills.length) throw new Error("A library skill already has that public skill's folder");
+    }
+    if (!h.skills && ((skills ?? w.skills)?.length || (publicSkills ?? w.publicSkills)?.length)) throw new Error(`${h.name} has no skills folder`);
+    const running = live.state === "running";
+    if (running && !force && atPrompt(live.agent)) throw new Error(`${w.name} waits at a prompt in its terminal. Answer it first or restart with --force`);
+    const cut = running && inTurn(live.agent);
+    if (cut && !force) {
+      const restartPending = { by, at: Date.now(), skills, publicSkills, harness: request.harness, model: request.model };
+      this.app.store.workspaces.put({ ...w, restartPending, restartError: undefined });
+      this.app.changed();
+      return { workspace: this.get(id), queued: true };
+    }
+    const old = w.restartBefore?.settings ?? beforeRestart(w);
+    const rebuild = change || (skills === undefined && publicSkills === undefined && request.model === undefined);
+    const next = this.app.store.workspaces.put({
+      ...w, restarting: running && rebuild || undefined, harness, model, switched: !change && (w.switched || model !== w.model),
+      skills: skills ?? w.skills, skillCopies: skills === undefined ? w.skillCopies : undefined,
+      publicSkills: publicSkills ?? w.publicSkills,
+      ...(change ? { agentStart: undefined, settled: undefined, version: undefined } : {}),
+      restartPending: undefined, restartError: undefined, restartBefore: { settings: old, by },
+    });
+    if (running) await this.tryRestart(next, rebuild, cut);
+    else {
+      this.app.orchestrators.syncSettings(id, settings(next));
+      this.app.changed();
+    }
+    return { workspace: this.get(id), queued: false };
+  }
+
+  private async tryRestart(next: WorkspaceConfig, rebuild: boolean, cut: boolean, stopped = false): Promise<void> {
+    const { id } = next;
+    const { settings: old, by } = next.restartBefore!;
+    this.restarting.add(id);
+    const run = async (first: boolean) => {
+      if (rebuild) {
+        if (!first || !stopped) await this.stop(id);
+        await this.start(id);
+      } else {
+        await this.regate(id);
+        await this.startOver(id);
+      }
+      if (!harnessOf(this.config(id).harness).resume.length && !this.agentTerminal(id)) return;
+      const deadline = Date.now() + this.restartCheckMs;
+      for (;;) {
+        const live = this.live.get(id)!;
+        if (live.state !== "running") throw new Error(live.detail || "the workspace went away");
+        const agent = live.agent;
+        if (agent.signedOut || agent.failed || agent.state === "exited" || !this.agentTerminal(id))
+          throw new Error(agent.message || (agent.signedOut ? "not signed in" : "the harness ended right away"));
+        const left = deadline - Date.now();
+        if (left <= 0) break;
+        await this.app.nextChange(left);
+      }
+    };
+    const goOn = () => { if (cut) this.app.messenger.tell(id, "You were restarted in the middle of your work. Go on with what you were doing."); };
+    try {
+      await run(true);
+      const now = this.config(id);
+      const event: RestartEvent = { at: Date.now(), what: "restarted", by, detail: { from: settings(old), to: settings(now) } };
+      const previousHarnesses = old.harness === now.harness ? now.previousHarnesses : [...new Set([...(now.previousHarnesses ?? []), old.harness])];
+      this.app.store.workspaces.put({ ...now, restarting: undefined, restartBefore: undefined, previousHarnesses, restarts: [...now.restarts ?? [], event].slice(-200) });
+      this.app.orchestrators.syncSettings(id, event.detail.to, event);
+      if (old.harness === now.harness) goOn();
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      const now = this.config(id);
+      // Optional keys missing from a stored snapshot must clear their new values too.
+      this.app.store.workspaces.put({ ...now, ...beforeRestart(old), restarting: undefined, restartBefore: undefined, switched: old.switched || old.model !== now.model });
+      if (stopped) this.app.orchestrators.syncSettings(id, settings(old));
+      try {
+        await run(false);
+        goOn();
+      } catch (again) {
+        throw new Error(`${reason}. Its old settings are back, but it couldn't start again: ${again}`);
+      }
+      throw new Error(`${reason}. It's back as it was, with its old settings and conversation.`);
+    } finally {
+      this.restarting.delete(id);
+      this.app.changed();
+    }
+  }
+
   /** Has it work with another model, another service's too. The conversation goes on; only the program is started over. */
   async setModel(id: string, wanted: string | undefined): Promise<Workspace> {
+    if (this.isRestarting(id)) throw new Error("That workspace is restarting");
     const before = this.config(id);
     const model = this.app.logins.wanted({ ...before, model: wanted });
     if (model === before.model) return this.get(id);
     if (this.live.get(id)?.state === "creating") throw new Error(`${before.name} is just starting; try again in a moment`);
-    const { name, usualModel, switches } = harnessOf(before.harness);
-    if (!switches && this.begun(id)) throw new Error(`${name} keeps the model that a conversation has. Switch it in its terminal`);
-    if (!model && !usualModel && !oneAtATime(before.harness)) throw new Error(`${name} keeps the model that a conversation has. Name another one`);
+    this.checkSwitch(before, model);
     this.app.store.workspaces.put({ ...this.config(id), model, switched: true });
     this.app.changed();
     await this.regate(id);
@@ -1566,6 +1735,7 @@ export class Workspaces {
 
   /** Into the newest image now, whatever goes on in there. The conversation goes on. */
   async renew(id: string): Promise<void> {
+    if (this.isRestarting(id)) throw new Error("That workspace is restarting");
     const { state, agent } = this.get(id);
     if (state === "creating" || state === "removing") throw new Error(`${this.config(id).name} is busy; try again in a moment`);
     if (state === "running") {

@@ -11,7 +11,7 @@
  * start agents themselves, so `atOnce` holds for all of them together.
  */
 
-import { crewOf, type Begun, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type PublicSkill, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
+import { crewOf, type Begun, type Crew, type SentHow, type Host, type InboxItem, type ProjectConfig, type ProviderUsage, type PublicSkill, type RestartSettings, type Removal, type RemovedWorkspace, type Task, type Workspace, type WorkspaceConfig } from "../shared/types.ts";
 import { adoptedLine, doing, since } from "../shared/adopted.ts";
 import { ended, reasonLines, withAttempt, type Attempt } from "../shared/attempts.ts";
 import { beginning, reasonOf, withEvent, type NewTaskEvent } from "../shared/history.ts";
@@ -595,6 +595,11 @@ export class Orchestrators {
     return next;
   }
 
+  syncSettings(workspaceId: string, settings: RestartSettings, event?: Extract<NewTaskEvent, { what: "restarted" }>): void {
+    const task = this.app.store.tasks.all().find(t => t.workspaceId === workspaceId);
+    if (task) this.put(task.id, { ...settings, lacking: undefined }, ...event ? [event] : []);
+  }
+
   /** Something happened to a task that changes nothing else about it. */
   private note(id: string, ...events: (NewTaskEvent & { at?: number })[]): Task {
     return this.put(id, {}, ...events);
@@ -687,6 +692,7 @@ export class Orchestrators {
     }
     const who = this.called(task);
     const w = this.app.workspaces.get(config.id);
+    if (this.app.workspaces.isRestarting(w.id)) return;
     const ran = this.clock(task, w);
     const once = (key: string, text: string, event: NewTaskEvent, patch: Partial<Task> = {}) => {
       if (task.told === key) return;
