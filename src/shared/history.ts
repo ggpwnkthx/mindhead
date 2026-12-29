@@ -58,7 +58,7 @@ type Look = { hostName: (id: string) => string | undefined; now: number };
 export function restartWords(e: Extract<TaskEvent, { what: "restarted" }>): string {
   const show = (s: typeof e.detail.from) => {
     const skills = [...s.skills ?? [], ...(s.publicSkills ?? []).map(p => p.id + "@" + p.rev.slice(0, 8))];
-    return [s.harness, s.model || "default model", skills.join(", ") || "no extra skills"].join(", ");
+    return [[s.harness, s.version].filter(Boolean).join(" "), s.model || "default model", skills.join(", ") || "no extra skills"].join(", ");
   };
   const { from, to } = e.detail;
   return `restarted by ${WHO[e.by]}: ${show(from)}${show(from) === show(to) ? "" : " → " + show(to)}`;

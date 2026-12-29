@@ -103,6 +103,19 @@ interface Live extends Pick<Workspace, "state" | "stateAt" | "detail" | "progres
   turnedAway?: Blocked[];
 }
 
+/** A restart that is under way. */
+interface Restarting {
+  /** It ran when the restart began. */
+  ran: boolean;
+  /** Somebody stopped, archived or removed it meanwhile, and that is what counts: "stopped". */
+  ended?: "stopped" | "archived" | "removed";
+  /** The last start of it that failed. */
+  failure?: { step: Step["id"] | undefined; message: string };
+}
+
+/** A restart can't begin right now, for a reason that passes. One that is lined up waits for that. */
+export class NotReady extends Error {}
+
 /** A bring-up that is over, with the steps it got to. */
 export interface BroughtUp {
   id: string;
@@ -334,9 +347,12 @@ export class Workspaces {
     const config = this.config(id);
     if (config.archivedAt) throw new Error(`${config.name} is archived; bring it back first`);
     if (this.live.get(id)?.going) return Promise.reject(new Error(`${config.name} is being removed`));
-    if (config.restartBefore && !this.isRestarting(id)) return this.tryRestart(config, true, false, true);
+    // Whether the agent of a restart that Mindhead ended in runs can't be seen from here; what is stored has to do.
+    this.settleRestart(id, undefined);
+    const now = this.config(id);
+    if (now.restartBefore && !this.isRestarting(id)) return this.tryRestart(now, true, false, true);
     this.update(id, { state: "creating", detail: "Starting" });
-    return this.raise(config);
+    return this.raise(now);
   }
 
   private async raise(config: WorkspaceConfig): Promise<void> {
@@ -552,7 +568,10 @@ export class Workspaces {
       over(signal.aborted || taken ? "called-off" : "failed");
       if (signal.aborted) throw signal.reason;
       this.givenUp(id);
-      if (!taken && !this.isRestarting(id)) this.notedFailure(config, step, message);
+      // In a restart it is only a failed start of the workspace if the way back fails, too: see `tryRestart`.
+      const restart = this.restarting.get(id);
+      if (restart) restart.failure = taken ? undefined : { step, message };
+      else if (!taken) this.notedFailure(config, step, message);
       this.update(id, { state: "error", detail: message });
       throw err;
     }
@@ -718,7 +737,7 @@ export class Workspaces {
   private connect(config: WorkspaceConfig, engine: Engine): Link {
     const { id } = config;
     this.unlink(id);
-    const link = new Link(engine, names(id).main, {
+    const link = this.newLink(engine, names(id).main, {
       up: (hello) => {
         const live = this.live.get(id);
         if (live?.found) {
@@ -748,7 +767,10 @@ export class Workspaces {
         }
         // The host or its engine was restarted. The agent's process is gone,
         // and a nested engine still holds the network of the old container.
-        if (restarted && !live?.saving && live?.state !== "creating" && live?.state !== "removing") void this.start(id).catch(() => {});
+        // The same for one that Mindhead left in the middle of a restart, without the agent that it had or was to get.
+        const again = !live?.saving && this.settleRestart(id, hello.terminals.some((t) => t.kind === "agent" && t.running), restarted);
+        // A restart that is under way starts it itself.
+        if ((restarted || again) && !this.isRestarting(id) && !live?.saving && live?.state !== "creating" && live?.state !== "removing") void this.start(id).catch(() => {});
       },
       down: (reason) => {
         if (this.live.get(id)?.state === "running") this.update(id, { state: "unreachable", detail: reason });
@@ -785,6 +807,9 @@ export class Workspaces {
     this.live.get(id)!.link = link;
     return link;
   }
+
+  /** Where a link is made. A test puts its own in here, and so gets to say what a workspace says. */
+  private newLink = (...args: ConstructorParameters<typeof Link>): Link => new Link(...args);
 
   private unlink(id: string): void {
     const live = this.live.get(id);
@@ -852,6 +877,8 @@ export class Workspaces {
           running = false;
         }
       }
+      // The last Mindhead ended in the middle of its restart, and its container is down: what is stored says how far that got.
+      if (!running) this.settleRestart(config.id, undefined);
       if (running) {
         // One that was archived while its host was away.
         if (config.archivedAt) {
@@ -962,13 +989,19 @@ export class Workspaces {
     const config = this.config(id);
     const live = this.live.get(id)!;
     if (config.archivedAt) return {};
-    const why = whyNotArchived(this.get(id), this.all());
+    // In a restart it is between two starts, and not busy with something that has to end first: putting it away ends the restart.
+    const restart = this.restarting.get(id);
+    const why = whyNotArchived({ ...this.get(id), ...(restart && live.state === "creating" ? { state: "stopped" as const } : {}) }, this.all());
     if (why) throw new Error(why);
+    if (restart) {
+      this.endRestart(id, "archived");
+      this.callOff(id, "it is to be archived");
+    }
     return this.exclusive(id, async () => {
       let saved: string | undefined;
       let engine: Engine | undefined;
       // On a host that answers, one that can't be reached was running all the same.
-      const ran = live.state === "running" || live.state === "unreachable";
+      const ran = live.state === "running" || live.state === "unreachable" || !!restart?.ran;
       let archivedRunning: WorkspaceConfig["archivedRunning"];
       try { engine = this.app.hosts.engine(config.hostId); } catch { /* its host is away */ }
       if (engine) {
@@ -1123,7 +1156,9 @@ export class Workspaces {
   private async startAgent(config: WorkspaceConfig, h: Harness, first: boolean, began: boolean, signal: AbortSignal): Promise<void> {
     const { id } = config;
     // A task that was typed is known to have got there, so only one that went in with the command is given again.
-    if (config.restartBefore && config.restartBefore.settings.harness !== h.id) {
+    // A handover is for a harness that never started here. One that did has heard it, or is still owed it, which `launchNow` knows.
+    const { restartBefore, agentStart } = this.config(id);
+    if (restartBefore && restartBefore.settings.harness !== h.id && !agentStart) {
       await unless(signal, this.launch(id, { handover: true, signal }));
     } else if (first || (began && !h.resume.length && !this.config(id).agentStart?.task)) await unless(signal, this.launch(id, { prompt: this.config(id).prompt, signal }));
     else await unless(signal, this.resume(id, h, signal));
@@ -1167,7 +1202,11 @@ export class Workspaces {
     const job: Promise<TerminalInfo> = (async () => {
       await ahead?.catch(() => {});
       return this.launchNow(id, opts);
-    })().finally(() => { if (this.launching.get(id) === job) this.launching.delete(id); });
+    })().finally(() => {
+      if (this.launching.get(id) !== job) return;
+      this.launching.delete(id);
+      this.afterTurn(id);
+    });
     this.launching.set(id, job);
     return job;
   }
@@ -1217,11 +1256,18 @@ export class Workspaces {
     // The supervisor keeps what the code was before the prompt, when it is typed or, told here, when it goes in with the command.
     const live = this.live.get(id)!;
     const clear = () => { if (live.unsure !== terminalId) return; live.unsure = undefined; this.app.changed(); };
-    if (!this.isRestarting(id) && opts.resume && h.resume.length && fresh) live.unsure = terminalId;
+    if (opts.resume && h.resume.length && fresh) live.unsure = terminalId;
     const terminal = await link.call<TerminalInfo>("term.open", { id: terminalId, kind: "agent", title: h.name, argv: command, env: this.env(config, h), status: h.status, typeWhenReady: type, prompt: type ? undefined : prompt }).catch((err) => { clear(); throw err; });
     // Known from here on, whether or not the workspace's word of it has come: the next start has to find it running.
     if (live && !live.terminals.some((t) => t.id === terminal.id)) live.terminals = [...live.terminals, terminal];
-    if (!this.isRestarting(id) && opts.resume && h.resume.length) void this.freshIfNothingToResume(id, terminal.id).finally(clear);
+    // In a restart as well: an agent that has no conversation yet has nothing to lose, and no way back that would work better.
+    if (opts.resume && h.resume.length) {
+      const done = this.freshIfNothingToResume(id, terminal.id).catch(() => {}).finally(() => {
+        clear();
+        if (this.resuming.get(id)?.terminal === terminal.id) this.resuming.delete(id);
+      });
+      this.resuming.set(id, { terminal: terminal.id, done });
+    }
     return terminal;
   }
 
@@ -1241,8 +1287,14 @@ export class Workspaces {
 
   private readonly relaunching = new Map<string, Promise<void>>();
 
+  /** The agent that was told to go on, by its terminal, while it is watched for having nothing to go on with; see `freshIfNothingToResume`. */
+  private readonly resuming = new Map<string, { terminal: string; done: Promise<void> }>();
+
   private once(id: string, start: () => Promise<void>): Promise<void> {
-    const job = start().finally(() => this.relaunching.delete(id));
+    const job = start().finally(() => {
+      this.relaunching.delete(id);
+      this.afterTurn(id);
+    });
     this.relaunching.set(id, job);
     return job;
   }
@@ -1252,6 +1304,8 @@ export class Workspaces {
     const begun = this.begun(id);
     const at = this.live.get(id)?.agent.state;
     const { prompt } = this.config(id);
+    // Closed on purpose: that it ends now doesn't mean that it had nothing to go on with.
+    this.resuming.delete(id);
     for (const t of this.live.get(id)?.terminals ?? []) if (t.kind === "agent") await this.link(id).call("term.close", { id: t.id }).catch(() => {});
     await this.app.nextChange(1000);
     // One that is only about to hear its task has nothing to go on with.
@@ -1268,7 +1322,9 @@ export class Workspaces {
     return agentStart ? !(agentStart.fresh && !agentStart.resumed && agent?.signedOut && agent.since - agentStart.at < 60_000) : !!launchedAt;
   }
 
-  private readonly restarting = new Set<string>();
+  private readonly restarting = new Map<string, Restarting>();
+  /** Workspaces whose model is being switched, and how many times. */
+  private readonly switching = new Map<string, number>();
   // A refusal or an exit in the first five seconds belongs to the start.
   restartCheckMs = 5000;
 
@@ -1276,10 +1332,14 @@ export class Workspaces {
     return this.restarting.has(id);
   }
 
-  /** Is nothing else going on with it that a restart would get in the way of? */
+  /**
+   * Is nothing else going on with it that a restart would get in the way of? All of that passes, but for one that is
+   * archived: a restart that is lined up stays so meanwhile, and `restartWith` says "isn't ready" with a `NotReady`.
+   */
   canRestart(id: string): boolean {
     const live = this.live.get(id);
-    return !!live && !this.isRestarting(id) && !live.going && !this.relaunching.has(id) && !this.launching.has(id) && !live.rising && ["running", "stopped", "error"].includes(live.state);
+    const config = this.app.store.workspaces.get(id);
+    return !!live && !!config && !config.archivedAt && !this.isRestarting(id) && !this.switching.has(id) && !live.going && !this.relaunching.has(id) && !this.launching.has(id) && !live.rising && ["running", "stopped", "error"].includes(live.state);
   }
 
   cancelRestart(id: string): Workspace {
@@ -1288,13 +1348,21 @@ export class Workspaces {
     return this.get(id);
   }
 
+  /** Somebody stopped it, put it away or removed it. If that is in the middle of a restart, the restart ends there and starts nothing more. */
+  private endRestart(id: string, how: NonNullable<Restarting["ended"]>): void {
+    const restart = this.restarting.get(id);
+    if (restart) restart.ended ??= how;
+  }
+
+  /** The moment for a restart that is lined up: its turn is over, and nothing else is going on with it. Whatever ends that calls this again. */
   private afterTurn(id: string): void {
     const live = this.live.get(id);
     const pending = this.app.store.workspaces.get(id)?.restartPending;
-    if (!pending || !live || live.rising || live.state !== "running" || inTurn(live.agent) || this.isRestarting(id)) return;
+    if (!pending || !live || live.state !== "running" || inTurn(live.agent) || !this.canRestart(id)) return;
     void this.restartWith(id, pending, pending.skillCopies).catch(err => {
       const w = this.app.store.workspaces.get(id);
-      if (!w) return;
+      // It stays lined up.
+      if (!w || err instanceof NotReady) return;
       const restartError = err instanceof Error ? err.message : String(err);
       this.app.store.workspaces.put({ ...w, restartPending: undefined, restartError });
       // One that it asked for by a task is told with that task.
@@ -1312,7 +1380,8 @@ export class Workspaces {
   async restartWith(id: string, request: RestartRequest, skillCopies?: PersonalSkill[]): Promise<{ workspace: Workspace; queued: boolean }> {
     const w = this.config(id);
     const live = this.live.get(id)!;
-    if (!this.canRestart(id)) throw new Error(`${w.name} isn't ready to restart. Try again in a moment`);
+    if (w.archivedAt) throw new Error(`${w.name} is archived; bring it back first`);
+    if (!this.canRestart(id)) throw new NotReady(`${w.name} isn't ready to restart. Try again in a moment`);
     const { by, skills, force } = request;
     let { publicSkills } = request;
     if (force !== undefined && typeof force !== "boolean") throw new Error("force must be true or false");
@@ -1320,7 +1389,10 @@ export class Workspaces {
     const h = harnessOf(harness);
     const change = harness !== w.harness;
     if (change && harness === "shell") throw new Error("A shell can't take a handover. Pick an agent");
-    const model = change || request.model !== undefined ? this.app.logins.wanted({ ...w, harness, model: request.model }) : w.model;
+    const old = w.restartBefore?.settings ?? beforeRestart(w);
+    // Back to the harness it had, before the other one was ever tried: that one still has its conversation, and its model unless another is named.
+    const back = change && !!w.restartBefore && harness === old.harness;
+    const model = back && request.model === undefined ? old.model : change || request.model !== undefined ? this.app.logins.wanted({ ...w, harness, model: request.model }) : w.model;
     if (!change && model !== w.model) this.checkSwitch(w, model);
     if (skills !== undefined && skillCopies === undefined) {
       if (!Array.isArray(skills)) throw new Error("Name the skills as a list");
@@ -1347,14 +1419,13 @@ export class Workspaces {
       this.app.changed();
       return { workspace: this.get(id), queued: true };
     }
-    const old = w.restartBefore?.settings ?? beforeRestart(w);
     const rebuild = change || (skills === undefined && publicSkills === undefined && request.model === undefined);
     const next = this.app.store.workspaces.put({
-      ...w, restarting: running && rebuild || undefined, harness, model, switched: !change && (w.switched || model !== w.model),
+      ...w, restarting: running && rebuild || undefined, harness, model, switched: back ? old.switched || model !== old.model : !change && (w.switched || model !== w.model),
       skills: skills ?? w.skills, skillCopies: skills === undefined ? w.skillCopies : skillCopies,
       publicSkills: publicSkills ?? w.publicSkills,
-      ...(change ? { agentStart: undefined, settled: undefined, version: undefined } : {}),
-      restartPending: undefined, restartError: undefined, restartBefore: { settings: old, by },
+      ...(back ? { agentStart: old.agentStart, settled: old.settled, version: old.version } : change ? { agentStart: undefined, settled: undefined, version: undefined } : {}),
+      restartPending: undefined, restartError: undefined, restartBefore: { settings: old, by, stopped: !running || undefined },
     });
     if (running) await this.tryRestart(next, rebuild, cut);
     else {
@@ -1364,26 +1435,51 @@ export class Workspaces {
     return { workspace: this.get(id), queued: false };
   }
 
+  /**
+   * Tries the settings it has now, and goes back to those in `restartBefore` if its agent doesn't come up with them.
+   * `stopped`: it wasn't running when it got them, and this is its next start. Whoever stops, archives or removes it
+   * meanwhile ends this: nothing is started after that, and it throws with what became of the settings.
+   */
   private async tryRestart(next: WorkspaceConfig, rebuild: boolean, cut: boolean, stopped = false): Promise<void> {
-    const { id } = next;
-    const { settings: old, by } = next.restartBefore!;
-    this.restarting.add(id);
+    const { id, name } = next;
+    const restart: Restarting = { ran: !stopped };
+    // Stored, so that the next Mindhead knows that a restart was at work on it if this one ends before the restart does.
+    const began = Date.now();
+    this.app.store.workspaces.put({ ...this.config(id), restartBefore: { ...next.restartBefore!, began, stopped: stopped || undefined } });
+    this.restarting.set(id, restart);
+    const { settings: old } = next.restartBefore!;
+    const ended = () => { if (restart.ended) throw new Error(`${name} was ${restart.ended}`); };
     const run = async (first: boolean) => {
+      ended();
+      restart.failure = undefined;
       if (rebuild) {
-        if (!first || !stopped) await this.stop(id);
+        if (!first || !stopped) await this.stop(id, restart);
+        ended();
         await this.start(id);
       } else {
         await this.regate(id);
+        ended();
         await this.startOver(id);
       }
+      ended();
       if (!harnessOf(this.config(id).harness).resume.length && !this.agentTerminal(id)) return;
-      const deadline = Date.now() + this.restartCheckMs;
+      let deadline = Date.now() + this.restartCheckMs;
       for (;;) {
-        const live = this.live.get(id)!;
-        if (live.state !== "running") throw new Error(live.detail || "the workspace went away");
+        ended();
+        const live = this.live.get(id);
+        if (live?.state !== "running") throw new Error(live?.detail || "the workspace went away");
         const agent = live.agent;
-        if (agent.signedOut || agent.failed || agent.state === "exited" || !this.agentTerminal(id))
-          throw new Error(agent.message || (agent.signedOut ? "not signed in" : "the harness ended right away"));
+        if (agent.signedOut || agent.failed) throw new Error(agent.message || (agent.signedOut ? "not signed in" : "the harness ended right away"));
+        if (agent.state === "exited" || !this.agentTerminal(id)) {
+          // One that was told to go on and had nothing to go on with is started once more, with its task: that is no failure of the new settings.
+          const watch = this.resuming.get(id);
+          if (!watch) throw new Error(agent.message || "the harness ended right away");
+          await watch.done;
+          // The word of the one that was started in its place may still be on its way.
+          for (const until = Date.now() + Math.min(2000, this.restartCheckMs); this.live.get(id)?.agent.state === "exited" && this.agentTerminal(id) && Date.now() < until;) await this.app.nextChange(200);
+          deadline = Date.now() + this.restartCheckMs;
+          continue;
+        }
         const left = deadline - Date.now();
         if (left <= 0) break;
         await this.app.nextChange(left);
@@ -1392,32 +1488,98 @@ export class Workspaces {
     const goOn = () => { if (cut) this.app.messenger.tell(id, "You were restarted in the middle of your work. Go on with what you were doing."); };
     try {
       await run(true);
-      const now = this.config(id);
-      const event: RestartEvent = { at: Date.now(), what: "restarted", by, detail: { from: settings(old), to: settings(now) } };
-      const previousHarnesses = old.harness === now.harness ? now.previousHarnesses : [...new Set([...(now.previousHarnesses ?? []), old.harness])];
-      this.app.store.workspaces.put({ ...now, restarting: undefined, restartBefore: undefined, previousHarnesses, restarts: [...now.restarts ?? [], event].slice(-200) });
-      this.app.orchestrators.syncSettings(id, event.detail.to, event);
-      if (old.harness === now.harness) goOn();
+      const same = old.harness === this.config(id).harness;
+      this.finishRestart(id);
+      if (same) goOn();
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      const now = this.config(id);
-      // Optional keys missing from a stored snapshot must clear their new values too.
-      this.app.store.workspaces.put({ ...now, ...beforeRestart(old), restarting: undefined, restartBefore: undefined, switched: old.switched || old.model !== now.model });
-      if (stopped) this.app.orchestrators.syncSettings(id, settings(old));
+      const now = this.app.store.workspaces.get(id);
+      if (!now) throw new Error(`${name} was removed during its restart`);
+      if (restart.ended) {
+        // Its new agent heard its task or its handover: these are its settings now, whatever became of it after that.
+        const up = (now.agentStart?.at ?? 0) >= began;
+        if (up) this.finishRestart(id);
+        // It wasn't running before, and is as it was: the settings wait for its next start.
+        else if (stopped) this.app.store.workspaces.put({ ...now, restartBefore: { ...now.restartBefore!, began: undefined } });
+        else this.undoRestart(id);
+        throw new Error(`${name} was ${restart.ended} during its restart, and the restart ended there. ${up ? "Its new agent had started by then, so it keeps its new settings" : stopped ? "It tries its new settings when it is started the next time" : "It has its old settings, and wasn't started again"}`);
+      }
+      // If Mindhead ends on the way back, the next one starts it again.
+      this.undoRestart(id, true);
       let message = `${reason}. It's back as it was, with its old settings and conversation.`;
+      let lost = false;
       try {
         await run(false);
         goOn();
       } catch (again) {
-        message = `${reason}. Its old settings are back, but it couldn't start again: ${again}`;
+        if (restart.ended) message = `${reason}. Its old settings are back, and it was ${restart.ended} before it was started again`;
+        else {
+          lost = true;
+          message = `${reason}. Its old settings are back, but it couldn't start again: ${again instanceof Error ? again.message : again}`;
+          // Now it is a workspace that failed to start, and counts as one.
+          if (restart.failure) this.notedFailure(this.config(id), restart.failure.step, restart.failure.message);
+        }
       }
-      // Whoever asked for it before it was started isn't the one who hears this error.
-      if (stopped) this.app.store.workspaces.put({ ...this.config(id), restartError: message });
+      const after = this.app.store.workspaces.get(id);
+      // Whoever asked for it before it was started isn't the one who hears this error. And one that is left without an agent says why to everybody who looks, not only to who asked, if there still is somebody.
+      if (after) this.app.store.workspaces.put({ ...after, restarting: undefined, ...(stopped || lost ? { restartError: message } : {}) });
       throw new Error(message);
     } finally {
       this.restarting.delete(id);
       this.app.changed();
     }
+  }
+
+  /** Its new settings are its settings: its history and its task say so. */
+  private finishRestart(id: string): void {
+    const now = this.config(id);
+    if (!now.restartBefore) return;
+    const { settings: old, by } = now.restartBefore;
+    const event: RestartEvent = { at: Date.now(), what: "restarted", by, detail: { from: { ...settings(old), version: old.version }, to: { ...settings(now), version: now.version } } };
+    const previousHarnesses = old.harness === now.harness ? now.previousHarnesses : [...new Set([...(now.previousHarnesses ?? []), old.harness])];
+    this.app.store.workspaces.put({ ...now, restarting: undefined, restartBefore: undefined, previousHarnesses, restarts: [...now.restarts ?? [], event].slice(-200) });
+    this.app.orchestrators.syncSettings(id, settings(now), event);
+  }
+
+  /** Back to the settings it had. `between`: it is still to be started with them, which the next Mindhead does if this one doesn't get to it. */
+  private undoRestart(id: string, between = false): void {
+    const now = this.config(id);
+    if (!now.restartBefore) return;
+    const { settings: old, stopped } = now.restartBefore;
+    // Optional keys missing from a stored snapshot must clear their new values too.
+    this.app.store.workspaces.put({ ...now, ...beforeRestart(old), restarting: between ? now.restarting : undefined, restartBefore: undefined, switched: old.switched || old.model !== now.model });
+    // Its task was told of the new ones when it got them.
+    if (stopped) this.app.orchestrators.syncSettings(id, settings(old));
+  }
+
+  /**
+   * The last Mindhead ended in the middle of a restart, and this one finds what that left: new settings, the old ones
+   * beside them, and nobody at work on it. `agentRuns`: whether an agent runs in it, or nothing if that can't be seen
+   * because its container is down. `rebooted`: its supervisor is another one than the agent was started under, so
+   * that the agent is gone says nothing about it. Says whether it is left without an agent and has to be started.
+   */
+  private settleRestart(id: string, agentRuns: boolean | undefined, rebooted = false): boolean {
+    const config = this.app.store.workspaces.get(id);
+    const before = config?.restartBefore;
+    if (!config || !before?.began || this.isRestarting(id)) return false;
+    // Its new agent was started: it heard its task or its handover, which is said once.
+    const launched = (config.agentStart?.at ?? 0) >= before.began;
+    if (launched && (agentRuns !== false || rebooted)) {
+      this.finishRestart(id);
+      this.app.changed();
+      return false;
+    }
+    // It was stopped before, and never got as far as its new agent: its next start tries again.
+    if (!launched && before.stopped) {
+      this.app.store.workspaces.put({ ...config, restartBefore: { ...before, began: undefined } });
+      return false;
+    }
+    this.undoRestart(id);
+    const restartError = `Mindhead ended in the middle of this restart, and its new agent ${launched ? "wasn't running" : "hadn't started"} when Mindhead came back. It has its old settings and conversation again.`;
+    this.app.store.workspaces.put({ ...this.config(id), restartError });
+    this.app.changed();
+    // The old one may still run, if the restart didn't get as far as ending it.
+    return agentRuns === false;
   }
 
   /** Has it work with another model, another service's too. The conversation goes on; only the program is started over. */
@@ -1430,10 +1592,20 @@ export class Workspaces {
     this.checkSwitch(before, model);
     this.app.store.workspaces.put({ ...this.config(id), model, switched: true });
     this.app.changed();
-    await this.regate(id);
-    // One that isn't running gets it when it is. And somebody else may just be starting this one over.
-    const runs = () => { const live = this.live.get(id); return live?.state === "running" && !!live.link && live.terminals.some((t) => t.kind === "agent" && t.running); };
-    while (this.config(id).switched && runs()) await (this.relaunching.get(id)?.catch(() => {}) ?? this.once(id, () => this.startOver(id, "You were switched to another model in the middle of your work. Go on with what you were doing.")));
+    // Until it has its model, no restart begins that would put its own in the place of this one.
+    this.switching.set(id, (this.switching.get(id) ?? 0) + 1);
+    try {
+      await this.regate(id);
+      // One that isn't running gets it when it is. And somebody else may just be starting this one over.
+      const runs = () => { const live = this.live.get(id); return live?.state === "running" && !!live.link && live.terminals.some((t) => t.kind === "agent" && t.running); };
+      while (this.config(id).switched && runs()) await (this.relaunching.get(id)?.catch(() => {}) ?? this.once(id, () => this.startOver(id, "You were switched to another model in the middle of your work. Go on with what you were doing.")));
+    } finally {
+      const left = this.switching.get(id)! - 1;
+      if (left) this.switching.set(id, left);
+      else this.switching.delete(id);
+      // After this has answered with the model it switched to.
+      queueMicrotask(() => this.afterTurn(id));
+    }
     return this.get(id);
   }
 
@@ -1445,6 +1617,7 @@ export class Workspaces {
       const terminal = this.live.get(id)?.terminals.find((t) => t.id === terminalId);
       if (!terminal) return;
       if (!terminal.running) {
+        if (this.resuming.get(id)?.terminal !== terminalId) return;
         // An orchestrator without a memory needs its goal again, and one that never had a turn its task. But what is known to have been typed isn't typed again: the agent is told that it lost its conversation.
         const { role, prompt, agentStart } = this.config(id);
         const lost = !!agentStart?.task?.typed;
@@ -1714,8 +1887,10 @@ export class Workspaces {
   }
 
   /** One that is still starting doesn't get to its end first. Started again, it goes on from what is there. */
-  async stop(id: string): Promise<void> {
+  async stop(id: string, /** Only for the restart that stops it itself. */ own?: Restarting): Promise<void> {
     const config = this.config(id);
+    // Whoever else stops it in the middle of a restart wants it stopped: the restart ends there.
+    if (this.restarting.get(id) !== own) this.endRestart(id, "stopped");
     this.callOff(id, "it is to be stopped");
     await this.exclusive(id, async () => {
       this.givenUp(id);
@@ -1779,6 +1954,7 @@ export class Workspaces {
     const live = this.live.get(id)!;
     const asked = live.state;
     this.givenUp(id);
+    this.endRestart(id, "removed");
     live.going = (live.going ?? 0) + 1;
     // Said at once, so that nobody takes it for one that starts, stopped or failed.
     if (live.rising) this.update(id, { state: "removing", detail: "Calling off its start", progress: undefined });
@@ -1855,7 +2031,11 @@ export class Workspaces {
       this.app.origins.forget(id);
       this.app.changed();
       return { saved };
-    }).finally(() => { live.going!--; });
+    }).finally(() => {
+      live.going!--;
+      // It stays after all, and a restart that was lined up may have waited for this.
+      if (!live.going && this.app.store.workspaces.get(id)) this.afterTurn(id);
+    });
   }
 
   private async hasCode(config: WorkspaceConfig): Promise<boolean> {
