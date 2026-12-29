@@ -1,3 +1,4 @@
+import { restartWords } from "../shared/history.ts";
 import { eventId, limitOf, page, readsSteps, tools, type ActivityReason, type ActivityEvent, type ActivityPage, type ActivityQuery } from "../shared/activity.ts";
 import type { Checkpoint, Workspace } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
@@ -79,6 +80,7 @@ function held(app: Controller, w: Workspace) {
     const base = { at, id: eventId(at, key), text: clean(text, 20000) };
     events.push(by === "person" || own ? { ...base, kind: own ? "agent" : "person" } : { ...base, kind: "message", by });
   };
+  for (const e of w.restarts ?? []) say(e.at, "restart", restartWords(e), "mindhead");
   if (w.prompt) say(w.createdAt, "prompt", w.prompt, w.parentId ? "agent" : "person");
   const items = store.inbox.all().filter(i => i.workspaceId === w.id || i.by === w.id || i.to === w.id);
   const reports = new Set(items.filter(i => i.workspaceId === w.id && i.kind === "report").map(i => norm(i.body)));
@@ -252,12 +254,19 @@ export class Activity {
       }
       if (why && why !== "harness" && why !== "nothing-yet") this.warn(w.id, why);
     }
+    // Each harness reads its own files in the same home volume.
+    const older = w.state !== "running" ? [] : await Promise.all((w.previousHarnesses ?? [])
+      .filter(h => h !== w.harness && readsSteps(h)).map(async harness => {
+        try {
+          return await this.app.workspaces.link(w.id).call<ActivityPage>("activity.list", { ...query, harness, limit: 100 }, 3000);
+        } catch { this.warn(w.id, "session read failed"); }
+      }));
     const coverage = why ? "messages" : "full";
     const history = this.observe(this.app.workspaces.get(p.id), checkpoints).filter(e => coverage === "messages" || (e.kind !== "turn-start" && e.kind !== "turn-end"));
-    const all = merge([...held(this.app, w), ...history], transcript(raw?.events, query.thinking));
+    const all = merge([...held(this.app, w), ...history], [...transcript(raw?.events, query.thinking), ...older.flatMap(p => transcript(p?.events, query.thinking))]);
     const answer = page(all, query, coverage);
     if (why) answer.why = why;
-    answer.more ||= raw?.more === true;
+    answer.more ||= raw?.more === true || older.some(p => p?.more === true);
     return answer;
   }
 }

@@ -262,6 +262,10 @@ export class PublicSkills {
     const used = new Set([
       ...store.tasks.all().filter((t) => t.state !== "done" && t.state !== "dropped"), ...store.workspaces.all(),
     ].flatMap((x) => (x.publicSkills ?? []).map((s) => s.rev)));
+    for (const w of store.workspaces.all()) {
+      for (const list of [w.restartPending?.publicSkills, w.restartBefore?.settings.publicSkills])
+        for (const s of list ?? []) used.add(s.rev);
+    }
     for (const d of store.skillDecisions.all()) used.add(d.skill.rev);
     for (const p of store.assessing.all()) used.add(p.id);
     for (const { id } of kept) if (!used.has(id)) store.keptSkills.delete(id);

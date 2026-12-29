@@ -631,7 +631,24 @@ export interface Step {
   ms?: number;
 }
 
+export interface RestartSettings {
+  model?: string;
+  harness?: string;
+  skills?: string[];
+  publicSkills?: PublicSkill[];
+}
+
+export type RestartRequest = RestartSettings & { by: "person" | "orchestrator" | "mindhead"; force?: boolean };
+export type RestartEvent = Extract<TaskEvent, { what: "restarted" }>;
+export type BeforeRestart = Pick<WorkspaceConfig, "model" | "harness" | "skills" | "publicSkills" | "skillCopies" | "agentStart" | "switched" | "settled" | "version">;
+
 export interface WorkspaceConfig {
+  restartPending?: RestartRequest & { at: number };
+  restartError?: string;
+  /** A stopped workspace tries the settings the next time it starts. */
+  restartBefore?: { settings: BeforeRestart; by: RestartRequest["by"] };
+  restarts?: RestartEvent[];
+  previousHarnesses?: string[];
   id: string;
   name: string;
   projectId: string;
@@ -688,7 +705,7 @@ export interface WorkspaceConfig {
   /** Public ones it gets, of its task. */
   publicSkills?: PublicSkill[];
   /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
-  agentStart?: { at: number; fresh: boolean; resumed?: boolean; /** For a harness that has its task typed: in which terminal, and whether it was. */ task?: { terminal: string; typed: boolean } };
+  agentStart?: { at: number; fresh: boolean; resumed?: boolean; /** For a harness that has its task typed: in which terminal, and whether it was. */ task?: { terminal: string; typed: boolean; handover?: boolean } };
 }
 
 export interface TerminalInfo {
@@ -711,7 +728,7 @@ export interface ListeningPort {
   by?: string;
 }
 
-export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
+export interface Workspace extends Omit<WorkspaceConfig, "skillCopies" | "restartBefore"> {
   vmDown?: boolean;
   /** The copies a person picked, without their files. */
   givenSkills?: Pick<PersonalSkill, "id" | "pick" | "rev" | "source">[];
@@ -1016,6 +1033,7 @@ export interface TaskEventDetails {
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
   told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
+  restarted: { from: RestartSettings; to: RestartSettings };
   /** With what it is to start now. */
   retried: { harness: string; model?: string; hostId?: string; skills?: string[] };
   dropped: { reason?: string };
