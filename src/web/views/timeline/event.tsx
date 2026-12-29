@@ -1,9 +1,9 @@
-import { Bookmark, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Eye, FilePen, Globe, ListChecks, MessageSquare, Play, Search, Send, Square, Terminal, Undo2, Users, type LucideIcon } from "lucide-react";
+import { Bookmark, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Eye, FilePen, Globe, ListChecks, MessageSquare, Play, RotateCw, Search, Send, Square, Terminal, Undo2, Users, type LucideIcon } from "lucide-react";
 import { memo, useRef, useState } from "react";
 import type { ActivityEvent, ToolKind } from "../../../shared/activity.ts";
 import { activityLook } from "../../status.ts";
 import { Button, Hint, StatusIcon } from "../../ui.tsx";
-import { commandText, duration, type Entry } from "./model.ts";
+import { commandText, duration, isRestart, type Entry } from "./model.ts";
 
 const toolLabels: Record<ToolKind, [string, LucideIcon]> = {
   command: ["Command", Terminal], read: ["Read", Eye], edit: ["Edit", FilePen],
@@ -14,6 +14,7 @@ const toolLabels: Record<ToolKind, [string, LucideIcon]> = {
 function labelOf(entry: Entry): [string, LucideIcon] {
   const { event } = entry;
   if (event.kind === "tool") return entry.kind === "tests" ? ["Test run", ListChecks] : toolLabels[event.tool];
+  if (isRestart(event)) return ["Restarted", RotateCw];
   switch (event.kind) {
     case "person": return ["Your message", MessageSquare];
     case "agent": return ["Agent message", MessageSquare];
@@ -43,6 +44,8 @@ function titleOf(e: ActivityEvent): string {
     case "task": return e.name.slice(0, 250);
     case "publish": return e.branch.slice(0, 250);
     case "note": return `${e.path.slice(0, 500)}, line ${e.line}`;
+    // Its label has the first word.
+    case "message": return (isRestart(e) ? e.text.replace(/^restarted /, "") : e.text).slice(0, 300);
     default: return "text" in e ? e.text.slice(0, 300) : "";
   }
 }

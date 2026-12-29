@@ -631,7 +631,29 @@ export interface Step {
   ms?: number;
 }
 
+export interface RestartSettings {
+  model?: string;
+  harness?: string;
+  skills?: string[];
+  publicSkills?: PublicSkill[];
+}
+
+export type RestartRequest = RestartSettings & { by: "person" | "orchestrator" | "mindhead"; force?: boolean };
+type PendingRestart = RestartRequest & { at: number };
+export type RestartEvent = Extract<TaskEvent, { what: "restarted" }>;
+export type BeforeRestart = Pick<WorkspaceConfig, "model" | "harness" | "skills" | "publicSkills" | "skillCopies" | "agentStart" | "switched" | "settled" | "version">;
+
 export interface WorkspaceConfig {
+  restartPending?: PendingRestart & { skillCopies?: PersonalSkill[] };
+  restartError?: string;
+  /**
+   * It has new settings that haven't proved themselves, and these are the ones it had. `stopped`: it wasn't
+   * running when it got them, and tries them the next time it starts. `began`: since when a restart is at work
+   * on it. If Mindhead ends meanwhile, the next one finds this and settles it.
+   */
+  restartBefore?: { settings: BeforeRestart; by: RestartRequest["by"]; began?: number; stopped?: boolean };
+  restarts?: RestartEvent[];
+  previousHarnesses?: string[];
   id: string;
   name: string;
   projectId: string;
@@ -688,7 +710,7 @@ export interface WorkspaceConfig {
   /** Public ones it gets, of its task. */
   publicSkills?: PublicSkill[];
   /** When its agent was last started. `fresh`: no turn of its is known to have ended, so it may have no conversation yet; `resumed`: it was told to go on with one all the same. */
-  agentStart?: { at: number; fresh: boolean; resumed?: boolean; /** For a harness that has its task typed: in which terminal, and whether it was. */ task?: { terminal: string; typed: boolean } };
+  agentStart?: { at: number; fresh: boolean; resumed?: boolean; /** For a harness that has its task typed: in which terminal, and whether it was. */ task?: { terminal: string; typed: boolean; handover?: boolean } };
 }
 
 export interface TerminalInfo {
@@ -711,7 +733,8 @@ export interface ListeningPort {
   by?: string;
 }
 
-export interface Workspace extends Omit<WorkspaceConfig, "skillCopies"> {
+export interface Workspace extends Omit<WorkspaceConfig, "skillCopies" | "restartBefore" | "restartPending"> {
+  restartPending?: PendingRestart;
   vmDown?: boolean;
   /** The copies a person picked, without their files. */
   givenSkills?: Pick<PersonalSkill, "id" | "pick" | "rev" | "source">[];
@@ -939,6 +962,12 @@ export interface Task {
   /** Those of them that its agent hasn't got, each with the reason, as the orchestrator was last told. Dropped when the task starts over. */
   lacking?: Record<string, string>;
   /**
+   * A restart that the orchestrator asked for, until it knows what became of it.
+   * What is missing stays as it is. `held`: a public skill keeps it back, and the
+   * agent goes on meanwhile; otherwise its workspace has it. `error`: why it failed.
+   */
+  restart?: RestartSettings & { at: number; force?: boolean; held?: boolean; error?: string };
+  /**
    * waiting: for other tasks, or for room. running: its agent is at it.
    * review: it reported, and the orchestrator has to look. failed: its
    * workspace couldn't be made. done: taken over. dropped: not wanted.
@@ -1014,8 +1043,10 @@ export interface TaskEventDetails {
   /** `text`: its last words. */
   stopped: { how: "no-report" | "stuck" | "failed" | "exited"; text?: string };
   /** What else Mindhead told the orchestrator about it. `signals`: those that tripped. */
-  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved"; signals?: SignalKind[]; reason?: string };
+  told: { about: "signal" | "overdue" | "archived" | "workspace-stopped" | "workspace-error" | "signed-out" | "limited" | "held" | "lost" | "not-removed" | "skills" | "skill-approved" | "restart"; signals?: SignalKind[]; reason?: string };
   adopted: { workspaceId: string; workspaceName: string; hostId: string; harness: string; model?: string; because: string };
+  /** `version`: of the harness, where it is known. A restart may be for nothing but a newer one. */
+  restarted: { from: RestartSettings & { version?: string }; to: RestartSettings & { version?: string } };
   /** With what it is to start now. */
   retried: { harness: string; model?: string; hostId?: string; skills?: string[] };
   dropped: { reason?: string };

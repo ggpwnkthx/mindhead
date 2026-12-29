@@ -1,0 +1,12 @@
+.restart-why { flex: 1; color: var(--dim); font-size: var(--size-s); }
+.restart-waits { flex: none; }
+/* In a row or on a card, where there is little room: what will change is read whole, and the button stands below it if it has to. */
+.restart-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; font-size: var(--size-s); color: var(--dim); white-space: normal; overflow-wrap: anywhere; }
+.restart-note > .btn { height: 24px; padding: 0 var(--space-2); font-size: var(--size-s); }
+.board-card .restart-note > .btn { position: relative; z-index: 1; }
+.agent-doing { padding-block: var(--space-2); }
+.agent-doing > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 760px) {
+  .agent-doing { padding-block: 0; }
+}

@@ -9,8 +9,10 @@ const STEPS: [Step["id"], number][] = [["images", 1200], ["repository", 3400], [
 
 export function demoHistory(t: Task, workspaces: Workspace[], inbox: InboxItem[], now: number): TaskEvent[] {
   const out: TaskEvent[] = [];
-  const runs = { harness: t.harness, model: t.model };
   const w = workspaces.find((x) => x.id === t.workspaceId);
+  // It has what it was restarted with now, and began with what it had before.
+  const first = w?.restarts?.[0]?.detail.from;
+  const runs = { harness: first?.harness ?? t.harness, model: first ? first.model : t.model };
   if (t.adopted) out.push({ at: t.adopted.at, what: "adopted", by: "mindhead", detail: { workspaceId: t.adopted.from, workspaceName: w?.name ?? t.name, hostId: w?.hostId ?? "local", ...runs, because: t.adopted.because } });
   else out.push({ at: t.at, what: "planned", by: "orchestrator", detail: { ...runs, hostId: t.hostId, after: t.after.length ? t.after : undefined, because: t.because, why: t.why, skills: t.skills } });
   if (t.held) out.push({ at: now - 50 * 60 * SECOND, what: "told", by: "mindhead", detail: { about: "held", reason: t.held.provider } });
@@ -36,6 +38,7 @@ export function demoHistory(t: Task, workspaces: Workspace[], inbox: InboxItem[]
     out.push({ at: i.at, what: "asked", by: "agent", detail: { text: beginning(i.body) } });
     if (i.answer && i.answeredAt) out.push({ at: i.answeredAt, what: "answered", by: "orchestrator", detail: { text: beginning(i.answer) } });
   }
+  out.push(...(w?.restarts ?? []));
   if (t.expect && t.ran?.told && t.ran.since) out.push({ at: t.ran.since + t.expect, what: "told", by: "mindhead", detail: { about: "overdue" } });
   if (t.report) out.push({ at: t.endedAt ? t.endedAt - 5 * 60 * SECOND : w?.agent.since ?? now, what: "reported", by: "agent", detail: { text: beginning(t.report) } });
   if (t.endedAt) {

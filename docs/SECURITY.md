@@ -167,8 +167,10 @@ keys: storing one opens its address for running agents, deleting it closes it. C
 and Codex reach only the service whose model they are on.
 
 Switching an agent to another service's model gives that service the conversation so far,
-with the code in it. Only a person can switch one. But an orchestrator picks the models of
-its agents, and so does any agent that starts others: every service you have a key for is
+with the code in it, and a restart with another harness gives its service a
+[handover](WORKSPACES.md#the-handover). Only a person can switch an agent that they started. An
+orchestrator can switch its own agents, by restarting them, within what it may use. It also picks
+the models of its agents, and so does any agent that starts others: every service you have a key for is
 there to pick, in the harnesses you allow. For an orchestrator's agents you can name the
 models each harness may use, in the project's settings (see
 [ORCHESTRATION.md](ORCHESTRATION.md)).

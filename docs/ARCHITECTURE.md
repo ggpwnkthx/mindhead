@@ -150,6 +150,16 @@ documented settings, and switching starts it over with `--continue`. Codex ties 
 conversation to a service, so there it is a fork, without the reasoning that only the
 other service can read ([harnesses.ts](../src/core/harnesses.ts), `CODEX_GOES_ON`).
 
+**Another harness is another image, not another workspace.** A restart with one
+([workspaces.ts](../src/core/workspaces.ts), `restartWith`) stops the containers and makes them
+again from the new harness's image. The volumes with code, home and nested images are the
+same, so nothing has to be copied. No harness reads another's conversation, so the new one is
+typed a handover. Mindhead writes it from the store and from git
+([restarts.ts](../src/core/restarts.ts)), not a model: the usual reason to switch is a harness
+that is out of plan or stuck, so it can't be asked, and what was recorded needs no summary.
+A model or skill change keeps the container and only starts the program over. The old settings
+are stored until the new agent has lasted a few seconds, and put back if it doesn't.
+
 **An orchestrator is told, it doesn't wait.** A harness can't be called back, only
 prompted. So the orchestrator ends its turn, and the controller
 ([orchestrators.ts](../src/core/orchestrators.ts)) watches its agents and types the

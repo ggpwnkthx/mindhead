@@ -78,10 +78,13 @@ export const skillFolders = (t: Skilled): string[] => [...(t.skills ?? []), ...(
 /** Where a public one is from, in a line. */
 export const skillOrigin = (s: PublicSkill): string => `${s.id} at ${s.commit.slice(0, 10)}`;
 
+/** The public skills a task waits with: its own before it starts, and after that those of a restart that is held back. */
+export const waitsWith = (t: Pick<Task, "state" | "publicSkills" | "restart">): PublicSkill[] => (t.state === "waiting" ? t.publicSkills : (t.state === "running" || t.state === "review") && t.restart?.held ? t.restart.publicSkills : undefined) ?? [];
+
 const asksFor = (i: InboxItem, t: Pick<Task, "projectId" | "publicSkills">): boolean => i.kind === "skill" && i.answeredAt === undefined && i.skill?.projectId === t.projectId && !!t.publicSkills?.some((s) => s.rev === i.skill!.rev);
 /** The public skills that keep a task waiting for the person, as the Inbox has them. */
 export const awaited = (t: Task, inbox: InboxItem[]): string[] => (t.state === "waiting" ? inbox.filter((i) => asksFor(i, t)).map((i) => i.skill!.id) : []);
 /** The public skills that keep a task waiting for a model to look them over. */
 export const unassessed = (t: Task, crew: Pick<Crew, "assessSkills" | "publicSkills"> | undefined, done: Pick<SkillAssessment, "id">[]): string[] => (t.state === "waiting" && crew?.assessSkills && crew.publicSkills !== "off" ? (t.publicSkills ?? []).filter((s) => !done.some((a) => a.id === s.rev)).map((s) => s.id) : []);
-/** The tasks that wait for what is asked. */
-export const waitingFor = (i: InboxItem, tasks: Task[]): Task[] => tasks.filter((t) => t.state === "waiting" && asksFor(i, t));
+/** The tasks that wait for what is asked, to start or to be restarted. */
+export const waitingFor = (i: InboxItem, tasks: Task[]): Task[] => tasks.filter((t) => asksFor(i, { projectId: t.projectId, publicSkills: waitsWith(t) }));

@@ -14,7 +14,7 @@
  * an agent. Planning, dispatching, the Inbox and `mindhead skill ls` all ask it.
  */
 
-import type { GivenSkill } from "../shared/skills.ts";
+import { waitsWith, type GivenSkill } from "../shared/skills.ts";
 import { quoted } from "../shared/quote.ts";
 import { crewOf, type PublicSkill, type SkillDecision, type SkillRuns, type Task, type WorkspaceConfig } from "../shared/types.ts";
 import type { Controller } from "./controller.ts";
@@ -163,13 +163,13 @@ export class PublicSkills {
   // ── What a person decides ──────────────────────────────────────────────
 
   /**
-   * Puts each content that a waiting task needs an approval for into the
+   * Puts each content that a waiting task or restart needs an approval for into the
    * person's Inbox, once, and takes out what no task waits for any more. What
    * has to be assessed before that is handed to a model. It only compares, so it can run at any time, and after a restart.
    */
   ask(lead: WorkspaceConfig): void {
     const { store } = this.app;
-    const waiting = this.app.orchestrators.tasks(lead.projectId).filter((t) => t.state === "waiting" && !this.refusal(t));
+    const waiting = this.app.orchestrators.tasks(lead.projectId).map((t) => ({ projectId: t.projectId, publicSkills: waitsWith(t) })).filter((t) => !this.refusal(t));
     const wanted = new Map(waiting.flatMap((t) => this.undecided(t)).map((s) => [s.rev, s]));
     for (const skill of waiting.flatMap((t) => this.unassessed(t))) this.app.assessments.want(lead.projectId, skill);
     let changed = false;
@@ -262,6 +262,11 @@ export class PublicSkills {
     const used = new Set([
       ...store.tasks.all().filter((t) => t.state !== "done" && t.state !== "dropped"), ...store.workspaces.all(),
     ].flatMap((x) => (x.publicSkills ?? []).map((s) => s.rev)));
+    for (const t of store.tasks.all()) for (const s of t.restart?.publicSkills ?? []) used.add(s.rev);
+    for (const w of store.workspaces.all()) {
+      for (const list of [w.restartPending?.publicSkills, w.restartBefore?.settings.publicSkills])
+        for (const s of list ?? []) used.add(s.rev);
+    }
     for (const d of store.skillDecisions.all()) used.add(d.skill.rev);
     for (const p of store.assessing.all()) used.add(p.id);
     for (const { id } of kept) if (!used.has(id)) store.keptSkills.delete(id);

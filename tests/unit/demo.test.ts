@@ -185,7 +185,7 @@ const PARAMS: Record<string, unknown> = {
   "inbox.answer": { id: "i_dark", answer: "yes" }, "inbox.publish": { id: "i_publish", approve: true }, "inbox.skill": { id: "i_skill", approve: true },
   "login.adopt": { workspaceId: "w_dark" }, "login.open": {}, "login.out": { id: "openai" }, "login.update": { id: "openai", use: "key" },
   "note.add": { workspaceId: "w_dark", path: "a", line: 1, side: "new", code: "", body: "x" }, "note.delete": { id: "n_1" }, "note.send": { id: "w_search_claude" },
-  "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.reset": { projectId: "p_fw" }, "orchestrator.issues": { projectId: "p_shop", numbers: [52, 49] }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
+  "orchestrator.begin": { projectId: "p_atlas" }, "orchestrator.pause": { projectId: "p_shop", paused: true }, "orchestrator.remove": { projectId: "p_shop" }, "orchestrator.reset": { projectId: "p_fw" }, "orchestrator.restart": { projectId: "p_fw", model: "opus" }, "orchestrator.issues": { projectId: "p_shop", numbers: [52, 49] }, "orchestrator.update": { projectId: "p_shop", crew: { atOnce: 2 } },
   "port.close": { id: "w_dark", port: 5173 }, "port.open": { id: "w_dark", port: 5173 }, "preview.close": { id: "w_dark", port: 5173 }, "preview.open": { id: "w_dark", port: 5173 },
   "project.add": { source: "git@example.com:a/b.git" }, "project.branches": { id: "p_shop" }, "project.issues": { id: "p_shop" }, "project.remove": { id: "p_fw_empty" }, "project.update": { id: "p_shop", patch: { setup: "true" } },
   "queue.add": { workspaceId: "w_dark", text: "x" }, "queue.clear": { workspaceId: "w_checkout" }, "queue.delete": { id: "q_1" }, "queue.move": { id: "q_1", to: 1 }, "queue.pause": { workspaceId: "w_checkout", paused: true }, "queue.putBack": { workspaceId: "w_checkout", items: [], line: [] }, "queue.send": { workspaceId: "w_checkout", id: "q_1" }, "queue.update": { id: "q_1", text: "y" },
@@ -203,7 +203,7 @@ const PARAMS: Record<string, unknown> = {
   "tests.cancel": { id: "w_search_codex", run: "tr_s2" }, "tests.get": { id: "w_checkout", run: "tr_c5" }, "tests.list": { id: "w_checkout" }, "tests.run": { id: "w_docs" },
   "workspace.allow": { id: "w_dark", allow: [] }, "workspace.archive": { id: "w_dark" }, "workspace.audit": { id: "w_dark" }, "workspace.blocked": { id: "w_dark" }, "workspace.create": { projectId: "p_shop" }, "workspace.fromIssue": { projectId: "p_shop", number: 52 },
   "workspace.model": { id: "w_dark", model: "opus" }, "workspace.others": { id: "w_dark" }, "workspace.pin": { id: "w_dark" }, "workspace.pr": { id: "w_metrics" }, "workspace.publish": { id: "w_dark" }, "workspace.remove": { id: "w_dark" }, "workspace.rename": { id: "w_dark", name: "x" },
-  "workspace.renew": { id: "w_dark" }, "workspace.start": { id: "w_flaky" }, "workspace.stop": { id: "w_dark" }, "workspace.usage": { id: "w_dark" },
+  "workspace.renew": { id: "w_dark" }, "workspace.restart": { id: "w_dark", harness: "codex" }, "workspace.restart.dismiss": { id: "w_dark" }, "workspace.restart.cancel": { id: "w_search_codex" }, "workspace.start": { id: "w_flaky" }, "workspace.stop": { id: "w_dark" }, "workspace.usage": { id: "w_dark" },
 };
 
 const web = join(import.meta.dir, "../../src/web");

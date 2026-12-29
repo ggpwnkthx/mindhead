@@ -147,7 +147,8 @@ export class AgentApi {
       case "models":
       case "show":
       case "accept":
-      case "retry": throw new Error(`"mindhead ${command}" is for a project's orchestrator, and you aren't it`);
+      case "retry":
+      case "restart": throw new Error(`"mindhead ${command}" is for a project's orchestrator, and you aren't it`);
     }
     throw new Error(`unknown command ${command}`);
   }
@@ -222,6 +223,23 @@ export class AgentApi {
         const later = !!t.workspaceId && workspaces.lingers(t.workspaceId);
         const next = await orchestrators.retry(caller, t, { harness: optional(p.harness, "the harness"), model: optional(p.model, "the model"), host: optional(p.host, "the host"), skills: names, publicSkills: picked });
         return { skills: skillsOf(next), ...(later ? { later } : {}), stands: orchestrators.stands(next), note: joined(PublicSkills.lost(before, next), orchestrators.advice(next, !!(p.model || p.harness || t.model))) };
+      }
+      case "restart": {
+        if (p.host !== undefined && p.host !== null) throw new Error('a workspace can\'t be moved to another host yet; "mindhead retry --host" starts it over there');
+        if (p.cancel === true) {
+          orchestrators.cancelRestart(caller, task());
+          return { cancelled: true };
+        }
+        this.app.logins.checkModels(projectId);
+        const { names, picked } = await this.picked(projectId, p.skills);
+        const t = task();
+        const [toHarness, toModel] = [optional(p.harness, "the harness"), optional(p.model, "the model")];
+        const copies = names && t.workspaceId && this.app.store.workspaces.get(t.workspaceId)?.skillCopies?.length;
+        const next = await orchestrators.restart(caller, t, { harness: toHarness, model: toModel, skills: names, publicSkills: picked, force: p.force === true });
+        const lost = picked && PublicSkills.lost(picked.map((x) => x.skill), { publicSkills: picked.map((x) => x.skill).filter((s) => next.runs.skills?.includes(s.id)) });
+        // It gets what it asked for all the same, and hears if that service has no room.
+        const advice = toHarness || toModel ? orchestrators.advice({ ...t, harness: next.runs.harness, model: next.runs.model }, true, (flags) => `For another: mindhead restart ${t.name} ${flags}`) : undefined;
+        return { ...next, name: t.name, note: joined(lost, copies ? "The new skill list replaces all personal copies too." : undefined, advice) };
       }
       case "rm": return orchestrators.drop(task(), optional(p.why, "the reason", 2000) ?? "The orchestrator dropped it").then(({ later }) => ({ ...(later ? { later } : {}), left: orchestrators.left(projectId) }));
       case "wait": throw new Error("you don't have to wait: end your turn, and Mindhead tells you when something happens");

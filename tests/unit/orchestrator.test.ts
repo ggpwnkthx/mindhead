@@ -893,7 +893,7 @@ test("an agent that is turned away is told of once, with what else has room and 
   app.usage.watched("w1", agent as never);
   watch();
   // What else is allowed and has room, and how to move the task: the same harness first, with another service's model.
-  const room = "With room: Claude Code with minimax/MiniMax-M4 (MiniMax), Codex with gpt-6.3-astra (OpenAI), Codex with minimax/MiniMax-M4 (MiniMax). Move it with \"mindhead retry api --model minimax/MiniMax-M4\".";
+  const room = "With room: Claude Code with minimax/MiniMax-M4 (MiniMax), Codex with gpt-6.3-astra (OpenAI), Codex with minimax/MiniMax-M4 (MiniMax). Move it with \"mindhead restart api --model minimax/MiniMax-M4 --force\", which keeps its work.";
   const first = `api was turned away by Anthropic until ${clockAt(turnedAway(text)!.until!)}:\n> ${text}\n${room}`;
   expect(told()).toEqual([first]);
   watch(); watch();

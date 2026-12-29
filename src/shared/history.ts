@@ -42,6 +42,7 @@ const TOLD: Record<Extract<TaskEvent, { what: "told" }>["detail"]["about"], stri
   "not-removed": "its last workspace couldn't be removed",
   skills: "its agent hasn't got a skill it was given",
   "skill-approved": "a public skill it waited for was approved",
+  restart: "what became of the restart it asked for",
 };
 
 const quotes = (text: string | undefined) => (text ? `: "${beginning(text)}"` : "");
@@ -53,6 +54,15 @@ const place = (d: { workspaceId: string; workspaceName: string }) => `workspace 
 const clock = (at: number, now: number) => `${clockAt(at, now)}:${String(new Date(at).getSeconds()).padStart(2, "0")}`;
 
 type Look = { hostName: (id: string) => string | undefined; now: number };
+
+export function restartWords(e: Extract<TaskEvent, { what: "restarted" }>): string {
+  const show = (s: typeof e.detail.from) => {
+    const skills = [...s.skills ?? [], ...(s.publicSkills ?? []).map(p => p.id + "@" + p.rev.slice(0, 8))];
+    return [[s.harness, s.version].filter(Boolean).join(" "), s.model || "default model", skills.join(", ") || "no extra skills"].join(", ");
+  };
+  const { from, to } = e.detail;
+  return `restarted by ${WHO[e.by]}: ${show(from)}${show(from) === show(to) ? "" : " → " + show(to)}`;
+}
 
 function words(e: TaskEvent, { hostName, now }: Look): string {
   const by = `by ${WHO[e.by]}`;
@@ -83,6 +93,7 @@ function words(e: TaskEvent, { hostName, now }: Look): string {
     case "stopped": return `${STOPPED[e.detail.how]}${quotes(e.detail.text)}`;
     case "told": return `told the orchestrator: ${TOLD[e.detail.about]}${e.detail.signals?.length ? ` (${e.detail.signals.join(", ")})` : ""}${because(e.detail.reason)}`;
     case "adopted": return `adopted ${by}: ${place(e.detail)} on ${host(e.detail.hostId)}, ${runs(e.detail)}, because ${e.detail.because}`;
+    case "restarted": return restartWords(e);
     case "retried": return `retried ${by}: ${runs(e.detail)}${e.detail.hostId ? `, for ${host(e.detail.hostId)}` : ""}${skills(e.detail.skills)}`;
     case "dropped": return `dropped ${by}${because(e.detail.reason)}`;
     case "accepted": {

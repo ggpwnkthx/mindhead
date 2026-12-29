@@ -6,15 +6,26 @@ import { attempt, rpc, toast, useApp } from "./store.ts";
 import { Act, Hint, List, ListRow, Menu, Pick, Section } from "./ui.tsx";
 
 export const skillPickId = (pick: SkillPick) => typeof pick === "string" ? pick : pick.id;
+export const sameSkillPick = (a: SkillPick, b: SkillPick) => typeof a === "string" || typeof b === "string" ? a === b : a.id === b.id && a.commit === b.commit;
 
-export function SkillPicker({ label, picked, onPick }: { label: string; picked?: SkillPick[]; onPick(pick: SkillPick): void }) {
+/** `also`: what an agent has already, some of which may be neither in the library nor in a repository any more. */
+export function SkillPicker({ label, picked, also = [], onPick }: { label: string; picked?: SkillPick[]; also?: { pick: SkillPick; note: string }[]; onPick(pick: SkillPick): void }) {
   const app = useApp();
-  const checked = (id: string) => picked?.some((s) => skillPickId(s) === id);
+  const checked = (pick: SkillPick) => picked?.some((s) => sameSkillPick(s, pick));
+  const library = app.skills.filter((s) => !reservedSkill(s.id));
+  const repository = app.skillRepos.flatMap((r) => r.skills);
   return <Menu sticky={!!picked} search="Find a skill" empty="No skills. Add one in Settings > Skills"
     trigger={(p) => <Pick icon={BookOpen} {...p}>{label}{!!picked?.length && ` (${picked.length})`}</Pick>}
     items={[
-      ...app.skills.filter((s) => !reservedSkill(s.id)).map((s) => ({ label: s.id, note: s.description, checked: checked(s.id), run: () => onPick(s.id) })),
-      ...app.skillRepos.flatMap((r) => r.skills.map((s) => ({ label: s.id, note: s.why ?? `${s.description} · ${s.commit.slice(0, 10)}${s.exec.length ? " · has files that can run" : ""}`, disabled: !!s.why, checked: checked(s.id), run: () => onPick({ id: s.id, commit: s.commit }) }))),
+      ...library.map((s) => ({ label: s.id, note: s.description, checked: checked(s.id), run: () => onPick(s.id) })),
+      ...also.flatMap(({ pick, note }) => {
+        const id = skillPickId(pick);
+        if (typeof pick === "string") return library.some((s) => s.id === id) ? [] : [{ label: id, note, checked: checked(pick), run: () => onPick(pick) }];
+        const current = repository.find((s) => s.id === id);
+        if (current?.commit === pick.commit) return [];
+        return [{ label: `${id} at ${pick.commit.slice(0, 10)}`, note: current ? `The agent's saved copy. The repository has a newer copy at ${current.commit.slice(0, 10)}.` : `The agent's saved copy. ${note}`, checked: checked(pick), run: () => onPick(pick) }];
+      }),
+      ...repository.map((s) => ({ label: s.id, note: s.why ?? `${s.description} · ${s.commit.slice(0, 10)}${s.exec.length ? " · has files that can run" : ""}`, disabled: !!s.why && !checked(s), checked: checked(s), run: () => onPick({ id: s.id, commit: s.commit }) })),
     ]} />;
 }
 
