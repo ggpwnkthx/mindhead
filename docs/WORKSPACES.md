@@ -234,7 +234,8 @@ When something that is running would end, `mindhead restart` names it and does n
 Add `--force` if that is fine. The window says it in the dialog.
 
 On a stopped workspace, new settings are saved and used the next time it starts. With no
-settings, `mindhead restart` starts it.
+settings, `mindhead restart` starts it. Bring an archived workspace back before restarting it.
+When you change skills in the window, you can keep a saved copy even if its repository has moved on.
 
 ### The handover
 
@@ -260,6 +261,11 @@ An agent that waits at a prompt in its terminal can't finish its turn. It is res
 with `--force`, and the prompt goes with it. Without it, the command says so and changes
 nothing. Answer the prompt first if you want to keep it.
 
+`--cancel` says if nothing is lined up or the restart is already under way. Only the
+orchestrator can take back one held for a public skill. “Got it” (`workspace.restart.dismiss`)
+clears the reason shown for a failure. It leaves a later request alone. “Take back”
+(`workspace.restart.cancel`) leaves the reason alone.
+
 ### When the new start fails
 
 If the new harness isn't signed in, the model is turned away, it ends right away, or the
@@ -267,11 +273,19 @@ workspace can't be made again, Mindhead puts the old settings back and starts it
 with its old conversation. You are told why: by the command, or on the agent's page for a
 restart that was waiting. If even that start fails, the message says so.
 
+If you stop, archive or remove the workspace during a restart, the restart ends there.
+If the new agent started, its settings stay. Otherwise the old ones come back, except
+that settings saved for a stopped workspace still wait for its next start.
+
+If Mindhead itself ends in the middle, the next Mindhead checks how far it got. It finishes
+the restart or puts the old settings back and says why. If a stopped workspace never got
+as far as starting its new agent, it tries again at its next start.
+
 ### Where you see it
 
 Each restart is a line in the agent's [conversation](INTERFACE.md#the-conversation): who did
-it, and harness, model and skills before and after. For a task's agent it is in the task's
-history too. After a change of harness, Chat and Timeline still show the earlier steps of
+it, and the harness and its version, model and skills before and after. For a task's agent
+it is in the task's history too. After a change of harness, Chat and Timeline still show the earlier steps of
 Claude Code, Codex, Pi and Copilot CLI while the workspace runs.
 
 ## Going back

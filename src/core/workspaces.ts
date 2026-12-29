@@ -279,8 +279,18 @@ export class Workspaces {
 
   /** Keep the picked files now, even if the agent will use them later. */
   async restartAsPerson({ id, skills, ...settings }: { id: string; skills?: SkillPick[] } & Omit<RestartRequest, "by" | "skills">) {
-    const copies = skills === undefined ? undefined : await this.app.skills.atStart(skills, settings.harness ?? this.config(id).harness);
-    return this.restartWith(id, { ...settings, by: "person", skills: copies?.map((s) => s.pick) }, copies);
+    if (skills === undefined) return this.restartWith(id, { ...settings, by: "person" });
+    const w = this.config(id);
+    if (!Array.isArray(skills)) throw new Error("name the skills as a list");
+    const copies = new Map<string, PersonalSkill>();
+    for (const pick of skills) {
+      const saved = typeof pick !== "string" && pick?.commit && w.skillCopies?.find(c => c.pick === pick.id && c.source?.commit === pick.commit);
+      const copy = saved || (await this.app.skills.atStart([pick], settings.harness ?? w.harness))[0]!;
+      const clash = [...copies.values()].find(c => c.id === copy.id && c.pick !== copy.pick);
+      if (clash) throw new Error(`${clash.pick} already uses the folder ${copy.id}; take it away first`);
+      copies.set(copy.pick, copy);
+    }
+    return this.restartWith(id, { ...settings, by: "person", skills: [...copies.keys()] }, [...copies.values()]);
   }
 
   /** Decides everything and stores it; the building goes on in the background. */
@@ -349,7 +359,17 @@ export class Workspaces {
     if (this.live.get(id)?.going) return Promise.reject(new Error(`${config.name} is being removed`));
     // Whether the agent of a restart that Mindhead ended in runs can't be seen from here; what is stored has to do.
     this.settleRestart(id, undefined);
-    const now = this.config(id);
+    let now = this.config(id);
+    if (now.restartBefore?.by === "orchestrator" && !this.isRestarting(id)) {
+      try {
+        this.app.orchestrators.checkRestart(now);
+      } catch (err) {
+        this.undoRestart(id);
+        const restartError = err instanceof Error ? err.message : String(err);
+        now = this.app.store.workspaces.put({ ...this.config(id), restartError });
+        this.app.orchestrators.restartFailedFor(now, restartError);
+      }
+    }
     if (now.restartBefore && !this.isRestarting(id)) return this.tryRestart(now, true, false, true);
     this.update(id, { state: "creating", detail: "Starting" });
     return this.raise(now);
@@ -1359,14 +1379,15 @@ export class Workspaces {
     const live = this.live.get(id);
     const pending = this.app.store.workspaces.get(id)?.restartPending;
     if (!pending || !live || live.state !== "running" || inTurn(live.agent) || !this.canRestart(id)) return;
+    // A stop may finish the restart with its new settings before the controller rejects the call.
+    const task = pending.by === "orchestrator" ? this.app.orchestrators.activeTask(id) : undefined;
     void this.restartWith(id, pending, pending.skillCopies).catch(err => {
       const w = this.app.store.workspaces.get(id);
       // It stays lined up.
-      if (!w || err instanceof NotReady) return;
+      if (!w || err instanceof NotReady || (w.restartPending && w.restartPending.at !== pending.at)) return;
       const restartError = err instanceof Error ? err.message : String(err);
       this.app.store.workspaces.put({ ...w, restartPending: undefined, restartError });
-      // One that it asked for by a task is told with that task.
-      if (pending.by === "orchestrator" && w.parentId && !this.app.orchestrators.awaitsRestart(id)) this.app.messenger.tell(w.parentId, `Couldn't restart ${w.name}:\n${quote(restartError)}`);
+      if (task) this.app.orchestrators.restartFailedFor(w, restartError, task);
       this.app.changed();
     });
   }
@@ -1420,13 +1441,15 @@ export class Workspaces {
       return { workspace: this.get(id), queued: true };
     }
     const rebuild = change || (skills === undefined && publicSkills === undefined && request.model === undefined);
-    const next = this.app.store.workspaces.put({
+    const next: WorkspaceConfig = {
       ...w, restarting: running && rebuild || undefined, harness, model, switched: back ? old.switched || model !== old.model : !change && (w.switched || model !== w.model),
       skills: skills ?? w.skills, skillCopies: skills === undefined ? w.skillCopies : skillCopies,
       publicSkills: publicSkills ?? w.publicSkills,
       ...(back ? { agentStart: old.agentStart, settled: old.settled, version: old.version } : change ? { agentStart: undefined, settled: undefined, version: undefined } : {}),
       restartPending: undefined, restartError: undefined, restartBefore: { settings: old, by, stopped: !running || undefined },
-    });
+    };
+    if (by === "orchestrator") this.app.orchestrators.checkRestart(next);
+    this.app.store.workspaces.put(next);
     if (running) await this.tryRestart(next, rebuild, cut);
     else {
       this.app.orchestrators.syncSettings(id, settings(next));
@@ -1523,6 +1546,7 @@ export class Workspaces {
       const after = this.app.store.workspaces.get(id);
       // Whoever asked for it before it was started isn't the one who hears this error. And one that is left without an agent says why to everybody who looks, not only to who asked, if there still is somebody.
       if (after) this.app.store.workspaces.put({ ...after, restarting: undefined, ...(stopped || lost ? { restartError: message } : {}) });
+      if (stopped && next.restartBefore?.by === "orchestrator") this.app.orchestrators.restartFailedFor(next, message);
       throw new Error(message);
     } finally {
       this.restarting.delete(id);
@@ -1577,6 +1601,7 @@ export class Workspaces {
     this.undoRestart(id);
     const restartError = `Mindhead ended in the middle of this restart, and its new agent ${launched ? "wasn't running" : "hadn't started"} when Mindhead came back. It has its old settings and conversation again.`;
     this.app.store.workspaces.put({ ...this.config(id), restartError });
+    if (before.by === "orchestrator") this.app.orchestrators.restartFailedFor(config, restartError);
     this.app.changed();
     // The old one may still run, if the restart didn't get as far as ending it.
     return agentRuns === false;

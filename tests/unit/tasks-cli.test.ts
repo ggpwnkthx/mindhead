@@ -137,6 +137,7 @@ test("restart refuses host moves and conflicting skill or cancellation options",
 
 test("orchestrate --restart uses the selected project's orchestrator and never resets it", async () => {
   const args = ["orchestrate", "--restart", "--project", "storefront"];
+  for (const flags of [["--skill", "forms"], ["--no-skills"]]) expect((await ran(...args, ...flags)).err).toContain("no skills");
   restartQueued = true;
   expect(await run(...args, "--model", "sonnet")).toBe("storefront-lead restarts after this turn. Take it back with: mindhead restart storefront-lead --cancel");
   restartQueued = false;

@@ -56,7 +56,7 @@ again. With the same harness its conversation goes on. Another harness starts wi
 [handover](WORKSPACES.md#the-handover) of the goal and the open tasks.
 
 It waits for the end of a turn, and `--force`, a prompt in the terminal and a failed start
-work as for [any agent](WORKSPACES.md#restarting-with-new-settings). `--restart` takes no goal,
+work as for [any agent](WORKSPACES.md#restarting-with-new-settings). `--restart` takes no skills or goal,
 and doesn't go with `--reset`, `--pause`, `--resume` or `--issue`. To take back one that is
 waiting, use “Take back” in the window, or `mindhead restart <workspace> --cancel` with the
 orchestrator's workspace name.
@@ -169,7 +169,15 @@ of tasks says meanwhile that the task is being restarted, or what the restart wa
   can't stop one that is under way. Nor can it undo settings saved for a stopped workspace:
   restart it again with those it had.
 
-A task whose work was in review goes back to being worked on if the harness changed.
+The crew and the task are checked again when the restart begins, even on the next start of
+a stopped workspace. Accepting, dropping or retrying a task takes back a waiting restart.
+Without skill flags the agent keeps all its picks. `--skill` replaces them all, including
+your personal copies, and `--no-skills` clears them. Skills shared with the project stay.
+
+If you restart a task's agent, the orchestrator hears what it runs on. A change of harness
+puts a task in review back to work whoever asked for it. The task history gives the harness
+version where known. The same [rules for an interrupted restart](WORKSPACES.md#when-the-new-start-fails)
+apply to a task's agent and to the orchestrator itself.
 
 With [`mindhead usage bias`](USAGE.md) you can tell all your orchestrators which
 services to prefer or spare. Each sees that in `mindhead status` only for services

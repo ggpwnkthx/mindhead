@@ -304,7 +304,8 @@ export function demoApi(demo: DemoBackend, previewPort: number, dataPort = previ
     "workspace.others": () => ["dev-server"],
     "workspace.renew": none,
     "workspace.restart": restart,
-    "workspace.restart.cancel": (p) => edit(p.id, { restartPending: undefined, restartError: undefined }),
+    "workspace.restart.cancel": (p) => edit(p.id, { restartPending: undefined }),
+    "workspace.restart.dismiss": (p) => edit(p.id, { restartError: undefined }),
     "workspace.stop": (p) => void stop(p.id),
     "workspace.pin": (p) => edit(p.id, { pinnedAt: p.pinned === false ? undefined : Date.now() }),
     "workspace.archive": (p) => {

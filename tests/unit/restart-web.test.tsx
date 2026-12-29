@@ -145,22 +145,13 @@ test("the saved commit is checked and can be dropped even when the current commi
   expect(calls).toEqual([["workspace.restart", { id: "w_search_claude", skills: [], publicSkills: [] }]]);
 });
 
-test("adding another skill requires replacing or dropping an older copy before sending the list", async () => {
-  const { current, saved } = olderCopy();
+test("adding another skill keeps the saved commit", async () => {
+  const { current } = olderCopy();
   await open("w_search_claude");
   await pick("Skills", "stripe-testing");
   await page.press("Escape");
-  expect(main().getAttribute("aria-disabled")).toBe("true");
-  expect(page.get(`#${main().getAttribute("aria-describedby")}`).textContent).toBe(`To change skills, pick ${current.id} at the current commit or drop the saved copy.`);
   await page.click(main());
-  expect([calls, closed]).toEqual([[], 0]);
-
-  await pick("Skills", current.id);
-  expect(page.button(saved).getAttribute("aria-checked")).toBe("false");
-  expect(page.button(current.id).getAttribute("aria-checked")).toBe("true");
-  await page.press("Escape");
-  await page.click(main());
-  expect(calls).toEqual([["workspace.restart", { id: "w_search_claude", skills: ["stripe-testing", { id: current.id, commit: current.commit }], publicSkills: [] }]]);
+  expect(calls).toEqual([["workspace.restart", { id: "w_search_claude", skills: [{ id: current.id, commit: oldCommit }, "stripe-testing"], publicSkills: [] }]]);
 });
 
 test("a model or harness change alone leaves the old repository copy out of the request", async () => {
@@ -236,6 +227,7 @@ test("one that was lined up and failed says why, until somebody has read it", as
   expect(page.get(".waits").textContent).toContain("It's back as it was");
   await page.click(page.button("Restart with…"));
   await page.click(page.button("Got it"));
+  expect(calls.at(-1)).toEqual(["workspace.restart.dismiss", { id: "w_docs" }]);
   await bar();
   expect([again, page.all(".waits").length]).toEqual([1, 0]);
 });

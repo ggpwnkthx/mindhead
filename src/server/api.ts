@@ -50,10 +50,21 @@ export function createApi(app: Controller) {
     "workspace.others": (p: { id: string }) => ws.others(p.id),
     /** A person's picks, as for a new agent. */
     "workspace.restart": (p: Parameters<typeof ws.restartAsPerson>[0]) => ws.restartAsPerson(p),
-    "workspace.restart.cancel": (p: { id: string }) => {
-      // Why the last one failed goes with it: that was read.
-      app.store.workspaces.put({ ...ws.config(p.id), restartError: undefined });
-      return ws.cancelRestart(p.id);
+    "workspace.restart.cancel": ({ id }: { id: string }) => {
+      const w = ws.config(id);
+      if (ws.isRestarting(id) || w.restartBefore?.began) throw new Error("The restart is under way and cannot be canceled");
+      if (!w.restartPending) {
+        if (app.store.tasks.all().some(t => t.workspaceId === id && t.restart?.held)) throw new Error("Only the orchestrator can take back this held restart");
+        throw new Error("There is no restart lined up");
+      }
+      const workspace = ws.cancelRestart(id);
+      if (w.restartPending.by === "orchestrator") app.orchestrators.restartCanceled(ws.config(id));
+      return workspace;
+    },
+    "workspace.restart.dismiss": ({ id }: { id: string }) => {
+      app.store.workspaces.put({ ...ws.config(id), restartError: undefined });
+      app.changed();
+      return ws.get(id);
     },
     "workspace.renew": (p: { id: string }) => ws.renew(p.id),
     "workspace.stop": (p: { id: string }) => ws.stop(p.id),

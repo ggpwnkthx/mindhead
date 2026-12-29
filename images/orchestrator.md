@@ -279,7 +279,7 @@ mindhead retry <name> [--harness h] [--model m] [--host h]   throw its work away
 mindhead restart <name> [--harness h] [--model m] [--force]   restart its agent with these settings; its
                                      work and conversation are kept. In the middle of a turn it restarts
                                      after that, or at once with --force
-          --skill a,b                with these skills instead of those it has; --no-skills for none
+          --skill a,b                replace all skills, including personal copies. --no-skills for none. Omit both to keep them
           --cancel                   take back a restart that hasn't begun
 mindhead rm <name> ["<why>"]         drop the task
 mindhead answer <name> "<text>"      answer its question
