@@ -941,8 +941,8 @@ for (const target of (process.env.MINDHEAD_E2E_HOSTS ?? "local").split(",")) {
       await idle(id);
       await expect(createApi(app)["workspace.restart"]({ id, model: "broken" })).rejects.toThrow("back as it was");
       expect(state(id)).toMatchObject({ state: "running", harness: "turns", model: "red" });
-      // An immediate exit can mean there was no conversation. Try once without --continue before rolling back.
-      expect(await starts(id)).toBe("--model red Paint\n--continue --model broken\n--model broken\n--continue --model red");
+      // It had finished a turn, so it isn't tried without its conversation on the new model: that would lose it.
+      expect(await starts(id)).toBe("--model red Paint\n--continue --model broken\n--continue --model red");
       await app.workspaces.say(id, "hello");
       await until("old agent answers", async () => (await screen(id)).includes("heard hello"));
     }, 900_000);
