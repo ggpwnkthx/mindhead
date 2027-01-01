@@ -74,7 +74,7 @@ function common(found: Record<string, string>, engine: EngineName) {
 }
 
 async function podmanFacts(transport: Transport, found: Record<string, string>): Promise<HostFacts> {
-  const { stdout } = await transport.exec(["podman", "info", "--format", "json"], { timeoutMs: 30_000 });
+  const { stdout } = await transport.exec(["podman", "info", "--format", "json"], { timeoutMs: 120_000 });
   const info = JSON.parse(stdout);
   const rootless = Boolean(info.host?.security?.rootless);
   return {

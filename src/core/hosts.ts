@@ -8,16 +8,25 @@ import { newId, slug } from "./names.ts";
 
 export const LOCAL = "local";
 const CHECK_EVERY_MS = 45_000;
+/**
+ * A probe reconciles every workspace on the host, and that is a burst of
+ * connections. Under load a busy host answers late, so one slow check must
+ * not be read as a host that went away.
+ */
+const MISSES_BEFORE_PROBE = 3;
 
 interface State {
   state: Host["state"];
   error?: string;
   engine?: Engine;
   probing?: Promise<void>;
+  /** Consecutive failed checks; a probe follows once it reaches MISSES_BEFORE_PROBE. */
+  misses?: number;
 }
 
 export class Hosts {
   private readonly live = new Map<string, State>();
+  private readonly checking = new Map<string, Promise<void>>();
   private timer?: Timer;
 
   constructor(private readonly app: Controller) {
@@ -135,12 +144,27 @@ export class Hosts {
 
   /** Is it still there? Cheap for a host that is; a new probe for one that wasn't. */
   async check(id: string): Promise<void> {
+    // Every link that drops asks for a check, so a host whose links all drop
+    // at once would run as many checks as it has workspaces. One at a time.
+    const already = this.checking.get(id);
+    if (already) return already;
+    const job = this.checkNow(id).finally(() => this.checking.delete(id));
+    this.checking.set(id, job);
+    return job;
+  }
+
+  private async checkNow(id: string): Promise<void> {
     const live = this.live.get(id);
     if (!live || live.probing) return;
     if (live.state === "online" && live.engine) {
-      const { code } = await live.engine.exec(["version"], { allowFailure: true, timeoutMs: 15_000 });
-      if (code === 0) return;
+      const { code } = await live.engine.exec(["version"], { allowFailure: true, timeoutMs: 60_000 });
+      if (code === 0) {
+        live.misses = 0;
+        return;
+      }
+      if ((live.misses = (live.misses ?? 0) + 1) < MISSES_BEFORE_PROBE) return;
     }
+    live.misses = 0;
     await this.probe(id);
   }
 }
