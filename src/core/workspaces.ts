@@ -127,6 +127,14 @@ export interface BroughtUp {
 /** So many removals are remembered. */
 const REMOVALS = 200;
 
+/**
+ * How many links a reconcile may have on their way up at once. Every link is
+ * an ssh into a podman exec, and on a busy host they queue behind the engine's
+ * storage lock: fifty at once make each other slow enough to drop, and a host
+ * whose links all drop is probed again, which starts them all over again.
+ */
+const LINK_LIMIT = 6;
+
 const names = (id: string) => ({
   main: `mindhead-${id}`,
   engine: `mindhead-${id}-engine`,
@@ -830,6 +838,8 @@ export class Workspaces {
 
   /** Where a link is made. A test puts its own in here, and so gets to say what a workspace says. */
   private newLink = (...args: ConstructorParameters<typeof Link>): Link => new Link(...args);
+  /** Links a reconcile has started that have not answered yet. */
+  private pendingLinks = 0;
 
   private unlink(id: string): void {
     const live = this.live.get(id);
@@ -906,9 +916,18 @@ export class Workspaces {
           await this.stop(config.id).catch(() => {});
         }
         else {
-          const link = this.connect(config, engine);
-          // Not without the kernel's word on it, which comes over the link.
-          void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {});
+          while (this.pendingLinks >= LINK_LIMIT) await Bun.sleep(50);
+          this.pendingLinks++;
+          // Never leaked: a link that is never made must not hold a place in line.
+          const done = () => { this.pendingLinks--; };
+          try {
+            const link = this.connect(config, engine);
+            // Not without the kernel's word on it, which comes over the link.
+            void link.waitUp().then(() => this.auditNow(config.id)).catch(() => {}).finally(done);
+          } catch (err) {
+            done();
+            throw err;
+          }
         }
       } else if (live.state !== "error") {
         this.update(config.id, { state: "stopped", detail: undefined, agent: none(), terminals: [], ports: [], vitals: undefined });
